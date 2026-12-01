@@ -1,0 +1,41 @@
+# On every push / PR: run the Python tests and make sure the site builds.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Build site
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+      # The synthetic fixtures copy strategies/*/meta.json; fail if someone changed a
+      # meta.json without running `npm run fixtures` (and committing the result).
+      - name: Fixtures are up to date
+        working-directory: site
+        run: |
+          npm run fixtures
+          git status --porcelain -- fixtures
+          test -z "$(git status --porcelain -- fixtures)"
+          npm run build:fixtures

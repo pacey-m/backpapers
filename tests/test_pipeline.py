@@ -1,0 +1,617 @@
+"""Milestone 2 pipeline, offline: a fake Claude, fake HTTP and synthetic prices.
+
+Covers discover (parsing, filter, dedupe), the Claude CLI wrapper, answer parsing,
+extract (normalisation, repairs), code (validation repairs), the orchestrator
+(published / not_replicable / rejected / failed / gate failure / CLI error) and the
+funnel metrics. Nothing here touches the real strategies/ or pipeline/queue/.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from engine.validate import validate_folder
+from helpers import synth_market, valid_meta
+from pipeline import coder, discover, extract, fulltext, metrics, process, settings
+from pipeline.llm import ClaudeCLI, LLMError, ParseError, extract_json, extract_python
+from pipeline.store import (HttpError, Paths, append_jsonl, candidate_key, identities, norm_arxiv, norm_doi,
+                            norm_title, read_jsonl)
+
+TODAY = date(2026, 11, 21)
+UNIVERSE = ["SPY", "IEF"]
+
+GOOD_CODE = '''"""Test trend strategy.
+
+Rules (meta.json "rules"):
+1. Hold SPY when its close is above its 50-session average, else IEF.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+from engine.interface import BaseStrategy, Context
+
+WINDOW = 50
+
+
+class Strategy(BaseStrategy):
+    universe = ["SPY", "IEF"]
+    rebalance = "M"
+    lookback = 60
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        sma = prices["SPY"].iloc[-WINDOW:].mean()
+        return {"SPY": 1.0} if prices["SPY"].iloc[-1] > sma else {"IEF": 1.0}
+'''
+BAD_CODE = GOOD_CODE.replace("import pandas as pd\n", "import os\nimport pandas as pd\n")
+
+
+# --------------------------------------------------------------------------- #
+# fixtures and fakes
+# --------------------------------------------------------------------------- #
+@pytest.fixture(scope="module")
+def market():
+    return synth_market(tickers=tuple(UNIVERSE), start="2016-01-04", end="2018-12-31", seed=3)
+
+
+@pytest.fixture
+def paths(tmp_path):
+    p = Paths.under(tmp_path)
+    p.strategies.mkdir(parents=True)
+    p.queue.mkdir(parents=True)
+    return p
+
+
+def cand(key="arxiv:2611.00001", title="Trend Following With ETFs Across Asset Classes", **kw):
+    rec = {"key": key, "source": "arxiv", "title": title, "authors": ["Ada Lovelace", "Alan Turing"],
+           "year": 2026, "published": "2026-11-01", "abstract": "We test a trend strategy on ETF portfolios.",
+           "doi": None, "arxiv_id": key.split(":", 1)[1] if key.startswith("arxiv:") else None,
+           "url": "https://arxiv.org/abs/2611.00001", "pdf_url": None, "journal": None, "cited_by_count": None,
+           "replicability": "likely_free", "priority": 15.0, "discovered": "2026-11-20"}
+    rec.update(kw)
+    return rec
+
+
+def envelope(decision="replicate", other=None, **meta_changes) -> str:
+    meta = valid_meta("trend-lovelace-2026", UNIVERSE if decision == "replicate" else [],
+                      status="active" if decision == "replicate" else "not_replicable")
+    meta.update(name="Trend With ETFs", summary="Hold SPY in uptrends, IEF otherwise.",
+                rules=["Hold SPY when its close is above its 50-session average, else IEF."],
+                origin="hand-coded", verified=True)  # the pipeline must force these back
+    meta["paper"]["reported"] = {"sharpe": 1.4, "annual_return": None, "annual_vol": None, "source_note": None}
+    meta["paper"]["citation_verified"] = True
+    meta.update(meta_changes)
+    env = {"decision": decision, "reason": "Uses ETFs only.", "meta": meta if decision != "reject" else None,
+           "notes_for_coder": "Use 50 sessions.",
+           "reported": {"sharpe": 1.1, "annual_return": None, "annual_vol": None, "source_note": "Table 2"},
+           "other_strategies": other or []}
+    return "Here is the answer.\n```json\n" + json.dumps(env) + "\n```\n"
+
+
+class FakeLLM:
+    """Scripted answers: separate queues for the extract and the code prompts."""
+
+    def __init__(self, extract_answers=(), code_answers=(), fail_with: Exception | None = None):
+        self.extract = list(extract_answers)
+        self.code = list(code_answers)
+        self.calls: list[tuple[str, str]] = []
+        self.fail_with = fail_with
+
+    def __call__(self, system: str, prompt: str) -> str:
+        self.calls.append((system, prompt))
+        if self.fail_with:
+            raise self.fail_with
+        queue = self.extract if "extraction step" in system else self.code
+        assert queue, "unexpected extra call"
+        return queue.pop(0)
+
+
+def py(code: str) -> str:
+    return f"```python\n{code}```"
+
+
+def no_tickers(_):
+    return []
+
+
+def fake_text(_c):
+    return "full text " * 1000, "test text"
+
+
+# --------------------------------------------------------------------------- #
+# store
+# --------------------------------------------------------------------------- #
+def test_identity_normalisation():
+    assert norm_doi("https://doi.org/10.1111/ABC.1") == "10.1111/abc.1"
+    assert norm_arxiv("http://arxiv.org/abs/2401.01234v3") == "2401.01234"
+    assert norm_title("Momentum   Crashes!") == "momentum crashes"
+    ids = identities(doi="10.48550/arXiv.2401.01234", title="A long enough title here")
+    assert "arxiv:2401.01234" in ids and "title:a long enough title here" in ids
+    assert candidate_key({"doi": "10.1/x"}) == "doi:10.1/x"
+    assert candidate_key({"arxiv_id": "2401.01234v2", "doi": "10.1/x"}) == "arxiv:2401.01234"
+
+
+def test_jsonl_roundtrip_skips_bad_lines(tmp_path):
+    p = tmp_path / "q" / "x.jsonl"
+    append_jsonl(p, [{"a": 1}, {"b": "é"}])
+    with open(p, "a", encoding="utf-8") as fh:
+        fh.write("not json\n")
+    assert read_jsonl(p) == [{"a": 1}, {"b": "é"}]
+    assert read_jsonl(tmp_path / "missing.jsonl") == []
+
+
+# --------------------------------------------------------------------------- #
+# discover
+# --------------------------------------------------------------------------- #
+ATOM = b"""<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <entry>
+    <id>http://arxiv.org/abs/2611.00001v2</id>
+    <title>Trend Following
+      With ETFs</title>
+    <summary>We study a momentum strategy on ETF portfolios of bonds and commodities.</summary>
+    <published>2026-11-01T00:00:00Z</published>
+    <author><name>Ada Lovelace</name></author>
+    <link href="https://arxiv.org/pdf/2611.00001v2" rel="related" type="application/pdf" title="pdf"/>
+    <arxiv:primary_category term="q-fin.PM"/>
+    <category term="q-fin.PM"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.00002v1</id>
+    <title>Option Pricing Under Rough Volatility</title>
+    <summary>We prove a theorem on option pricing with a PDE and a portfolio.</summary>
+    <published>2026-11-02T00:00:00Z</published>
+    <author><name>Someone Else</name></author>
+  </entry>
+</feed>"""
+
+OPENALEX = {"results": [{
+    "id": "https://openalex.org/W1", "doi": "https://doi.org/10.1111/jofi.1", "display_name": "Carry Everywhere",
+    "publication_year": 2018, "publication_date": "2018-02-01", "cited_by_count": 900,
+    "authorships": [{"author": {"display_name": "Ralph Koijen"}}],
+    "primary_location": {"landing_page_url": "https://doi.org/10.1111/jofi.1",
+                         "source": {"display_name": "Journal of Finance"}},
+    "best_oa_location": {"pdf_url": "https://example.org/carry.pdf"},
+    "abstract_inverted_index": {"Carry": [0], "predicts": [1], "returns": [2], "in": [3], "currencies": [4]},
+}]}
+
+
+def test_parse_arxiv_and_openalex():
+    a = discover.parse_arxiv(ATOM)
+    assert [r["arxiv_id"] for r in a] == ["2611.00001", "2611.00002"]
+    assert a[0]["title"] == "Trend Following With ETFs" and a[0]["year"] == 2026
+    assert a[0]["url"] == "https://arxiv.org/abs/2611.00001"
+    o = discover.parse_openalex(OPENALEX)[0]
+    assert o["doi"] == "10.1111/jofi.1" and o["abstract"] == "Carry predicts returns in currencies"
+    assert o["journal"] == "Journal of Finance" and o["authors"] == ["Ralph Koijen"]
+
+
+@pytest.mark.parametrize("title,abstract,kept,rep", [
+    ("Trend following with ETFs", "A momentum strategy on bond ETFs.", True, "likely_free"),
+    ("Anomalies in CRSP stocks", "A portfolio strategy using Compustat data.", True, "likely_not_free"),
+    ("Option pricing", "We prove a theorem for option pricing in a portfolio.", False, "unknown"),
+    ("Bond yields", "We model the yield curve.", False, "likely_free"),
+    ("Anything", "", False, "unknown"),
+])
+def test_assess(title, abstract, kept, rep):
+    a = discover.assess(title, abstract)
+    assert a["kept"] is kept and a["replicability"] == rep
+
+
+def test_parse_arxiv_skips_api_error_entries():
+    err = (b"<feed xmlns='http://www.w3.org/2005/Atom'><entry><id>http://arxiv.org/api/errors#bad_id</id>"
+           b"<title>Error</title><summary>incorrect id format</summary></entry></feed>")
+    assert discover.parse_arxiv(err) == []
+
+
+def test_priority_prefers_free_data_full_text_and_rules():
+    base = {"replicability": "likely_free", "title_hits": ["momentum"], "keep_hits": ["strategy"]}
+    assert discover.priority(base | {"arxiv_id": "1"}) > discover.priority(base)
+    assert discover.priority(base) > discover.priority(base | {"replicability": "unknown"})
+    assert discover.priority(base) > discover.priority(base | {"hard_hits": ["deep learning"]})
+    assert discover.priority(base | {"added_by_hand": True}) == 100.0
+
+
+def test_carry_out_is_not_carry():
+    assert discover.assess("A study", "We carry out a survey.")["keep_hits"] == []
+
+
+def test_not_free_papers_can_be_left_out(monkeypatch):
+    monkeypatch.setattr(settings, "QUEUE_NOT_FREE", False)
+    assert not discover.assess("Anomalies in CRSP stocks", "A portfolio strategy using Compustat data.")["kept"]
+
+
+def test_discover_run_dedupes_and_writes(paths):
+    lib = valid_meta("carry-koijen-2018", ["SPY"])
+    lib["paper"] = dict(lib["paper"], doi="10.1111/jofi.1", title="Carry")
+    (paths.strategies / "carry-koijen-2018").mkdir()
+    (paths.strategies / "carry-koijen-2018" / "meta.json").write_text(json.dumps(lib), encoding="utf-8")
+
+    def fetch(url):
+        return ATOM if "arxiv" in url else json.dumps(OPENALEX).encode()
+
+    s = discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)
+    # OpenAlex returns the same work for every query; it is already in the library
+    assert s["kept"] == 1 and s["new"] == 2
+    cands = read_jsonl(paths.candidates)
+    assert [c["key"] for c in cands] == ["arxiv:2611.00001"] and cands[0]["priority"] > 0
+    assert len(read_jsonl(paths.seen)) == 2
+    s2 = discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)   # second run: all known
+    assert s2["new"] == 0 and len(read_jsonl(paths.candidates)) == 1
+    discover.run(paths, fetch=fetch, today=TODAY, dry_run=True, log=lambda m: None)
+    assert len(read_jsonl(paths.seen)) == 2
+
+
+def test_requeue_skipped_fetches_held_back_papers_again(paths, monkeypatch):
+    monkeypatch.setattr(settings, "QUEUE_NOT_FREE", False)
+    crsp = {"results": [dict(OPENALEX["results"][0], doi="https://doi.org/10.1/crsp", display_name="Stock Anomalies",
+                             abstract_inverted_index={"A": [0], "momentum": [1], "strategy": [2], "in": [3],
+                                                      "CRSP": [4], "stocks": [5]})]}
+    discover.run(paths, sources=("openalex",), fetch=lambda url: json.dumps(crsp).encode(), today=TODAY,
+                 log=lambda m: None)
+    assert read_jsonl(paths.candidates) == [] and not read_jsonl(paths.seen)[0]["kept"]
+    monkeypatch.setattr(settings, "QUEUE_NOT_FREE", True)
+    urls = []
+    n = discover.requeue_skipped(paths, fetch=lambda url: urls.append(url) or json.dumps(crsp).encode(),
+                                 today=TODAY, log=lambda m: None)
+    assert n == 1 and len(urls) == 1 and "doi%3A10.1%2Fcrsp" in urls[0]
+    assert [c["key"] for c in read_jsonl(paths.candidates)] == ["doi:10.1/crsp"]
+    assert discover.requeue_skipped(paths, fetch=lambda url: json.dumps(crsp).encode(), log=lambda m: None) == 0
+
+
+def test_openalex_url_never_contains_personal_data(monkeypatch):
+    monkeypatch.setattr(settings, "OPENALEX_API_KEY", None)
+    url = discover.openalex_url("momentum", "2010-01-01", "cited_by_count:desc")
+    assert "mailto" not in url and "api_key" not in url and "subfield.id%3A2003" in url
+
+
+# --------------------------------------------------------------------------- #
+# full text
+# --------------------------------------------------------------------------- #
+def test_html_to_text_keeps_text_and_math():
+    html = ("<html><head><script>x=1</script></head><body><nav>menu</nav><p>Returns are "
+            "<math alttext='r_t'><mi>r</mi></math> high.</p><p>Second.</p></body></html>")
+    t = fulltext.html_to_text(html)
+    assert "Returns are $r_t$ high." in t and "Second." in t and "menu" not in t and "x=1" not in t
+
+
+def test_pdf_to_text_rejects_html_pretending_to_be_pdf():
+    assert fulltext.pdf_to_text(b"<!DOCTYPE html><html>paywall</html>") is None
+
+
+def test_fetch_text_falls_back_to_abstract():
+    def fetch(url):
+        raise HttpError("HTTP 404")
+
+    text, src = fulltext.fetch_text(cand(pdf_url="https://papers.ssrn.com/x.pdf"), fetch)
+    assert text is None and src.startswith("abstract only")
+    text, src = fulltext.fetch_text(cand(), lambda url: b"<p>" + b"word " * 2000 + b"</p>")
+    assert src.startswith("arXiv HTML") and text.startswith("word")
+
+
+# --------------------------------------------------------------------------- #
+# Claude CLI wrapper and answer parsing
+# --------------------------------------------------------------------------- #
+def test_extract_json_and_python():
+    assert extract_json('text\n```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json('no fence {"b": 2} trailing') == {"b": 2}
+    assert extract_json('```json\n{"a": 1}\n```\n```json\n{"a": 2}\n```') == {"a": 2}
+    with pytest.raises(ParseError):
+        extract_json("nothing here")
+    assert extract_python("```python\nx = 1\n```") == "x = 1\n"
+    with pytest.raises(ParseError):
+        extract_python("no code")
+
+
+def test_claude_cli_success_and_flags():
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(cmd=cmd, **kw)
+        out = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "hello",
+                          "total_cost_usd": 0.01})
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    cli = ClaudeCLI(model="claude-opus-5-5", run=run)
+    assert cli("SYSTEM", "PROMPT") == "hello"
+    cmd = seen["cmd"]
+    assert "-p" in cmd and cmd[cmd.index("--output-format") + 1] == "json"
+    assert cmd[cmd.index("--disallowedTools") + 1] == "*" and "--no-session-persistence" in cmd
+    assert cmd[cmd.index("--model") + 1] == "claude-opus-5-5"
+    assert seen["input"] == "PROMPT" and "PROMPT" not in " ".join(cmd)   # prompt goes on stdin
+    assert not Path(seen["cwd"]).exists()                                   # empty temp dir, removed after
+    assert "GITHUB_TOKEN" not in seen["env"]
+
+
+def test_claude_cli_reads_pretty_printed_json():
+    out = json.dumps({"is_error": False, "subtype": "success", "result": "multi"}, indent=2)
+    cli = ClaudeCLI(run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, out, ""))
+    assert cli("s", "p") == "multi"
+
+
+@pytest.mark.parametrize("code,stdout,word", [
+    (1, json.dumps({"is_error": True, "subtype": "success", "result": "Claude AI usage limit reached"}), "usage limit"),
+    (1, "Error: not logged in", "no JSON"),
+    (0, json.dumps({"is_error": False, "subtype": "error_max_turns"}), "error_max_turns"),
+])
+def test_claude_cli_errors(code, stdout, word):
+    cli = ClaudeCLI(run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, code, stdout, ""))
+    with pytest.raises(LLMError, match=word):
+        cli("s", "p")
+
+
+def test_claude_cli_missing_binary():
+    with pytest.raises(LLMError, match="not found"):
+        ClaudeCLI(binary="definitely-not-a-real-claude-binary")("s", "p")
+
+
+def test_find_claude_uses_newest_vscode_bundle(tmp_path, monkeypatch):
+    import os
+
+    from pipeline import llm
+
+    exe = "claude.exe" if os.name == "nt" else "claude"
+    for ver in ("2.1.9", "2.1.10"):
+        d = tmp_path / ".vscode" / "extensions" / f"anthropic.claude-code-{ver}-win32-x64" / "resources" / "native-binary"
+        d.mkdir(parents=True)
+        (d / exe).write_text("x")
+    monkeypatch.setattr(llm.shutil, "which", lambda name: None)
+    monkeypatch.setattr(llm.Path, "home", classmethod(lambda cls: tmp_path))
+    assert "claude-code-2.1.10-" in llm.find_claude("claude")
+    assert llm.find_claude("some-other-name") is None
+
+
+# --------------------------------------------------------------------------- #
+# extract
+# --------------------------------------------------------------------------- #
+def test_prompts_have_no_unfilled_placeholders():
+    for text in (extract.system_prompt(TODAY), coder.system_prompt()):
+        assert not re.search(r"\{\{[A-Z_]+\}\}", text)
+    assert "universe_matches_instruments" in coder.system_prompt()
+
+
+def test_extract_forces_fields_the_ai_must_not_decide():
+    llm = FakeLLM([envelope()])
+    ex = extract.run(cand(), llm, "text", "test", TODAY, set(), tickers=no_tickers)
+    m = ex.meta
+    assert ex.decision == "replicate" and ex.attempts == 1
+    assert m["origin"] == "ai-generated" and m["verified"] is False and m["added"] == "2026-11-21"
+    assert m["paper"]["citation_verified"] is False and m["paper"]["arxiv_id"] == "2611.00001"
+    assert m["paper"]["title"] == cand()["title"] and m["paper"]["authors"] == ["Ada Lovelace", "Alan Turing"]
+    assert m["paper"]["reported"] == {"sharpe": None, "annual_return": None, "annual_vol": None, "source_note": None}
+    assert ex.reported["source_note"] == "Table 2" and ex.notes_for_coder == "Use 50 sessions."
+    assert extract.schema_problems(m) == []
+
+
+def test_extract_never_moves_publication_earlier():
+    """paper.year sets the out-of-sample start, so the AI may move it later but never earlier."""
+    def year_after(ai_year, cand_year):
+        meta = json.loads(envelope().split("```json\n")[1].split("\n```")[0])
+        meta["meta"]["paper"]["year"] = ai_year
+        ex = extract.run(cand(year=cand_year), FakeLLM(["```json\n" + json.dumps(meta) + "\n```"]), "t", "t",
+                         TODAY, set(), tickers=no_tickers)
+        return ex.meta["paper"]["year"]
+
+    assert year_after(2019, 2024) == 2024     # earlier than discovery: discovery wins
+    assert year_after(2025, 2024) == 2025     # journal year after the preprint: kept
+    assert year_after(3000, 2024) == 2024     # nonsense: discovery wins
+
+
+def test_extract_ai_reported_stats_are_labelled_when_allowed(monkeypatch):
+    monkeypatch.setattr(settings, "ALLOW_AI_REPORTED_STATS", True)
+    ex = extract.run(cand(), FakeLLM([envelope()]), "text", "test", TODAY, set(), tickers=no_tickers)
+    rep = ex.meta["paper"]["reported"]
+    assert rep["sharpe"] == 1.1 and rep["source_note"].startswith(extract.AI_NOTE)
+
+
+def test_extract_repairs_schema_and_ticker_problems():
+    calls = []
+
+    def tickers(t):
+        calls.append(list(t))
+        return ["XLC: prices start 2018-06-19"] if "XLC" in t else []
+
+    llm = FakeLLM([envelope(category="astrology"), envelope(instruments=["SPY", "XLC"]), envelope()])
+    ex = extract.run(cand(), llm, "text", "test", TODAY, {"trend-lovelace-2026"}, tickers=tickers)
+    assert ex.decision == "replicate" and ex.attempts == 3
+    assert ex.meta["id"] == "trend-lovelace-2026-2"          # id already taken
+    assert "category" in llm.calls[1][1] and "XLC" in llm.calls[2][1]   # problems were fed back
+    assert calls == [["SPY", "XLC"], ["SPY", "IEF"]]
+
+
+def test_extract_gives_up_after_repairs():
+    ex = extract.run(cand(), FakeLLM(["no json"] * 3), "text", "test", TODAY, set(), tickers=no_tickers)
+    assert ex.decision is None and ex.attempts == 3 and "JSON" in ex.problems[0]
+
+
+def test_extract_reject_and_not_replicable():
+    ex = extract.run(cand(), FakeLLM([envelope("reject")]), None, "abstract only", TODAY, set())
+    assert ex.decision == "reject" and ex.meta is None
+    ex = extract.run(cand(), FakeLLM([envelope("not_replicable", instruments=["SPY"])]), None, "abstract only",
+                     TODAY, set())
+    assert ex.meta["status"] == "not_replicable" and ex.meta["instruments"] == []
+    assert ex.meta["status_reason"] and extract.schema_problems(ex.meta) == []
+
+
+# --------------------------------------------------------------------------- #
+# code
+# --------------------------------------------------------------------------- #
+def _meta():
+    return extract.run(cand(), FakeLLM([envelope()]), "t", "t", TODAY, set(), tickers=no_tickers).meta
+
+
+def _work(tmp_path, meta):
+    folder = tmp_path / "staging" / meta["id"]
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return folder
+
+
+def test_code_stage_repairs_until_valid(tmp_path, market):
+    meta = _meta()
+    folder = _work(tmp_path, meta)
+    llm = FakeLLM(code_answers=[py(BAD_CODE), "sorry, no code", py(GOOD_CODE)])
+    cr = coder.run(meta, "notes", llm, folder, validator=lambda f: validate_folder(f, market))
+    assert cr.passed and cr.attempts == 3 and not cr.first_try_passed
+    assert "import os" in llm.calls[1][1] and "imports" in llm.calls[1][1]   # failing check fed back
+    assert (folder / "strategy.py").read_text(encoding="utf-8") == GOOD_CODE
+
+
+def test_code_stage_first_try_and_failure(tmp_path, market):
+    meta = _meta()
+    folder = _work(tmp_path, meta)
+    val = lambda f: validate_folder(f, market)  # noqa: E731
+    cr = coder.run(meta, "", FakeLLM(code_answers=[py(GOOD_CODE)]), folder, validator=val)
+    assert cr.passed and cr.first_try_passed and cr.attempts == 1
+    cr = coder.run(meta, "", FakeLLM(code_answers=[py(BAD_CODE)] * 4), folder, validator=val)
+    assert not cr.passed and cr.attempts == 4 and "imports" in cr.reason
+    cr = coder.run(meta, "", FakeLLM(code_answers=["IMPOSSIBLE: needs volume data"]), folder, validator=val)
+    assert not cr.passed and "volume" in cr.reason
+
+
+def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
+    def slow(*a, **kw):
+        raise subprocess.TimeoutExpired(a[0], 1)
+
+    monkeypatch.setattr(coder.subprocess, "run", slow)
+    rep = coder.validate_subprocess(tmp_path)
+    assert not rep["passed"] and "did not finish" in rep["checks"][0]["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# orchestrator
+# --------------------------------------------------------------------------- #
+def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
+    return process.run_batch(paths, llm, publish=False, today=TODAY, model="test-model", log=lambda m: None,
+                             fetch=fetch, tickers=no_tickers,
+                             validator=lambda f: validate_folder(f, market), gate=gate, **kw)
+
+
+def test_process_publishes_a_valid_strategy(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    recs = run_batch(paths, market, FakeLLM([envelope()], [py(GOOD_CODE)]))
+    assert [r["outcome"] for r in recs] == ["published"]
+    sid = recs[0]["id"]
+    folder = paths.strategies / sid
+    assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["origin"] == "ai-generated"
+    assert (folder / "strategy.py").read_text(encoding="utf-8") == GOOD_CODE
+    note = (paths.review / f"{sid}.md").read_text(encoding="utf-8")
+    assert "Table 2" in note and "python -m pipeline review" in note
+    assert not paths.staging.exists()
+    assert read_jsonl(paths.runs)[0]["first_try_pass"] is True
+    assert process.pending(paths) == []   # done
+
+
+def test_process_keeps_failed_code_out_of_strategies(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    recs = run_batch(paths, market, FakeLLM([envelope()], [py(BAD_CODE)] * 4))
+    assert recs[0]["outcome"] == "failed" and recs[0]["stage"] == "code"
+    assert not any(paths.strategies.iterdir())
+    kept = paths.review / "failed" / recs[0]["id"]
+    meta = json.loads((kept / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "failed" and meta["status_reason"]
+    assert (kept / "strategy.py").exists() and (kept / "validation.json").exists() and (kept / "REVIEW.md").exists()
+
+
+def test_process_gate_failure_removes_the_folder(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    recs = run_batch(paths, market, FakeLLM([envelope()], [py(GOOD_CODE)]),
+                     gate=lambda p, sid, has_code: (False, "pytest exited 1"))
+    assert recs[0]["outcome"] == "failed" and recs[0]["stage"] == "gate"
+    assert not any(paths.strategies.iterdir())
+    assert "pytest exited 1" in json.loads(
+        (paths.review / "failed" / recs[0]["id"] / "meta.json").read_text(encoding="utf-8"))["status_reason"]
+
+
+def test_process_not_replicable_and_rejected(paths, market):
+    append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
+    gates = []
+    recs = run_batch(paths, market, FakeLLM([envelope("not_replicable"), envelope("reject")]),
+                     gate=lambda p, sid, has_code: (gates.append(has_code) or (True, "ok")))
+    assert [r["outcome"] for r in recs] == ["not_replicable", "rejected"] and gates == [False]
+    folder = paths.strategies / recs[0]["id"]
+    assert (folder / "meta.json").exists() and not (folder / "strategy.py").exists()
+
+
+def test_abstract_only_papers_go_to_claude_by_default(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    append_jsonl(paths.runs, [{"key": cand()["key"], "outcome": "no_text"}])   # skipped under the old rule
+    assert [c["key"] for c in process.pending(paths)] == [cand()["key"]]        # ...so it is pending again
+    assert metrics.compute(paths)["processed"] == 0                             # and not counted as an outcome
+    llm = FakeLLM([envelope()], [py(GOOD_CODE)])
+    recs = run_batch(paths, market, llm, fetch=lambda c: (None, "abstract only (no open full text)"))
+    assert recs[0]["outcome"] == "published"
+    prompt = llm.calls[0][1]
+    assert "Not available" in prompt and "most standard choice" in prompt and "<paper>" not in prompt
+
+
+def test_process_skips_papers_without_full_text_when_required(paths, market, monkeypatch):
+    monkeypatch.setattr(settings, "REQUIRE_FULL_TEXT", True)
+    append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
+    llm = FakeLLM([envelope("reject")])
+    recs = process.run_batch(paths, llm, limit=1, publish=False, today=TODAY, log=lambda m: None,
+                             fetch=lambda c: (None, "abstract only") if c["key"].endswith("1") else fake_text(c),
+                             tickers=no_tickers, validator=lambda f: validate_folder(f, market),
+                             gate=lambda p, sid, has_code: (True, "ok"))
+    assert [r["outcome"] for r in recs] == ["no_text", "rejected"]      # the skip did not use the limit
+    assert len(llm.calls) == 1 and process.pending(paths) == []
+    assert "skipped: no open full text       1" in metrics.report(paths)
+    recs = process.run_batch(paths, FakeLLM([envelope("reject")]), keys=["arxiv:2611.00001"], publish=False,
+                             today=TODAY, log=lambda m: None, allow_abstract=True,
+                             fetch=lambda c: (None, "abstract only"), tickers=no_tickers)
+    assert recs[0]["outcome"] == "rejected"                              # --allow-abstract sends it to Claude
+
+
+def test_process_stops_on_claude_error_and_retries_later(paths, market):
+    append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
+    recs = run_batch(paths, market, FakeLLM(fail_with=LLMError("usage limit reached")))
+    assert len(recs) == 1 and recs[0]["outcome"] == "error" and recs[0]["stage"] == "llm"
+    assert len(process.pending(paths)) == 2   # both still queued
+
+
+def test_pending_order_and_filters(paths, monkeypatch):
+    append_jsonl(paths.candidates, [
+        cand("arxiv:1", title="Low priority paper title", priority=1.0),
+        cand("arxiv:2", title="High priority paper title", priority=9.0, title_hits=["momentum", "timing"]),
+        cand("arxiv:3", title="Needs CRSP paper title", replicability="likely_not_free", priority=99.0),
+        cand("arxiv:4", title="Errored too often title", priority=50.0),
+    ])
+    append_jsonl(paths.runs, [{"key": "arxiv:4", "outcome": "error"}] * settings.MAX_ERRORS_PER_CANDIDATE)
+    # likely_not_free papers are processed too, after the free-data ones
+    assert [c["key"] for c in process.pending(paths)] == ["arxiv:2", "arxiv:1", "arxiv:3"]
+    assert [c["key"] for c in process.pending(paths, ["arxiv:3"])] == ["arxiv:3"]   # explicit key wins
+
+
+def test_multi_strategy_paper_queues_variants(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    others = [{"name": "Sell in May", "description": "Hold SPY from November to April, T-bills otherwise."},
+              {"name": "January effect", "description": "Hold IWM in January only."},
+              {"name": "", "description": "malformed entries are dropped"}]
+    recs = run_batch(paths, market, FakeLLM([envelope(other=others)], [py(GOOD_CODE)]))
+    assert recs[0]["outcome"] == "published" and recs[0]["variants_queued"] == 2
+    waiting = process.pending(paths)       # the paper is already in the library, its variants still wait
+    assert [c["key"] for c in waiting] == [f"{cand()['key']}#sell-in-may", f"{cand()['key']}#january-effect"]
+    assert waiting[0]["variant"].startswith("Sell in May: Hold SPY") and waiting[0]["parent_key"] == cand()["key"]
+    # processing a variant: the prompt names it, its own variants are ignored, its id is new
+    llm = FakeLLM([envelope(other=others)], [py(GOOD_CODE)])
+    recs = run_batch(paths, market, llm, limit=1)
+    assert "Implement only this one: Sell in May" in llm.calls[0][1]
+    assert recs[0]["outcome"] == "published" and recs[0]["id"] == "trend-lovelace-2026-2"
+    assert "variants_queued" not in recs[0] and len(process.pending(paths)) == 1
+    assert metrics.compute(paths)["variants"] == 2
+
+
+def test_metrics_funnel(paths, market):
+    append_jsonl(paths.seen, [{"key": "arxiv:2611.00001", "kept": True}, {"key": "x", "kept": False}])
+    append_jsonl(paths.candidates, [cand()])
+    run_batch(paths, market, FakeLLM([envelope()], [py(BAD_CODE), py(GOOD_CODE)]))
+    m = metrics.compute(paths)
+    assert m["seen"] == 2 and m["kept"] == 1 and m["processed"] == 1
+    assert m["outcomes"] == {"published": 1} and m["reached_code"] == 1
+    assert m["first_try_pass"] == 0 and m["pass_after_repairs"] == 1
+    assert "published (active)" in metrics.report(paths)

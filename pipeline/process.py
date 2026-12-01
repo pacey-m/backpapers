@@ -1,0 +1,339 @@
+"""Stages 2-4 for the next few queued papers: extract, code, validate, publish.
+
+Usage (from the repo root)::
+
+    python -m pipeline process                 # next DAILY_LIMIT candidates, then rebuild results/
+    python -m pipeline process --limit 1       # just one
+    python -m pipeline process --key arxiv:2401.01234
+    python -m pipeline process --no-publish    # add strategies but do not rerun run.py / fixtures
+    python -m pipeline process --commit        # also git-commit the outcome (CI uses this)
+
+Per candidate:
+
+1. Fetch the open full text in memory (fulltext.py).
+2. extract.run: meta.json draft (decision replicate / not_replicable / reject).
+3. replicate: coder.run writes strategy.py in pipeline/staging/<id>/ and validates it
+   (up to CODE_REPAIR_ROUNDS repairs). not_replicable: no code.
+4. Gate: the folder is copied to strategies/<id>/, then ``run.py --only <id>`` (dry run,
+   exit 0) and the meta/strategy tests must pass. A failure moves the folder to
+   pipeline/review/failed/<id>/ with status "failed" and the reason, so failed code never
+   sits in strategies/ (the daily job runs the tests on everything there).
+5. Every outcome is appended to pipeline/queue/runs.jsonl; a review note for the human
+   check goes to pipeline/review/<id>.md.
+
+After the batch, ``run.py`` rewrites results/ and ``npm run fixtures`` refreshes the site
+fixtures. ledger/ is never touched: the next track.py run registers new strategies.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import traceback
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+from pipeline import coder, discover, extract, settings
+from pipeline.coder import safe_env
+from pipeline.fulltext import fetch_text
+from pipeline.llm import LLM, ClaudeCLI, LLMError
+from pipeline.store import (Paths, append_jsonl, library_identities, read_jsonl, record_identities,
+                            write_json, write_text)
+
+TERMINAL = {"published", "not_replicable", "rejected", "failed", "no_text"}
+Gate = Callable[[Paths, str, bool], tuple[bool, str]]
+Log = Callable[[str], None]
+
+
+# --------------------------------------------------------------------------- #
+# queue
+# --------------------------------------------------------------------------- #
+def pending(paths: Paths, keys: list[str] | None = None) -> list[dict]:
+    """Candidates still to process, best first (or exactly ``keys``, in that order)."""
+    runs = read_jsonl(paths.runs)
+    # "no_text" only counts as done while papers without open full text are being skipped.
+    finished = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
+    done = {r["key"] for r in runs if r.get("outcome") in finished}
+    errors: dict[str, int] = {}
+    for r in runs:
+        if r.get("outcome") == "error":
+            errors[r["key"]] = errors.get(r["key"], 0) + 1
+    cands = read_jsonl(paths.candidates)
+    if keys:
+        by_key = {c["key"]: c for c in cands}
+        return [by_key[k] for k in keys if k in by_key]
+    lib = library_identities(paths.strategies)
+    out = [c for c in cands
+           if c["key"] not in done
+           and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
+           and c.get("replicability") in settings.PROCESS_REPLICABILITY
+           # a variant shares its paper's identity with the parent entry already in the library
+           and (c.get("variant") or not (record_identities(c) & lib))]
+    # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
+    return sorted(out, key=lambda c: (-discover.priority(c), c.get("discovered") or ""))
+
+
+def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) -> int:
+    """Queue the paper's other distinct strategies as their own candidates. Returns how many were added."""
+    known = {c["key"] for c in read_jsonl(paths.candidates)}
+    new = []
+    for v in variants:
+        key = f"{cand['key']}#{extract.slug(v['name'])[:60] or len(new) + 1}"
+        if key in known:
+            continue
+        known.add(key)
+        new.append(dict(cand, key=key, parent_key=cand["key"], discovered=today.isoformat(),
+                        variant=f"{v['name']}: {v['description']}"))
+    append_jsonl(paths.candidates, new)
+    return len(new)
+
+
+def taken_ids(paths: Paths) -> set[str]:
+    """Ids already used in strategies/ (a retried paper may reuse the id of its failed attempt)."""
+    return {p.name for p in paths.strategies.iterdir() if p.is_dir()} if paths.strategies.exists() else set()
+
+
+# --------------------------------------------------------------------------- #
+# gate (child processes, no secrets)
+# --------------------------------------------------------------------------- #
+def _tail(text: str, n: int = 1500) -> str:
+    return text.strip()[-n:]
+
+
+def default_gate(paths: Paths, sid: str, has_code: bool) -> tuple[bool, str]:
+    """``run.py --only <id>`` must exit 0, then the meta (and strategy) tests must pass."""
+    py = sys.executable
+    steps = [[py, "run.py", "--only", sid],
+             [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_meta.py"]
+             + (["tests/test_strategies.py"] if has_code else [])]
+    for cmd in steps:
+        try:
+            proc = subprocess.run(cmd, cwd=str(paths.root), capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=settings.GATE_TIMEOUT_S, env=safe_env())
+        except subprocess.TimeoutExpired:
+            return False, f"{' '.join(cmd[1:])} did not finish within {settings.GATE_TIMEOUT_S} s"
+        if proc.returncode != 0:
+            return False, f"{' '.join(cmd[1:3])} exited {proc.returncode}: {_tail(proc.stdout + proc.stderr)}"
+    return True, "run.py --only passed and the tests pass"
+
+
+# --------------------------------------------------------------------------- #
+# review files
+# --------------------------------------------------------------------------- #
+def review_note(meta: dict, cand: dict, rec: dict, ex: extract.ExtractResult, cr: coder.CodeResult | None) -> str:
+    """Markdown note for the person who checks an AI-generated strategy (CLAUDE.md rule 4)."""
+    paper = meta.get("paper") or {}
+    rep = ex.reported or {}
+    lines = [
+        f"# {meta.get('name', meta['id'])} (`{meta['id']}`)", "",
+        f"- Outcome: **{rec['outcome']}** on {rec['date']} (AI-generated, unverified)",
+        f"- Paper: {paper.get('title')} ({', '.join(paper.get('authors') or [])}, {paper.get('year')}). {paper.get('url')}",
+        f"- Found by: {cand.get('source')} (`{cand['key']}`); text used: {rec.get('text_source')}",
+        *([f"- One of several strategies in this paper: {cand['variant']}"] if cand.get("variant") else []),
+        f"- Model: {rec.get('model') or 'default'}",
+        f"- Decision: {ex.decision}. {ex.reason}", "",
+        "## Figures the AI says the paper reports",
+        "Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.", "",
+        f"- Sharpe: {rep.get('sharpe')}, annual return: {rep.get('annual_return')}, annual vol: {rep.get('annual_vol')}",
+        f"- Where: {rep.get('source_note') or 'not given'}", "",
+    ]
+    if ex.notes_for_coder:
+        lines += ["## Notes from extraction to coding", ex.notes_for_coder, ""]
+    if cr is not None:
+        lines += ["## Validation", f"- Code attempts: {cr.attempts} (passed on the first try: {'yes' if cr.first_try_passed else 'no'})"]
+        for i, probs in enumerate(cr.history, 1):
+            lines.append(f"- Attempt {i} failed: " + " | ".join(probs)[:600])
+        lines.append("")
+    lines += [
+        "## Human review checklist", "",
+        "- [ ] `rules` in meta.json match the paper's strategy, and every difference is in `replication.deviations`",
+        "- [ ] strategy.py does exactly what `rules` say",
+        "- [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`",
+        "- [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`",
+        "- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:",
+        f"      `python -m pipeline review {meta['id']} --match yes` (or `--match no --note \"...\"`)", "",
+    ]
+    return "\n".join(lines)
+
+
+def keep_failed(paths: Paths, work: Path, meta: dict, reason: str, report: dict | None, note: str) -> Path:
+    """Move a failed attempt to pipeline/review/failed/<id>/ with status 'failed'."""
+    dest = paths.review / "failed" / meta["id"]
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if work.exists():
+        shutil.move(str(work), str(dest))
+    dest.mkdir(parents=True, exist_ok=True)
+    write_json(dest / "meta.json", dict(meta, status="failed", status_reason=reason[:1000]))
+    if report is not None:
+        write_json(dest / "validation.json", report)
+    write_text(dest / "REVIEW.md", note)
+    return dest
+
+
+# --------------------------------------------------------------------------- #
+# one candidate
+# --------------------------------------------------------------------------- #
+def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str | None = None,
+                fetch: Callable[[dict], tuple[str | None, str]] = fetch_text,
+                tickers: extract.TickerCheck = extract.check_tickers,
+                validator: coder.Validator = coder.validate_subprocess,
+                gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False) -> dict:
+    """Run stages 2-4 for one candidate and return its runs.jsonl record (LLMError propagates).
+
+    Without open full text the candidate is recorded as ``no_text`` before any Claude call,
+    unless ``allow_abstract`` or settings.REQUIRE_FULL_TEXT is off.
+    """
+    rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
+           "outcome": "error", "stage": "fetch", "id": None, "reason": "", "text_source": None,
+           "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
+    text, rec["text_source"] = fetch(cand)
+    if text and len(text) > settings.MAX_PAPER_CHARS:
+        rec["text_source"] += f", cut to the first {settings.MAX_PAPER_CHARS:,} of {len(text):,} characters"
+    log(f"  text: {rec['text_source']}")
+    if text is None and settings.REQUIRE_FULL_TEXT and not allow_abstract:
+        rec.update(outcome="no_text", reason="no open full text; skipped before any Claude call "
+                                              "(process --key <key> --allow-abstract to try from the abstract)")
+        return rec
+
+    rec["stage"] = "extract"
+    ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers)
+    rec["extract_attempts"] = ex.attempts
+    if ex.decision is None:
+        rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
+        return rec
+    if ex.decision == "reject":
+        rec.update(outcome="rejected", reason=ex.reason)
+        return rec
+
+    meta, sid = ex.meta, ex.meta["id"]
+    rec["id"] = sid
+    if ex.variants:
+        rec["variants_queued"] = queue_variants(paths, cand, ex.variants, today)
+        log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
+            "from this paper")
+    work = paths.staging / sid
+    if work.exists():
+        shutil.rmtree(work)
+    write_json(work / "meta.json", meta)
+
+    cr = None
+    if ex.decision == "replicate":
+        rec["stage"] = "code"
+        cr = coder.run(meta, ex.notes_for_coder, llm, work, validator)
+        rec.update(code_attempts=cr.attempts, first_try_pass=cr.first_try_passed)
+        if not cr.passed:
+            rec.update(outcome="failed", reason=cr.reason)
+            keep_failed(paths, work, meta, cr.reason, cr.report, review_note(meta, cand, rec, ex, cr))
+            return rec
+
+    rec["stage"] = "gate"
+    dest = paths.strategies / sid
+    if dest.exists():  # taken_ids() prevents this; never overwrite a library folder
+        rec.update(outcome="failed", reason=f"strategies/{sid} already exists")
+        shutil.rmtree(work, ignore_errors=True)
+        return rec
+    shutil.copytree(work, dest)
+    ok, detail = gate(paths, sid, ex.decision == "replicate")
+    if not ok:
+        shutil.rmtree(dest, ignore_errors=True)
+        reason = f"publish gate failed: {detail}"
+        rec.update(outcome="failed", reason=reason[:1000])
+        keep_failed(paths, work, meta, reason, cr.report if cr else None, review_note(meta, cand, rec, ex, cr))
+        return rec
+    shutil.rmtree(work, ignore_errors=True)
+    rec.update(stage="done", outcome="published" if ex.decision == "replicate" else "not_replicable",
+               reason=ex.reason)
+    write_text(paths.review / f"{sid}.md", review_note(meta, cand, rec, ex, cr))
+    return rec
+
+
+# --------------------------------------------------------------------------- #
+# after the batch
+# --------------------------------------------------------------------------- #
+def rebuild_results(paths: Paths, log: Log = print) -> bool:
+    """``run.py`` (rewrites results/) and ``npm run fixtures`` (site/fixtures). Returns True if both ran."""
+    proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=settings.GATE_TIMEOUT_S, env=safe_env())
+    log(f"run.py exited {proc.returncode}")
+    if proc.returncode != 0:
+        log(_tail(proc.stdout + proc.stderr, 800))
+    npm = shutil.which("npm")
+    if npm is None:
+        log("npm not found: run `cd site; npm run fixtures` before committing (CI checks the fixtures)")
+        return False
+    fx = subprocess.run([npm, "run", "fixtures"], cwd=str(paths.root / "site"), capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", timeout=600, env=safe_env())
+    log(f"npm run fixtures exited {fx.returncode}")
+    return proc.returncode == 0 and fx.returncode == 0
+
+
+def git_commit(paths: Paths, added: list[str], log: Log = print) -> bool:
+    """Commit the pipeline's outputs (never ledger/). Returns True if a commit was made."""
+    targets = ["strategies", "results", "site/fixtures", "pipeline/queue", "pipeline/review"]
+    subprocess.run(["git", "add", "-A", "--", *targets], cwd=str(paths.root), check=True)
+    staged = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(paths.root))
+    if staged.returncode == 0:
+        log("nothing to commit")
+        return False
+    msg = f"pipeline: {', '.join(added)}" if added else "pipeline: queue update"
+    subprocess.run(["git", "commit", "-m", msg], cwd=str(paths.root), check=True)
+    log(f"committed: {msg}")
+    return True
+
+
+def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = settings.DAILY_LIMIT,
+              keys: list[str] | None = None, publish: bool = True, commit: bool = False,
+              today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
+              allow_abstract: bool = False, **stage_overrides) -> list[dict]:
+    """Process candidates until ``limit`` of them reached Claude. Returns their runs.jsonl records.
+
+    Candidates skipped for lack of open full text (``no_text``) do not count toward ``limit``;
+    at most settings.MAX_SKIPS_PER_RUN are skipped per run.
+    """
+    paths = paths or Paths.default()
+    today = today or date.today()
+    llm = llm or ClaudeCLI(model=model)
+    queue = pending(paths, keys)
+    if not queue:
+        log("queue is empty: run `python -m pipeline discover` (or `--backfill`) first")
+    records = []
+    used = skipped = 0
+    for cand in queue:
+        if used >= limit or skipped >= settings.MAX_SKIPS_PER_RUN:
+            break
+        log(f"[{used + 1}/{limit}] {cand['key']}: {cand.get('title', '')[:90]}")
+        try:
+            rec = process_one(cand, llm, paths, today, model=model, log=log, allow_abstract=allow_abstract,
+                              **stage_overrides)
+        except LLMError as exc:
+            rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
+                   "outcome": "error", "stage": "llm", "id": None, "reason": str(exc)[:800]}
+            append_jsonl(paths.runs, [rec])
+            records.append(rec)
+            log(f"  STOP: {exc}")
+            break
+        except Exception as exc:  # a pipeline bug must not lose the other candidates
+            rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
+                   "outcome": "error", "stage": "crash", "id": None,
+                   "reason": f"{type(exc).__name__}: {exc} | {traceback.format_exc(limit=3)}"[:1500]}
+        finally:
+            shutil.rmtree(paths.staging, ignore_errors=True)
+        append_jsonl(paths.runs, [rec])
+        records.append(rec)
+        if rec["outcome"] == "no_text":
+            skipped += 1
+        else:
+            used += 1
+        log(f"  -> {rec['outcome']}{' ' + rec['id'] if rec.get('id') else ''}: {str(rec.get('reason', ''))[:200]}")
+    if skipped:
+        log(f"skipped {skipped} paper(s) without open full text (no Claude calls)")
+    added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable")]
+    if added and publish:
+        rebuild_results(paths, log)
+    if commit:
+        git_commit(paths, added, log)
+    return records

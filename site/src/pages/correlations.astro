@@ -1,0 +1,105 @@
+---
+/**
+ * Correlations: heatmap of daily-return correlations between active strategies, as a plain
+ * HTML table, plus the clusters from results/correlation.json.
+ * Cell shading: positive = blue at opacity |corr|; negative = grey at opacity |corr|.
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex, loadCorrelation } from '../lib/data';
+import { num } from '../lib/format';
+
+const index = loadIndex();
+const corr = loadCorrelation();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const nameOf = (id: string) => index.strategies.find((s) => s.id === id)?.name ?? id;
+const isBench = (id: string) => index.strategies.find((s) => s.id === id)?.is_benchmark ?? false;
+const threshold = corr?.threshold ?? index.config?.cluster_threshold ?? null;
+
+/** WCAG relative luminance of an sRGB colour (0-255 channels). */
+function luminance(rgb: number[]): number {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Background `rgb` at opacity `alpha` over the white page, with whichever text colour
+ * (white or black) contrasts more with the blended colour. For any background the better
+ * of the two reaches at least 4.58:1, so every cell meets WCAG AA for normal text.
+ */
+function shade(rgb: number[], alpha: number): string {
+  const mixed = rgb.map((c) => 255 + (c - 255) * alpha);
+  const L = luminance(mixed);
+  const text = 1.05 / (L + 0.05) > (L + 0.05) / 0.05 ? '#fff' : '#000';
+  return `background: rgba(${rgb.join(', ')}, ${alpha.toFixed(3)}); color: ${text}`;
+}
+
+function cellStyle(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return '';
+  const a = Math.min(Math.abs(v), 1);
+  return v >= 0 ? shade([31, 58, 147], a) : shade([0, 0, 0], a * 0.45);
+}
+const clusters = corr?.clusters ?? [];
+const nStrategies = corr?.ids.length ?? 0;
+---
+<Base title="Correlations" nav="correlations" description="How correlated the strategies' daily returns are, and how many distinct bets they make.">
+  <h1>Correlations</h1>
+  <p class="lede">
+    Many published strategies are the same bet in different clothes. This table shows the
+    correlation of daily net returns since {index.oos_start} between every active strategy,
+    including the benchmarks.
+  </p>
+  {corr ? (
+    <>
+      <p class="muted small">
+        Pearson correlation on days where both strategies have a return. Blue cells are positive
+        (darker = closer to +1); grey cells are negative. Hover a column number for its name.
+      </p>
+      <div class="table-wrap">
+        <table class="heat">
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              {corr.ids.map((id, j) => <th class="col n" title={corr.names[j] ?? nameOf(id)} scope="col">{j + 1}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {corr.ids.map((id, i) => (
+              <tr>
+                <th scope="row">
+                  <span class="mono muted">{i + 1}.</span>{' '}
+                  <a href={`${base}/strategies/${id}/`} style={isBench(id) ? 'font-style:italic;color:var(--ink)' : ''}>{corr.names[i] ?? nameOf(id)}</a>
+                </th>
+                {corr.matrix[i].map((v, j) => (
+                  <td class="cell" style={cellStyle(v)} title={`${corr.names[i]} vs ${corr.names[j]}: ${num(v)}`}>{num(v)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Distinct bets</h2>
+      <p class="prose">
+        <strong>{nStrategies} strategies form {clusters.length} distinct {clusters.length === 1 ? 'bet' : 'bets'}.</strong>{' '}
+        Strategies are grouped by average-linkage clustering on the distance 1 − correlation; two
+        groups merge while their average correlation is above {num(threshold)}.
+        Strategies in the same group tend to win and lose together.
+      </p>
+      <ol class="prose">
+        {clusters.map((c) => (
+          <li>
+            {c.members.map((m, k) => (
+              <>{k > 0 && '; '}<a href={`${base}/strategies/${m}/`}>{nameOf(m)}</a></>
+            ))}
+          </li>
+        ))}
+      </ol>
+      <p class="small muted">Method: {corr.method}.</p>
+    </>
+  ) : (
+    <p class="muted">results/correlation.json was not found when the site was built.</p>
+  )}
+</Base>

@@ -1,0 +1,248 @@
+"""Append-only live track record (CLAUDE.md rule 3).
+
+Files (format in docs/RESULTS_FORMAT.md, "ledger/" section)
+-----------------------------------------------------------
+* ``ledger/registry.json``::
+
+      {"<id>": {"live_start": "YYYY-MM-DD",
+                "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD",
+                              "settings": {"cost_bps": 5.0, "exec_lag": 1,
+                                           "borrow_spread_bps": 50.0, "risk_free_ticker": "^IRX"}}]}}
+
+  ``settings`` (see :func:`version_settings`) are the engine settings that move
+  live returns besides strategy.py. Entries written before it existed have no
+  ``settings`` and are compared on ``code_hash`` only.
+
+* ``ledger/<id>.csv`` with columns ``date,version,ret,cost,nav,weights``.
+  ``weights`` is a JSON object of post-trade holdings at that day's close.
+
+How tracking works (see :func:`track_strategy`, called by track.py after the close)
+-----------------------------------------------------------------------------------
+1. First time a strategy is seen: register it with ``live_start`` = the last
+   completed session, version 1, and create its CSV with only a header. No row
+   is written for live_start itself; NAV is 1.0 at its close, holding the
+   portfolio the backtest holds at that close.
+2. Same version as last time: rows are simulated forward **from the last
+   recorded holdings** (never re-derived from a fresh backtest), for every
+   session after the last row. The code was frozen before those prices existed,
+   so filling a missed day (an outage) with it is not a backfill.
+3. strategy.py's hash or the settings changed: the new code cannot be credited
+   with any session that has already closed. So
+   * the old version is closed: the unrecorded sessions up to today are
+     appended under the OLD version, holding the last recorded portfolio
+     with no trades (its code is gone, so its own trades cannot be replayed);
+   * the new version starts at the NEXT session (``from`` = first session after
+     today). Like the backtest, it makes a forced initial decision at today's
+     close, executed at the close of ``from``, and pays the cost of moving from
+     the recorded holdings to its target.
+
+This module only ever opens CSVs in append mode. Rows are never rewritten.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from engine import backtest as bt
+from engine import config
+from engine.calendar import next_session
+from engine.data import MarketData
+from engine.interface import BaseStrategy
+
+COLUMNS = ["date", "version", "ret", "cost", "nav", "weights"]
+
+
+def registry_path(ledger_dir: Path = config.LEDGER_DIR) -> Path:
+    return Path(ledger_dir) / "registry.json"
+
+
+def csv_path(ledger_dir: Path, sid: str) -> Path:
+    return Path(ledger_dir) / f"{sid}.csv"
+
+
+def version_settings(cost_bps: float) -> dict:
+    """Settings besides strategy.py that change live returns. A change starts a new version."""
+    return {"cost_bps": float(cost_bps), "exec_lag": int(config.EXEC_LAG),
+            "borrow_spread_bps": float(config.BORROW_SPREAD_BPS), "risk_free_ticker": config.RISK_FREE_TICKER}
+
+
+def read_registry(ledger_dir: Path = config.LEDGER_DIR) -> dict:
+    """The registry dict ({} if the file does not exist yet)."""
+    p = registry_path(ledger_dir)
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def write_registry(registry: dict, ledger_dir: Path = config.LEDGER_DIR) -> None:
+    """Write registry.json (ids sorted, 2-space indent, LF line endings).
+
+    Version entries keep their field order: version, code_hash, from, settings.
+    """
+    Path(ledger_dir).mkdir(parents=True, exist_ok=True)
+    keys = ("version", "code_hash", "from", "settings")
+    ordered = {sid: {"live_start": e["live_start"],
+                     "versions": [{k: v[k] for k in keys if k in v} for v in e["versions"]]}
+               for sid, e in sorted(registry.items())}
+    text = json.dumps(ordered, indent=2) + "\n"
+    with open(registry_path(ledger_dir), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def read_rows(ledger_dir: Path, sid: str) -> pd.DataFrame:
+    """Ledger rows for one strategy, indexed by date (empty frame if none)."""
+    p = csv_path(ledger_dir, sid)
+    if not p.exists():
+        return pd.DataFrame(columns=COLUMNS[1:], index=pd.DatetimeIndex([], name="date"))
+    df = pd.read_csv(p, dtype={"weights": str})
+    df["date"] = pd.to_datetime(df["date"])
+    return df.set_index("date")
+
+
+def last_weights(rows: pd.DataFrame) -> dict[str, float]:
+    """Post-trade holdings recorded on the last row ({} if there are no rows)."""
+    return {t: float(x) for t, x in json.loads(rows["weights"].iloc[-1]).items()} if len(rows) else {}
+
+
+def held_tickers(ledger_dir: Path = config.LEDGER_DIR) -> list[str]:
+    """Tickers in the last recorded holdings of every registered strategy.
+
+    track.py loads their prices too, so a ticker dropped from a strategy's
+    universe can still be valued (and sold) on the next live session.
+    """
+    out: set[str] = set()
+    for sid in read_registry(ledger_dir):
+        out.update(last_weights(read_rows(ledger_dir, sid)))
+    return sorted(out)
+
+
+def version_on(reg_entry: dict, date: pd.Timestamp) -> int:
+    """Version in force on ``date``: the latest version whose ``from`` <= date."""
+    v = reg_entry["versions"][0]["version"]
+    for ver in reg_entry["versions"]:
+        if pd.Timestamp(ver["from"]) <= pd.Timestamp(date):
+            v = ver["version"]
+    return int(v)
+
+
+def _fmt(x: float) -> str:
+    return f"{float(x):.12g}"
+
+
+def _weights_json(columns: list[str], h: np.ndarray) -> str:
+    w = {t: float(f"{x:.10g}") for t, x in zip(columns, h) if abs(x) > 1e-10}
+    return json.dumps(w, sort_keys=True, separators=(",", ":"))
+
+
+def _append(ledger_dir: Path, sid: str, rows: list[list[str]]) -> None:
+    """Append rows (writing the header first if the file is new). Append mode only."""
+    p = csv_path(ledger_dir, sid)
+    Path(ledger_dir).mkdir(parents=True, exist_ok=True)
+    new = not p.exists()
+    with open(p, "a", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        if new:
+            w.writerow(COLUMNS)
+        w.writerows(rows)
+
+
+def _rows(path: bt.SimPath, index: pd.DatetimeIndex, start: int, version: int, nav: float) -> list[list[str]]:
+    """CSV rows for every simulated session after ``start``, NAV chained from ``nav``."""
+    out = []
+    for i in range(start + 1, len(index)):
+        r = path.gross[i] - path.cost[i]
+        nav *= 1.0 + r
+        out.append([f"{index[i]:%Y-%m-%d}", str(version), _fmt(r), _fmt(path.cost[i]), _fmt(nav),
+                    _weights_json(path.columns, path.holdings[i])])
+    return out
+
+
+def _what_changed(latest: dict, code_hash: str, settings: dict) -> str:
+    parts = ["code"] if latest["code_hash"] != code_hash else []
+    old = latest.get("settings") or {}
+    parts += [f"{k} {old.get(k)} -> {v}" for k, v in settings.items() if k in old and old[k] != v]
+    return ", ".join(parts)
+
+
+def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrategy, market: MarketData,
+                   cost_bps: float, result: bt.BacktestResult,
+                   ledger_dir: Path = config.LEDGER_DIR) -> tuple[int, str]:
+    """Register / version / append one strategy (rules in the module docstring).
+
+    Mutates ``registry`` in place (the caller writes it back) only after every
+    row has been computed, so a StrategyError leaves both registry and CSV as
+    they were.
+
+    Args:
+        registry: the dict from read_registry.
+        sid: strategy id.
+        code_hash: hash of the current strategy.py (engine.loader.code_hash).
+        strategy: an instance of the current Strategy class (already validated).
+        market: current market data; ``market.end`` is the last completed session.
+        cost_bps: effective cost for this strategy (meta.cost_bps or the default).
+        result: the backtest of the current code on ``market`` (used only for the
+            starting portfolio of a version-1 ledger that has no rows yet).
+
+    Returns (number of rows appended, human-readable note).
+    """
+    end = pd.Timestamp(market.end)
+    settings = version_settings(cost_bps)
+    if sid not in registry:
+        start = f"{end:%Y-%m-%d}"
+        registry[sid] = {"live_start": start,
+                         "versions": [{"version": 1, "code_hash": code_hash, "from": start, "settings": settings}]}
+        _append(ledger_dir, sid, [])
+        return 0, f"registered, live from {start} (first row after that session)"
+
+    entry = registry[sid]
+    rows = read_rows(ledger_dir, sid)
+    if not csv_path(ledger_dir, sid).exists():
+        _append(ledger_dir, sid, [])
+    last_date = rows.index.max() if len(rows) else pd.Timestamp(entry["live_start"])
+    nav = float(rows["nav"].iloc[-1]) if len(rows) else 1.0
+    latest = entry["versions"][-1]
+    version = int(latest["version"])
+    index = market.prices.index
+    start = int(index.get_loc(last_date)) if last_date <= end else None
+    held = last_weights(rows)
+
+    changed = _what_changed(latest, code_hash, settings)
+    if changed:
+        # Close the old version: hold its last recorded portfolio, no trades, through today.
+        out = []
+        if start is not None:
+            cols = sorted(held)
+            path = bt.simulate(market, cols, start, [held[t] for t in cols], cost_bps)
+            out = _rows(path, index, start, version, nav)
+        new_from = next_session(max(last_date, end))
+        entry["versions"].append({"version": version + 1, "code_hash": code_hash,
+                                  "from": f"{new_from:%Y-%m-%d}", "settings": settings})
+        if out:
+            _append(ledger_dir, sid, out)
+        return len(out), (f"changed ({changed}): version {version + 1} from {new_from:%Y-%m-%d}; appended "
+                          f"{len(out)} row(s) under version {version} (held, no trades)")
+
+    if start is None or start == len(index) - 1:
+        return 0, "appended 0 row(s)"
+    universe = list(strategy.universe)
+    cols = universe + sorted(set(held) - set(universe))
+    if len(rows):
+        h0 = [held.get(t, 0.0) for t in cols]
+    elif version == 1:  # first live session: start from the backtest's portfolio at live_start
+        h0 = result.holdings.loc[last_date].reindex(cols).fillna(0.0).tolist()
+    else:               # the code changed before any row was written: start in cash
+        h0 = [0.0] * len(cols)
+    # Decisions whose orders execute after `start`; for a new version, none before its
+    # forced initial decision at the session before `from`.
+    first = max(0, start - config.EXEC_LAG + 1)
+    forced = int(index.searchsorted(pd.Timestamp(latest["from"]))) - 1 if version > 1 else -1
+    flags = bt.rebalance_flags(market, strategy.rebalance)
+    decide = {i for i in range(max(first, forced), len(index)) if flags[i]}
+    if forced >= first:
+        decide.add(forced)
+    path = bt.simulate(market, cols, start, h0, cost_bps, decide, strategy)
+    out = _rows(path, index, start, version, nav)
+    _append(ledger_dir, sid, out)
+    return len(out), f"appended {len(out)} row(s)"

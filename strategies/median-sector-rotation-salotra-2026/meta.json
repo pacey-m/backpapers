@@ -1,0 +1,91 @@
+{
+  "id": "median-sector-rotation-salotra-2026",
+  "name": "Median-Performer Sector Rotation with Quarterly Rebalancing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs: materials, energy, financials, industrials, technology, consumer staples, utilities, health care and consumer discretionary. They stand in for the paper's seven sector portfolios built from TSX 60 constituents.",
+  "rebalance": "M",
+  "summary": "At each calendar quarter-end, rank nine US sector ETFs by trailing six-month return and hold the three middle-ranked sectors in equal weight until the next quarter-end.",
+  "rationale": "The paper argues that the extremes of the sector ranking are the riskiest places to be. Sectors that have run up the most are often stretched and prone to sharp reversals. Sectors that have fallen the most may be suffering lasting structural damage rather than a temporary setback. Holding the sectors in the middle of the ranking skips both tails, so the portfolio avoids crash-prone momentum leaders and value traps.\n\nThe authors read the result as evidence of mean reversion in sector returns at horizons of six to twelve months. They also note that equal-weighting the chosen sectors at each rebalance trims recent gains and adds to laggards, which supports that mechanism. This was the best of 72 variants they tested, so selection bias is a real concern. That makes an independent test on a different market and period useful.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. The strategy is called on the last session of every month. It is long-only and fully invested, with no cash except in the no-data case below.",
+    "Month-end closes: group the available history of adjusted closes by calendar month and take the close of the last session in each month. The current call date is the current month's month-end.",
+    "Selection date q: the most recent month-end at or before the current date that falls in March, June, September or December. If the current date is a quarter-end, then q is the current date.",
+    "Signal at q: for each ETF, compute the six-month return as its close at q divided by its month-end close six calendar months earlier, minus 1. For example, for q at end of June, the base is the end-of-December close. No month is skipped.",
+    "Ranking: sort the nine ETFs by six-month return from highest to lowest. Break exact ties alphabetically by ticker. Select the ETFs ranked 4th, 5th and 6th, which are the three middle performers.",
+    "If the current date equals q (a quarter-end call), return weight 1/3 for each of the three selected ETFs and 0 for the other six.",
+    "If the current date is not a quarter-end (the two intermediate month-ends of each quarter), keep the same three ETFs selected at q and let them drift as buy-and-hold. Let b be the first session after q, when the engine executed the quarter-end trades. For each selected ETF i, compute g_i = close_i(current date) / close_i(b). Set weight_i = g_i / (sum of g_j over the three selected ETFs). All other ETFs get weight 0. This means no rebalancing trades between quarter-ends.",
+    "If any of the nine ETFs lacks a valid close at q or at the month-end six months before q, return all-zero weights for that call (all capital in T-bills)."
+  ],
+  "paper": {
+    "title": "Sector Rotation Strategies in the TSX 60: A Comprehensive Analysis of Risk-Adjusted Returns, Machine Learning Applications, and Out-of-Sample Validation (2000–2025)",
+    "authors": [
+      "Gourav Salotra",
+      "Eugene Pinsky"
+    ],
+    "year": 2026,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "19(1)",
+    "pages": "70",
+    "doi": "10.3390/jrfm19010070",
+    "url": "https://doi.org/10.3390/jrfm19010070",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-01",
+    "sample_start": 2000,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Different market: the paper rotates among sectors of the Canadian TSX 60. This test uses US Select Sector SPDR ETFs. Canadian sector ETFs listed in Toronto were not used: they trade on a non-NYSE holiday calendar, are priced in CAD, and do not match the paper's custom sector scheme.",
+      "Nine GICS sectors replace the paper's seven custom sectors (Banking and Finance, Manufacturing, Mining and Resources, Other, Services, Utilities, Wholesale and Retail). The middle three are therefore ranks 4-6 of 9 rather than ranks 3-5 of 7.",
+      "Each sector ETF is cap-weighted internally. The paper builds each sector from equal-weighted TSX 60 stocks, using a point-in-time, survivorship-free constituent list from WRDS.",
+      "The number of selected sectors (three) is taken from the paper's robustness discussion, which refers to a three-sector baseline. The methodology section does not state it explicitly.",
+      "The six-month return uses month-end adjusted ETF closes with no skip month. The paper's exact return-window convention is not stated.",
+      "Quarterly rebalancing is done at calendar quarter-ends through monthly engine calls, with buy-and-hold drift in between. Trades execute at the next session's close.",
+      "The paper's headline figures are gross of transaction costs and use a fixed 2% risk-free rate. This backtest charges 5 bps per unit traded and credits cash with the actual T-bill rate.",
+      "The sample starts in 2018 rather than 2000."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY",
+      "3-month T-bill yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-11-30",
+  "tags": [
+    "sector rotation",
+    "median selection",
+    "mean reversion",
+    "quarterly rebalancing",
+    "TSX 60",
+    "sector ETFs"
+  ]
+}

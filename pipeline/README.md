@@ -1,0 +1,133 @@
+# Milestone 2: AI paper ingestion
+
+The pipeline finds new papers, has Claude turn each one into a `strategies/<id>/` folder (`meta.json` + `strategy.py`, or a `not_replicable` `meta.json` on its own), checks the result with the same validation gate `run.py` uses, and publishes it. Everything downstream already exists: `run.py` backtests and publishes the strategy, and the next `track.py` run starts its live record.
+
+## Quick start (Windows PowerShell, from the repo root)
+
+```
+.\.venv\Scripts\python -m pipeline doctor           # check the setup (Claude program, pypdf, npm, queue)
+.\.venv\Scripts\python -m pipeline doctor --live    # ...and send one tiny test message to Claude
+.\.venv\Scripts\python -m pipeline process --limit 1   # process the best paper in the queue
+.\.venv\Scripts\python -m pipeline status           # funnel: how many papers reached each stage
+```
+
+Other commands:
+
+```
+python -m pipeline discover               # daily: newest arXiv q-fin papers + recent OpenAlex works (no AI)
+python -m pipeline discover --backfill    # once: most-cited OpenAlex works since 2010 (no AI)
+python -m pipeline discover --dry-run     # fetch and filter, write nothing
+python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
+python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
+python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
+python -m pipeline review <id> --match yes|no [--note "..."]   # record your check of an AI strategy
+python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN secret for GitHub Actions
+```
+
+`process` uses the [Claude Code](https://code.claude.com/docs/en/setup) command-line program, logged in with your Claude subscription. It finds `claude` on the PATH or, if that fails, the copy bundled with the Claude Code extension for VS Code. Run `claude` once to log in if `doctor --live` says you are not logged in.
+
+## Flow
+
+```
+discover (no AI) ──► queue/candidates.jsonl ──► fetch open full text (in memory)
+                                                    │
+                                    extract (Claude) ──► meta.json draft ──► schema + ticker-history checks
+                                                    │                         (up to 2 repair rounds)
+                      reject ◄──────────────────────┤
+          not_replicable: meta.json only ◄──────────┤ replicate
+                                                    ▼
+                                      code (Claude) ──► pipeline/staging/<id>/strategy.py
+                                                    │
+                engine.validate (child process) ◄───┘  (up to 3 repair rounds, failed check details fed back)
+                                                    │
+                    pass ──► copy to strategies/<id>/ ──► gate: run.py --only <id> (exit 0) + meta/strategy tests
+                                                    │
+                                 gate passes ──► run.py (rewrites results/) + npm run fixtures ──► commit
+                fail at code or gate ──► pipeline/review/failed/<id>/ (status "failed" + status_reason), kept for review
+```
+
+The next `track.py` run (daily CI) registers each new strategy in `ledger/registry.json` and starts its live record. The pipeline never writes `ledger/`.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `pipeline/__main__.py` | the command line above |
+| `pipeline/settings.py` | every pipeline setting (model, limits, sources, timeouts). Engine settings stay in `engine/config.py`. |
+| `pipeline/discover.py` | stage 1: arXiv + OpenAlex, dedupe, keyword filter, replicability guess, ranking |
+| `pipeline/fulltext.py` | open full text, read in memory: arXiv HTML, arXiv PDF, then the open-access PDF OpenAlex lists |
+| `pipeline/llm.py` | calls `claude -p` (no tools, empty working folder, prompt on stdin) and reads its answers |
+| `pipeline/extract.py` | stage 2: paper -> `meta.json` draft, forced fields, schema and ticker checks, repairs |
+| `pipeline/coder.py` | stage 3: `meta.json` -> `strategy.py`, validation in a child process, repairs |
+| `pipeline/process.py` | stages 2-4 for a batch: gate, review notes, failed folders, results rebuild, commit |
+| `pipeline/metrics.py` | the funnel printed by `status` |
+| `pipeline/prompts/extract.md`, `code.md` | the instructions Claude gets (the paper and the draft are added by the code) |
+| `pipeline/queue/seen.jsonl` | every paper discover looked at, kept or not (dedupe memory). Committed. |
+| `pipeline/queue/candidates.jsonl` | the work queue: papers that passed the filter, with a `priority`. Committed. |
+| `pipeline/queue/runs.jsonl` | one record per processing attempt: outcome, stage, repairs used. Committed. |
+| `pipeline/queue/human_reviews.jsonl` | your verdicts from `python -m pipeline review`. Committed. |
+| `pipeline/review/<id>.md` | review note and checklist for every strategy the pipeline added |
+| `pipeline/review/failed/<id>/` | a failed attempt: meta.json (status `failed`), the last strategy.py, validation.json, REVIEW.md |
+| `pipeline/staging/` | work folder for the candidate in progress (gitignored, emptied after each one) |
+
+All queue files are append-only JSON Lines. To retry a paper, run `process --key <key>`: the newest record in `runs.jsonl` counts.
+
+## Stages
+
+1. **Discover** (no AI, so it uses no Claude quota)
+   - arXiv API: categories `q-fin.PM`, `q-fin.TR`, `q-fin.ST`, `q-fin.CP`, `q-fin.GN`, newest 200 submissions.
+   - OpenAlex API (free, no key needed): works in the Finance subfield (journals and SSRN-indexed working papers) found by a dozen title-and-abstract searches (`settings.OPENALEX_QUERIES`). Used for metadata only; **SSRN is never scraped or fetched**. Without a key, OpenAlex gives each IP address a small shared daily budget (about 100 requests); a daily run uses about 12, the backfill about 24. A free key (`OPENALEX_API_KEY`) raises that.
+   - Dedupe against `strategies/*/meta.json`, `seen.jsonl` and `candidates.jsonl` by DOI, arXiv id (arXiv DOIs included) and normalised title.
+   - Cheap filter on title + abstract: keep papers that mention a tradable rule (strategy, portfolio, anomaly, predict, momentum, carry, timing, allocation...), drop pure theory and option-pricing maths.
+   - Replicability guess: `likely_free` (ETFs, indices, futures, FX, bonds, macro...), `likely_not_free` (CRSP/Compustat, single stocks, intraday, text, options data...), else `unknown`. All three are queued (`settings.QUEUE_NOT_FREE`, `PROCESS_REPLICABILITY`): Claude can often test a `likely_not_free` idea with ETF proxies. `discover --requeue-skipped` queues papers that an earlier setting held back (it fetches them again, since `seen.jsonl` keeps no abstracts).
+   - Ranking (`priority`): likely_free first, then unknown, then likely_not_free; within those, trading-rule words in the title, keyword and free-data hits, open full text and citations; papers built on ML training pipelines (deep learning, LLMs, reinforcement learning...) are ranked down because the engine only allows deterministic numpy/pandas code.
+2. **Extract** (Claude, `prompts/extract.md`)
+   - **Volume first**: few strategies survive out of sample, so the prompt asks Claude to derive a testable strategy whenever one can be derived. Unstated details get the most standard choice from the literature, other instruments get the closest ETF proxies, and every assumption goes into the rules and `replication.deviations` with an honest `replication.confidence`. `not_replicable` is only for ideas whose core signal needs data no free daily price series can provide.
+   - Input: the abstract plus the full text when it is openly available (arXiv HTML or PDF, or an open-access PDF), read in memory and never stored. Papers without open full text are processed from the abstract (confidence `low`, with the deviation "Implemented from the abstract only"). `settings.REQUIRE_FULL_TEXT = True` skips them instead (outcome `no_text`, no Claude call).
+   - Claude answers `{decision, reason, meta, notes_for_coder, reported, other_strategies}` with decision `replicate`, `not_replicable` or `reject` (not a trading strategy: nothing is added).
+   - **Several strategies in one paper**: `other_strategies` lists the paper's other distinct strategies (different signals, not parameter tweaks). Each is queued as its own candidate (`<key>#<name>`, up to `MAX_VARIANTS_PER_PAPER` = 3) and becomes its own library entry.
+   - The code then forces what the AI must not decide: `origin: "ai-generated"`, `verified: false`, `paper.citation_verified: false`, `added`, and title, authors, DOI, arXiv id and URL from the discovery record. Ids that are taken get a `-2` suffix.
+   - Checks: `schemas/meta.schema.json` (the same check as run.py), non-empty rules and instruments, and for an active strategy every ticker must have Yahoo prices from `settings.TICKER_HISTORY_FROM` (2016-06-01) and still trade. Problems go back to Claude for up to 2 repairs.
+3. **Code** (Claude, `prompts/code.md`)
+   - Input: `engine/interface.py`, the validator rules (copied from `docs/ADDING_A_STRATEGY.md` section 3), the draft `meta.json` and two hand-written strategies as examples.
+   - Output: `strategy.py` implementing `meta.rules` exactly, or `IMPOSSIBLE: <reason>`.
+   - Validation: `python -m engine.validate pipeline/staging/<id> --json` in a child process with a timeout and without secrets in its environment. On failure, the failing check `detail` strings (not the `skipped` ones) go back to Claude for up to 3 repair rounds; after that the attempt is marked `failed`.
+4. **Publish**
+   - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass. On failure the folder is moved to `pipeline/review/failed/<id>/`.
+   - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
+   - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
+5. **Backfill**: `discover --backfill` seeds the queue with the most-cited OpenAlex works since 2010 (two pages per query). `process` then takes the best `DAILY_LIMIT` (10) per run and stops cleanly at the subscription's usage limit.
+
+## Validating a candidate
+
+The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder, runs every check and returns the report `{"passed": bool, "checks": [{"name", "passed", "detail"}]}`. It never raises: an unreadable meta.json or strategy.py, or a market-data download error, becomes a failed check. Market data is downloaded (and cached) only when the static and interface checks pass. From a shell: `python -m engine.validate strategies/<id> [--json]` (exit code 0 if every check passed, else 1).
+
+- A `not_replicable` meta.json gets a report with only `meta_schema`.
+- A ticker that fails to download is dropped with a warning, and the strategy fails `data_coverage`.
+- Checks that could not run because an earlier one failed have a detail starting with `skipped`. They are not fed back; fix the first failure.
+
+## Where this differs from the original spec
+
+- **Reported paper statistics are not written to `meta.json`.** The site treats `paper.reported` as checked (CLAUDE.md rule 6), so figures the AI finds go into the review note (`pipeline/review/<id>.md`) with the table or page it cites. Copy them into `meta.json` after checking them in the paper. `settings.ALLOW_AI_REPORTED_STATS = True` writes them straight to `meta.json`, prefixed "AI-extracted, not yet checked by a person".
+- **Failed attempts stay out of `strategies/`.** The test suite (and so the daily job) imports every `strategy.py` in `strategies/`, so a failed attempt goes to `pipeline/review/failed/<id>/` with `status: "failed"` and the reason instead.
+- **The publish gate also runs the tests** that the daily job runs, so a new strategy cannot break it.
+- **Ticker history is checked before any code is written**, which saves a coding call when an ETF launched too late.
+- **Volume over caution**: abstract-only and `likely_not_free` papers are processed, and a paper with several distinct strategies yields several entries (see Extract). Low-confidence tests are labelled as such on the site.
+- **In sample vs out of sample is split at the paper's publication** (`paper.year`), so the extract step may move `paper.year` later than the discovery record (journal after preprint) but never earlier.
+
+## Running Claude for free (personal use)
+
+- Locally: the Claude Code CLI logged in with your Pro subscription. `pipeline/llm.py` runs `claude -p --output-format json --no-session-persistence --disallowedTools "*" --strict-mcp-config --max-turns 3 --system-prompt-file <file> --model <model>` with the prompt on stdin, in an empty temporary folder. No API key is needed.
+- In CI: `.github/workflows/pipeline.yml` installs the CLI with npm and authenticates with the `CLAUDE_CODE_OAUTH_TOKEN` repo secret (generate it on your computer with `claude setup-token`). This uses your Pro subscription, which suits personal use. Switch to an API key if the site becomes a product.
+- Model: `settings.MODEL` (`claude-opus-5-5`), or `--model` / the `BACKPAPERS_MODEL` environment variable.
+- Throughput is capped by Pro usage limits: expect a few papers a day. A paper takes 1 to 3 extract calls and 1 to 4 code calls. When Claude reports an error (for example a usage limit), the batch stops and the paper stays queued (`errors (will be retried)` in `status`); after 3 errors a paper is skipped.
+
+## Safety
+
+- `validate.py` checks imports and calls with an AST scan, but **it is not a security sandbox**. Generated code is only imported by child processes (validation, gate, run.py) that get no secrets in their environment (`settings.SECRET_ENV_VARS`) and have timeouts. Still, run the pipeline in CI or a throwaway environment where you can; locally, it runs code an AI wrote on your computer.
+- Claude itself runs with every tool disabled, so it can only answer in text: it cannot read files, run commands or browse.
+- AI-generated strategies are always labelled "AI-generated" and "unverified" on the site until a person sets `verified: true` (CLAUDE.md rule 4). The review note has a checklist; record the verdict with `python -m pipeline review <id> --match yes|no`.
+
+## Metrics to track
+
+`python -m pipeline status` prints the share of candidates that reach each stage, the validation pass rate on the first attempt and after repairs, and how often a human review found that the code does not match the paper. If the success rate is low, improve the prompts in `pipeline/prompts/` before automating further (enable the daily schedule in `pipeline.yml`).

@@ -1,0 +1,107 @@
+{
+  "id": "same-weekday-seasonality-long-2020",
+  "name": "Cross-Sectional Same-Weekday Seasonality (ETF proxy of a crypto study)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWC",
+    "EWA",
+    "EWZ",
+    "EWH",
+    "EWY",
+    "EWT",
+    "EWS",
+    "EWW"
+  ],
+  "instrument_description": "Twenty US-listed equity ETFs: the nine original Select Sector SPDRs and eleven iShares single-country funds (Japan, Germany, UK, Canada, Australia, Brazil, Hong Kong, South Korea, Taiwan, Singapore, Mexico). They stand in for the paper's cross-section of 151 cryptocurrencies.",
+  "rebalance": "D",
+  "summary": "Each day, go long the ETFs with the highest average past return on the weekday being traded and short those with the lowest, betting that relative weekday patterns repeat.",
+  "rationale": "The paper reports that, among cryptocurrencies, assets that historically did well on a given day of the week keep doing better than their peers on that same weekday. Recurring calendar patterns in who trades and when could produce this. Examples are retail attention cycles, regional trading sessions, weekly flows and settlement or expiry schedules. These forces push some assets up or down on particular days more than others, again and again.\n\nThe idea extends the return-seasonality literature for stocks, where an asset's past returns in the same calendar period (month or weekday) predict its relative returns in that period later on. The authors report that the crypto weekday effect survives controls for momentum, size, beta, idiosyncratic risk and liquidity. This suggests it reflects recurring demand pressure or a seasonal risk exposure rather than a known factor.\n\nThis implementation applies the same ranking rule to a liquid ETF cross-section. It therefore tests whether same-weekday cross-sectional seasonality is a general phenomenon. It does not reproduce the crypto result itself.",
+  "rules": [
+    "Universe: the 20 ETFs listed in instruments. On each rebalance date, an ETF is eligible only if it has a valid close on the decision date and at least 26 return observations for the target weekday in the lookback window (defined below).",
+    "Daily returns are simple close-to-close returns of adjusted closes between consecutive available sessions. Each return is labelled with the date of its ending session, so a Monday return includes the weekend.",
+    "Rebalance every session (D). Let t be the decision date, the last date in the history. Because trades execute at the next session's close, the weights chosen at t earn the return of the session two business days after t. Define the target weekday as the weekday of t + 2 business days (Monday to Friday calendar, ignoring exchange holidays). For example, a Thursday decision targets Monday and a Friday decision targets Tuesday.",
+    "Signal: for each eligible ETF, average its daily returns whose date falls in the 52-week window (dated after t minus 364 calendar days and on or before t) and whose weekday equals the target weekday. This gives roughly 52 observations, fewer around holidays.",
+    "Sort eligible ETFs by this same-weekday average. Let n = floor(number of eligible ETFs / 5), which is 4 when all 20 are eligible. Break ties by ticker in alphabetical order.",
+    "Long leg: the n ETFs with the highest same-weekday average, each weighted +1/n, so the leg totals +100% of NAV.",
+    "Short leg: the n ETFs with the lowest same-weekday average, each weighted -1/n, so the leg totals -100% of NAV.",
+    "All other ETFs get weight 0. The portfolio is dollar-neutral with gross exposure of 200% of NAV, and the unused cash (100% of NAV) earns the T-bill rate.",
+    "If fewer than 5 ETFs are eligible, hold no positions (all weights 0)."
+  ],
+  "paper": {
+    "title": "Seasonality in the Cross-Section of Cryptocurrency Returns",
+    "authors": [
+      "Huaigang Long",
+      "Adam Zaremba",
+      "Ender Demir",
+      "Jan Jakub Szczygielski",
+      "Mikhail Vasenin"
+    ],
+    "year": 2020,
+    "journal": "Finance Research Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.frl.2020.101566",
+    "url": "https://doi.org/10.1016/j.frl.2020.101566",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-05",
+    "sample_start": 2016,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's universe of 151 cryptocurrencies is replaced by 20 US-listed equity sector and country ETFs. Yahoo does not provide a crypto cross-section with continuous history from 2016, and the engine trades on NYSE sessions. This is a loose proxy: it tests the same-weekday cross-sectional seasonality idea, not the crypto result.",
+      "Cryptocurrencies trade seven days a week. Here only Monday-to-Friday NYSE sessions exist, so there are five weekdays and Monday returns span the weekend.",
+      "Lookback of 52 weeks of same-weekday returns (minimum 26 observations) is assumed.",
+      "Quintile sorts (top and bottom fifth, at least one ETF per side), equal weights within each leg, a dollar-neutral long-short portfolio with 100% of NAV per leg and daily rebalancing are assumed.",
+      "Because the engine executes at the next session's close, the signal targets the weekday two business days ahead. Exchange holidays are ignored when computing that weekday, so the target is occasionally off by one day.",
+      "The paper's cross-sectional regression controls (momentum, size, beta, idiosyncratic risk, liquidity) are not used; only the raw sort is traded.",
+      "Trading costs of 5 bps per unit traded are applied. With daily rebalancing this is a material drag that the paper's gross returns may not include."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, EWJ, EWG, EWU, EWC, EWA, EWZ, EWH, EWY, EWT, EWS, EWW",
+      "3-month T-bill yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-11-30",
+  "tags": [
+    "day of the week",
+    "return seasonality",
+    "cross-sectional",
+    "long-short",
+    "calendar anomaly",
+    "cryptocurrency (original study)",
+    "ETF proxy"
+  ]
+}

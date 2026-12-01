@@ -1,0 +1,223 @@
+---
+/**
+ * Library: one row per strategy from results/index.json.
+ * Rows are rendered server-side; the small script at the bottom filters and sorts them
+ * in the browser using data-* attributes (works without JavaScript, minus filtering).
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex, loadDetail, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, shortAuthors } from '../lib/data';
+import { pct, num, signed, sortVal, DASH } from '../lib/format';
+
+const index = loadIndex();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const rank = (s: (typeof index.strategies)[number]) => (s.is_benchmark ? 2 : s.status === 'active' ? 0 : 1);
+const rows = [...index.strategies].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+
+const papers = rows.filter((s) => !s.is_benchmark);
+const nLive = papers.filter((s) => s.live).length;
+const uniq = (xs: string[]) => [...new Set(xs)].sort();
+const categories = uniq(rows.map((s) => s.category));
+const assetClasses = uniq(rows.flatMap((s) => s.asset_class));
+const rebalances = ['D', 'W', 'M'].filter((r) => rows.some((s) => s.rebalance === r));
+const statuses = uniq(rows.map((s) => s.status));
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-11-20" -> "Nov 2026" (full date is in the cell's title). */
+const monthYear = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`.trim();
+
+/** Text the search box matches against: names, authors, tags, tickers, category and the summary. */
+function searchText(s: (typeof rows)[number]): string {
+  const tags = loadDetail(s.id)?.meta?.tags ?? [];
+  return [s.name, s.id, ...(s.paper?.authors ?? []), ...tags, ...s.instruments, s.category, ...s.asset_class, s.summary ?? '']
+    .join(' ').toLowerCase();
+}
+---
+<Base title="Backpapers" nav="library" description="A library of published quantitative trading strategies, re-tested out of sample since 2018.">
+  <h1>Strategy library</h1>
+  <p class="lede">
+    Trading strategies from published research, each re-implemented on free data and
+    re-tested on returns after {index.oos_start}, net of costs, with a live record that
+    cannot be backfilled.
+  </p>
+  <p class="muted">
+    {papers.length} strategies, {nLive} live-tracked, {rows.length - papers.length} benchmarks.
+    Data through {index.data_end ?? DASH}. Out of sample since {index.config?.oos_start ?? index.oos_start}.
+  </p>
+
+  <form class="filters" id="filters" role="search" onsubmit="return false">
+    <label class="field grow">
+      <span>Search</span>
+      <input type="search" name="q" placeholder="Name, author, tag, ticker or keyword" autocomplete="off" />
+    </label>
+    <label class="field">
+      <span>Category</span>
+      <select name="category">
+        <option value="">All</option>
+        {categories.map((c) => <option value={c}>{c}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Asset class</span>
+      <select name="asset">
+        <option value="">All</option>
+        {assetClasses.map((c) => <option value={c}>{c}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Rebalance</span>
+      <select name="rebalance">
+        <option value="">All</option>
+        {rebalances.map((r) => <option value={r}>{REBALANCE_LABEL[r]}</option>)}
+      </select>
+    </label>
+    <label class="field">
+      <span>Status</span>
+      <select name="status">
+        <option value="">All</option>
+        {statuses.map((s) => <option value={s}>{STATUS_LABEL[s] ?? s}</option>)}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="bench" checked /> Show benchmarks</label>
+    <span class="count" id="count" aria-live="polite">{rows.length} of {rows.length} shown</span>
+  </form>
+
+  <div class="table-wrap">
+    <table class="lib" id="library">
+      <thead>
+        <tr>
+          <th aria-sort="none" data-key="name" data-type="text"><button type="button">Strategy</button></th>
+          <th aria-sort="none" data-key="category" data-type="text"><button type="button">Category</button></th>
+          <th aria-sort="none" data-key="assets" data-type="text"><button type="button">Assets</button></th>
+          <th aria-sort="none" class="n" data-key="ninst" data-type="num"><button type="button" title="Number of instruments traded">Instr.</button></th>
+          <th aria-sort="none" data-key="rebal" data-type="text"><button type="button" title="Rebalance frequency">Rebal.</button></th>
+          <th aria-sort="none" class="n" data-key="psr" data-type="num"><button type="button" title="Sharpe ratio reported in the paper (verified values only)">Paper Sharpe</button></th>
+          <th aria-sort="none" class="n" data-key="sharpe" data-type="num"><button type="button" title={`Sharpe ratio of the whole backtest since ${index.oos_start}, net of costs`}>Sharpe 2018+</button></th>
+          <th aria-sort="none" class="n" data-key="oos" data-type="num"><button type="button" title="Sharpe ratio after the paper's publication only (out of sample), net of costs">OOS Sharpe</button></th>
+          <th aria-sort="none" class="n" data-key="cagr" data-type="num"><button type="button">CAGR</button></th>
+          <th aria-sort="none" class="n" data-key="mdd" data-type="num"><button type="button" title="Maximum drawdown">Max DD</button></th>
+          <th aria-sort="none" class="n" data-key="live" data-type="num"><button type="button" title="Sharpe ratio of the live ledger once it has 20 sessions">Live</button></th>
+          <th aria-sort="none" class="n" data-key="decay" data-type="num"><button type="button" title="OOS Sharpe minus paper Sharpe">Decay Δ</button></th>
+          <th aria-sort="none" class="n" data-key="dsr" data-type="num"><button type="button" title="Deflated Sharpe ratio: probability the Sharpe is above zero after allowing for the number of strategies tried">DSR</button></th>
+          <th>Labels</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((s) => {
+          const labels = strategyLabels(s);
+          const live = s.live;
+          const liveText = !live ? DASH : live.sharpe !== null ? num(live.sharpe) : `since ${monthYear(live.start)}`;
+          const liveSince = !!live && live.sharpe === null;
+          const byline = s.paper ? `${shortAuthors(s.paper.authors)} (${s.paper.year})` : 'Benchmark';
+          return (
+            <tr
+              class:list={[{ benchmark: s.is_benchmark, inactive: s.status !== 'active' }]}
+              data-search={searchText(s)}
+              data-category={s.category}
+              data-assets={s.asset_class.join(' ')}
+              data-rebalance={s.rebalance}
+              data-status={s.status}
+              data-benchmark={s.is_benchmark ? '1' : '0'}
+            >
+              <td class="name" data-v={s.name}>
+                <a href={`${base}/strategies/${s.id}/`}>{s.name}</a>
+                <span class="byline">{byline}</span>
+              </td>
+              <td data-v={s.category}>{s.category}</td>
+              <td data-v={s.asset_class.join(', ')}>{s.asset_class.join(', ')}</td>
+              <td class="n" data-v={sortVal(s.instruments.length || null)} title={s.instruments.join(', ') || 'none'}>{s.instruments.length || DASH}</td>
+              <td data-v={s.rebalance}>{REBALANCE_LABEL[s.rebalance] ?? s.rebalance}</td>
+              <td class="n" data-v={sortVal(s.decay?.paper_sharpe)}>{num(s.decay?.paper_sharpe)}</td>
+              <td class="n" data-v={sortVal(s.backtest?.sharpe)}>{num(s.backtest?.sharpe)}</td>
+              <td class="n" data-v={sortVal(s.is_benchmark ? null : s.decay?.oos_sharpe)} title={s.decay?.oos_start ? `out of sample since ${s.decay.oos_start}` : 'no out-of-sample data yet'}>{s.is_benchmark ? DASH : num(s.decay?.oos_sharpe)}</td>
+              <td class="n" data-v={sortVal(s.backtest?.cagr)}>{pct(s.backtest?.cagr)}</td>
+              <td class="n" data-v={sortVal(s.backtest?.max_drawdown)}>{pct(s.backtest?.max_drawdown)}</td>
+              <td class:list={['n', { 'live-since': liveSince }]} data-v={sortVal(live?.sharpe)} title={live ? `${live.days} ledger sessions since ${live.start}` : 'not live-tracked'}>{liveText}</td>
+              <td class="n" data-v={sortVal(s.decay?.delta)}>{signed(s.decay?.delta)}</td>
+              <td class="n" data-v={sortVal(s.deflated_sharpe)}>{num(s.deflated_sharpe)}</td>
+              <td class="labels-cell">{labels.map((l) => <span class="label">{l}</span>)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">
+    Sharpe ratios are annualised, on daily returns in excess of the T-bill rate, net of trading costs.
+    OOS Sharpe counts only the days after the paper was published (from 1 January of the following year);
+    for papers published before {index.oos_start.slice(0, 4)} it equals Sharpe {index.oos_start.slice(0, 4)}+.
+    Paper Sharpe is shown only once checked against the paper. Live shows the live Sharpe after
+    20 ledger sessions, before that the date tracking started. See <a href={`${base}/methodology/`}>Methodology</a>.
+  </p>
+</Base>
+
+<script>
+  // Client-side filtering and sorting of the library table.
+  const form = document.getElementById('filters') as HTMLFormElement;
+  const table = document.getElementById('library') as HTMLTableElement;
+  const tbody = table.tBodies[0];
+  const rows = Array.from(tbody.rows);
+  const count = document.getElementById('count')!;
+
+  function applyFilters() {
+    const f = new FormData(form);
+    const q = String(f.get('q') ?? '').trim().toLowerCase();
+    const terms = q ? q.split(/\s+/) : [];
+    const cat = String(f.get('category') ?? '');
+    const asset = String(f.get('asset') ?? '');
+    const reb = String(f.get('rebalance') ?? '');
+    const status = String(f.get('status') ?? '');
+    const bench = f.get('bench') !== null;
+    let shown = 0;
+    for (const r of rows) {
+      const d = r.dataset;
+      const ok =
+        terms.every((t) => (d.search ?? '').includes(t)) &&
+        (!cat || d.category === cat) &&
+        (!asset || (d.assets ?? '').split(' ').includes(asset)) &&
+        (!reb || d.rebalance === reb) &&
+        (!status || d.status === status) &&
+        (bench || d.benchmark !== '1');
+      r.hidden = !ok;
+      if (ok) shown++;
+    }
+    count.textContent = `${shown} of ${rows.length} shown`;
+  }
+  form.addEventListener('input', applyFilters);
+  form.addEventListener('change', applyFilters);
+
+  // Sorting: click a header; nulls (empty data-v) always go last.
+  const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));
+  headers.forEach((th) => {
+    th.querySelector('button')!.addEventListener('click', () => {
+      const col = th.cellIndex;
+      const isNum = th.dataset.type === 'num';
+      const dir = th.getAttribute('aria-sort') === 'descending' ? 'ascending'
+        : th.getAttribute('aria-sort') === 'ascending' ? 'descending'
+        : isNum ? 'descending' : 'ascending';
+      headers.forEach((h) => h.setAttribute('aria-sort', 'none'));
+      th.setAttribute('aria-sort', dir);
+      const sign = dir === 'ascending' ? 1 : -1;
+      const val = (r: HTMLTableRowElement) => r.cells[col].dataset.v ?? '';
+      const sorted = [...rows].sort((a, b) => {
+        const va = val(a), vb = val(b);
+        if (va === '' && vb === '') return 0;
+        if (va === '') return 1;
+        if (vb === '') return -1;
+        return sign * (isNum ? Number(va) - Number(vb) : va.localeCompare(vb));
+      });
+      sorted.forEach((r) => tbody.appendChild(r));
+    });
+  });
+
+  // Linkable filters: /?q=trend+following&category=trend&asset=equity&rebalance=M&status=active
+  // (strategy pages link their tags and category here). Unknown select values are ignored.
+  const params = new URLSearchParams(location.search);
+  const q = params.get('q');
+  if (q !== null) (form.elements.namedItem('q') as HTMLInputElement).value = q;
+  for (const name of ['category', 'asset', 'rebalance', 'status']) {
+    const v = params.get(name);
+    const sel = form.elements.namedItem(name) as HTMLSelectElement;
+    if (v !== null && Array.from(sel.options).some((o) => o.value === v)) sel.value = v;
+  }
+  applyFilters();
+</script>

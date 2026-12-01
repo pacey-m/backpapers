@@ -1,0 +1,291 @@
+"""Stage 2, extract: paper -> meta.json draft (Claude, prompt in prompts/extract.md).
+
+Claude answers with an envelope ``{decision, reason, meta, notes_for_coder,
+reported}``. The draft is then normalised (fields the AI must not decide are
+forced: origin, verified, citation_verified, added, identifiers taken from the
+discovery record) and checked against schemas/meta.schema.json. For an active
+strategy, every instrument is also checked for enough Yahoo history before any
+code is written. Problems are sent back for up to META_REPAIR_ROUNDS repairs.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+from engine import config
+from engine.loader import StrategyEntry
+from engine.validate import check_meta_schema
+from pipeline import settings
+from pipeline.llm import LLM, ParseError, extract_json
+
+TickerCheck = Callable[[list[str]], list[str]]
+DECISIONS = ("replicate", "not_replicable", "reject")
+AI_NOTE = "AI-extracted, not yet checked by a person: "
+
+
+@dataclass
+class ExtractResult:
+    """Outcome of the extract stage for one candidate."""
+
+    decision: str | None                 # replicate | not_replicable | reject | None (failed)
+    meta: dict | None
+    reason: str
+    notes_for_coder: str = ""
+    reported: dict | None = None         # figures the AI found (for the review note)
+    attempts: int = 0
+    problems: list[str] = field(default_factory=list)   # last problems if it failed
+    variants: list[dict] = field(default_factory=list)  # other distinct strategies in the paper: {name, description}
+
+
+# --------------------------------------------------------------------------- #
+# prompts
+# --------------------------------------------------------------------------- #
+def _schema() -> dict:
+    return json.loads((config.SCHEMA_DIR / "meta.schema.json").read_text(encoding="utf-8"))
+
+
+def fill(template: str, **values: str) -> str:
+    """Replace ``{{NAME}}`` placeholders."""
+    for k, v in values.items():
+        template = template.replace("{{" + k + "}}", v)
+    return template
+
+
+def system_prompt(today: date) -> str:
+    """prompts/extract.md with the schema, an example and the engine limits filled in."""
+    example = (config.STRATEGIES_DIR / "gtaa-faber-2007" / "meta.json").read_text(encoding="utf-8").strip()
+    return fill((settings.PROMPTS_DIR / "extract.md").read_text(encoding="utf-8"),
+                SCHEMA=json.dumps(_schema(), indent=1), EXAMPLE_META=example, TODAY=today.isoformat(),
+                OOS_START=config.OOS_START, DATA_START=config.DATA_START,
+                TICKER_FROM=settings.TICKER_HISTORY_FROM, MAX_GROSS=f"{config.MAX_GROSS_LEVERAGE:g}",
+                COST_BPS=f"{config.DEFAULT_COST_BPS:g}")
+
+
+def paper_header(cand: dict) -> str:
+    """Bibliographic facts from discovery (arXiv / OpenAlex metadata)."""
+    rows = [("Title", cand.get("title")), ("Authors", ", ".join(cand.get("authors") or [])),
+            ("Year (first public version or publication)", cand.get("year")),
+            ("Published / submitted", cand.get("published")), ("Journal or venue", cand.get("journal")),
+            ("DOI", cand.get("doi")), ("arXiv id", cand.get("arxiv_id")),
+            ("Landing page URL (use as paper.url)", cand.get("url"))]
+    return "\n".join(f"- {k}: {v}" for k, v in rows if v)
+
+
+def user_prompt(cand: dict, text: str | None, text_source: str, taken_ids: set[str]) -> str:
+    """The paper itself: metadata, abstract and (if available) the full text."""
+    parts = ["# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", ""]
+    if text:
+        cut = text[:settings.MAX_PAPER_CHARS]
+        note = "" if len(cut) == len(text) else f" (first {len(cut):,} of {len(text):,} characters)"
+        parts += [f"# Full text, from {text_source}{note}", "<paper>", cut, "</paper>", ""]
+    else:
+        parts += ["# Full text", f"Not available ({text_source}). Work from the abstract and the metadata: derive "
+                  "the most faithful implementable version of the rule it describes, fill every unstated detail "
+                  "with the most standard choice, and record each assumption (see 'Your decision').", ""]
+    if cand.get("variant"):
+        parts += ["# Which strategy to implement",
+                  "This paper contains several strategies; another entry covers its main one. Implement only this "
+                  f"one: {cand['variant']}", "Give it its own descriptive name and id, and leave other_strategies "
+                  "empty.", ""]
+    if taken_ids:
+        parts.append("Ids already used in the library (choose a different id): " + ", ".join(sorted(taken_ids)))
+    parts.append("Answer in the format described in the instructions.")
+    return "\n".join(parts)
+
+
+def repair_prompt(cand: dict, previous: str, problems: list[str]) -> str:
+    """Ask for a corrected answer. Stateless: the abstract and previous answer are repeated."""
+    return "\n".join([
+        "# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", "",
+        "# Your previous answer", previous.strip(), "",
+        "# Problems found by the checks",
+        *[f"- {p}" for p in problems], "",
+        "Fix every problem and reply with the complete corrected answer in the same format "
+        "(one ```json block). If the problems show the strategy cannot use free data with enough "
+        "history, change the decision to not_replicable.",
+    ])
+
+
+# --------------------------------------------------------------------------- #
+# normalisation and checks
+# --------------------------------------------------------------------------- #
+def slug(text: str) -> str:
+    """Lowercase ASCII words joined by single hyphens."""
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return re.sub(r"-+", "-", s)
+
+
+def unique_id(sid: str, taken: set[str]) -> str:
+    """``sid``, or ``sid-2``, ``sid-3``... if already taken."""
+    if sid not in taken:
+        return sid
+    n = 2
+    while f"{sid}-{n}" in taken:
+        n += 1
+    return f"{sid}-{n}"
+
+
+def normalise(env: dict, cand: dict, today: date, taken: set[str]) -> dict:
+    """The meta.json draft with every field the AI must not decide forced to its value."""
+    schema = _schema()
+    props = schema["properties"]
+    paper_props = props["paper"]["properties"]
+    decision = env.get("decision")
+    meta = {k: v for k, v in dict(env.get("meta") or {}).items() if k in props}
+
+    names = cand.get("authors") or []
+    first_author = names[0].split()[-1] if names and names[0].split() else "unknown"
+    sid = slug(meta.get("id") or "")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", sid or "-"):
+        sid = slug(f"strategy-{first_author}-{cand.get('year') or today.year}")
+    meta["id"] = unique_id(sid, taken)
+    meta["status"] = "not_replicable" if decision == "not_replicable" else "active"
+    meta["origin"] = "ai-generated"
+    meta["verified"] = False
+    meta["is_benchmark"] = False
+    meta["added"] = today.isoformat()
+    meta.setdefault("cost_bps", None)
+    if meta["status"] == "active":
+        meta["status_reason"] = None
+        seen: list[str] = []
+        for t in meta.get("instruments") or []:
+            t = str(t).strip().upper()
+            if t and t not in seen:
+                seen.append(t)
+        meta["instruments"] = seen
+    else:
+        meta["instruments"] = []
+        meta["status_reason"] = (meta.get("status_reason") or env.get("reason") or "").strip() or None
+
+    paper = {k: v for k, v in dict(meta.get("paper") or {}).items() if k in paper_props}
+    paper["title"] = cand.get("title") or paper.get("title")
+    if cand.get("authors"):
+        paper["authors"] = list(cand["authors"])
+    # paper.year sets the in-sample / out-of-sample split (engine.metrics.publication_cutoff), so it
+    # may never be earlier than the discovery record's year: that would count data the authors could
+    # have seen as out of sample. A later year (journal publication after an arXiv preprint) is fine.
+    year, cand_year = paper.get("year"), cand.get("year")
+    if not isinstance(year, int) or not 1950 <= year <= today.year:
+        paper["year"] = cand_year
+    elif isinstance(cand_year, int) and year < cand_year:
+        paper["year"] = cand_year
+    for k in ("doi", "arxiv_id"):
+        if cand.get(k):
+            paper[k] = cand[k]
+        paper.setdefault(k, None)
+    paper["url"] = cand.get("url") or paper.get("url")
+    paper.setdefault("journal", cand.get("journal"))
+    paper["citation_verified"] = False
+    paper["reported"] = reported_block(env.get("reported"))
+    meta["paper"] = paper
+    meta.setdefault("tags", [])
+    return meta
+
+
+def reported_block(found: dict | None) -> dict:
+    """meta.paper.reported: all null unless ALLOW_AI_REPORTED_STATS (then labelled as AI-extracted)."""
+    empty = {"sharpe": None, "annual_return": None, "annual_vol": None, "source_note": None}
+    if not settings.ALLOW_AI_REPORTED_STATS or not isinstance(found, dict) or not found.get("source_note"):
+        return empty
+    out = {k: (found.get(k) if isinstance(found.get(k), (int, float)) else None) for k in ("sharpe", "annual_return", "annual_vol")}
+    if all(v is None for v in out.values()):
+        return empty
+    return out | {"source_note": AI_NOTE + str(found["source_note"])}
+
+
+def schema_problems(meta: dict) -> list[str]:
+    """Problems reported by engine.validate.check_meta_schema (the same check run.py uses)."""
+    entry = StrategyEntry(id=meta.get("id", ""), dir=Path("."), meta=meta, meta_error=None, code=None,
+                          code_path=Path("strategy.py"), code_hash=None)
+    chk = check_meta_schema(entry)
+    return [] if chk["passed"] else [f"meta.json schema: {chk['detail']}"]
+
+
+def semantic_problems(meta: dict) -> list[str]:
+    """Checks the schema cannot express."""
+    out = []
+    if meta["status"] == "active":
+        if not meta.get("instruments"):
+            out.append("instruments is empty; an active strategy must list the Yahoo tickers it uses")
+        if not (meta.get("replication") or {}).get("free_data", False):
+            out.append("replication.free_data must be true for an active strategy")
+    if not meta.get("rules"):
+        out.append("rules is empty")
+    return out
+
+
+def check_tickers(tickers: list[str]) -> list[str]:
+    """Each ticker downloads from Yahoo, has prices from TICKER_HISTORY_FROM and is still trading."""
+    import pandas as pd
+
+    from engine import calendar as cal
+    from engine import data
+
+    end = cal.last_completed_session()
+    need = pd.Timestamp(settings.TICKER_HISTORY_FROM)
+    problems = []
+    for t in tickers:
+        try:
+            s = data.load_close(t, end).dropna()
+        except Exception as exc:
+            problems.append(f"{t}: no price data on Yahoo Finance ({type(exc).__name__}); use a ticker that exists")
+            continue
+        if s.empty:
+            problems.append(f"{t}: no prices on Yahoo Finance")
+        elif s.index[0] > need:
+            problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but they are needed from "
+                            f"{settings.TICKER_HISTORY_FROM}; use an older proxy")
+        elif (end - s.index[-1]).days > 15:
+            problems.append(f"{t}: last price {s.index[-1]:%Y-%m-%d}; it seems delisted, use a live ticker")
+    return problems
+
+
+def variants_of(env: dict) -> list[dict]:
+    """Well-formed ``other_strategies`` entries ({name, description}), at most MAX_VARIANTS_PER_PAPER."""
+    out = []
+    for v in env.get("other_strategies") or []:
+        if isinstance(v, dict) and str(v.get("name") or "").strip() and str(v.get("description") or "").strip():
+            out.append({"name": str(v["name"]).strip()[:120], "description": str(v["description"]).strip()[:600]})
+    return out[:settings.MAX_VARIANTS_PER_PAPER]
+
+
+# --------------------------------------------------------------------------- #
+# the stage
+# --------------------------------------------------------------------------- #
+def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, taken: set[str],
+        tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS) -> ExtractResult:
+    """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times."""
+    system = system_prompt(today)
+    prompt = user_prompt(cand, text, text_source, taken)
+    answer, problems = "", []
+    for attempt in range(1, rounds + 2):
+        answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems))
+        try:
+            env = extract_json(answer)
+        except ParseError as exc:
+            problems = [f"{exc}. Reply with one ```json block holding the answer object."]
+            continue
+        decision = env.get("decision")
+        if decision not in DECISIONS:
+            problems = [f"decision must be one of {', '.join(DECISIONS)}, got {decision!r}"]
+            continue
+        reason = str(env.get("reason") or "").strip()
+        if decision == "reject":
+            return ExtractResult("reject", None, reason or "not a trading strategy", attempts=attempt)
+        if not isinstance(env.get("meta"), dict):
+            problems = ["meta must be the complete meta.json object"]
+            continue
+        meta = normalise(env, cand, today, taken)
+        problems = schema_problems(meta) + semantic_problems(meta)
+        if not problems and meta["status"] == "active":
+            problems = tickers(meta["instruments"])
+        if not problems:
+            return ExtractResult(decision, meta, reason, str(env.get("notes_for_coder") or "").strip(),
+                                 env.get("reported") if isinstance(env.get("reported"), dict) else None,
+                                 attempt, variants=[] if cand.get("variant") else variants_of(env))
+    return ExtractResult(None, None, "meta.json draft still invalid after repairs", attempts=rounds + 1,
+                         problems=problems)

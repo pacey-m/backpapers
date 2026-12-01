@@ -1,0 +1,137 @@
+"""Backtest arithmetic, execution lag, drift, costs, cash, leverage and OOS rules."""
+import pandas as pd
+import pytest
+
+from engine import backtest as bt
+from engine import config
+from engine.interface import BaseStrategy
+from helpers import synth_market, synth_prices
+from engine.data import make_market
+
+T = pd.Timestamp
+F = T("2018-01-02")          # first OOS session
+SPREAD = config.BORROW_SPREAD_BPS / 1e4 / 252
+
+
+def make(weights: dict, rebalance="D", universe=("A", "B")):
+    class S(BaseStrategy):
+        pass
+    S.universe, S.rebalance, S.lookback = list(universe), rebalance, 5
+    S.weights = lambda self, prices, ctx: dict(weights)
+    return S()
+
+
+@pytest.fixture
+def const_market():
+    # A: +1% every day, B: -2% every day, rf 1bp per day.
+    return synth_market(daily_returns={"A": 0.01, "B": -0.02}, rf=0.0001)
+
+
+def test_hand_computed_first_day(const_market):
+    res = bt.run_backtest(make({"A": 0.5, "B": 0.3}), const_market, cost_bps=10)
+    # Day F: holdings 0.5/0.3 set at the previous close, 0.2 in cash.
+    gross = 0.5 * 0.01 + 0.3 * -0.02 + 0.2 * 0.0001          # -0.00098
+    h_a, h_b = 0.5 * 1.01 / (1 + gross), 0.3 * 0.98 / (1 + gross)  # drifted
+    trade = abs(0.5 - h_a) + abs(0.3 - h_b)                   # back to target at the close of F
+    cost = 10 / 1e4 * trade
+    assert res.gross.loc[F] == pytest.approx(gross, abs=1e-15)
+    assert res.costs.loc[F] == pytest.approx(cost, abs=1e-15)
+    assert res.returns.loc[F] == pytest.approx(gross - cost, abs=1e-15)
+    assert res.trades.loc[F] == pytest.approx(trade, abs=1e-15)
+    assert res.holdings.loc[F].tolist() == pytest.approx([0.5, 0.3])  # post-trade
+
+
+def test_leverage_pays_borrow_spread(const_market):
+    res = bt.run_backtest(make({"A": 1.5}), const_market, cost_bps=0)
+    expected = 1.5 * 0.01 + (-0.5) * (0.0001 + SPREAD)
+    assert res.returns.loc[F] == pytest.approx(expected, abs=1e-15)
+
+
+def test_drift_between_rebalances(const_market):
+    res = bt.run_backtest(make({"A": 0.5, "B": 0.3}, rebalance="M"), const_market, cost_bps=10)
+    # The 2017-12-29 month-end decision executes at the close of Jan 2, so holdings are
+    # exactly on target after Jan 2; from Jan 3 they drift until the Jan 31 decision.
+    assert res.holdings.loc[F].tolist() == pytest.approx([0.5, 0.3])
+    h = [0.5, 0.3]
+    for d in res.returns.index[1:6]:  # Jan 3-9 2018: no trades
+        g = h[0] * 0.01 + h[1] * -0.02 + (1 - sum(h)) * 0.0001
+        assert res.returns.loc[d] == pytest.approx(g, abs=1e-14)
+        h = [h[0] * 1.01 / (1 + g), h[1] * 0.98 / (1 + g)]
+        assert res.holdings.loc[d].tolist() == pytest.approx(h, abs=1e-14)
+        assert res.costs.loc[d] == 0.0
+
+
+def test_execution_lag_one_session():
+    mkt = synth_market(seed=3)
+    switch = T("2018-03-14")
+
+    class S(BaseStrategy):
+        universe, rebalance, lookback = ["A", "B"], "D", 5
+
+        def weights(self, prices, ctx):
+            return {"A": 1.0} if ctx.date >= switch else {}
+
+    res = bt.run_backtest(S(), mkt, cost_bps=0)
+    a_ret = mkt.prices["A"].pct_change()
+    nxt, nxt2 = res.returns.index[res.returns.index.get_loc(switch) + 1: res.returns.index.get_loc(switch) + 3]
+    assert res.holdings.loc[switch, "A"] == 0.0     # decided at the close of t ...
+    assert res.holdings.loc[nxt, "A"] == 1.0        # ... bought at the close of t+1
+    assert res.returns.loc[nxt] == 0.0              # rf = 0: cash on t+1
+    assert res.returns.loc[nxt2] == pytest.approx(a_ret.loc[nxt2])  # first exposed return
+
+
+def test_forced_initial_allocation_and_no_pre_oos_returns():
+    mkt = synth_market(seed=1)
+    res = bt.run_backtest(make({"A": 1.0}, rebalance="M"), mkt)
+    assert res.returns.index[0] == F
+    assert res.decisions[0] == T("2017-12-28")      # decided 2 sessions before F, bought 2017-12-29
+    assert res.returns.loc[F] == pytest.approx(mkt.prices["A"].pct_change().loc[F])
+    assert res.costs.sum() == 0.0                   # the initial purchase is before OOS_START
+    assert res.nav.iloc[-1] == pytest.approx(mkt.prices["A"].iloc[-1] / mkt.prices["A"].loc[T("2017-12-29")])
+
+
+def test_result_refuses_dates_before_oos_start():
+    s = pd.Series([0.0], index=[T("2017-12-29")])
+    with pytest.raises(ValueError, match="before OOS_START"):
+        bt.BacktestResult(returns=s, gross=s, costs=s, trades=s, holdings=s.to_frame(), rf=s)
+
+
+def test_pre_inception_ticker_raises():
+    px = synth_prices()
+    # B starts trading 2017-12-27: the 5-row window of the first decision (2017-12-28) has NaNs.
+    px.loc[px.index < T("2017-12-27"), "B"] = float("nan")
+    mkt = make_market(px, 0.0)
+    with pytest.raises(bt.StrategyError, match="pre-inception"):
+        bt.run_backtest(make({"A": 0.5, "B": 0.5}, rebalance="M"), mkt)
+
+
+def test_bad_weights_raise():
+    mkt = synth_market()
+    with pytest.raises(bt.StrategyError, match="MAX_GROSS_LEVERAGE"):
+        bt.run_backtest(make({"A": 3.0}), mkt)
+    with pytest.raises(bt.StrategyError, match="not in universe"):
+        bt.run_backtest(make({"ZZZ": 0.1}), mkt)
+
+    class Boom(BaseStrategy):
+        universe, rebalance, lookback = ["A"], "M", 5
+
+        def weights(self, prices, ctx):
+            raise ZeroDivisionError("oops")
+
+    with pytest.raises(bt.StrategyError, match="ZeroDivisionError"):
+        bt.run_backtest(Boom(), mkt)
+
+
+def test_strategy_sees_only_lookback_rows_up_to_decision_date():
+    mkt = synth_market()
+    seen = []
+
+    class S(BaseStrategy):
+        universe, rebalance, lookback = ["A", "B"], "M", 7
+
+        def weights(self, prices, ctx):
+            seen.append((ctx.date, prices.index[-1], len(prices)))
+            return {}
+
+    bt.run_backtest(S(), mkt)
+    assert all(d == last and n == 7 for d, last, n in seen)

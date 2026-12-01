@@ -1,0 +1,141 @@
+---
+/**
+ * Methodology: how every number on the site is produced.
+ * All numeric settings come from results/index.json "config" (copied from engine/config.py
+ * by the engine), so this page never drifts from the code. Keep the prose in sync with
+ * engine/backtest.py and engine/metrics.py when those change.
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex } from '../lib/data';
+import { num } from '../lib/format';
+
+const index = loadIndex();
+const c = index.config;
+const lag = c?.exec_lag ?? 1;
+const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
+---
+<Base title="Methodology" nav="methodology" description="Data, backtest assumptions, statistics and the live ledger behind Backpapers.">
+  <h1>Methodology</h1>
+  <div class="prose">
+    <p class="lede">
+      Every strategy is re-implemented from the paper's rules and run through one shared engine with
+      the same data, calendar, execution delay and costs. This page explains each assumption and
+      each statistic.
+    </p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#data">Data</a><a href="#window">Out-of-sample window</a><a href="#execution">Execution</a>
+      <a href="#statistics">Statistics</a><a href="#live">Live ledger</a><a href="#clusters">Correlation clusters</a>
+      <a href="#labels">Statuses and labels</a><a href="#limitations">Limitations</a>
+    </nav>
+
+    <h2 id="data">Data</h2>
+    <ul>
+      <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns.</li>
+      <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{c?.risk_free_ticker ?? '^IRX'}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
+      <li><strong>Factors:</strong> daily Fama-French five factors and the momentum factor from Kenneth French's data library, used only for the factor regressions. They are published with a lag, so the regression period ends a month or two before the price data.</li>
+      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week.</li>
+    </ul>
+    <p>All data is free and public. Strategies that need paid data are listed as not replicable.</p>
+
+    <h2 id="window">Backtest window, in sample and out of sample</h2>
+    <p>
+      Returns are reported only from the first NYSE session on or after <strong>{c?.oos_start ?? index.oos_start}</strong>.
+      Earlier prices are used only to warm up signals, such as a 12-month lookback, and never appear in any statistic.
+    </p>
+    <p>
+      Within that window, each strategy's returns are split at the <strong>publication of its paper</strong>.
+      Days before publication are <em>in sample</em>: the authors could have seen them while designing the
+      strategy. Days after it are <em>out of sample</em>: the strategy was fixed before that data existed.
+      Only the year of publication is recorded, so out of sample starts on 1 January of the following year,
+      which never credits a paper with data from its own publication year. For a paper published before
+      {' '}{(c?.oos_start ?? index.oos_start).slice(0, 4)}, the whole backtest is out of sample. For a recent paper, part
+      or all of the backtest is in sample, and the strategy page and the OOS Sharpe column say so; the live
+      record is then the real test. Ratios for a period (Sharpe, CAGR, volatility) are shown once it has
+      {' '}{c?.oos_min_days ?? 63} sessions. The strategy page also shows, for reference, the Sharpe ratio after the
+      end of the paper's own data sample.
+    </p>
+    {index.data_start && index.data_end && <p>The current data runs from {index.data_start} to {index.data_end}.</p>}
+
+    <h2 id="execution">Execution model</h2>
+    <ul>
+      <li><strong>Decide at the close, trade later.</strong> On a decision date the strategy sees prices up to and including that day's close. Its target weights are traded at the close {sessions} later. A strategy cannot see the future by construction.</li>
+      <li><strong>Holdings drift.</strong> Between decision dates positions move with prices and are not rebalanced back to target.</li>
+      <li><strong>Costs.</strong> Every trade pays {num(c?.default_cost_bps, 1)} basis points of the traded value, unless a strategy sets its own cost. All returns shown are net of these costs.</li>
+      <li><strong>Cash and leverage.</strong> Uninvested capital earns the T-bill rate. Borrowing (negative cash) pays the T-bill rate plus {num(c?.borrow_spread_bps, 0)} basis points a year. Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
+      <li><strong>Shorts.</strong> Short ETF positions earn the negative of the ETF's return. No stock-borrow fee is charged.</li>
+    </ul>
+
+    <h2 id="statistics">Statistics</h2>
+    <p>All statistics use daily net returns. "Excess" means in excess of the daily T-bill return.</p>
+    <dl class="facts">
+      <dt>Total return</dt><dd>Growth of $1 over the period, minus 1.</dd>
+      <dt>CAGR</dt><dd>Compound annual growth rate: (1 + total return)<sup>1/years</sup> − 1, where years = (last date − first date) ÷ 365.25 calendar days.</dd>
+      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252.</dd>
+      <dt>Sharpe ratio</dt><dd>Mean daily excess return ÷ its standard deviation × √252.</dd>
+      <dt>Sortino ratio</dt><dd>Mean daily excess return ÷ downside deviation × √252, where downside deviation is the root mean square of the negative excess returns (positive days count as zero).</dd>
+      <dt>Maximum drawdown</dt><dd>The largest fall of the growth-of-$1 curve from a previous peak, with the peak and trough dates.</dd>
+      <dt>Calmar ratio</dt><dd>CAGR ÷ |maximum drawdown|.</dd>
+      <dt>Best / worst month</dt><dd>Highest and lowest calendar-month compounded return; positive months is the share of months above zero.</dd>
+      <dt>Turnover</dt><dd>Annual sum of the absolute value of all trades as a fraction of NAV, counting buys and sells (two-sided). 200% means the portfolio was traded twice over.</dd>
+      <dt>Break-even cost</dt><dd>The cost per unit traded, in basis points, at which the strategy's annual excess return would be zero: gross (pre-cost) excess return ÷ turnover. Shown only when the gross excess return is positive, so a strategy whose costs already erase its edge can still show a break-even cost (below the cost charged). A low number means the edge is easily eaten by trading frictions.</dd>
+      <dt>PSR</dt><dd>Probabilistic Sharpe ratio (Bailey and López de Prado, 2012): the probability that the true Sharpe ratio is above zero, given the sample length, skewness and fat tails of the returns.</dd>
+      <dt>DSR</dt><dd>Deflated Sharpe ratio (Bailey and López de Prado, 2014): the PSR measured against the Sharpe ratio the best of {index.n_trials ?? 'N'} unrelated strategies would reach by luck alone, using the spread of Sharpe ratios across the library. It corrects for the fact that we test many strategies. Values near 1 are convincing; values near 0 are not.</dd>
+      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark (S&amp;P 500 buy and hold) on the same dates.</dd>
+      <dt>Factor exposures</dt><dd>Regression of daily excess returns on the {c?.factor_model ?? 'FF5+MOM'} factors: market (Mkt-RF), size (SMB), value (HML), profitability (RMW), investment (CMA) and momentum (MOM). Alpha is the intercept × 252. Standard errors: {c?.factor_se ?? 'Newey-West'}. A t-statistic above about 2 in absolute value is conventionally significant.</dd>
+      <dt>Decay</dt><dd>Our out-of-sample (after publication) Sharpe ratio minus the Sharpe ratio the paper reported (delta), and their ratio. The paper figure is shown only after it has been checked against the paper. McLean and Pontiff (2016) found that anomaly returns fall by roughly a quarter out of sample and by over half after publication, so some decay is the norm.</dd>
+    </dl>
+
+    <h2 id="live">Live ledger</h2>
+    <p>
+      A backtest can always be tuned until it looks good. The live record cannot. When a strategy enters
+      the library it is registered with its start date and a hash of its code. After every NYSE close, the
+      tracker appends one row per strategy (date, code version, return, cost, NAV, holdings) to an
+      append-only file in the repository. Rows are never recomputed, edited or deleted, and git history
+      makes any change visible.
+    </p>
+    <p>
+      Each day's rows are simulated forward from the holdings recorded the day before; they are never
+      re-derived from a fresh backtest. If a day is missed, the next run fills it with the same code,
+      which was fixed before those prices existed.
+    </p>
+    <p>
+      If a live strategy's code or its settings (trading cost, execution delay, borrowing spread or
+      cash rate) change, a new <em>version</em> starts. The new code is never credited with a session that
+      has already closed: any unrecorded sessions are booked under the old version, holding its last
+      recorded positions with no trades, and the new version starts at the next session. It trades from
+      those recorded positions to its own targets at that session's close and pays the cost. The old rows
+      stay as they were. Live statistics appear once a ledger has 20 sessions, and are very noisy for the
+      first year or two.
+    </p>
+
+    <h2 id="clusters">Correlation clusters</h2>
+    <p>
+      Strategies are grouped by average-linkage hierarchical clustering on the distance 1 − correlation of
+      daily returns. Two groups merge while their average correlation exceeds {num(c?.cluster_threshold)}.
+      The number of groups is the number of distinct bets in the library, which is usually much
+      smaller than the number of strategies.
+    </p>
+
+    <h2 id="labels">Statuses and labels</h2>
+    <dl class="facts">
+      <dt><span class="label">active</span></dt><dd>Code exists, passed validation, is backtested and tracked live.</dd>
+      <dt><span class="label">not replicable</span></dt><dd>Listed for reference only, usually because the paper needs data that is not free (for example CRSP stock data). No code or results.</dd>
+      <dt><span class="label">failed</span></dt><dd>Code exists but did not pass validation, or the backtest raised an error. A not-replicable entry whose metadata does not match the schema is also shown as failed.</dd>
+      <dt><span class="label">retired</span></dt><dd>No longer tracked. Its ledger is kept.</dd>
+      <dt><span class="label">hand-coded</span> / <span class="label">AI-generated</span></dt><dd>Who wrote strategy.py: a person, or the automated paper-ingestion pipeline.</dd>
+      <dt><span class="label">verified</span> / <span class="label">unverified</span></dt><dd>Verified only after a person has checked the code line by line against the paper's rules. AI-generated code is never shown as verified until then.</dd>
+      <dt>Replication confidence</dt><dd>High, medium, low or none: how closely our implementation can follow the paper with free data. Each strategy page lists every deviation.</dd>
+      <dt>Validation</dt><dd>Automated checks before a strategy is run: only allowed imports (math, numpy, pandas and the engine's strategy interface, plus the standard-library helpers __future__, typing and dataclasses), no file or network access, clock, randomness or global state, metadata matching the schema, tickers matching the declared instruments, finite weights within the leverage limit, and identical output on repeated runs.</dd>
+    </dl>
+
+    <h2 id="limitations">Limitations</h2>
+    <ul>
+      <li><strong>ETF proxies.</strong> Most papers trade futures, indices or individual stocks. We use liquid ETFs, which changes the universe, adds fund fees and shortens the history.</li>
+      <li><strong>Short history.</strong> The backtest starts in {(c?.oos_start ?? index.oos_start).slice(0, 4)}, and for recent papers the out-of-sample part is shorter still. A few years of data cannot distinguish a modest edge from luck; read PSR and DSR alongside the Sharpe ratio.</li>
+      <li><strong>Survivorship.</strong> ETFs that closed are not in Yahoo's data, and the library itself favours well-known papers.</li>
+      <li><strong>Simple costs.</strong> A flat cost per unit traded ignores market impact, bid-ask changes in stress, taxes and borrow fees.</li>
+      <li><strong>Our own reading.</strong> Rules are our interpretation of each paper and may differ from the authors' intent. Summaries and rationale are written in our own words; papers are linked, never hosted.</li>
+      <li><strong>Not investment advice.</strong> This is a research notebook. Past and simulated performance does not predict future results.</li>
+    </ul>
+  </div>
+</Base>

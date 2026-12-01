@@ -1,0 +1,70 @@
+---
+/**
+ * Performance statistics, strategy next to benchmark (benchmark column omitted when null).
+ * `stats` follows the Stats type in src/lib/data.ts (backtest.stats / live.stats).
+ */
+import type { Stats } from '../lib/data';
+import { pct, num, bps, DASH } from '../lib/format';
+
+interface Props {
+  stats: Stats | null;
+  bench?: Stats | null;
+  nameA: string;
+  nameB?: string;
+  caption?: string;
+}
+const { stats, bench = null, nameA, nameB = 'Benchmark', caption } = Astro.props;
+
+type Row = { label: string; title?: string; wrap?: boolean; fmt: (s: Stats | null) => string };
+const g = <K extends keyof Stats>(s: Stats | null, k: K) => (s ? s[k] : null) as number | null;
+const ddDates = (s: Stats | null) =>
+  s && s.max_drawdown_start && s.max_drawdown_end ? `${s.max_drawdown_start} to ${s.max_drawdown_end}` : DASH;
+const rows: Row[] = [
+  { label: 'Total return', fmt: (s) => pct(g(s, 'total_return')) },
+  { label: 'CAGR', title: 'Compound annual growth rate', fmt: (s) => pct(g(s, 'cagr')) },
+  { label: 'Volatility (annual)', fmt: (s) => pct(g(s, 'vol')) },
+  { label: 'Sharpe ratio', title: 'Annualised, excess of T-bill', fmt: (s) => num(g(s, 'sharpe')) },
+  { label: 'Sortino ratio', fmt: (s) => num(g(s, 'sortino')) },
+  { label: 'Maximum drawdown', fmt: (s) => pct(g(s, 'max_drawdown')) },
+  { label: 'Drawdown peak to trough', wrap: true, fmt: ddDates },
+  { label: 'Calmar ratio', title: 'CAGR / |max drawdown|', fmt: (s) => num(g(s, 'calmar')) },
+  { label: 'Best month', fmt: (s) => pct(g(s, 'best_month')) },
+  { label: 'Worst month', fmt: (s) => pct(g(s, 'worst_month')) },
+  { label: 'Positive months', fmt: (s) => pct(g(s, 'pct_positive_months'), 0) },
+  { label: 'Skewness (daily)', fmt: (s) => num(g(s, 'skew')) },
+  { label: 'Excess kurtosis (daily)', fmt: (s) => num(g(s, 'kurtosis')) },
+  { label: 'Average gross exposure', fmt: (s) => pct(g(s, 'avg_gross_exposure'), 0) },
+  { label: 'Turnover (annual, two-sided)', fmt: (s) => pct(g(s, 'turnover'), 0) },
+  { label: 'Break-even cost', title: 'Cost per unit traded that would erase the excess return', fmt: (s) => bps(g(s, 'breakeven_bps')) },
+  { label: 'Probabilistic Sharpe (PSR)', title: 'Probability that the true Sharpe is above 0', fmt: (s) => num(g(s, 'psr')) },
+  { label: 'Deflated Sharpe (DSR)', title: 'PSR against the best Sharpe expected from luck across the library', fmt: (s) => num(g(s, 'deflated_sharpe')) },
+  { label: 'Beta to benchmark', fmt: (s) => num(g(s, 'beta_to_benchmark')) },
+  { label: 'Correlation to benchmark', fmt: (s) => num(g(s, 'correlation_to_benchmark')) },
+];
+---
+{stats ? (
+  <div class="table-wrap">
+    <table class="compact stats">
+      <thead>
+        <tr><th>Statistic</th><th class="n">{nameA}</th>{bench && <th class="n">{nameB}</th>}</tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <th scope="row" title={r.title}>{r.label}</th>
+            {[stats, bench].filter((s, i) => i === 0 || s).map((s) => (
+              <td class:list={['n', { wrap: r.wrap }]}>
+                {r.wrap
+                  ? r.fmt(s).split(' to ').map((part, i) => <>{i > 0 && ' to '}<span class="nowrap">{part}</span></>)
+                  : r.fmt(s)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+      {caption && <caption>{caption}</caption>}
+    </table>
+  </div>
+) : (
+  <p class="muted">Statistics not available.</p>
+)}

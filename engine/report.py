@@ -1,0 +1,402 @@
+"""Run every strategy and write results/*.json (the format is docs/RESULTS_FORMAT.md).
+
+Pipeline used by both run.py and track.py::
+
+    entries = loader.discover()
+    market  = data.load_market(required_tickers(entries))
+    runs    = run_library(entries, market)          # validate + backtest each strategy
+    write_results(runs, market)                     # index / strategies / returns / correlation
+
+A strategy that fails validation or raises during the backtest gets status
+"failed" with the error text; the others still run. ``not_replicable``
+strategies get stub files (or status "failed" if their meta.json is invalid). If you change any output field, update
+docs/RESULTS_FORMAT.md and site/src/lib/data.ts too.
+"""
+from __future__ import annotations
+
+import json
+import math
+import traceback
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from engine import backtest as bt
+from engine import config, ledger, metrics
+from engine.data import MarketData
+from engine.loader import StrategyEntry
+from engine.validate import validate, validate_meta_only
+
+INDEX_PAPER_KEYS = ["title", "authors", "year", "journal", "url"]
+INDEX_BACKTEST_KEYS = ["cagr", "vol", "sharpe", "max_drawdown", "total_return"]
+
+
+@dataclass
+class StrategyRun:
+    """Outcome of validating and backtesting one strategy."""
+
+    entry: StrategyEntry
+    status: str                        # active | not_replicable | failed | retired
+    error: str | None
+    validation: dict | None
+    result: bt.BacktestResult | None
+    cost_bps: float
+    strategy_cls: type | None = None   # the validated Strategy class (None unless the backtest ran)
+
+    @property
+    def id(self) -> str:
+        return self.entry.id
+
+    @property
+    def ok(self) -> bool:
+        """True if a backtest result exists."""
+        return self.result is not None
+
+
+# --------------------------------------------------------------------------- #
+# running
+# --------------------------------------------------------------------------- #
+def required_tickers(entries: list[StrategyEntry]) -> list[str]:
+    """Union of meta.instruments over strategies that have code (validation checks they match the code)."""
+    out: set[str] = set()
+    for e in entries:
+        if e.meta and e.code is not None and e.status != "not_replicable":
+            out.update(e.meta.get("instruments") or [])
+    return sorted(out)
+
+
+def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
+    """Validate and backtest one strategy. Never raises; failures become status 'failed'."""
+    meta = entry.meta or {}
+    cost = meta.get("cost_bps")
+    cost_bps = float(config.DEFAULT_COST_BPS if cost is None else cost)
+    if entry.meta is None:
+        return StrategyRun(entry, "failed", entry.meta_error, None, None, cost_bps)
+    if entry.status == "not_replicable":
+        report = validate_meta_only(entry)
+        if not report["passed"]:
+            return StrategyRun(entry, "failed", f"meta.json invalid: {report['checks'][0]['detail']}",
+                               report, None, cost_bps)
+        return StrategyRun(entry, "not_replicable", None, report, None, cost_bps)
+    try:
+        report, cls = validate(entry, market)
+    except Exception as exc:  # a bug in validation itself should not stop the run
+        return StrategyRun(entry, "failed", f"validation crashed: {type(exc).__name__}: {exc}", None, None, cost_bps)
+    if not report["passed"]:
+        bad = [f"{c['name']}: {c['detail']}" for c in report["checks"]
+               if not c["passed"] and not c["detail"].startswith("skipped")]
+        return StrategyRun(entry, "failed", "validation failed. " + " | ".join(bad), report, None, cost_bps)
+    try:
+        result = bt.run_backtest(cls(), market, cost_bps=cost_bps)
+    except bt.StrategyError as exc:
+        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None, cost_bps)
+    except Exception as exc:
+        tb = traceback.format_exc(limit=3)
+        return StrategyRun(entry, "failed", f"backtest crashed: {type(exc).__name__}: {exc}\n{tb}", report, None, cost_bps)
+    status = entry.status if entry.status in ("retired", "failed") else "active"
+    return StrategyRun(entry, status, None, report, result, cost_bps, cls)
+
+
+def run_library(entries: list[StrategyEntry], market: MarketData | None) -> list[StrategyRun]:
+    """run_one for every entry, benchmark first (order otherwise preserved)."""
+    ordered = sorted(entries, key=lambda e: e.id != config.BENCHMARK_ID)
+    return [run_one(e, market) for e in ordered]
+
+
+# --------------------------------------------------------------------------- #
+# JSON helpers
+# --------------------------------------------------------------------------- #
+def tidy(obj):
+    """Recursively make ``obj`` strict-JSON-safe: NaN/inf -> None, numpy -> python,
+    floats rounded to 6 significant digits."""
+    if isinstance(obj, dict):
+        return {str(k): tidy(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [tidy(v) for v in obj]
+    if isinstance(obj, (bool, np.bool_)):
+        return bool(obj)
+    if isinstance(obj, (int, np.integer)):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        x = float(obj)
+        return float(f"{x:.6g}") if math.isfinite(x) else None
+    if isinstance(obj, pd.Timestamp):
+        return f"{obj:%Y-%m-%d}"
+    return obj
+
+
+def write_json(path: Path, obj, indent: int | None = None) -> None:
+    """Write strict JSON (allow_nan=False) with LF line endings."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(tidy(obj), allow_nan=False, indent=indent, ensure_ascii=False,
+                      separators=None if indent else (",", ":"))
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text + "\n")
+
+
+def _dates(index) -> list[str]:
+    return [f"{d:%Y-%m-%d}" for d in index]
+
+
+# --------------------------------------------------------------------------- #
+# per-strategy blocks
+# --------------------------------------------------------------------------- #
+def backtest_block(run: StrategyRun, market: MarketData, bench: StrategyRun | None,
+                   trial_sharpes: list[float] | None) -> tuple[dict, dict]:
+    """(backtest block, stats) for a run with a result."""
+    res = run.result
+    r = res.returns
+    b = bench.result.returns.reindex(r.index) if bench is not None and bench.ok else None
+    stats = metrics.compute_stats(r, res.rf, res.holdings, res.trades, res.gross, b, trial_sharpes)
+    bstats = None
+    if b is not None and run.id != config.BENCHMARK_ID:
+        bres = bench.result
+        bstats = metrics.compute_stats(b, res.rf, bres.holdings.reindex(r.index), bres.trades.reindex(r.index),
+                                       bres.gross.reindex(r.index), b, None)
+    ann = metrics.annual_returns(r)
+    bann = metrics.annual_returns(b) if b is not None else None
+    mon = metrics.monthly_returns(r)
+    block = {
+        "start": f"{r.index[0]:%Y-%m-%d}",
+        "end": f"{r.index[-1]:%Y-%m-%d}",
+        "cost_bps": run.cost_bps,
+        "stats": stats,
+        "benchmark_stats": bstats,
+        "equity": {"dates": _dates(r.index), "values": metrics.nav(r).tolist(),
+                   "benchmark": metrics.nav(b).tolist() if b is not None else None},
+        "drawdown": {"dates": _dates(r.index), "values": metrics.drawdown(r).tolist(),
+                     "benchmark": metrics.drawdown(b).tolist() if b is not None else None},
+        "annual_returns": [{"year": int(y), "return": v, "benchmark": (bann.get(y) if bann is not None else None)}
+                           for y, v in ann.items()],
+        "monthly_returns": [{"month": str(m), "return": v} for m, v in mon.items()],
+    }
+    return block, stats
+
+
+def live_block(sid: str, registry: dict, market: MarketData, ledger_dir: Path, cost_bps: float) -> dict | None:
+    """The ``live`` block from ledger/ (None if the strategy was never registered)."""
+    reg = registry.get(sid)
+    if reg is None:
+        return None
+    rows = ledger.read_rows(ledger_dir, sid)
+    days = len(rows)
+    out = {
+        "start": reg["live_start"],
+        "end": f"{rows.index[-1]:%Y-%m-%d}" if days else reg["live_start"],
+        "version": int(reg["versions"][-1]["version"]),
+        "versions": [{"version": int(v["version"]), "code_hash": v["code_hash"], "from": v["from"],
+                      "settings": v.get("settings")} for v in reg["versions"]],
+        "days": days,
+        "stats": None,
+        "total_return": float(rows["nav"].iloc[-1]) - 1.0 if days else None,
+        "equity": {"dates": _dates(rows.index), "values": rows["nav"].astype(float).tolist()},
+        "recent": [{"date": f"{d:%Y-%m-%d}", "version": int(x["version"]), "return": float(x["ret"]),
+                    "nav": float(x["nav"])}
+                   for d, x in rows.tail(30).iterrows()],
+    }
+    if days >= config.LIVE_MIN_DAYS_FOR_STATS:
+        ret = rows["ret"].astype(float)
+        cost = rows["cost"].astype(float)
+        hold = pd.DataFrame([json.loads(w) for w in rows["weights"]], index=rows.index).fillna(0.0)
+        trades = cost / (cost_bps / 1e4) if cost_bps > 0 else None
+        bench_rows = ledger.read_rows(ledger_dir, config.BENCHMARK_ID)
+        bench = bench_rows["ret"].astype(float) if len(bench_rows) else None
+        out["stats"] = metrics.compute_stats(ret, market.rf, hold, trades, ret + cost, bench, None)
+    return out
+
+
+def last_rebalance(res: bt.BacktestResult) -> str | None:
+    """Date of the last executed rebalance in the reported period, or None if there was none.
+
+    That is the later of (a) the last session with a non-zero trade and (b) the
+    execution session (decision + EXEC_LAG) of the last decision whose order has
+    executed by the last session. (b) also counts a rebalance that traded nothing
+    because the holdings were already on target. Since then the holdings have only
+    drifted with prices.
+    """
+    idx = res.holdings.index
+    if not len(idx):
+        return None
+    dates = list(res.trades.index[res.trades.abs() > 1e-12])
+    for d in res.decisions:
+        if d in idx:  # decisions before OOS_START execute before reporting starts
+            k = idx.get_loc(d) + config.EXEC_LAG
+            if k < len(idx):
+                dates.append(idx[k])
+    return f"{max(dates):%Y-%m-%d}" if dates else None
+
+
+def current_weights(res: bt.BacktestResult) -> dict:
+    """End-of-day holdings on the last session (non-zero weights only), plus ``last_rebalance``."""
+    last = res.holdings.iloc[-1]
+    w = {t: float(x) for t, x in last.items() if abs(x) > 1e-9}
+    return {"date": f"{res.holdings.index[-1]:%Y-%m-%d}", "weights": w, "cash": 1.0 - float(last.sum()),
+            "last_rebalance": last_rebalance(res)}
+
+
+def correlation_block(runs: list[StrategyRun]) -> tuple[dict, dict[str, int]]:
+    """correlation.json content and {id: cluster number} for active runs."""
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import squareform
+
+    act = [r for r in runs if r.status == "active" and r.ok]
+    ids = [r.id for r in act]
+    method = ("Pearson correlation of daily net returns since OOS start; average-linkage clustering "
+              "on 1 - correlation, cut at 1 - threshold")
+    out = {"method": method, "threshold": config.CLUSTER_THRESHOLD, "ids": ids,
+           "names": [r.entry.name for r in act], "matrix": [], "clusters": []}
+    if not act:
+        return out, {}
+    df = pd.DataFrame({r.id: r.result.returns for r in act})
+    corr = df.corr()
+    out["matrix"] = corr.where(corr.notna(), None).to_numpy().tolist()
+    if len(ids) == 1:
+        labels = [1]
+    else:
+        dist = np.array((1.0 - corr.fillna(0.0)).clip(lower=0.0), dtype=float)  # writable copy
+        np.fill_diagonal(dist, 0.0)
+        z = linkage(squareform(dist, checks=False), method="average")
+        labels = fcluster(z, t=1.0 - config.CLUSTER_THRESHOLD, criterion="distance").tolist()
+    renum: dict[int, int] = {}
+    for lab in labels:  # number clusters 1, 2, ... in order of first appearance in ids
+        renum.setdefault(lab, len(renum) + 1)
+    cluster_of = {sid: renum[lab] for sid, lab in zip(ids, labels)}
+    out["clusters"] = [{"cluster": c, "members": [s for s in ids if cluster_of[s] == c]}
+                       for c in sorted(set(cluster_of.values()))]
+    return out, cluster_of
+
+
+# --------------------------------------------------------------------------- #
+# writing everything
+# --------------------------------------------------------------------------- #
+def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = config.RESULTS_DIR,
+                  ledger_dir: Path = config.LEDGER_DIR, generated_at: str | None = None) -> list[dict]:
+    """Write results/index.json, strategies/<id>.json, returns.json, correlation.json.
+
+    Returns the index rows (also used for the console summary).
+    """
+    out_dir = Path(out_dir)
+    registry = ledger.read_registry(ledger_dir)
+    bench = next((r for r in runs if r.id == config.BENCHMARK_ID), None)
+    trials = [r for r in runs if r.status == "active" and r.ok and not r.entry.is_benchmark]
+    trial_sharpes = [metrics.daily_sharpe(r.result.returns, r.result.rf) for r in trials]
+    corr, cluster_of = correlation_block(runs)
+    first = market.prices.index[bt.first_oos_index(market.prices.index)]
+
+    rows = []
+    (out_dir / "strategies").mkdir(parents=True, exist_ok=True)
+    for run in runs:
+        meta = run.entry.meta or {"id": run.id, "name": run.id}
+        is_trial = run in trials
+        bt_block, stats = (backtest_block(run, market, bench, trial_sharpes if is_trial else None)
+                           if run.ok else (None, None))
+        live = live_block(run.id, registry, market, ledger_dir, run.cost_bps)
+        bench_ret = bench.result.returns if (bench is not None and bench.ok and run.id != config.BENCHMARK_ID) else None
+        decay = metrics.decay_block(meta, run.result.returns if run.ok else None,
+                                    run.result.rf if run.ok else None, bench_ret)
+        stub = run.status == "not_replicable"
+        detail = {
+            "id": run.id,
+            "meta": meta,
+            "code": None if stub else run.entry.code,
+            "code_hash": None if stub else run.entry.code_hash,
+            "status": run.status,
+            "error": run.error,
+            "validation": run.validation,
+            "backtest": bt_block,
+            "live": None if stub else live,
+            "decay": decay,
+            "factors": metrics.factor_regression(run.result.returns, market.factors) if run.ok else None,
+            "current_weights": current_weights(run.result) if run.ok else None,
+        }
+        write_json(out_dir / "strategies" / f"{run.id}.json", detail)
+
+        paper = meta.get("paper")
+        rows.append({
+            "id": run.id,
+            "name": meta.get("name", run.id),
+            "status": run.status,
+            "status_reason": (run.error[:500] if run.error else meta.get("status_reason")),
+            "origin": meta.get("origin"),
+            "verified": bool(meta.get("verified", False)),
+            "is_benchmark": bool(meta.get("is_benchmark", False)),
+            "category": meta.get("category"),
+            "asset_class": meta.get("asset_class", []),
+            "instruments": meta.get("instruments", []),
+            "rebalance": meta.get("rebalance"),
+            "summary": meta.get("summary"),
+            "paper": {k: paper.get(k) for k in INDEX_PAPER_KEYS} if paper else None,
+            "backtest": {k: stats[k] for k in INDEX_BACKTEST_KEYS} if stats else None,
+            "live": ({k: live.get(k) for k in ("start", "end", "days", "total_return")}
+                     | {"sharpe": (live["stats"] or {}).get("sharpe")}) if (live and not stub) else None,
+            "decay": {k: decay[k] for k in ("paper_sharpe", "oos_start", "oos_sharpe", "delta")},
+            "deflated_sharpe": stats["deflated_sharpe"] if stats else None,
+            "turnover": stats["turnover"] if stats else None,
+            "breakeven_bps": stats["breakeven_bps"] if stats else None,
+            "cluster": cluster_of.get(run.id),
+        })
+
+    # remove detail files of strategies that no longer exist
+    keep = {f"{r.id}.json" for r in runs}
+    for p in (out_dir / "strategies").glob("*.json"):
+        if p.name not in keep:
+            p.unlink()
+
+    now = generated_at or pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    index = {
+        "generated_at": now,
+        "oos_start": config.OOS_START,
+        "data_start": f"{first:%Y-%m-%d}",
+        "data_end": f"{market.end:%Y-%m-%d}",
+        "n_trials": len(trials),
+        "benchmark_id": config.BENCHMARK_ID,
+        "config": {
+            "oos_start": config.OOS_START, "exec_lag": config.EXEC_LAG,
+            "default_cost_bps": config.DEFAULT_COST_BPS, "borrow_spread_bps": config.BORROW_SPREAD_BPS,
+            "max_gross_leverage": config.MAX_GROSS_LEVERAGE, "risk_free_ticker": config.RISK_FREE_TICKER,
+            "oos_min_days": config.OOS_MIN_DAYS,
+            "factor_model": config.FACTOR_MODEL, "factor_se": f"Newey-West HAC, {config.NEWEY_WEST_LAGS} lags",
+            "cluster_threshold": config.CLUSTER_THRESHOLD,
+        },
+        "strategies": rows,
+    }
+    write_json(out_dir / "index.json", index, indent=1)
+
+    act = [r for r in runs if r.status == "active" and r.ok]
+    dates = market.prices.index[market.prices.index >= first]
+    write_json(out_dir / "returns.json", {
+        "dates": _dates(dates),
+        "rf": market.rf.reindex(dates).tolist(),
+        "series": {r.id: r.result.returns.reindex(dates).tolist() for r in act},
+    })
+    write_json(out_dir / "correlation.json", corr, indent=1)
+    return rows
+
+
+def print_summary(runs: list[StrategyRun], rows: list[dict] | None = None) -> None:
+    """Readable console table of every strategy."""
+    by_id = {r["id"]: r for r in rows or []}
+
+    def pct(x):
+        return f"{x * 100:7.2f}%" if x is not None else "       -"
+
+    def num(x, w=6):
+        return f"{x:{w}.2f}" if x is not None else " " * (w - 1) + "-"
+
+    print(f"\n{'id':38} {'status':15} {'CAGR':>8} {'vol':>8} {'Sharpe':>6} {'maxDD':>8} {'turn':>6} {'DSR':>6}")
+    print("-" * 102)
+    for run in runs:
+        row = by_id.get(run.id) or {}
+        st, turn, dsr = row.get("backtest"), row.get("turnover"), row.get("deflated_sharpe")
+        if run.ok and st is None:  # --only dry run: no index rows, compute here (no DSR)
+            st = metrics.compute_stats(run.result.returns, run.result.rf, trades=run.result.trades)
+            turn = st["turnover"]
+        if st:
+            print(f"{run.id:38} {run.status:15} {pct(st['cagr'])} {pct(st['vol'])} {num(st['sharpe'])} "
+                  f"{pct(st['max_drawdown'])} {num(turn)} {num(dsr)}")
+        else:
+            print(f"{run.id:38} {run.status:15}")
+        if run.error:
+            print(f"    ! {run.error.splitlines()[0][:300]}")
