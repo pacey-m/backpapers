@@ -1,0 +1,92 @@
+{
+  "id": "dynamic-momentum-daniel-2016",
+  "name": "Dynamic Momentum: Avoiding Momentum Crashes (Sector ETF Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "SPY"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs are traded long/short. SPY is used only as the market signal for the bear-market and volatility state and is never traded.",
+  "rebalance": "M",
+  "summary": "Hold a long-winners/short-losers sector momentum portfolio, scaled to a volatility target, and step aside in panic states that follow a two-year market decline while market volatility is high.",
+  "rationale": "Momentum earns strong average returns but suffers rare, severe crashes. These crashes cluster in panic states: after the market has fallen and while volatility is high, when a sharp market rebound lifts the beaten-down losers far more than the winners. In those states the past losers behave like call options on the market, so the short side carries large rebound risk and momentum's expected return is low or negative.\n\nBecause both the expected return and the risk of momentum can be partly forecast from observable market conditions, sizing the position by forecast mean over forecast variance should avoid much of the crash risk. The paper reports that this roughly doubles the Sharpe ratio of a static momentum strategy.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. SPY is a signal only and always has weight 0.",
+    "At each month-end (last session of the month), compute each sector ETF's formation return as close[t-21] / close[t-252] - 1, measured in sessions. This is the 12-month return skipping the most recent month.",
+    "Base momentum portfolio: rank the 9 ETFs by formation return. The top 3 get +1/6 each (long leg totals +0.5); the bottom 3 get -1/6 each (short leg totals -0.5); the middle 3 get 0.",
+    "Variance forecast: rebuild the daily return series of the base momentum portfolio over the last 126 sessions. At each past month-end in that window, form the portfolio with the same ranking rule, then hold those weights through the following month's daily returns. Compute the annualized volatility of this series as sigma_wml = std(daily returns) * sqrt(252).",
+    "Bear-market indicator: IB = 1 if SPY's cumulative return over the past 504 sessions (close[t] / close[t-504] - 1) is negative; otherwise IB = 0.",
+    "Market variance state: compute SPY's 126-session realized variance of daily returns at date t. Also compute it at each of the previous 252 sessions; call the median of these 252 values the median market variance. The market is 'high variance' if the current value exceeds that median.",
+    "Mean forecast: if IB = 1 and the market is in a high-variance state (the panic state), set mu_hat = 0. Otherwise set mu_hat = 1.",
+    "Scale: s = mu_hat * 0.10 / sigma_wml, capped at 2.0. The 0.10 is a 10% annualized volatility target; the cap keeps gross exposure at or below 2.",
+    "Final weight of each ETF = s times its base momentum weight. SPY's weight is 0. Any capital not used by the long leg stays in cash earning the T-bill rate.",
+    "If sigma_wml is zero, NaN, or cannot be computed, set every weight to 0."
+  ],
+  "paper": {
+    "title": "Momentum crashes",
+    "authors": [
+      "Kent Daniel",
+      "Tobias J. Moskowitz"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial Economics",
+    "volume": "122(2)",
+    "pages": "221-247",
+    "doi": "10.1016/j.jfineco.2015.12.002",
+    "url": "https://doi.org/10.1016/j.jfineco.2015.12.002",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Nine US sector ETFs (top 3 vs bottom 3) replace the paper's decile portfolios of individual US stocks and its other asset classes.",
+      "Formation period of 12 months skipping the most recent month (252 to 21 sessions), the standard choice; this was not taken from the paper.",
+      "The paper estimates momentum's conditional mean by regressing momentum returns on a bear-market indicator interacted with market variance. With about 700 sessions of history that regression cannot be estimated, so we use a binary rule instead: the mean forecast is zero when SPY's 2-year return is negative and its 126-day variance is above the median of the past year, and one otherwise.",
+      "The paper's variance forecast (a GARCH-type model combined with realized volatility) is replaced by 126-session realized volatility of the momentum portfolio.",
+      "The paper's dynamic weight can turn negative (shorting momentum). Ours is floored at zero and scaled to a 10% volatility target, capped at 2x the base portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, SPY",
+      "3-month T-bill yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-01",
+  "tags": [
+    "momentum",
+    "momentum crashes",
+    "dynamic scaling",
+    "volatility targeting",
+    "sector rotation",
+    "bear market"
+  ]
+}
