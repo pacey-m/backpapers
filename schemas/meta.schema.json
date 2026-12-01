@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "backpapers/meta.schema.json",
+  "title": "Strategy metadata (strategies/<id>/meta.json)",
+  "description": "Everything the site shows about a strategy that is not computed by the engine. Written by hand for seed strategies and by the AI extractor (Milestone 2) for new papers. Summaries and rationale must be in our own words; never copy paper text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "status", "origin", "verified", "is_benchmark", "category", "asset_class", "instruments", "rebalance", "summary", "rationale", "rules", "paper", "replication", "added"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Folder name. Convention: <short-name>-<first-author>-<year>."},
+    "name": {"type": "string", "minLength": 3},
+    "status": {
+      "enum": ["active", "not_replicable", "failed", "retired"],
+      "description": "active = has strategy.py and is backtested and live-tracked; not_replicable = listed for reference, no code (e.g. needs paid data); failed = code exists but failed validation; retired = no longer tracked."
+    },
+    "status_reason": {"type": ["string", "null"], "description": "Required (non-empty) for not_replicable / failed / retired; enforced by the allOf rules below."},
+    "origin": {"enum": ["hand-coded", "ai-generated"]},
+    "verified": {"type": "boolean", "description": "true only after a human has checked strategy.py against the paper's rules."},
+    "is_benchmark": {"type": "boolean"},
+    "category": {"enum": ["momentum", "trend", "seasonality", "volatility", "value", "carry", "reversal", "allocation", "factor", "benchmark", "other"]},
+    "asset_class": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["equity", "bonds", "commodities", "currencies", "real-estate", "crypto", "multi-asset"]}
+    },
+    "instruments": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "description": "Exact tickers traded; must equal Strategy.universe. Empty for not_replicable."},
+    "instrument_description": {"type": "string"},
+    "rebalance": {"enum": ["D", "W", "M"]},
+    "summary": {"type": "string", "description": "One sentence."},
+    "rationale": {"type": "string", "description": "Why the effect should exist (risk premium, behavioural bias, structural flow), 1-3 short paragraphs, own words."},
+    "rules": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Plain-English trading rules exactly as strategy.py implements them, so code can be audited against them."},
+    "paper": {
+      "type": ["object", "null"],
+      "description": "null only for benchmarks.",
+      "additionalProperties": false,
+      "required": ["title", "authors", "year", "url", "citation_verified"],
+      "properties": {
+        "title": {"type": "string"},
+        "authors": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "year": {"type": "integer", "description": "Year of journal publication (or of first public working paper if never published). Defines the in-sample / out-of-sample split: out of sample starts on 1 January of year + 1."},
+        "journal": {"type": ["string", "null"]},
+        "volume": {"type": ["string", "null"]},
+        "pages": {"type": ["string", "null"]},
+        "doi": {"type": ["string", "null"]},
+        "url": {"type": "string", "description": "Link to the paper's landing page (DOI, SSRN, arXiv). Never host PDFs."},
+        "ssrn_id": {"type": ["string", "null"]},
+        "arxiv_id": {"type": ["string", "null"]},
+        "first_public": {"type": ["string", "null"], "description": "YYYY or YYYY-MM of the first working-paper version, if known. Display only: the in-sample / out-of-sample split uses year, not this field."},
+        "sample_start": {"type": ["integer", "null"], "description": "First year of the paper's own data sample."},
+        "sample_end": {"type": ["integer", "null"], "description": "Last year of the paper's own data sample. Used for the secondary 'Sharpe after the paper's data sample' figure; the main in-sample / out-of-sample split is at publication (year)."},
+        "reported": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sharpe": {"type": ["number", "null"], "description": "Annualised Sharpe ratio reported in the paper for the closest-matching specification. null if not reported or not verified."},
+            "annual_return": {"type": ["number", "null"], "description": "Fraction, e.g. 0.12."},
+            "annual_vol": {"type": ["number", "null"]},
+            "source_note": {"type": ["string", "null"], "description": "Where in the paper the numbers come from (table/page) and which specification."}
+          }
+        },
+        "citation_verified": {"type": "boolean", "description": "true once title/authors/year/journal/DOI were checked against a primary source."}
+      }
+    },
+    "replication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confidence", "deviations", "data_needed", "free_data"],
+      "properties": {
+        "confidence": {"enum": ["high", "medium", "low", "none"], "description": "How faithfully strategy.py reproduces the paper's specification."},
+        "deviations": {"type": "array", "items": {"type": "string"}, "description": "Every way our implementation differs from the paper (ETF proxies, long-only, shorter history...)."},
+        "data_needed": {"type": "array", "items": {"type": "string"}},
+        "free_data": {"type": "boolean"}
+      }
+    },
+    "cost_bps": {"type": ["number", "null"], "description": "Override of config.DEFAULT_COST_BPS."},
+    "added": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date the strategy was added to the library (display only). Live tracking does not start here: it starts when track.py first registers the strategy, recorded as live_start in ledger/registry.json."},
+    "tags": {"type": "array", "items": {"type": "string"}}
+  },
+  "allOf": [
+    {
+      "description": "not_replicable / failed / retired must say why.",
+      "if": {"required": ["status"], "properties": {"status": {"enum": ["not_replicable", "failed", "retired"]}}},
+      "then": {"required": ["status_reason"], "properties": {"status_reason": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "description": "not_replicable strategies have no code, so they trade nothing.",
+      "if": {"required": ["status"], "properties": {"status": {"const": "not_replicable"}}},
+      "then": {"properties": {"instruments": {"maxItems": 0}}}
+    },
+    {
+      "description": "Every strategy except a benchmark cites its paper.",
+      "if": {"required": ["is_benchmark"], "properties": {"is_benchmark": {"const": false}}},
+      "then": {"properties": {"paper": {"type": "object"}}}
+    }
+  ]
+}

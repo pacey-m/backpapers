@@ -1,0 +1,198 @@
+/**
+ * Portfolio builder (client-side), used by src/pages/portfolio.astro.
+ *
+ * Model: a fixed-weight mix rebalanced every day. On each date
+ *   r_p = sum_i w_i * r_i + (1 - sum_i w_i) * rf
+ * so unallocated weight earns the T-bill rate (and weight above 100% borrows at it).
+ * Only dates where rf, the benchmark and every selected series are non-null are used.
+ * Each strategy's returns are already net of its own trading costs; the daily rebalancing
+ * between strategies is assumed free.
+ */
+import { lineChart } from './charts';
+import { pct, num, DASH } from '../lib/format';
+import { BLUE, INK } from '../lib/colors';
+
+interface Returns { dates: string[]; rf: (number | null)[]; series: Record<string, (number | null)[]> }
+interface IndexFile { benchmark_id: string; strategies: { id: string; name: string; is_benchmark: boolean; status: string }[] }
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+function mean(a: number[]) { return a.reduce((s, x) => s + x, 0) / a.length; }
+function std(a: number[]) {
+  if (a.length < 2) return NaN;
+  const m = mean(a);
+  return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1));
+}
+function corr(a: number[], b: number[]) {
+  if (a.length < 3) return NaN;
+  const ma = mean(a), mb = mean(b);
+  let ab = 0, aa = 0, bb = 0;
+  for (let i = 0; i < a.length; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; }
+  return ab / Math.sqrt(aa * bb);
+}
+
+/** Calendar years between two "YYYY-MM-DD" dates: days / 365.25, as in engine/metrics.py. */
+function yearsBetween(first: string, last: string) {
+  return (Date.parse(last) - Date.parse(first)) / (365.25 * 86_400_000);
+}
+
+/**
+ * CAGR, volatility, Sharpe (vs rf), max drawdown and the growth-of-$1 curve.
+ * `dates` are the dates of `r`; CAGR uses calendar years so that a 100% weight in one
+ * strategy reproduces the CAGR on its strategy page exactly.
+ */
+function summarise(r: number[], rf: number[], dates: string[]) {
+  const curve: number[] = [];
+  let v = 1, peak = 1, mdd = 0;
+  for (const x of r) { v *= 1 + x; curve.push(v); peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1); }
+  const ex = r.map((x, i) => x - rf[i]);
+  const years = dates.length > 1 ? yearsBetween(dates[0], dates[dates.length - 1]) : 0;
+  return {
+    curve,
+    cagr: years > 0 && v > 0 ? v ** (1 / years) - 1 : NaN,
+    vol: std(r) * Math.sqrt(252),
+    sharpe: (mean(ex) / std(ex)) * Math.sqrt(252),
+    mdd,
+  };
+}
+
+export async function initPortfolio(base: string) {
+  const status = $('pf-status');
+  let ret: Returns, idx: IndexFile;
+  try {
+    [ret, idx] = await Promise.all([
+      fetch(`${base}/data/returns.json`).then((r) => r.json()),
+      fetch(`${base}/data/index.json`).then((r) => r.json()),
+    ]);
+  } catch {
+    status.textContent = 'Could not load return data.';
+    return;
+  }
+  const names = new Map(idx.strategies.map((s) => [s.id, s.name]));
+  const benchId = idx.benchmark_id;
+  const benchName = (names.get(benchId) ?? 'Benchmark').replace(/\s*\(Benchmark\)\s*$/, '');
+  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-id]'))
+    .filter((el) => ret.series[el.dataset.id!]);
+  // Hide rows whose returns are missing from returns.json.
+  document.querySelectorAll<HTMLInputElement>('input[data-id]').forEach((el) => {
+    if (!ret.series[el.dataset.id!]) el.closest('tr')!.hidden = true;
+  });
+
+  const ownVol = new Map<string, number>();
+  for (const el of inputs) {
+    const s = ret.series[el.dataset.id!].filter((x): x is number => x !== null);
+    ownVol.set(el.dataset.id!, std(s) * Math.sqrt(252));
+    const cell = el.closest('tr')!.querySelector('[data-vol]');
+    if (cell) cell.textContent = pct(ownVol.get(el.dataset.id!) ?? null);
+  }
+
+  // Weight as a fraction. Buttons store the exact weight in data-exact so that six
+  // rounded 16.7% inputs still add up to exactly 100%; typing a new value overrides it.
+  const weightOf = (el: HTMLInputElement) => {
+    if (el.dataset.exact && el.dataset.shown === el.value) return Number(el.dataset.exact);
+    const v = parseFloat(el.value);
+    return Number.isFinite(v) ? v / 100 : 0;
+  };
+  const isBenchInput = (el: HTMLInputElement) => el.dataset.bench === '1';
+  const selectedOrDefault = () => {
+    const sel = inputs.filter((el) => weightOf(el) !== 0);
+    return sel.length ? sel : inputs.filter((el) => !isBenchInput(el));
+  };
+
+  function setWeights(targets: HTMLInputElement[], w: Map<HTMLInputElement, number>) {
+    for (const el of inputs) {
+      const x = targets.includes(el) ? w.get(el) ?? 0 : 0;
+      el.value = x ? (100 * x).toFixed(1) : '';
+      el.dataset.exact = String(x);
+      el.dataset.shown = el.value;
+    }
+    update();
+  }
+  $('pf-equal').addEventListener('click', () => {
+    const t = selectedOrDefault();
+    setWeights(t, new Map(t.map((el) => [el, 1 / t.length])));
+  });
+  $('pf-invvol').addEventListener('click', () => {
+    const t = selectedOrDefault().filter((el) => (ownVol.get(el.dataset.id!) ?? 0) > 0);
+    const inv = t.map((el) => 1 / ownVol.get(el.dataset.id!)!);
+    const total = inv.reduce((s, x) => s + x, 0);
+    setWeights(t, new Map(t.map((el, i) => [el, inv[i] / total])));
+  });
+  $('pf-clear').addEventListener('click', () => { inputs.forEach((el) => { el.value = ''; }); update(); });
+  inputs.forEach((el) => el.addEventListener('input', update));
+
+  const canvas = $<HTMLCanvasElement>('pf-chart');
+  const out = (id: string, v: string) => { $(id).textContent = v; };
+
+  function update() {
+    const sel = inputs.filter((el) => weightOf(el) !== 0);
+    const total = sel.reduce((s, el) => s + weightOf(el), 0);
+    const cash = Math.abs(1 - total) < 1e-9 ? 0 : 1 - total;
+    out('pf-total', `${pct(total)} allocated; ${pct(cash)} in T-bills${cash < 0 ? ' (borrowed at the T-bill rate)' : ''}.`);
+    const corrBox = $('pf-corr');
+    if (!sel.length) {
+      status.textContent = 'Enter a weight for at least one strategy.';
+      ['pf-cagr', 'pf-vol', 'pf-sharpe', 'pf-mdd', 'pf-beta', 'pf-period'].forEach((id) => out(id, DASH));
+      Chart_clear();
+      corrBox.innerHTML = '';
+      return;
+    }
+    const ids = sel.map((el) => el.dataset.id!);
+    const w = sel.map(weightOf);
+    const bench = ret.series[benchId] ?? null;
+    const rows: number[] = [];
+    for (let t = 0; t < ret.dates.length; t++) {
+      if (ret.rf[t] === null) continue;
+      if (bench && bench[t] === null) continue;
+      if (ids.every((id) => ret.series[id][t] !== null)) rows.push(t);
+    }
+    if (rows.length < 2) {
+      status.textContent = 'The selected strategies have no dates in common.';
+      Chart_clear();
+      return;
+    }
+    status.textContent = '';
+    const rf = rows.map((t) => ret.rf[t] as number);
+    const pr = rows.map((t, k) => ids.reduce((s, id, i) => s + w[i] * (ret.series[id][t] as number), 0) + (1 - total) * rf[k]);
+    const labels = rows.map((t) => ret.dates[t]);
+    const p = summarise(pr, rf, labels);
+    out('pf-cagr', pct(p.cagr));
+    out('pf-vol', pct(p.vol));
+    out('pf-sharpe', num(p.sharpe));
+    out('pf-mdd', pct(p.mdd));
+    out('pf-period', `${ret.dates[rows[0]]} to ${ret.dates[rows[rows.length - 1]]}`);
+    const series = [{ label: 'Portfolio', values: p.curve, color: BLUE }];
+    if (bench) {
+      const br = rows.map((t) => bench[t] as number);
+      out('pf-beta', num(corr(pr, br)));
+      series.push({ label: benchName, values: summarise(br, rf, labels).curve, color: INK });
+    } else {
+      out('pf-beta', DASH);
+    }
+    lineChart(canvas, { labels, series, format: 'growth' });
+
+    // correlation mini-table of the selected strategies, on the same dates
+    if (ids.length < 2) { corrBox.innerHTML = '<p class="muted small">Select two or more strategies to see their correlations.</p>'; return; }
+    const cols = ids.map((id) => rows.map((t) => ret.series[id][t] as number));
+    let html = '<div class="table-wrap"><table class="compact"><thead><tr><th></th>';
+    ids.forEach((_, j) => { html += `<th class="n" title="${esc(names.get(ids[j]) ?? ids[j])}">${j + 1}</th>`; });
+    html += '</tr></thead><tbody>';
+    ids.forEach((id, i) => {
+      html += `<tr><th scope="row"><span class="mono muted">${i + 1}.</span> ${esc(names.get(id) ?? id)}</th>`;
+      ids.forEach((_, j) => { html += `<td class="n">${num(i === j ? 1 : corr(cols[i], cols[j]))}</td>`; });
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    corrBox.innerHTML = html;
+  }
+
+  function Chart_clear() {
+    lineChart(canvas, { labels: [], series: [{ label: 'Portfolio', values: [] }] });
+  }
+  function esc(s: string) {
+    return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  }
+
+  // Start with equal weights across the non-benchmark strategies.
+  $('pf-equal').click();
+}

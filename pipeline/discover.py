@@ -1,0 +1,403 @@
+"""Stage 1, discover (no AI, so it uses no Claude quota).
+
+Finds new papers on arXiv (q-fin categories, newest first) and OpenAlex
+(finance journals and SSRN-indexed working papers, metadata only, never
+scraping SSRN), removes papers already seen or already in the library, applies a
+cheap keyword filter, guesses whether free data could replicate the paper, and
+appends the survivors to pipeline/queue/candidates.jsonl.
+
+Usage (from the repo root)::
+
+    python -m pipeline discover               # daily: newest arXiv + recent OpenAlex works
+    python -m pipeline discover --backfill    # once: most-cited OpenAlex works since 2010
+    python -m pipeline discover --dry-run     # fetch and filter, write nothing
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import date, timedelta
+from typing import Callable, Iterable
+
+from pipeline import settings
+from pipeline.store import (HttpError, Paths, append_jsonl, arxiv_from_doi, candidate_key, http_get,
+                            library_identities, norm_arxiv, norm_doi, read_jsonl, record_identities)
+
+Fetch = Callable[[str], bytes]
+
+# --------------------------------------------------------------------------- #
+# cheap filter and replicability guess (title + abstract, case-insensitive)
+# --------------------------------------------------------------------------- #
+# A paper is kept only if it mentions at least one of these (a tradable rule).
+KEEP_TERMS = [
+    r"strateg(y|ies)", r"portfolios?", r"anomal(y|ies)", r"predict\w*", r"momentum", r"\bcarry\b(?! out)",
+    r"trading rules?", r"market timing", r"timing", r"trend", r"reversals?", r"allocation",
+    r"factors?", r"risk premi(um|a)", r"seasonal\w*", r"back-?test\w*", r"out-of-sample",
+    r"sharpe", r"excess returns?", r"abnormal returns?", r"alpha",
+]
+# Pure theory and option-pricing maths. A paper with any of these is dropped unless it
+# has at least THEORY_OVERRIDE keep terms.
+THEORY_TERMS = [
+    r"option pricing", r"black-?scholes", r"partial differential", r"\bpdes?\b", r"theorems?",
+    r"we prove", r"existence and uniqueness", r"malliavin", r"l[eé]vy process", r"stochastic control",
+    r"hamilton-jacobi", r"viscosity solutions?", r"mean-field games?", r"equilibri(um|a)",
+    r"pricing kernel", r"martingale measure", r"american options?", r"barrier options?",
+    r"exotic options?", r"\bxva\b", r"\bcva\b", r"insurance", r"actuarial", r"rough volatility",
+    r"optimal execution", r"market making", r"market makers?",
+]
+THEORY_OVERRIDE = 3
+# Data the engine can get for free (Yahoo daily closes of ETFs, indices, FX, futures proxies).
+FREE_TERMS = [
+    r"\betfs?\b", r"exchange[- ]traded", r"\bindex\b", r"\bindices\b", r"s&p ?500", r"futures",
+    r"currenc(y|ies)", r"\bfx\b", r"foreign exchange", r"exchange rates?", r"commodit(y|ies)",
+    r"treasur(y|ies)", r"\bbonds?\b", r"\bvix\b", r"macro\w*", r"sectors?", r"countr(y|ies)",
+    r"asset class(es)?", r"multi-asset", r"\bgold\b", r"\boil\b", r"bitcoin", r"cryptocurrenc\w*",
+    r"\breits?\b", r"equity index", r"stock market index", r"market portfolio",
+]
+# Data that is not free: CRSP/Compustat stock cross-sections, intraday, text, options...
+NOT_FREE_TERMS = [
+    r"\bcrsp\b", r"compustat", r"i/b/e/s", r"\bibes\b", r"\btaq\b", r"intraday", r"high[- ]frequency",
+    r"tick(-by-tick| data)", r"limit order", r"order book", r"order flow", r"\b13f\b", r"analysts?",
+    r"earnings (announcement|surprise)s?", r"textual", r"text analysis", r"\bnews\b", r"sentiment",
+    r"twitter", r"social media", r"satellite", r"alternative data", r"options? data", r"optionmetrics",
+    r"implied volatilit(y|ies)", r"individual stocks?", r"cross[- ]section of (stock|equity) returns",
+    r"stock[- ]level", r"firm[- ]level", r"accounting", r"book-to-market", r"insider", r"short interest",
+    r"mutual funds?", r"hedge funds?", r"fund holdings", r"corporate bonds?", r"\bcds\b", r"private equity",
+    r"\d+-minute", r"minute-level", r"limit order books?", r"\ba-shares?\b", r"\bfirms?\b", r"\besg\b",
+    r"convertible bonds?", r"\boptions\b", r"perpetuals?", r"stock[- ]specific",
+]
+# Ranked down (not dropped): models that need training pipelines the engine does not allow
+# (only numpy/pandas, deterministic, prices only), and papers about research tooling.
+HARD_TO_CODE_TERMS = [
+    r"deep learning", r"neural networks?", r"reinforcement learning", r"\bllms?\b", r"large language models?",
+    r"transformers?", r"graph (neural|attention)", r"\bagents?\b", r"generative", r"diffusion models?",
+    r"\bgans?\b", r"timegan", r"autoencoders?", r"quantum", r"foundation models?",
+]
+# Words in the TITLE that suggest an empirical trading rule (ranked up).
+TITLE_TERMS = [
+    r"strateg(y|ies)", r"momentum", r"timing", r"rotation", r"allocation", r"anomal(y|ies)", r"\bcarry\b",
+    r"trend", r"seasonal\w*", r"reversals?", r"factor investing", r"returns", r"premi(um|a)", r"risk parity",
+    r"volatility (targeting|managed|timing)",
+]
+
+
+def _hits(patterns: list[str], text: str) -> list[str]:
+    """The patterns that occur in ``text`` (each counted once), as their first matched text."""
+    out = []
+    for p in patterns:
+        m = re.search(p, text)
+        if m:
+            out.append(m.group(0))
+    return out
+
+
+def assess(title: str, abstract: str) -> dict:
+    """Cheap filter + replicability guess for one paper.
+
+    Returns ``{"kept", "reason", "keep_hits", "theory_hits", "free_hits",
+    "not_free_hits", "replicability"}`` where replicability is likely_free,
+    likely_not_free or unknown.
+    """
+    text = f"{title or ''}\n{abstract or ''}".lower()
+    keep = _hits(KEEP_TERMS, text)
+    theory = _hits(THEORY_TERMS, text)
+    free = _hits(FREE_TERMS, text)
+    not_free = _hits(NOT_FREE_TERMS, text)
+    if not_free:
+        rep = "likely_not_free"
+    elif free:
+        rep = "likely_free"
+    else:
+        rep = "unknown"
+    if not (abstract or "").strip():
+        kept, reason = False, "no abstract"
+    elif not keep:
+        kept, reason = False, "no tradable-rule keywords"
+    elif theory and len(keep) < THEORY_OVERRIDE:
+        kept, reason = False, f"theory/option-pricing terms: {', '.join(theory[:3])}"
+    elif rep == "likely_not_free" and not settings.QUEUE_NOT_FREE:
+        kept, reason = False, f"{NOT_FREE_REASON}: {', '.join(not_free[:3])}"
+    else:
+        kept, reason = True, "keywords: " + ", ".join(keep[:5])
+    return {"kept": kept, "reason": reason, "keep_hits": keep, "theory_hits": theory,
+            "free_hits": free, "not_free_hits": not_free, "replicability": rep,
+            "hard_hits": _hits(HARD_TO_CODE_TERMS, text),
+            "title_hits": _hits(TITLE_TERMS, (title or "").lower())}
+
+
+def priority(rec: dict) -> float:
+    """Processing order (higher first).
+
+    likely_free first; then empirical-rule words in the title, keywords, free-data
+    words, open full text (arXiv or an open-access PDF: extraction works far better
+    from the paper than from the abstract) and citations; papers built on ML training
+    pipelines are ranked down. Papers queued by hand (``pipeline add``) come first.
+    """
+    if rec.get("added_by_hand"):
+        return 100.0
+    score = {"likely_free": 10.0, "unknown": 5.0}.get(rec.get("replicability"), 0.0)
+    score += 1.5 if (rec.get("arxiv_id") or rec.get("pdf_url")) else 0.0
+    score += 2.0 * min(len(rec.get("title_hits") or []), 2)
+    score += min(len(rec.get("keep_hits") or []), 6) * 0.5
+    score += min(len(rec.get("free_hits") or []), 3) * 0.5
+    score -= 4.0 if rec.get("hard_hits") else 0.0
+    score += math.log1p(rec.get("cited_by_count") or 0) / 2
+    return round(score, 3)
+
+
+# --------------------------------------------------------------------------- #
+# arXiv
+# --------------------------------------------------------------------------- #
+ATOM = "{http://www.w3.org/2005/Atom}"
+ARXIV = "{http://arxiv.org/schemas/atom}"
+
+
+def _clean(s: str | None) -> str:
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+def arxiv_url(start: int = 0, max_results: int = settings.ARXIV_MAX_RESULTS) -> str:
+    """arXiv API query for the q-fin categories, newest submissions first."""
+    q = " OR ".join(f"cat:{c}" for c in settings.ARXIV_CATEGORIES)
+    params = {"search_query": q, "sortBy": "submittedDate", "sortOrder": "descending",
+              "start": start, "max_results": max_results}
+    return f"{settings.ARXIV_API}?{urllib.parse.urlencode(params)}"
+
+
+def parse_arxiv(xml_bytes: bytes) -> list[dict]:
+    """Atom feed from the arXiv API -> paper records."""
+    root = ET.fromstring(xml_bytes)
+    out = []
+    for e in root.findall(f"{ATOM}entry"):
+        raw_id = _clean(e.findtext(f"{ATOM}id"))
+        aid = norm_arxiv(raw_id)
+        if not aid or "/api/errors" in raw_id:  # the API answers an unknown id with an error entry
+            continue
+        published = _clean(e.findtext(f"{ATOM}published"))[:10]
+        pdf = next((l.get("href") for l in e.findall(f"{ATOM}link") if l.get("title") == "pdf"), None)
+        prim = e.find(f"{ARXIV}primary_category")
+        out.append({
+            "source": "arxiv",
+            "title": _clean(e.findtext(f"{ATOM}title")),
+            "authors": [_clean(a.findtext(f"{ATOM}name")) for a in e.findall(f"{ATOM}author")],
+            "year": int(published[:4]) if published[:4].isdigit() else None,
+            "published": published or None,
+            "abstract": _clean(e.findtext(f"{ATOM}summary")),
+            "doi": norm_doi(e.findtext(f"{ARXIV}doi")),
+            "arxiv_id": aid,
+            "openalex_id": None,
+            "url": f"https://arxiv.org/abs/{aid}",
+            "pdf_url": pdf or f"https://arxiv.org/pdf/{aid}",
+            "journal": _clean(e.findtext(f"{ARXIV}journal_ref")) or None,
+            "cited_by_count": None,
+            "categories": [c.get("term") for c in e.findall(f"{ATOM}category")],
+            "primary_category": prim.get("term") if prim is not None else None,
+        })
+    return out
+
+
+def fetch_arxiv(fetch: Fetch = http_get) -> list[dict]:
+    """Newest q-fin papers (one API call)."""
+    return parse_arxiv(fetch(arxiv_url()))
+
+
+# --------------------------------------------------------------------------- #
+# OpenAlex (metadata only)
+# --------------------------------------------------------------------------- #
+OPENALEX_SELECT = ("id,doi,display_name,publication_year,publication_date,authorships,primary_location,"
+                   "best_oa_location,cited_by_count,abstract_inverted_index,type")
+
+
+def openalex_url(query: str, from_date: str, sort: str, page: int = 1) -> str:
+    """OpenAlex works search (title and abstract) in the Finance subfield."""
+    filt = ",".join([
+        f"primary_topic.subfield.id:{settings.OPENALEX_SUBFIELD}",
+        f"type:{settings.OPENALEX_TYPES}",
+        "has_abstract:true",
+        f"from_publication_date:{from_date}",
+        f"title_and_abstract.search:{query.replace(',', ' ')}",
+    ])
+    params = {"filter": filt, "sort": sort, "per-page": settings.OPENALEX_PER_PAGE, "page": page,
+              "select": OPENALEX_SELECT}
+    if settings.OPENALEX_API_KEY:
+        params["api_key"] = settings.OPENALEX_API_KEY
+    return f"{settings.OPENALEX_API}?{urllib.parse.urlencode(params)}"
+
+
+def abstract_from_index(inv: dict | None) -> str:
+    """OpenAlex stores abstracts as {word: [positions]}; rebuild the text."""
+    if not inv:
+        return ""
+    pos = [(i, w) for w, idx in inv.items() for i in idx]
+    return " ".join(w for _, w in sorted(pos))
+
+
+def parse_openalex(payload: dict) -> list[dict]:
+    """OpenAlex /works response -> paper records."""
+    out = []
+    for w in payload.get("results") or []:
+        doi = norm_doi(w.get("doi"))
+        prim = w.get("primary_location") or {}
+        landing = prim.get("landing_page_url") or ""
+        aid = arxiv_from_doi(doi) or (norm_arxiv(landing) if "arxiv.org/" in landing else None)
+        source = (prim.get("source") or {}).get("display_name")
+        oa = w.get("best_oa_location") or {}
+        out.append({
+            "source": "openalex",
+            "title": _clean(w.get("display_name")),
+            "authors": [_clean((a.get("author") or {}).get("display_name")) for a in w.get("authorships") or []
+                        if (a.get("author") or {}).get("display_name")],
+            "year": w.get("publication_year"),
+            "published": w.get("publication_date"),
+            "abstract": _clean(abstract_from_index(w.get("abstract_inverted_index"))),
+            "doi": doi,
+            "arxiv_id": aid,
+            "openalex_id": (w.get("id") or "").rsplit("/", 1)[-1] or None,
+            "url": f"https://doi.org/{doi}" if doi else (landing or w.get("id")),
+            "pdf_url": oa.get("pdf_url"),
+            "journal": source,
+            "cited_by_count": w.get("cited_by_count"),
+            "categories": [],
+            "primary_category": None,
+        })
+    return out
+
+
+def fetch_openalex(backfill: bool, fetch: Fetch = http_get, today: date | None = None,
+                   log: Callable[[str], None] = print) -> list[dict]:
+    """Backfill: most-cited works since BACKFILL_FROM. Daily: works of the last few days."""
+    today = today or date.today()
+    if backfill:
+        from_date, sort, pages = settings.BACKFILL_FROM, "cited_by_count:desc", settings.BACKFILL_PAGES
+    else:
+        from_date = (today - timedelta(days=settings.OPENALEX_DAILY_DAYS)).isoformat()
+        sort, pages = "publication_date:desc", 1
+    out = []
+    for q in settings.OPENALEX_QUERIES:
+        for page in range(1, pages + 1):
+            try:
+                payload = json.loads(fetch(openalex_url(q, from_date, sort, page)))
+            except (HttpError, ValueError) as exc:
+                log(f"  openalex {q!r} page {page}: {exc}")
+                break
+            recs = parse_openalex(payload)
+            out += recs
+            if len(recs) < settings.OPENALEX_PER_PAGE:
+                break
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# dedupe + filter + write
+# --------------------------------------------------------------------------- #
+def triage(records: Iterable[dict], paths: Paths, today: date | None = None) -> tuple[list[dict], list[dict], int]:
+    """Drop known papers, assess the rest. Returns (new candidates, new seen records, n duplicates)."""
+    today_s = (today or date.today()).isoformat()
+    known = library_identities(paths.strategies)
+    for rec in read_jsonl(paths.seen) + read_jsonl(paths.candidates):
+        known |= record_identities(rec)
+    cands, seen, dupes = [], [], 0
+    for rec in records:
+        ids = record_identities(rec)
+        if not ids or ids & known:
+            dupes += 1
+            continue
+        known |= ids
+        a = assess(rec.get("title", ""), rec.get("abstract", ""))
+        key = candidate_key(rec)
+        seen.append({"key": key, "doi": rec.get("doi"), "arxiv_id": rec.get("arxiv_id"), "title": rec.get("title"),
+                     "source": rec.get("source"), "kept": a["kept"], "reason": a["reason"],
+                     "replicability": a["replicability"], "date": today_s})
+        if a["kept"]:
+            cands.append(make_candidate(rec, a, today_s))
+    return cands, seen, dupes
+
+
+def make_candidate(rec: dict, a: dict, today_s: str) -> dict:
+    """A candidates.jsonl record from a paper record and its :func:`assess` result."""
+    cand = dict(rec, key=candidate_key(rec), discovered=today_s, **{k: a[k] for k in
+                ("keep_hits", "free_hits", "not_free_hits", "hard_hits", "title_hits", "replicability")})
+    cand["priority"] = priority(cand)
+    return cand
+
+
+NOT_FREE_REASON = "likely needs data that is not free"
+
+
+def requeue_skipped(paths: Paths | None = None, fetch: Fetch = http_get, today: date | None = None,
+                    log: Callable[[str], None] = print) -> int:
+    """Queue papers that seen.jsonl records as held back for needing non-free data, if the
+    current settings keep them (``settings.QUEUE_NOT_FREE``). seen.jsonl has no abstracts, so
+    the papers are fetched again: arXiv in batches of 100 ids, OpenAlex in batches of 50 DOIs.
+    Returns how many were queued.
+    """
+    paths = paths or Paths.default()
+    today_s = (today or date.today()).isoformat()
+    queued = {c["key"] for c in read_jsonl(paths.candidates)}
+    held = {s["key"]: s for s in read_jsonl(paths.seen)
+            if not s.get("kept") and str(s.get("reason", "")).startswith(NOT_FREE_REASON) and s["key"] not in queued}
+    arxiv_ids = [k.split(":", 1)[1] for k in held if k.startswith("arxiv:")]
+    dois = [k.split(":", 1)[1] for k in held if k.startswith("doi:")]
+    records: list[dict] = []
+    for i in range(0, len(arxiv_ids), 100):
+        chunk = arxiv_ids[i:i + 100]
+        url = f"{settings.ARXIV_API}?{urllib.parse.urlencode({'id_list': ','.join(chunk), 'max_results': len(chunk)})}"
+        try:
+            records += parse_arxiv(fetch(url))
+        except (HttpError, ET.ParseError) as exc:
+            log(f"  arXiv batch {i // 100 + 1}: {exc}")
+    for i in range(0, len(dois), 50):
+        params = {"filter": "doi:" + "|".join(dois[i:i + 50]), "per-page": 50, "select": OPENALEX_SELECT}
+        if settings.OPENALEX_API_KEY:
+            params["api_key"] = settings.OPENALEX_API_KEY
+        try:
+            records += parse_openalex(json.loads(fetch(f"{settings.OPENALEX_API}?{urllib.parse.urlencode(params)}")))
+        except (HttpError, ValueError) as exc:
+            log(f"  OpenAlex batch {i // 50 + 1}: {exc}")
+    new = []
+    for rec in records:
+        key = candidate_key(rec)
+        if key not in held or key in queued:
+            continue
+        a = assess(rec.get("title", ""), rec.get("abstract", ""))
+        if a["kept"]:
+            queued.add(key)
+            new.append(make_candidate(rec, a, today_s))
+    append_jsonl(paths.candidates, new)
+    log(f"{len(held)} papers held back for non-free data, {len(records)} fetched again, {len(new)} queued")
+    return len(new)
+
+
+def run(paths: Paths | None = None, backfill: bool = False, sources: tuple[str, ...] = ("arxiv", "openalex"),
+        dry_run: bool = False, fetch: Fetch = http_get, today: date | None = None,
+        log: Callable[[str], None] = print) -> dict:
+    """Fetch, triage and append. Returns a summary dict."""
+    paths = paths or Paths.default()
+    records: list[dict] = []
+    if "arxiv" in sources and not backfill:
+        try:
+            got = fetch_arxiv(fetch)
+            log(f"arXiv: {len(got)} papers")
+            records += got
+        except (HttpError, ET.ParseError) as exc:
+            log(f"arXiv failed: {exc}")
+    if "openalex" in sources:
+        got = fetch_openalex(backfill, fetch, today, log)
+        log(f"OpenAlex: {len(got)} works{' (backfill)' if backfill else ''}")
+        records += got
+    cands, seen, dupes = triage(records, paths, today)
+    by_rep: dict[str, int] = {}
+    for c in cands:
+        by_rep[c["replicability"]] = by_rep.get(c["replicability"], 0) + 1
+    summary = {"fetched": len(records), "duplicates": dupes, "new": len(seen), "kept": len(cands),
+               "by_replicability": by_rep}
+    if not dry_run:
+        append_jsonl(paths.seen, seen)
+        append_jsonl(paths.candidates, cands)
+    log(f"{len(records)} fetched, {dupes} already known, {len(seen)} new, {len(cands)} kept "
+        f"({', '.join(f'{k} {v}' for k, v in sorted(by_rep.items())) or 'none'})"
+        + (" [dry run: nothing written]" if dry_run else ""))
+    return summary

@@ -1,0 +1,99 @@
+{
+  "id": "fx-carry-mom-value-barroso-2015",
+  "name": "Optimal Currency Portfolios: Carry, Momentum and Value Reversal Combined",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXF",
+    "FXA",
+    "FXC",
+    "EURUSD=X",
+    "JPY=X",
+    "GBPUSD=X",
+    "CHF=X",
+    "AUDUSD=X",
+    "CAD=X"
+  ],
+  "instrument_description": "Six G10 currencies against the US dollar, traded through the CurrencyShares ETFs: euro (FXE), yen (FXY), pound (FXB), Swiss franc (FXF), Australian dollar (FXA) and Canadian dollar (FXC). The matching Yahoo spot FX rates (EURUSD=X, JPY=X, GBPUSD=X, CHF=X, AUDUSD=X, CAD=X) are used only to compute signals and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, hold a dollar-neutral long-short book of six G10 currency ETFs, weighted by an equal blend of standardized carry, 3-month momentum and long-term value-reversal scores.",
+  "rationale": "Currency returns are predictable from a few simple characteristics. High-interest currencies tend to earn more than their interest differential implies (carry). Recent winners keep winning for a while (momentum). Currencies that have appreciated a lot over several years tend to give some of it back (value reversal). These three signals are only weakly related to each other, so blending them gives a smoother and less crash-prone currency portfolio than the plain carry trade. Value in particular tends to pay off when carry crashes.\n\nThe authors argue the returns are hard to explain as compensation for standard risk. They read them instead as a reward for supplying scarce speculative capital to currency markets, which few investors deploy actively. Because the portfolio is close to uncorrelated with stocks and bonds, adding it to a diversified portfolio raised the Sharpe ratio in the paper's sample.",
+  "rules": [
+    "Universe: six currency pairs, each an ETF matched with a Yahoo spot rate: FXE with EURUSD=X, FXB with GBPUSD=X, FXA with AUDUSD=X, FXY with JPY=X, FXF with CHF=X, FXC with CAD=X. Define the spot value S_i as US dollars per unit of foreign currency. Use the quote as-is for EURUSD=X, GBPUSD=X and AUDUSD=X, and S_i = 1 / quote for JPY=X, CHF=X and CAD=X. The six spot tickers always get weight 0.",
+    "Rebalance on the last NYSE session of each month (t). Use the daily adjusted closes up to and including t. Treat non-positive or missing spot quotes as missing and forward-fill them for at most 5 sessions.",
+    "Momentum: MOM_i = ETF_i close at t divided by ETF_i close 63 sessions earlier, minus 1 (about 3 months of total return, including the interest the ETF accrues).",
+    "Carry proxy: for every session s, compute G_i(s) = ln(ETF_i adjusted close at s) - ln(S_i at s). This series accumulates the foreign deposit interest the ETF earns, net of its fee. CARRY_i = mean of G_i over the 21 sessions t-20..t minus mean of G_i over the 21 sessions t-272..t-252, which is roughly the interest accrued over the past year.",
+    "Value reversal: REV_i = -(ln S_i(t) - ln S_i(t-630)), minus the log spot change over the past 630 sessions (about 30 months). Currencies that appreciated most get the highest score.",
+    "A currency is eligible only if all three signals can be computed (at least 631 sessions of history with valid ETF and spot values at every point used). If fewer than 4 currencies are eligible, hold all cash.",
+    "For each signal separately, standardize across the eligible currencies: z = (x - cross-sectional mean) / cross-sectional standard deviation (population, ddof=0). If the standard deviation is zero, set that signal's z-scores to 0.",
+    "Composite score: C_i = (z_CARRY_i + z_MOM_i + z_REV_i) / 3. The z-scores have zero mean, so the composite sums to zero across currencies.",
+    "Target weight of each eligible ETF: w_i = C_i / sum_j |C_j|. Gross exposure is 100% of NAV (about 50% long and 50% short) and the net dollar exposure is zero. Ineligible currencies and all spot tickers get weight 0. If sum_j |C_j| is 0, hold all cash.",
+    "The NAV is the collateral for the long-short book and earns the T-bill rate as cash. Hold the weights until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Beyond the Carry Trade: Optimal Currency Portfolios",
+    "authors": [
+      "Pedro Barroso",
+      "Pedro Santa-Clara"
+    ],
+    "year": 2015,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "50(5)",
+    "pages": "1037-1056",
+    "doi": "10.1017/s0022109015000460",
+    "url": "https://doi.org/10.1017/s0022109015000460",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper combines the characteristics with a parametric portfolio policy whose coefficients are estimated out of sample by maximizing investor utility. We give the three signals fixed equal weights, because the ~700-session window is far too short to estimate the coefficients.",
+      "Only six G10 currencies, traded via CurrencyShares ETFs. The paper uses a broader cross-section of currencies (likely including emerging markets) traded via forward contracts.",
+      "Carry is proxied by the interest accrued in each ETF (ETF total return minus spot return over the past year, smoothed with 21-session averages), not by the forward discount. Deposit rates paid by the ETF trusts can differ from market interest rates, and the timing mismatch between Yahoo FX closes and ETF closes adds noise.",
+      "Momentum lookback set to 3 months (63 sessions); the paper's exact definition is not known from the abstract.",
+      "Value reversal uses the 30-month (630-session) change in the spot rate. Standard definitions use about 5 years, which exceeds the engine's ~700-session history window.",
+      "The real exchange rate and current account signals are not used. The paper finds they add nothing, and they need data beyond prices.",
+      "Gross exposure fixed at 100% of NAV, dollar-neutral, not the leverage implied by the paper's risk-aversion setting.",
+      "Monthly rebalancing on the last NYSE session of the month is assumed.",
+      "ETF expense ratios (about 0.40% a year) and 5 bps trading costs are borne. The paper's forward-based returns would not include these."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for FXE, FXY, FXB, FXF, FXA, FXC",
+      "Daily Yahoo spot FX closes for EURUSD=X, JPY=X, GBPUSD=X, CHF=X, AUDUSD=X, CAD=X (signal only)",
+      "3-month T-bill yield for cash"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-11-30",
+  "tags": [
+    "currency carry",
+    "FX momentum",
+    "value reversal",
+    "parametric portfolio policy",
+    "G10 currencies",
+    "long-short"
+  ]
+}

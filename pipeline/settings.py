@@ -1,0 +1,103 @@
+"""Pipeline settings (Milestone 2). Engine settings stay in engine/config.py.
+
+Environment variables override a few of these so CI and local runs can differ
+without code changes:
+
+* ``BACKPAPERS_MODEL``    model passed to ``claude --model`` (default below)
+* ``BACKPAPERS_CLAUDE``   path or name of the Claude Code CLI (default ``claude``)
+* ``OPENALEX_API_KEY``    optional free OpenAlex key (https://openalex.org/settings/api).
+  Without it, OpenAlex shares one small daily budget per IP address.
+"""
+from __future__ import annotations
+
+import os
+
+from engine import config
+
+ROOT = config.ROOT
+PIPELINE_DIR = ROOT / "pipeline"
+QUEUE_DIR = PIPELINE_DIR / "queue"          # candidates.jsonl, seen.jsonl, runs.jsonl, human_reviews.jsonl
+REVIEW_DIR = PIPELINE_DIR / "review"        # <id>.md notes for human review; failed/<id>/ kept for review
+STAGING_DIR = PIPELINE_DIR / "staging"      # work folders while a candidate is processed (gitignored)
+PROMPTS_DIR = PIPELINE_DIR / "prompts"
+
+# --------------------------------------------------------------------------- #
+# Claude (headless Claude Code CLI, uses the Pro subscription)
+# --------------------------------------------------------------------------- #
+MODEL = os.environ.get("BACKPAPERS_MODEL", "claude-opus-5-5")
+CLAUDE_BIN = os.environ.get("BACKPAPERS_CLAUDE", "claude")
+CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minutes)
+
+# --------------------------------------------------------------------------- #
+# processing budget
+# --------------------------------------------------------------------------- #
+# Candidates sent to Claude per run (python -m pipeline process). Volume matters (few strategies
+# survive out of sample), and a run stops cleanly when the subscription's usage limit is hit:
+# the paper in progress stays queued for the next run.
+DAILY_LIMIT = 10
+META_REPAIR_ROUNDS = 2           # extra extract calls when the meta.json draft is invalid
+CODE_REPAIR_ROUNDS = 3           # extra code calls after a failed validation (pipeline/README.md)
+MAX_ERRORS_PER_CANDIDATE = 3     # a candidate that errors this often is marked failed
+# Which discover tags are queued and processed. likely_not_free papers (CRSP stocks, intraday...)
+# are queued too, because Claude can often test their idea with ETF proxies (country, sector or
+# factor ETFs) at low confidence; their lower priority puts them after the free-data papers.
+PROCESS_REPLICABILITY = ("likely_free", "unknown", "likely_not_free")
+QUEUE_NOT_FREE = True
+
+# A paper that tests several distinct strategies (different signals, not parameter tweaks) gets
+# up to this many extra queue entries, one per strategy, each turned into its own library entry.
+MAX_VARIANTS_PER_PAPER = 3
+
+# Papers without open full text are processed from the abstract (the prompt asks Claude to derive
+# the most faithful implementable rule and record every assumption). Set True to skip them before
+# any Claude call instead (outcome "no_text", not counted toward DAILY_LIMIT, at most
+# MAX_SKIPS_PER_RUN per run; `process --allow-abstract` overrides it for one run).
+REQUIRE_FULL_TEXT = False
+MAX_SKIPS_PER_RUN = 40
+
+# Paper text sent to Claude. Longer texts are cut at this many characters and the
+# review note says so (references and appendices are usually what gets cut).
+MAX_PAPER_CHARS = 200_000       # about 50,000 tokens; most papers fit without their appendices
+
+# Reported paper statistics proposed by the AI go to the review note, not meta.json,
+# because the site treats meta.paper.reported as checked (CLAUDE.md rule 6). Set True
+# only if you accept AI-extracted figures (they are then labelled as AI-extracted).
+ALLOW_AI_REPORTED_STATS = False
+
+# An instrument must have prices from this date (warm-up before OOS_START, with room
+# for a lookback of about one year). Checked right after extraction, before coding.
+TICKER_HISTORY_FROM = "2016-06-01"
+
+# --------------------------------------------------------------------------- #
+# subprocess limits (generated code runs in a child process with a timeout)
+# --------------------------------------------------------------------------- #
+VALIDATE_TIMEOUT_S = 900
+GATE_TIMEOUT_S = 1800
+# Never passed to child processes that run generated code.
+SECRET_ENV_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
+                   "ANTHROPIC_AUTH_TOKEN", "OPENALEX_API_KEY", "ACTIONS_RUNTIME_TOKEN",
+                   "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "CLOUDFLARE_API_TOKEN")
+
+# --------------------------------------------------------------------------- #
+# discovery (no AI)
+# --------------------------------------------------------------------------- #
+HTTP_TIMEOUT_S = 60
+USER_AGENT = "backpapers-pipeline/1.0 (personal research library)"
+ARXIV_API = "https://export.arxiv.org/api/query"
+ARXIV_CATEGORIES = ["q-fin.PM", "q-fin.TR", "q-fin.ST", "q-fin.CP", "q-fin.GN"]
+ARXIV_MAX_RESULTS = 200          # newest papers per daily run (one API call)
+
+OPENALEX_API = "https://api.openalex.org/works"
+OPENALEX_API_KEY = os.environ.get("OPENALEX_API_KEY") or None
+OPENALEX_SUBFIELD = "2003"       # OpenAlex subfield "Finance"
+OPENALEX_TYPES = "article|preprint"
+OPENALEX_PER_PAGE = 100
+OPENALEX_DAILY_DAYS = 14         # daily run: works published in the last N days
+# Each query is one OpenAlex request per page (title-and-abstract search).
+OPENALEX_QUERIES = [
+    "trading strategy", "anomaly", "momentum", "asset allocation", "market timing",
+    "return predictability", "carry trade", "trend following", "volatility timing",
+    "factor investing", "seasonality returns", "tactical allocation",
+]
+BACKFILL_FROM = "2010-01-01"
+BACKFILL_PAGES = 2               # pages per query, most-cited first

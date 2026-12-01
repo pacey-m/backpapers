@@ -1,0 +1,117 @@
+# Adding a strategy
+
+This page is for adding one by hand. To have Claude do it from a paper, see [pipeline/README.md](../pipeline/README.md) (`python -m pipeline add <arXiv id or DOI>`, then `python -m pipeline process --key <key>`). The pipeline follows the same rules and runs the same checks.
+
+A strategy is one folder, `strategies/<id>/`, holding two files. The engine finds it automatically.
+
+| File | Purpose |
+|---|---|
+| `meta.json` | Everything the site shows that the engine does not compute: name, paper, rules, replication notes. Schema: `schemas/meta.schema.json`. |
+| `strategy.py` | The code. It defines `class Strategy(BaseStrategy)` (see `engine/interface.py`). It is required when `status` is `"active"`. |
+
+The id follows the pattern `<short-name>-<first-author>-<year>`, for example `tsmom-moskowitz-2012`. It is lowercase with hyphens and equals the folder name and `meta.id`.
+
+## 1. Write `meta.json`
+
+Copy an existing one, such as `strategies/gtaa-faber-2007/meta.json`, and edit it.
+- `instruments` lists the exact Yahoo tickers the code trades. It must equal `Strategy.universe`.
+- `rebalance` must equal `Strategy.rebalance`: `"D"` is daily, `"W"` is the last session of each week, `"M"` is the last session of each month.
+- `rules` describes in plain English exactly what `strategy.py` does, so a reviewer can audit one against the other.
+- `paper.reported.*` stays `null` until someone has checked it against the paper, and `source_note` says where the number came from (CLAUDE.md rule 6).
+- `verified` stays `false` until a human has checked the code against the paper (rule 4).
+- `cost_bps` is `null` to use `config.DEFAULT_COST_BPS` (5 bps per unit traded). Set a number only if the instruments cost clearly more to trade.
+- For a paper that can't be replicated with free data, set `"status": "not_replicable"`, give a `status_reason`, set `"instruments": []` and leave out `strategy.py`. The site still lists it. If its meta.json breaks the schema, it shows as `failed` (`meta.json invalid: ...`).
+- The schema also enforces: every status other than `active` needs a `status_reason`; `not_replicable` needs empty `instruments`; `paper` is required unless `is_benchmark` is true.
+
+## 2. Write `strategy.py`
+
+```python
+"""<Strategy name>.
+
+Paper: <Authors> (<year>), "<Title>", <Journal> <vol>(<issue>), <pages>. doi:<doi>
+
+Rules (meta.json "rules"):
+1. ...
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+from engine.interface import BaseStrategy, Context
+
+
+class Strategy(BaseStrategy):
+    universe = ["SPY", "AGG"]   # == meta.instruments
+    rebalance = "M"             # == meta.rebalance
+    lookback = 260              # sessions of history passed to weights()
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        ret = prices.iloc[-1] / prices.iloc[-253] - 1.0
+        return {"SPY": 1.0} if ret["SPY"] > 0 else {"AGG": 1.0}
+```
+
+What the engine guarantees:
+- `prices` holds adjusted closes for `universe` only. Rows end at the decision date and include it, and there are at most `lookback` of them. The frame is a copy.
+- `ctx` (`Context`) gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`.
+- The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash at the T-bill rate. Negative cash pays T-bill plus `BORROW_SPREAD_BPS`.
+- The order executes at the close of the next session (`EXEC_LAG = 1`). Between rebalances, holdings drift with prices.
+- The engine places one forced first decision two sessions before 2018-01-01, so the portfolio is already invested when reporting starts. That decision is usually not a month-end, so don't assume `ctx.is_month_end` is true.
+- Make `lookback` large enough for your longest signal. A 252-session return needs 253 rows, so use something like 300. Warm-up data starts at `config.DATA_START` (2015-01-01).
+
+## 3. Rules the validator enforces (`engine/validate.py`)
+
+| Check | What it requires |
+|---|---|
+| `meta_schema` | `meta.json` matches the schema and `meta.id` equals the folder name |
+| `imports` | Only `math`, `numpy`, `pandas`, `engine.interface`, `__future__`, `typing` and `dataclasses` are imported |
+| `forbidden_calls` | No `open`, `eval`, `exec`, `compile`, `__import__`, `input`, `getattr`/`setattr`, `print` or `globals`. No `os`, `sys`, `subprocess`, `requests`, `socket`, or introspection modules (`inspect`, `gc`, `types`, `traceback`, `weakref`, `operator`). No `np.random`, `pd.read_*`, `.to_csv`/`.to_string`/`dump`-style I/O, no `.now()`/`.today()`/`.utcnow()` and no `"now"`/`"today"` strings, no `pd.eval`/`.eval`/`.query`/`.format`, no frame, generator or traceback attributes (`f_back`, `gi_frame`, `tb_frame`, ...), no dunder attributes other than `__init__`, and no `global`. The same rules apply to names pulled in with `from numpy/pandas import ...`; `import *` is rejected |
+| `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings; `rebalance` is D/W/M and equals meta; `lookback` is a positive int |
+| `universe_matches_instruments` | `set(universe) == set(meta.instruments)` |
+| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. An ETF that launched too late fails here |
+| `weights_sane` | On 24 real decision dates: a dict of finite floats, keys in `universe`, gross ≤ `MAX_GROSS_LEVERAGE` (2.0) |
+| `deterministic` | Repeated calls with the same input return the same weights. No counters and no randomness |
+| `no_input_mutation` | `prices` is unchanged after the call |
+
+The static checks (`imports`, `forbidden_calls`) run before the file is imported, so code that fails them never executes. Each failing check prints a detail message that says what to fix.
+
+## 4. Run it
+
+```
+.\.venv\Scripts\python -m engine.validate strategies/<id>   # first check: PASS/FAIL per check, exit 0/1 (--json for machine output)
+.\.venv\Scripts\python run.py --only <id>     # dry run: validation checks + stats, writes nothing; exit 1 unless validation passed
+.\.venv\Scripts\python run.py                 # full run: writes results/ for the site
+.\.venv\Scripts\python -m pytest -q           # tests still pass?
+```
+
+A ticker that fails to download is dropped with a warning, and every strategy that uses it fails `data_coverage`.
+
+`test_strategies.py` automatically runs every `strategy.py` on synthetic data and checks that universe and rebalance match `meta.json`.
+
+## 5. Start live tracking
+
+```
+.\.venv\Scripts\python track.py
+```
+
+The first time `track.py` sees a strategy that is `active` and passes validation, it adds the strategy to `ledger/registry.json`:
+- `live_start` is the last completed NYSE session.
+- It gets version 1 with `from` = `live_start`, the `code_hash` (sha256 of `strategy.py` with LF line endings, first 12 hex characters) and the `settings` that also move live returns (`cost_bps`, `exec_lag`, `borrow_spread_bps`, `risk_free_ticker`).
+- `ledger/<id>.csv` is created with a header only. NAV is 1.0 at the close of `live_start`, holding the backtest's portfolio.
+
+From then on, the daily GitHub Action appends one row per new session with the columns `date, version, ret, cost, nav, weights`. Each run simulates forward from the last recorded holdings; rows are never re-derived from a fresh backtest. If a day is missed (an outage) and the code is unchanged, the next run fills the missed sessions with the same frozen code. Running `track.py` twice on the same day appends nothing.
+
+## 6. Fixing or retiring a live strategy (never rewrite history)
+
+Ledger rows are append-only (CLAUDE.md rule 3). Never edit, delete or regenerate `ledger/*.csv`.
+
+- **Fix a bug or change the code.** Edit `strategy.py`, check it with `python -m engine.validate strategies/<id>`, then run `track.py`. The hash changes, and the new code is never credited with a session that has already closed:
+  1. Any unrecorded sessions up to the run's last completed session are appended under the OLD version, holding the last recorded weights with no trades (the old code is gone, so its trades can't be replayed).
+  2. A new entry `{"version": n+1, "code_hash": ..., "from": <first session AFTER this run>, "settings": {...}}` is appended to the registry.
+  3. The new code makes a forced initial decision at this run's close. It executes at the close of `from` and pays cost on the move from the recorded holdings to the new target.
+
+  Old rows stay as they were. The site shows the live record with its version history. Describe the change in `meta.json` (`replication.deviations`) when it changes behaviour.
+- **Change a setting.** A change to the strategy's effective `cost_bps` or to `EXEC_LAG`, `BORROW_SPREAD_BPS` or `RISK_FREE_TICKER` in `engine/config.py` also starts a new version, the same way.
+- **Change only comments or docstrings.** That still changes the hash and starts a new version. This is deliberate, because the hash is the only proof of which code produced which rows.
+- **Retire.** Set `"status": "retired"` and give a `status_reason` in `meta.json`. `track.py` stops appending, the existing ledger stays as a frozen record, and run.py still backtests the code if it is valid. Retired strategies are left out of the deflated-Sharpe trial count and the correlation clusters.
+- **Rename the id.** Don't, because the ledger is keyed by id. Retire the old one and add a new one.
+- **Broken code.** If a live strategy fails validation or errors, `track.py` prints `NOT tracked today` and skips it. The site shows status `failed` with the error. Once it is fixed, the next run appends the missed sessions under the OLD version, holding the last recorded weights with no trades, and the fixed code starts as a new version from the session after that run (as above). The fixed code is never credited with sessions that closed while it was broken.

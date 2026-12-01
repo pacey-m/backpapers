@@ -1,0 +1,263 @@
+"""Event-loop backtest: one pass over NYSE sessions, no look-ahead.
+
+Timeline for a decision at the close of session t (index i)
+-----------------------------------------------------------
+1. The strategy sees ``prices.iloc[max(0, i - lookback + 1) : i + 1]`` (a copy,
+   universe columns only) and a :class:`Context` for t, and returns target weights.
+2. The target is executed at the close of session ``i + EXEC_LAG``. Executing
+   means the drifted holdings are replaced by the target weights. The trading
+   cost ``cost_bps / 1e4 * sum|w_target - w_drifted|`` is subtracted from that
+   day's return (a simplification: it is charged on start-of-day NAV).
+3. From the next session on, the position earns asset returns.
+
+Daily accounting on session d (holdings h are weights of NAV at the previous close)
+    cash      = 1 - sum(h)
+    cash_rate = rf_d                                   if cash >= 0
+              = rf_d + BORROW_SPREAD_BPS / 1e4 / 252   if cash <  0 (leverage)
+    gross_d   = sum(h_i * r_i,d) + cash * cash_rate
+    h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
+    net_d     = gross_d - cost_d                       (cost_d from step 2, if a trade executes at d's close)
+
+Decision dates
+--------------
+* Every session whose flag matches ``rebalance``: "D" every session,
+  "W" ``is_week_end``, "M" ``is_month_end``;
+* PLUS one forced initial decision at session ``t0 = f - 1 - EXEC_LAG`` where f is
+  the first session on/after OOS_START. It executes at the close of f - 1, so the
+  portfolio is already invested when reporting starts and the initial purchase
+  cost falls before OOS_START.
+
+Only sessions >= OOS_START are reported (CLAUDE.md rule 1). BacktestResult
+refuses to hold earlier dates.
+"""
+from __future__ import annotations
+
+import math
+import traceback
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from engine import calendar as cal
+from engine import config
+from engine.data import MarketData
+from engine.interface import BaseStrategy
+
+
+class StrategyError(Exception):
+    """The strategy raised, returned something invalid, or lacks data. Message is shown on the site."""
+
+
+@dataclass
+class BacktestResult:
+    """Output of :func:`run_backtest`. Every series is indexed by reported sessions (>= OOS_START).
+
+    Attributes:
+        returns:   net daily returns (after costs)
+        gross:     daily returns before costs
+        costs:     cost charged each day (fraction of NAV)
+        trades:    traded notional each day, sum |w_target - w_drifted| (two-sided turnover)
+        holdings:  post-trade, end-of-day weights (columns = universe)
+        rf:        daily T-bill return used for cash
+        decisions: decision dates (including the forced initial one, which is before OOS_START)
+        cost_bps:  cost per unit of traded notional used in this run
+    """
+
+    returns: pd.Series
+    gross: pd.Series
+    costs: pd.Series
+    trades: pd.Series
+    holdings: pd.DataFrame
+    rf: pd.Series
+    decisions: list[pd.Timestamp] = field(default_factory=list)
+    cost_bps: float = config.DEFAULT_COST_BPS
+
+    def __post_init__(self) -> None:
+        first = pd.Timestamp(config.OOS_START)
+        for name in ("returns", "gross", "costs", "trades", "holdings", "rf"):
+            obj = getattr(self, name)
+            if len(obj) and obj.index.min() < first:
+                raise ValueError(f"BacktestResult.{name} contains dates before OOS_START {config.OOS_START}; "
+                                 "returns before OOS_START must never be reported")
+
+    @property
+    def nav(self) -> pd.Series:
+        """Growth of $1 (net), compounded from the first reported session."""
+        return (1.0 + self.returns).cumprod()
+
+
+def first_oos_index(index: pd.DatetimeIndex, oos_start: str = config.OOS_START) -> int:
+    """Position of the first session on/after OOS_START in ``index``."""
+    pos = int(index.searchsorted(pd.Timestamp(oos_start)))
+    if pos >= len(index):
+        raise StrategyError(f"no data on or after OOS_START {oos_start}")
+    return pos
+
+
+def initial_decision_index(index: pd.DatetimeIndex, oos_start: str = config.OOS_START) -> int:
+    """Index t0 of the forced initial decision (executes at the close before the first OOS session)."""
+    t0 = first_oos_index(index, oos_start) - 1 - config.EXEC_LAG
+    if t0 < 0:
+        raise StrategyError("not enough sessions before OOS_START for the initial decision")
+    return t0
+
+
+def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
+    """Boolean per row of market.prices: True where ``rebalance`` schedules a decision."""
+    flags = {"D": np.ones(len(market.cal), dtype=bool),
+             "W": market.cal["is_week_end"].to_numpy(bool),
+             "M": market.cal["is_month_end"].to_numpy(bool)}
+    if rebalance not in flags:
+        raise StrategyError(f"rebalance must be 'D', 'W' or 'M', got {rebalance!r}")
+    return flags[rebalance]
+
+
+def decision_indices(market: MarketData, rebalance: str, oos_start: str = config.OOS_START) -> list[int]:
+    """Row positions (in market.prices) at which ``weights`` is called."""
+    t0 = initial_decision_index(market.prices.index, oos_start)
+    f = rebalance_flags(market, rebalance)
+    return [t0] + [i for i in range(t0 + 1, len(market.prices)) if f[i]]
+
+
+def price_window(market: MarketData, universe: list[str], i: int, lookback: int) -> pd.DataFrame:
+    """The exact prices a strategy sees at decision row ``i`` (a fresh copy)."""
+    return market.prices[universe].iloc[max(0, i - lookback + 1): i + 1].copy()
+
+
+def check_weights(w, universe: list[str], date) -> np.ndarray:
+    """Validate a weights() return value and convert it to a vector in universe order.
+
+    Raises StrategyError with an actionable message if anything is wrong.
+    """
+    if not isinstance(w, dict):
+        raise StrategyError(f"{date:%Y-%m-%d}: weights() must return a dict, got {type(w).__name__}")
+    pos = {t: k for k, t in enumerate(universe)}
+    vec = np.zeros(len(universe))
+    for t, x in w.items():
+        if t not in pos:
+            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t!r}, which is not in universe {universe}")
+        if isinstance(x, bool) or not isinstance(x, (int, float, np.integer, np.floating)):
+            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t} is {type(x).__name__}, expected a float")
+        if not math.isfinite(float(x)):
+            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t} is {x} (must be finite)")
+        vec[pos[t]] = float(x)
+    gross = float(np.abs(vec).sum())
+    if gross > config.MAX_GROSS_LEVERAGE + 1e-9:
+        raise StrategyError(f"{date:%Y-%m-%d}: gross exposure {gross:.3f} exceeds MAX_GROSS_LEVERAGE "
+                            f"{config.MAX_GROSS_LEVERAGE}; scale weights down")
+    return vec
+
+
+@dataclass
+class SimPath:
+    """Raw output of :func:`simulate`: one entry per row of market.prices (zeros outside the run)."""
+
+    gross: np.ndarray      # (n,) return before costs
+    cost: np.ndarray       # (n,) cost charged
+    trade: np.ndarray      # (n,) traded notional
+    holdings: np.ndarray   # (n, len(columns)) post-trade end-of-day weights
+    columns: list[str]
+
+
+def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: float,
+             decide=(), strategy: BaseStrategy | None = None) -> SimPath:
+    """The event loop shared by the backtest and the live ledger.
+
+    ``h0`` are the post-trade weights (in ``columns`` order) at the close of row
+    ``start``. Every later row earns its return on the previous close's holdings,
+    drifts, then executes the order decided EXEC_LAG rows earlier. ``decide`` is
+    the set of rows at which ``strategy.weights`` is called (rows before ``start``
+    are allowed: their orders execute after ``start``). The strategy only ever
+    sees its own universe, which must be a subset of ``columns``.
+    """
+    missing = [t for t in columns if t not in market.prices.columns]
+    if missing:
+        raise StrategyError(f"no price data for {missing}")
+    universe = list(strategy.universe) if strategy is not None else []
+    col_pos = {t: k for k, t in enumerate(columns)}
+    px = market.prices[columns]
+    index, n, m = px.index, len(px), len(columns)
+    arr = px.to_numpy(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rets = np.vstack([np.full((1, m), np.nan), arr[1:] / arr[:-1] - 1.0])
+    rf = market.rf.reindex(index).to_numpy(float)
+    spread = config.BORROW_SPREAD_BPS / 1e4 / config.TRADING_DAYS
+    decide = set(decide)
+    lo = min(decide | {start})
+
+    h = np.asarray(h0, dtype=float).copy()
+    pending: dict[int, np.ndarray] = {}
+    out = SimPath(np.zeros(n), np.zeros(n), np.zeros(n), np.zeros((n, m)), list(columns))
+    out.holdings[start] = h
+    for i in range(lo, n):
+        if i > start:
+            # 1) earn the day's return on holdings from the previous close, then drift
+            r = rets[i]
+            held = h != 0
+            if np.isnan(r[held]).any():
+                bad = [columns[k] for k in np.where(held & np.isnan(r))[0]]
+                raise StrategyError(f"{index[i]:%Y-%m-%d}: no price for held ticker(s) {bad}")
+            r = np.where(held, r, 0.0)
+            cash = 1.0 - h.sum()
+            g = float(h @ r) + cash * (rf[i] + (spread if cash < 0 else 0.0))
+            h = h * (1.0 + r) / (1.0 + g)
+            # 2) execute an order decided EXEC_LAG sessions ago
+            if i in pending:
+                target = pending.pop(i)
+                trade = float(np.abs(target - h).sum())
+                out.trade[i], out.cost[i] = trade, cost_bps / 1e4 * trade
+                h = target.copy()
+            out.gross[i], out.holdings[i] = g, h
+        # 3) decide at today's close
+        if i in decide:
+            window = px[universe].iloc[max(0, i - int(strategy.lookback) + 1): i + 1].copy()
+            if window.isna().to_numpy().any():
+                bad = window.columns[window.isna().any()].tolist()
+                raise StrategyError(f"{index[i]:%Y-%m-%d}: no price yet for {bad} (pre-inception?); "
+                                    f"warm-up must start at or after every ticker's first price")
+            ctx = cal.context_at(market.cal, index[i])
+            try:
+                w = strategy.weights(window, ctx)
+            except Exception as exc:
+                tb = traceback.format_exception_only(type(exc), exc)[-1].strip()
+                raise StrategyError(f"{index[i]:%Y-%m-%d}: weights() raised {tb}") from exc
+            target = np.zeros(m)
+            for t, x in zip(universe, check_weights(w, universe, index[i])):
+                target[col_pos[t]] = x
+            pending[i + config.EXEC_LAG] = target
+    return out
+
+
+def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | None = None,
+                 oos_start: str = config.OOS_START) -> BacktestResult:
+    """Simulate ``strategy`` on ``market`` and return the reported (>= OOS_START) results.
+
+    Starts in cash at the forced initial decision t0 (see module docstring).
+    Raises StrategyError if the strategy raises, returns invalid weights, or a
+    universe ticker has no price inside a window it needs.
+    """
+    cost_bps = config.DEFAULT_COST_BPS if cost_bps is None else float(cost_bps)
+    universe = list(strategy.universe)
+    missing = [t for t in universe if t not in market.prices.columns]
+    if missing:
+        raise StrategyError(f"no price data for {missing}")
+    index = market.prices.index
+    f = first_oos_index(index, oos_start)
+    decisions = decision_indices(market, strategy.rebalance, oos_start)
+    path = simulate(market, universe, decisions[0], np.zeros(len(universe)), cost_bps, decisions, strategy)
+
+    sl = slice(f, len(index))
+    dates = index[sl]
+    gross = pd.Series(path.gross[sl], index=dates, name="gross")
+    costs = pd.Series(path.cost[sl], index=dates, name="cost")
+    return BacktestResult(
+        returns=(gross - costs).rename("ret"),
+        gross=gross,
+        costs=costs,
+        trades=pd.Series(path.trade[sl], index=dates, name="trade"),
+        holdings=pd.DataFrame(path.holdings[sl], index=dates, columns=universe),
+        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
+        decisions=[index[i] for i in decisions],
+        cost_bps=cost_bps,
+    )

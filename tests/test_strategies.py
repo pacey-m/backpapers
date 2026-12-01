@@ -1,0 +1,50 @@
+"""The real strategies/<id>/strategy.py files, on synthetic data.
+
+* Every strategy with code imports, matches the interface, and backtests with
+  sane weights (meta.json is not checked here; run.py does that on real data).
+* Turn-of-the-month earns exactly the last session of each month and the first
+  three of the next.
+"""
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from engine import backtest as bt
+from engine import config
+from engine.loader import discover, load_strategy_class
+from helpers import synth_market
+
+ENTRIES = [e for e in discover() if e.code is not None]
+
+
+@pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e.id)
+def test_strategy_runs_on_synthetic_data(entry):
+    cls = load_strategy_class(entry)
+    mkt = synth_market(tickers=tuple(cls.universe), start="2015-01-02", end="2019-06-28", seed=11)
+    res = bt.run_backtest(cls(), mkt)
+    assert res.returns.index[0] == pd.Timestamp("2018-01-02")
+    assert np.isfinite(res.returns).all()
+    assert (res.holdings.abs().sum(axis=1) <= config.MAX_GROSS_LEVERAGE * 1.2).all()
+
+
+@pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e.id)
+def test_universe_and_rebalance_match_meta(entry):
+    meta = json.loads((entry.dir / "meta.json").read_text(encoding="utf-8"))
+    cls = load_strategy_class(entry)
+    assert set(cls.universe) == set(meta["instruments"])
+    assert cls.rebalance == meta["rebalance"]
+
+
+def test_turn_of_month_window():
+    entry = next(e for e in ENTRIES if e.id == "turn-of-month-mcconnell-2008")
+    cls = load_strategy_class(entry)
+    mkt = synth_market(tickers=("SPY",), start="2017-06-01", end="2019-12-31", seed=2, rf=0.0)
+    res = bt.run_backtest(cls(), mkt, cost_bps=0.0)
+    spy = mkt.prices["SPY"].pct_change().reindex(res.returns.index)
+    flags = mkt.cal.reindex(res.returns.index)
+    window = (flags["sessions_left_in_month"] == 0) | (flags["session_of_month"] <= 3)
+    assert window.sum() == 4 * 24  # 24 months, 4 sessions each
+    np.testing.assert_allclose(res.returns[window], spy[window], atol=1e-14)
+    np.testing.assert_allclose(res.returns[~window], 0.0, atol=1e-14)

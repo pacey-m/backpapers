@@ -1,0 +1,101 @@
+# AI paper ingestion (Milestone 2): discover new papers, then extract + code + validate a few.
+# Commits strategies/, results/, site/fixtures/ and pipeline/queue|review/ (never ledger/);
+# the next daily.yml run registers new strategies for live tracking.
+#
+# Needs the repo secret CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token` on your computer and
+# paste the token under Settings -> Secrets and variables -> Actions). Optional secret:
+# OPENALEX_API_KEY (free, https://openalex.org/settings/api) for a bigger OpenAlex budget.
+#
+# Manual only for now: Actions tab -> "pipeline" -> Run workflow. After a run you are happy
+# with, uncomment the schedule below to process a few papers every day.
+name: pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Papers to process with Claude (a run stops cleanly at the usage limit)"
+        default: "10"
+      backfill:
+        description: "First run the one-off OpenAlex backfill (most-cited papers since 2010)"
+        type: boolean
+        default: false
+  # schedule:
+  #   # Three times a day, well away from daily.yml (22:30 UTC). Subscription usage limits reset
+  #   # every few hours, so several smaller runs get through more papers than one big run.
+  #   - cron: "0 2,10,16 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          npm install -g @anthropic-ai/claude-code@latest
+          claude --version
+
+      - name: Restore market-data cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: market-data-${{ github.run_id }}
+          restore-keys: market-data-
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Backfill (one-off)
+        if: ${{ inputs.backfill }}
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: python -m pipeline discover --backfill
+
+      - name: Discover
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: python -m pipeline discover
+
+      - name: Check Claude login
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python -m pipeline doctor --live
+
+      - name: Extract, code, validate, publish
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python -m pipeline process --limit "${{ inputs.limit || '10' }}" --commit
+
+      - name: Push
+        if: ${{ always() }}
+        run: |
+          git add -A -- pipeline/queue
+          git diff --cached --quiet || git commit -m "pipeline: queue update"
+          # results/ may also have been rewritten by daily.yml meanwhile; keep this run's copy
+          # (the next track.py run regenerates results/ from the ledger anyway).
+          git pull --rebase -X theirs
+          git push

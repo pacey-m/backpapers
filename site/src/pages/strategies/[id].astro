@@ -1,0 +1,518 @@
+---
+/**
+ * Strategy detail page: /strategies/<id>/
+ * One page per row of results/index.json, filled from results/strategies/<id>.json.
+ * Every section copes with missing (null) data. not_replicable strategies show the
+ * reason and skip all performance sections.
+ */
+import Base from '../../layouts/Base.astro';
+import LineChart from '../../components/LineChart.astro';
+import StatsTable from '../../components/StatsTable.astro';
+import MonthlyGrid from '../../components/MonthlyGrid.astro';
+import { loadIndex, loadDetail, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, type IndexRow } from '../../lib/data';
+import { pct, num, signed, bps, DASH } from '../../lib/format';
+import { plainCitation, bibtex } from '../../lib/cite';
+import { BLUE, INK } from '../../lib/colors';
+
+export function getStaticPaths() {
+  return loadIndex().strategies.map((row) => ({ params: { id: row.id }, props: { row } }));
+}
+
+const { row } = Astro.props as { row: IndexRow };
+const index = loadIndex();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const d = loadDetail(row.id);
+const meta = d?.meta ?? null;
+const paper = meta?.paper ?? null;
+const benchRow = index.strategies.find((s) => s.id === index.benchmark_id);
+const benchName = benchRow?.name.replace(/\s*\(Benchmark\)\s*$/, '') ?? 'Benchmark';
+const isBench = row.is_benchmark;
+const notReplicable = row.status === 'not_replicable';
+const bt = d?.backtest ?? null;
+const live = d?.live ?? null;
+// live.versions is missing in results written before it existed; render nothing then.
+const versions = Array.isArray(live?.versions) ? live.versions.filter(Boolean) : [];
+const decay = d?.decay ?? null;
+const factors = d?.factors ?? null;
+const cfg = index.config;
+const showPerf = !notReplicable;
+
+const labels = strategyLabels(row);
+if (meta) labels.push(`replication: ${meta.replication.confidence}`);
+labels.push(row.category, `${REBALANCE_LABEL[row.rebalance] ?? row.rebalance} rebalance`);
+
+const journalLine = paper?.journal
+  ? [paper.journal, paper.volume, paper.pages].filter(Boolean).join(', ')
+  : paper ? 'Working paper' : null;
+const doiUrl = paper?.doi ? `https://doi.org/${paper.doi}` : null;
+const paras = (s: string | undefined) => (s ?? '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+
+// In sample / out of sample: the backtest is split at the paper's publication (engine
+// metrics.publication_cutoff: 1 January of the year after paper.year).
+const pubYear = decay?.publication_year ?? paper?.year ?? null;
+const isPeriod = decay?.in_sample ?? null;
+const oosPeriod = decay?.out_of_sample ?? null;
+const minDays = cfg?.oos_min_days ?? 63;
+const splitInWindow = !isBench && !!isPeriod && !!oosPeriod;
+const marker = splitInWindow ? { at: oosPeriod!.start, label: `Out of sample (published ${pubYear}) →` } : null;
+
+// chart specs
+const eq = bt?.equity;
+const equitySpec = eq && eq.dates.length ? {
+  labels: eq.dates,
+  format: 'growth' as const,
+  marker,
+  series: [
+    { label: row.name, values: eq.values, color: BLUE },
+    ...(eq.benchmark ? [{ label: benchName, values: eq.benchmark, color: INK }] : []),
+  ],
+} : null;
+const dd = bt?.drawdown;
+const ddSpec = dd && dd.dates.length ? {
+  labels: dd.dates,
+  format: 'pct' as const,
+  marker,
+  series: [
+    { label: row.name, values: dd.values, color: BLUE, fill: true },
+    ...(dd.benchmark ? [{ label: benchName, values: dd.benchmark, color: INK }] : []),
+  ],
+} : null;
+const liveSpec = live?.equity && live.equity.dates.length > 1 ? {
+  labels: live.equity.dates, format: 'growth' as const,
+  series: [{ label: `${row.name} (live)`, values: live.equity.values, color: BLUE }],
+} : null;
+const annual = bt?.annual_returns ?? [];
+const lastYear = annual.length ? annual[annual.length - 1].year : null;
+
+// decay text
+const sampleText = paper?.sample_start && paper?.sample_end ? `${paper.sample_start}–${paper.sample_end}` : paper?.sample_end ? `to ${paper.sample_end}` : DASH;
+const paperChecked = !!paper?.reported?.source_note;
+let splitSentence = '';
+let decaySentence = '';
+if (decay && !isBench && !notReplicable && bt) {
+  if (pubYear !== null && !isPeriod) {
+    splitSentence = `The paper was published in ${pubYear}, before our backtest starts, so every day since ${bt.start} is out of sample: the authors could not have seen any of this data.`;
+  } else if (pubYear !== null && isPeriod && !oosPeriod) {
+    splitSentence = `The paper was published in ${pubYear}. We count data as out of sample only from 1 January ${pubYear + 1}, so there is none yet: the whole backtest so far (${isPeriod.start} to ${isPeriod.end}) falls in the period the authors could have seen. The live record will be the first real test.`;
+  } else if (pubYear !== null && isPeriod && oosPeriod) {
+    splitSentence = `The paper was published in ${pubYear}. Data from ${isPeriod.start} to ${isPeriod.end} is in sample (the authors could have seen it); from ${oosPeriod.start} on it is out of sample.`;
+  }
+  const oosSince = decay.oos_start ?? oosPeriod?.start ?? null;
+  const shortOos = oosPeriod && decay.oos_sharpe === null
+    ? ` The out-of-sample period has only ${oosPeriod.days} sessions so far; its Sharpe ratio is shown once it has ${minDays}.`
+    : '';
+  if (decay.paper_sharpe === null) {
+    // A source_note with a null Sharpe means the paper was checked and gives no exact figure.
+    const why = paperChecked
+      ? 'The paper does not report an exact Sharpe ratio (see the note below), so decay cannot be measured.'
+      : "The paper's own Sharpe ratio is not yet verified, so decay cannot be measured yet.";
+    decaySentence = why + (decay.oos_sharpe !== null && oosSince
+      ? ` Out of sample since ${oosSince}, the strategy's Sharpe ratio is ${num(decay.oos_sharpe)}.` : shortOos);
+  } else if (decay.oos_sharpe !== null) {
+    const change = decay.delta ?? decay.oos_sharpe - decay.paper_sharpe;
+    const ratioText = decay.ratio === null ? '' : decay.ratio >= 0
+      ? ` It keeps ${pct(decay.ratio, 0)} of the reported figure.`
+      : ' The sign has reversed: the effect lost money after costs.';
+    decaySentence = `The paper reported a Sharpe ratio of ${num(decay.paper_sharpe)} on data from ${sampleText}. Out of sample since ${oosSince}, the strategy earned ${num(decay.oos_sharpe)}, ${change < 0 ? 'a fall' : 'a rise'} of ${num(Math.abs(change))}.${ratioText}`;
+  } else {
+    decaySentence = `The paper reported a Sharpe ratio of ${num(decay.paper_sharpe)} on data from ${sampleText}. There is not enough out-of-sample data yet to compare.${shortOos}`;
+  }
+}
+const periodRows: [string, typeof isPeriod][] = [['In sample (before publication)', isPeriod], ['Out of sample (after publication)', oosPeriod]];
+
+const weights = d?.current_weights ?? null;
+const weightRows = weights ? Object.entries(weights.weights).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])) : [];
+const gross = weightRows.reduce((s, [, w]) => s + Math.abs(w), 0);
+
+// Library links for tags and category (index.astro reads ?q= and ?category= on load).
+const libLink = (params: Record<string, string>) => `${base}/?${new URLSearchParams(params)}`;
+
+// Related strategies: score other non-benchmark rows by shared tags (2 each), same category (2)
+// and same correlation cluster (1); keep the best 5 with a score above zero.
+const myTags = new Set(meta?.tags ?? []);
+const related = index.strategies
+  .filter((s) => s.id !== row.id && !s.is_benchmark)
+  .map((s) => {
+    const shared = (loadDetail(s.id)?.meta?.tags ?? []).filter((t) => myTags.has(t));
+    const sameCat = s.category === row.category;
+    const sameCluster = row.cluster !== null && s.cluster === row.cluster;
+    const why = [
+      sameCat && 'same category',
+      shared.length > 0 && `shared ${shared.length === 1 ? 'tag' : 'tags'}: ${shared.join(', ')}`,
+      sameCluster && 'returns in the same correlation cluster',
+    ].filter(Boolean).join('; ');
+    return { s, why, score: 2 * shared.length + (sameCat ? 2 : 0) + (sameCluster ? 1 : 0) };
+  })
+  .filter((x) => x.score > 0)
+  .sort((a, b) => b.score - a.score || (b.s.backtest?.sharpe ?? -99) - (a.s.backtest?.sharpe ?? -99))
+  .slice(0, 5);
+
+const sections = [
+  showPerf && ['performance', `Performance since ${index.oos_start.slice(0, 4)}`],
+  showPerf && ['live', 'Live track record'],
+  showPerf && !isBench && ['decay', 'In sample vs out of sample'],
+  showPerf && !isBench && ['factors', 'Factor exposures'],
+  ['rationale', 'Rationale'],
+  ['rules', notReplicable ? 'Rules' : 'Rules and code'],
+  ['replication', 'Replication notes'],
+  showPerf && ['positions', 'Current positions'],
+  showPerf && ['validation', 'Validation'],
+  related.length > 0 && ['related', 'Related strategies'],
+  paper && ['cite', 'Cite'],
+].filter(Boolean) as [string, string][];
+---
+<Base title={row.name} description={row.summary}>
+  <nav class="breadcrumb" aria-label="Breadcrumb"><a href={`${base}/`}>Library</a> / <a href={libLink({ category: row.category })}>{row.category}</a> / {row.id}</nav>
+  <h1>{row.name}</h1>
+  {paper ? (
+    <>
+      <p class="meta-line"><span style="color:var(--ink)">{paper.authors.join(', ')}</span> ({paper.year}). <em>{paper.title}</em>.</p>
+      <p class="meta-line">
+        {journalLine}{paper.first_public && `. First public ${paper.first_public}`}.
+        {doiUrl && <> DOI <a href={doiUrl} rel="noopener" target="_blank">{paper.doi}</a>.</>}
+        {' '}<a href={paper.url} rel="noopener" target="_blank">Paper landing page</a>
+      </p>
+    </>
+  ) : (
+    <p class="meta-line">Benchmark portfolio (no paper).</p>
+  )}
+  <ul class="labels">
+    {labels.map((l, i) => <li class:list={['label', { strong: i === 0 && (row.status !== 'active' || row.is_benchmark) }]}>{l}</li>)}
+  </ul>
+  <p class="lede">{row.summary}</p>
+
+  {row.status !== 'active' && (
+    <div class="notice" role="note">
+      <strong>{STATUS_LABEL[row.status] ?? row.status}</strong>
+      {row.status_reason ?? meta?.status_reason ?? 'No reason recorded.'}
+      {notReplicable && <p class="small muted" style="margin:8px 0 0">The paper is listed for reference. There is no code, backtest or live record.</p>}
+    </div>
+  )}
+  {d?.error && (
+    <div class="notice" role="alert"><strong>Engine error</strong><pre>{d.error}</pre></div>
+  )}
+  {!d && <div class="notice"><strong>Results file missing</strong>results/strategies/{row.id}.json was not found when the site was built.</div>}
+
+  <nav class="toc" aria-label="Sections">
+    {sections.map(([id, title]) => <a href={`#${id}`}>{title}</a>)}
+  </nav>
+
+  {showPerf && (
+    <section id="performance">
+      <h2>Performance since {index.oos_start.slice(0, 4)}</h2>
+      {bt ? (
+        <>
+          <p class="muted small">
+            Daily net returns from {bt.start} to {bt.end}, after trading costs of {num(bt.cost_bps, 1)} bps per unit traded.
+            {!isBench && ` Benchmark: ${benchName} over the same dates.`}
+          </p>
+          {!isBench && isPeriod && (
+            <p class="small">
+              <strong>Part of this period is in sample.</strong> The paper was published in {pubYear}, so {isPeriod.start} to {isPeriod.end} is
+              data its authors could have seen{oosPeriod ? <>; only from {oosPeriod.start} is it out of sample</> : <>; there is no out-of-sample data yet</>}.
+              {' '}See <a href="#decay">In sample vs out of sample</a>.
+            </p>
+          )}
+          <StatsTable stats={bt.stats} bench={isBench ? null : bt.benchmark_stats} nameA="Strategy" nameB={benchName} />
+          <h3>Growth of $1</h3>
+          {equitySpec ? <LineChart id="chart-equity" spec={equitySpec} logToggle caption="Growth of $1, net of costs, daily." /> : <p class="muted">No equity curve.</p>}
+          <h3>Drawdown</h3>
+          {ddSpec ? <LineChart id="chart-drawdown" spec={ddSpec} height={220} caption="Decline from the previous peak." /> : <p class="muted">No drawdown series.</p>}
+          <h3>Annual returns</h3>
+          {annual.length ? (
+            <div class="table-wrap">
+              <table class="compact">
+                <thead><tr><th>Year</th><th class="n">Strategy</th>{!isBench && <th class="n">{benchName}</th>}{!isBench && <th class="n">Difference</th>}</tr></thead>
+                <tbody>
+                  {annual.map((a) => (
+                    <tr>
+                      <th scope="row">{a.year}{a.year === lastYear && ' (YTD)'}</th>
+                      <td class="n">{pct(a.return)}</td>
+                      {!isBench && <td class="n">{pct(a.benchmark)}</td>}
+                      {!isBench && <td class="n">{a.return !== null && a.benchmark !== null ? pct(a.return - a.benchmark) : DASH}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p class="muted">No annual returns.</p>}
+          <h3>Monthly returns</h3>
+          <MonthlyGrid monthly={bt.monthly_returns} annual={bt.annual_returns} />
+        </>
+      ) : (
+        <p class="muted">No backtest is available{d?.error ? ' because the engine reported an error (see above)' : ''}.</p>
+      )}
+    </section>
+  )}
+
+  {showPerf && (
+    <section id="live">
+      <h2>Live track record</h2>
+      <p class="prose">
+        Once a strategy is registered, the engine appends one row per NYSE session to an append-only
+        ledger after each close, simulated forward from the holdings recorded the day before. A change
+        to strategy.py or to its settings starts a new version at the next session; the new code is never
+        credited with a session that has already closed. Rows already written are never recomputed or
+        edited, so this record cannot be backfilled or tuned after the fact.
+      </p>
+      {versions.length > 0 && (
+        <>
+          <h3>Versions</h3>
+          <div class="table-wrap">
+            <table class="compact">
+              <thead><tr><th>Version</th><th>From</th><th>Code hash</th><th class="n">Cost (bps)</th></tr></thead>
+              <tbody>
+                {versions.map((v) => (
+                  <tr>
+                    <td>{v.version ?? DASH}</td>
+                    <td>{v.from ?? DASH}</td>
+                    <td class="mono">{v.code_hash ?? DASH}</td>
+                    <td class="n">{num(v.settings?.cost_bps, 1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <caption>Each version is credited only with sessions from its start date on.</caption>
+            </table>
+          </div>
+        </>
+      )}
+      {!live ? (
+        <p class="muted">This strategy is not registered for live tracking.</p>
+      ) : live.days === 0 ? (
+        <p>Tracking started on <strong>{live.start}</strong>. The first entry is written after the next close.</p>
+      ) : (
+        <>
+          <dl class="facts">
+            <dt>Tracking since</dt><dd>{live.start}</dd>
+            <dt>Last entry</dt><dd>{live.end}</dd>
+            <dt>Sessions recorded</dt><dd>{live.days}</dd>
+            <dt>Code version</dt><dd>{live.version ?? DASH}</dd>
+            <dt>Total return</dt><dd class="mono">{pct(live.total_return, 2)}</dd>
+          </dl>
+          {live.stats ? (
+            <StatsTable stats={live.stats} nameA="Live" caption="Live statistics are noisy until the ledger has many months of data." />
+          ) : (
+            <p class="muted">Full statistics appear once the ledger has 20 sessions.</p>
+          )}
+          {liveSpec && <LineChart id="chart-live" spec={liveSpec} height={240} caption="Live ledger NAV, growth of $1 from the tracking start." />}
+          {live.recent && live.recent.length > 0 && (
+            <>
+              <h3>Recent ledger entries</h3>
+              <div class="table-wrap">
+                <table class="compact">
+                  <thead><tr><th>Date</th><th class="n">Version</th><th class="n">Return</th><th class="n">NAV</th></tr></thead>
+                  <tbody>
+                    {[...live.recent].reverse().map((r) => (
+                      <tr><td>{r.date}</td><td class="n">{r.version ?? DASH}</td><td class="n">{pct(r.return, 2)}</td><td class="n">{num(r.nav, 4)}</td></tr>
+                    ))}
+                  </tbody>
+                  <caption>Newest first. The last {live.recent.length} rows of the ledger.</caption>
+                </table>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )}
+
+  {showPerf && !isBench && (
+    <section id="decay">
+      <h2>In sample vs out of sample</h2>
+      {decay ? (
+        <>
+          {splitSentence && <p class="prose">{splitSentence}</p>}
+          {(isPeriod || oosPeriod) && (
+            <div class="table-wrap">
+              <table class="compact">
+                <thead>
+                  <tr>
+                    <th>Period</th><th>Dates</th><th class="n">Sessions</th><th class="n">Sharpe</th><th class="n">CAGR</th>
+                    <th class="n">Volatility</th><th class="n">Max drawdown</th><th class="n">Total return</th><th class="n">{benchName} Sharpe</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {periodRows.map(([name, p]) => p ? (
+                    <tr>
+                      <th scope="row">{name}</th><td>{p.start} to {p.end}</td><td class="n">{p.days}</td>
+                      <td class="n">{num(p.sharpe)}</td><td class="n">{pct(p.cagr)}</td><td class="n">{pct(p.vol)}</td>
+                      <td class="n">{pct(p.max_drawdown)}</td><td class="n">{pct(p.total_return)}</td><td class="n">{num(p.benchmark_sharpe)}</td>
+                    </tr>
+                  ) : (
+                    <tr><th scope="row">{name}</th><td colspan="8" class="muted">{name.startsWith('In') ? `none: published in ${pubYear ?? DASH}, before the backtest starts` : 'none yet'}</td></tr>
+                  ))}
+                </tbody>
+                <caption>Split at 1 January of the year after publication. Sharpe, CAGR and volatility need at least {minDays} sessions.</caption>
+              </table>
+            </div>
+          )}
+          <h3>Decay against the paper</h3>
+          <p class="prose">{decaySentence}</p>
+          <div class="table-wrap">
+            <table class="compact">
+              <tbody>
+                <tr><th scope="row">Paper Sharpe ratio</th><td class="n">{decay.paper_sharpe !== null ? num(decay.paper_sharpe) : paperChecked ? 'not reported' : 'not yet verified'}</td></tr>
+                <tr><th scope="row">Our out-of-sample Sharpe{decay.oos_start && ` (from ${decay.oos_start})`}</th><td class="n">{num(decay.oos_sharpe)}</td></tr>
+                <tr><th scope="row">Difference (ours − paper)</th><td class="n">{signed(decay.delta)}</td></tr>
+                <tr><th scope="row">Ratio (ours / paper)</th><td class="n">{num(decay.ratio)}</td></tr>
+                <tr><th scope="row">Paper sample</th><td class="n">{sampleText}</td></tr>
+                <tr><th scope="row">Published</th><td class="n">{decay.publication_year ?? DASH}</td></tr>
+                <tr><th scope="row">Sharpe after the paper's data sample{decay.post_sample_start && ` (from ${decay.post_sample_start})`}</th><td class="n">{num(decay.post_sample_sharpe)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          {paper?.reported?.source_note && <p class="small muted">Source of the paper figure: {paper.reported.source_note}</p>}
+        </>
+      ) : <p class="muted">No decay data.</p>}
+    </section>
+  )}
+
+  {showPerf && !isBench && (
+    <section id="factors">
+      <h2>Factor exposures</h2>
+      {factors ? (
+        <>
+          <p class="prose small muted">
+            Regression of daily excess returns on the {factors.model} factors from Ken French's data library,{' '}
+            {factors.start} to {factors.end} ({factors.n_obs ?? DASH} days). Standard errors: {cfg?.factor_se ?? 'see Methodology'}.
+          </p>
+          <div class="table-wrap">
+            <table class="compact">
+              <thead><tr><th>Term</th><th class="n">Estimate</th><th class="n">t-stat</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Alpha (annualised)</th><td class="n">{pct(factors.alpha_annual, 2)}</td><td class="n">{num(factors.alpha_t)}</td></tr>
+                {Object.entries(factors.betas ?? {}).map(([k, v]) => (
+                  <tr><th scope="row">{k}</th><td class="n">{num(v?.beta)}</td><td class="n">{num(v?.t)}</td></tr>
+                ))}
+                <tr><th scope="row">R²</th><td class="n">{num(factors.r2)}</td><td class="n"></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : <p class="muted">Factor regression not available (not enough overlap with the factor data, or not run).</p>}
+    </section>
+  )}
+
+  <section id="rationale">
+    <h2>Rationale</h2>
+    <div class="prose">{paras(meta?.rationale).map((p) => <p>{p}</p>)}</div>
+  </section>
+
+  <section id="rules">
+    <h2>{notReplicable ? 'Rules' : 'Rules and code'}</h2>
+    <div class:list={['cols', { 'rules-code': !notReplicable }]}>
+      <div>
+        <h3>Trading rules</h3>
+        {notReplicable && <p class="small muted">As described in the paper; not implemented.</p>}
+        <ol class="rules">{(meta?.rules ?? []).map((r) => <li>{r}</li>)}</ol>
+      </div>
+      {!notReplicable && (
+        <div>
+          <h3>Code</h3>
+          <p class="small muted">
+            strategies/{row.id}/strategy.py{d?.code_hash && <>, hash <span class="mono">{d.code_hash}</span></>}.
+            The rules on the left must describe exactly what this code does.
+          </p>
+          {d?.code ? <pre><code>{d.code}</code></pre> : <p class="muted">No code.</p>}
+        </div>
+      )}
+    </div>
+  </section>
+
+  <section id="replication">
+    <h2>Replication notes</h2>
+    {meta ? (
+      <>
+        <dl class="facts">
+          <dt>Confidence</dt><dd>{meta.replication.confidence}</dd>
+          <dt>Free data</dt><dd>{meta.replication.free_data ? 'yes' : 'no'}</dd>
+          <dt>Instruments</dt><dd>{meta.instruments.length > 0 && <><span class="mono">{meta.instruments.join(', ')}</span><br /></>}{meta.instrument_description ?? (meta.instruments.length ? '' : DASH)}</dd>
+          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? cfg?.default_cost_bps)} per unit traded{meta.cost_bps != null ? ' (strategy override)' : ' (library default)'}</dd></>}
+          {paper && <><dt>Paper sample</dt><dd>{sampleText}</dd></>}
+          {paper && <><dt>Citation checked</dt><dd>{paper.citation_verified ? 'yes' : 'not yet'}</dd></>}
+          <dt>Added to library</dt><dd>{meta.added}</dd>
+          <dt>Category</dt><dd><a href={libLink({ category: meta.category })}>{meta.category}</a></dd>
+          {meta.tags && meta.tags.length > 0 && <><dt>Tags</dt><dd>{meta.tags.map((t, i) => <>{i > 0 && ', '}<a href={libLink({ q: t })}>{t}</a></>)}</dd></>}
+        </dl>
+        <h3>Deviations from the paper</h3>
+        {meta.replication.deviations.length ? <ul class="prose">{meta.replication.deviations.map((x) => <li>{x}</li>)}</ul> : <p class="muted">None recorded.</p>}
+        <h3>Data needed</h3>
+        {meta.replication.data_needed.length ? <ul class="prose">{meta.replication.data_needed.map((x) => <li>{x}</li>)}</ul> : <p class="muted">None recorded.</p>}
+      </>
+    ) : <p class="muted">No metadata.</p>}
+  </section>
+
+  {showPerf && (
+    <section id="positions">
+      <h2>Current positions</h2>
+      {weights ? (
+        <>
+          <p class="small muted">
+            {weights.last_rebalance
+              ? `Holdings as of ${weights.date}; last rebalanced ${weights.last_rebalance}, weights have drifted with prices since.`
+              : `Holdings at the close of ${weights.date}.`}
+            {' '}Fractions of NAV; negative means short.
+            {!weights.last_rebalance && row.rebalance !== 'D' && ' Positions have drifted with prices since the last rebalance, so they can differ slightly from its target weights.'}
+          </p>
+          <div class="table-wrap">
+            <table class="compact">
+              <thead><tr><th>Instrument</th><th class="n">Weight</th></tr></thead>
+              <tbody>
+                {weightRows.map(([t, w]) => <tr><td class="mono">{t}</td><td class="n">{pct(w)}</td></tr>)}
+                <tr><td>Cash (T-bills)</td><td class="n">{pct(weights.cash)}</td></tr>
+              </tbody>
+              <caption>Gross exposure {pct(gross)}. The {num(cfg?.max_gross_leverage, 1)}× leverage cap applies to target weights at each rebalance.</caption>
+            </table>
+          </div>
+        </>
+      ) : <p class="muted">No current positions.</p>}
+    </section>
+  )}
+
+  {showPerf && (
+    <section id="validation">
+      <h2>Validation</h2>
+      {d?.validation ? (
+        <>
+          <p>{d.validation.passed ? 'All checks passed.' : 'One or more checks failed; results may be missing or unreliable.'}</p>
+          <ul class="checks">
+            {d.validation.checks.map((c) => (
+              <li><span class:list={['mark', c.passed ? 'pass' : 'fail']}>{c.passed ? 'passed' : 'failed'}</span> <strong>{c.name}</strong>{c.detail && <span class="muted">: {c.detail}</span>}</li>
+            ))}
+          </ul>
+          <p class="small muted">Checks are run by engine/validate.py on every build. See Methodology for what each check means.</p>
+        </>
+      ) : <p class="muted">No validation report.</p>}
+    </section>
+  )}
+
+  {related.length > 0 && (
+    <section id="related">
+      <h2>Related strategies</h2>
+      <div class="table-wrap">
+        <table class="compact">
+          <thead><tr><th>Strategy</th><th class="n">Sharpe {index.oos_start.slice(0, 4)}+</th><th>Why related</th></tr></thead>
+          <tbody>
+            {related.map(({ s, why }) => (
+              <tr>
+                <td><a href={`${base}/strategies/${s.id}/`}>{s.name}</a></td>
+                <td class="n">{num(s.backtest?.sharpe)}</td>
+                <td class="small">{why}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )}
+
+  {paper && (
+    <section id="cite">
+      <h2>Cite</h2>
+      {!paper.citation_verified && <p class="small muted">Citation details have not yet been checked against the published version.</p>}
+      <p class="prose">{plainCitation(paper)}</p>
+      <h3>BibTeX</h3>
+      <pre><code>{bibtex(paper)}</code></pre>
+    </section>
+  )}
+</Base>

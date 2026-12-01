@@ -1,0 +1,483 @@
+"""Validation gate for strategy code (hand-written or AI-generated).
+
+``validate(entry, market)`` returns ``(report, strategy_class_or_None)`` where
+report is ``{"passed": bool, "checks": [{"name", "passed", "detail"}]}`` (the
+``validation`` block of docs/RESULTS_FORMAT.md). A strategy is backtested only
+if every check passes.
+
+Checks, in order (a check that cannot run because an earlier one failed is
+reported as failed with a "skipped: ..." detail):
+
+1. meta_schema       meta.json matches schemas/meta.schema.json and meta.id == folder name
+2. imports           static (AST): only math, numpy, pandas, engine.interface,
+                     __future__, typing, dataclasses
+3. forbidden_calls   static (AST): no open/eval/exec/compile/__import__/input/globals/
+                     getattr/setattr/..., no os/sys/subprocess/requests/socket/inspect/gc/...,
+                     no np.random, no pandas/numpy file I/O, no now()/today() and no
+                     'now'/'today' strings, no frame/generator/traceback attributes
+                     (f_back, gi_frame, tb_frame, ...), no pd.eval/.query/str.format,
+                     no dunder attribute tricks, no ``global`` statements. The same
+                     rules apply to names brought in by ``from numpy/pandas import ...``.
+4. interface        module defines ``class Strategy(BaseStrategy)``; universe is a
+                     non-empty list of unique strings; rebalance in D/W/M and equal to
+                     meta.rebalance; lookback a positive int
+5. universe_matches_instruments   Strategy.universe == meta.instruments (as sets)
+6. data_coverage     every universe ticker has prices from the first warm-up row the
+                     first decision needs, with no gaps after that
+7. weights_sane      on ~24 real decision dates (incl. first and last): returns a dict
+                     of finite floats, keys in universe, gross <= MAX_GROSS_LEVERAGE
+8. deterministic     same inputs -> same output (same instance twice, and a new instance)
+9. no_input_mutation the prices DataFrame is unchanged after the call
+
+Static checks run BEFORE the module is imported, so code that fails them is
+never executed. They block honest mistakes and the known tricks for reaching
+the engine's full price history (frame walking) or the data cache. They are not
+a sandbox: Python cannot be made safe by inspecting source alone.
+
+Every report lists all nine checks (in the order above), except for a
+``not_replicable`` strategy, whose report is only ``meta_schema``
+(:func:`validate_meta_only`).
+
+Entry points
+------------
+* ``validate(entry, market)``: used by run.py / track.py (engine/report.py).
+* ``validate_folder(path, market=None)``: for one candidate folder (the AI
+  pipeline, pipeline/README.md). Returns the report dict and never raises:
+  an unreadable meta.json or strategy.py, or a market-data download error,
+  becomes a failed check. Market data is only loaded (engine.data) when the
+  static and interface checks pass and no ``market`` is given.
+* CLI, from the repo root (exit code 0 if every check passed, else 1)::
+
+      .\\.venv\\Scripts\\python -m engine.validate strategies/<id>          # PASS/FAIL list
+      .\\.venv\\Scripts\\python -m engine.validate strategies/<id> --json   # the report as JSON
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import logging
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from engine import backtest as bt
+from engine import calendar as cal
+from engine import config
+from engine.data import MarketData, load_market
+from engine.interface import BaseStrategy
+from engine.loader import StrategyEntry, load_entry, load_strategy_class
+
+ALLOWED_IMPORTS = {"math", "numpy", "pandas", "engine.interface", "__future__", "typing", "dataclasses"}
+FORBIDDEN_NAMES = {
+    "open", "eval", "exec", "compile", "__import__", "input", "globals", "locals", "vars",
+    "breakpoint", "getattr", "setattr", "delattr", "__builtins__", "exit", "quit", "help",
+    "memoryview", "print",
+}
+FORBIDDEN_MODULES = {
+    "os", "sys", "subprocess", "requests", "socket", "shutil", "pathlib", "importlib", "builtins",
+    "pickle", "urllib", "http", "ctypes", "threading", "multiprocessing", "yfinance",
+    # introspection: reaching the engine's frames (and its full price history) or other objects
+    "inspect", "gc", "types", "traceback", "weakref", "operator",
+}
+FORBIDDEN_ATTRS = {
+    # randomness and pandas' I/O namespace
+    "random", "io",
+    # pandas / numpy file and network I/O
+    "to_csv", "to_excel", "to_json", "to_pickle", "to_parquet", "to_sql", "to_hdf", "to_feather",
+    "to_html", "to_clipboard", "to_markdown", "to_latex", "to_stata", "to_xml", "to_orc",
+    "to_string", "dump", "dumps", "load", "save", "savez", "savez_compressed", "loadtxt", "savetxt",
+    "genfromtxt", "fromfile", "fromregex", "tofile", "memmap", "open_memmap", "DataSource",
+    "HDFStore", "ExcelFile", "ExcelWriter",
+    # wall-clock time (non-deterministic / look-ahead)
+    "now", "today", "utcnow",
+    # string-driven evaluation: pd.eval / DataFrame.eval / .query resolve names in the
+    # caller's frames (level=, @name); "{0.attr}".format(x) does attribute access in a string
+    "eval", "query", "format", "format_map",
+    # numpy back doors to raw memory, compilers and test helpers that import os/sys
+    "ctypeslib", "f2py", "distutils", "testing",
+}
+# Frame, traceback, generator, coroutine and code-object attributes (f_back, f_locals,
+# tb_frame, gi_frame, cr_frame, ag_frame, co_code, ...). With them a strategy can walk up
+# the call stack to the engine's full price history, i.e. see the future.
+FORBIDDEN_ATTR_PREFIXES = ("f_", "tb_", "gi_", "cr_", "ag_", "co_")
+# String arguments that make pd.Timestamp / pd.to_datetime / np.datetime64 read the clock.
+CLOCK_STRINGS = {"now", "today", "utcnow"}
+ALLOWED_DUNDERS = {"__init__"}
+
+_SCHEMA_CACHE: dict | None = None
+
+
+def _check(name: str, passed: bool, detail: str) -> dict:
+    return {"name": name, "passed": bool(passed), "detail": detail}
+
+
+def _skip(name: str, why: str) -> dict:
+    return _check(name, False, f"skipped: {why}")
+
+
+# --------------------------------------------------------------------------- #
+# 1. meta.json schema
+# --------------------------------------------------------------------------- #
+def check_meta_schema(entry: StrategyEntry) -> dict:
+    """meta.json against schemas/meta.schema.json (+ id == folder name)."""
+    global _SCHEMA_CACHE
+    import jsonschema
+
+    if entry.meta is None:
+        return _check("meta_schema", False, entry.meta_error or "meta.json missing")
+    if _SCHEMA_CACHE is None:
+        _SCHEMA_CACHE = json.loads((config.SCHEMA_DIR / "meta.schema.json").read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(_SCHEMA_CACHE)
+    errors = sorted(validator.iter_errors(entry.meta), key=lambda e: list(e.path))
+    msgs = [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}" for e in errors[:8]]
+    if entry.meta.get("id") != entry.id:
+        msgs.append(f"id: meta.id {entry.meta.get('id')!r} must equal the folder name {entry.id!r}")
+    if msgs:
+        return _check("meta_schema", False, "; ".join(msgs))
+    return _check("meta_schema", True, "meta.json matches schemas/meta.schema.json")
+
+
+# --------------------------------------------------------------------------- #
+# 2-3. static AST checks
+# --------------------------------------------------------------------------- #
+def check_imports(tree: ast.AST) -> dict:
+    """Only ALLOWED_IMPORTS may be imported (exact module names, no relative or ``*`` imports).
+
+    The names pulled in by ``from X import a, b`` are checked by check_forbidden.
+    """
+    bad = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            bad += [f"line {node.lineno}: import {a.name}" for a in node.names if a.name not in ALLOWED_IMPORTS]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or node.module not in ALLOWED_IMPORTS:
+                bad.append(f"line {node.lineno}: from {'.' * node.level}{node.module or ''} import ...")
+            elif any(a.name == "*" for a in node.names):
+                bad.append(f"line {node.lineno}: from {node.module} import * (import names explicitly)")
+    allowed = ", ".join(sorted(ALLOWED_IMPORTS))
+    if bad:
+        return _check("imports", False, "; ".join(bad[:10]) + f". Only these modules may be imported: {allowed}")
+    return _check("imports", True, f"only allowed modules ({allowed})")
+
+
+def _forbidden_member(name: str) -> str | None:
+    """Why an attribute or imported name is not allowed, or None if it is fine."""
+    if name in FORBIDDEN_MODULES:
+        return "no system, network, clock or introspection access"
+    if name == "random":
+        return "strategies must be deterministic"
+    if name in FORBIDDEN_ATTRS or name.startswith("read_"):
+        return "no file I/O or wall-clock time; use only the prices passed in"
+    if name.startswith(FORBIDDEN_ATTR_PREFIXES):
+        return "no frame or code introspection; a strategy may only see the prices passed in"
+    if name.startswith("__") and name.endswith("__") and name not in ALLOWED_DUNDERS:
+        return "no dunder attributes"
+    return None
+
+
+def check_forbidden(tree: ast.AST) -> dict:
+    """No I/O, dynamic code, wall-clock time, randomness, introspection or global state.
+
+    The same rules apply to ``obj.attr`` and to names imported with ``from X import name``.
+    This is a static gate against honest mistakes and casual tricks, not a sandbox.
+    """
+    bad = []
+    for node in ast.walk(tree):
+        ln = getattr(node, "lineno", "?")
+        if isinstance(node, ast.Name):
+            if node.id in FORBIDDEN_NAMES:
+                bad.append(f"line {ln}: '{node.id}' is not allowed (no I/O or dynamic code in strategies)")
+            elif node.id in FORBIDDEN_MODULES:
+                bad.append(f"line {ln}: use of '{node.id}' is not allowed (no system, network or clock access)")
+            elif node.id.startswith("read_"):
+                bad.append(f"line {ln}: '{node.id}' is not allowed (no file I/O; use only the prices passed in)")
+        elif isinstance(node, ast.Attribute):
+            why = _forbidden_member(node.attr)
+            if why:
+                bad.append(f"line {ln}: attribute '.{node.attr}' is not allowed ({why})")
+        elif isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                why = _forbidden_member(a.name)
+                if why:
+                    bad.append(f"line {ln}: 'from {node.module} import {a.name}' is not allowed ({why})")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value.strip().lower() in CLOCK_STRINGS:
+                bad.append(f"line {ln}: the string {node.value!r} is not allowed (it reads the wall clock)")
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            bad.append(f"line {ln}: 'global'/'nonlocal' is not allowed (no global state)")
+    if bad:
+        return _check("forbidden_calls", False, "; ".join(bad[:10]))
+    return _check("forbidden_calls", True, "no I/O, dynamic code, clock, randomness, introspection or global state")
+
+
+# --------------------------------------------------------------------------- #
+# 4-5. interface
+# --------------------------------------------------------------------------- #
+def check_interface(cls, meta: dict) -> dict:
+    """Strategy subclasses BaseStrategy with valid universe / rebalance / lookback."""
+    problems = []
+    if not (isinstance(cls, type) and issubclass(cls, BaseStrategy)):
+        return _check("interface", False, "strategy.py must define 'class Strategy(BaseStrategy)'")
+    uni = cls.universe
+    if not isinstance(uni, list) or not uni or not all(isinstance(t, str) for t in uni):
+        problems.append("universe must be a non-empty list of ticker strings")
+    elif len(set(uni)) != len(uni):
+        problems.append("universe has duplicate tickers")
+    if cls.rebalance not in ("D", "W", "M"):
+        problems.append(f"rebalance must be 'D', 'W' or 'M', got {cls.rebalance!r}")
+    elif meta and cls.rebalance != meta.get("rebalance"):
+        problems.append(f"rebalance {cls.rebalance!r} differs from meta.json rebalance {meta.get('rebalance')!r}")
+    lb = cls.lookback
+    if isinstance(lb, bool) or not isinstance(lb, int) or lb < 1:
+        problems.append(f"lookback must be a positive int, got {lb!r}")
+    if cls.weights is BaseStrategy.weights:
+        problems.append("weights(prices, ctx) is not implemented")
+    if problems:
+        return _check("interface", False, "; ".join(problems))
+    return _check("interface", True, f"Strategy(BaseStrategy): {len(uni)} tickers, rebalance {cls.rebalance}, lookback {lb}")
+
+
+def check_universe(cls, meta: dict) -> dict:
+    """Strategy.universe must equal meta.instruments."""
+    uni, ins = set(cls.universe), set(meta.get("instruments") or [])
+    if uni == ins:
+        return _check("universe_matches_instruments", True, f"universe == instruments ({len(uni)} tickers)")
+    return _check("universe_matches_instruments", False,
+                  f"Strategy.universe and meta.instruments differ: only in code {sorted(uni - ins)}, "
+                  f"only in meta.json {sorted(ins - uni)}")
+
+
+# --------------------------------------------------------------------------- #
+# 6-9. runtime checks on real data
+# --------------------------------------------------------------------------- #
+def check_data_coverage(cls, market: MarketData) -> dict:
+    """Every ticker must have prices from the first warm-up row onward, without gaps."""
+    idx = market.prices.index
+    t0 = bt.initial_decision_index(idx)
+    warm = t0 - cls.lookback + 1
+    if warm < 0:
+        return _check("data_coverage", False,
+                      f"lookback {cls.lookback} needs {-warm} more sessions before {idx[0]:%Y-%m-%d}; "
+                      f"reduce lookback or move config.DATA_START earlier")
+    need = idx[warm]
+    problems = []
+    for t in cls.universe:
+        if t not in market.prices.columns:
+            problems.append(f"{t}: no price data was downloaded (check the ticker on Yahoo Finance)")
+            continue
+        s = market.prices[t].iloc[warm:]
+        if s.isna().all():
+            problems.append(f"{t}: no prices at all")
+        elif s.iloc[0] != s.iloc[0]:  # NaN at the warm-up start
+            problems.append(f"{t}: first price {s.first_valid_index():%Y-%m-%d}, but warm-up needs prices from {need:%Y-%m-%d}")
+        elif s.isna().any():
+            problems.append(f"{t}: missing prices on {int(s.isna().sum())} sessions, first {s[s.isna()].index[0]:%Y-%m-%d}")
+    if problems:
+        return _check("data_coverage", False, "; ".join(problems))
+    return _check("data_coverage", True, f"all tickers priced from {need:%Y-%m-%d} (warm-up start) to {idx[-1]:%Y-%m-%d}")
+
+
+def _sample_dates(cls, market: MarketData) -> list[int]:
+    dec = bt.decision_indices(market, cls.rebalance)
+    k = min(config.VALIDATION_SAMPLES, len(dec))
+    picks = sorted(set(np.linspace(0, len(dec) - 1, k).round().astype(int).tolist()))
+    return [dec[p] for p in picks]
+
+
+def _call(inst, market: MarketData, universe, i: int, lookback: int, window: pd.DataFrame | None = None):
+    win = bt.price_window(market, universe, i, lookback) if window is None else window
+    return inst.weights(win, cal.context_at(market.cal, market.prices.index[i]))
+
+
+def _same(a: dict, b: dict) -> bool:
+    """Equal weights (NaN equals NaN here: a NaN is weights_sane's problem, not non-determinism)."""
+    def eq(x: float, y: float) -> bool:
+        return (math.isnan(x) and math.isnan(y)) or math.isclose(x, y, rel_tol=1e-12, abs_tol=1e-12)
+
+    keys = set(a) | set(b)
+    return all(eq(float(a.get(k, 0.0)), float(b.get(k, 0.0))) for k in keys)
+
+
+def check_weights_sane(cls, market: MarketData) -> dict:
+    """Call weights() on sample decision dates and validate each result."""
+    samples = _sample_dates(cls, market)
+    inst = cls()
+    max_gross = 0.0
+    for i in samples:
+        date = market.prices.index[i]
+        try:
+            w = _call(inst, market, cls.universe, i, cls.lookback)
+            vec = bt.check_weights(w, cls.universe, date)
+        except bt.StrategyError as exc:
+            return _check("weights_sane", False, str(exc))
+        except Exception as exc:
+            return _check("weights_sane", False, f"{date:%Y-%m-%d}: weights() raised {type(exc).__name__}: {exc}")
+        max_gross = max(max_gross, float(np.abs(vec).sum()))
+    d0, d1 = market.prices.index[samples[0]], market.prices.index[samples[-1]]
+    return _check("weights_sane", True, f"{len(samples)} decision dates {d0:%Y-%m-%d}..{d1:%Y-%m-%d}: "
+                                        f"finite weights, keys in universe, max gross {max_gross:.2f}")
+
+
+def check_deterministic(cls, market: MarketData) -> dict:
+    """Same instance twice and a fresh instance must give identical weights."""
+    samples = _sample_dates(cls, market)
+    picks = [samples[0], samples[len(samples) // 2], samples[-1]]
+    a = cls()
+    for i in picks:
+        date = market.prices.index[i]
+        try:
+            w1 = _call(a, market, cls.universe, i, cls.lookback)
+            w2 = _call(a, market, cls.universe, i, cls.lookback)
+            w3 = _call(cls(), market, cls.universe, i, cls.lookback)
+        except Exception as exc:
+            return _check("deterministic", False, f"{date:%Y-%m-%d}: weights() raised {type(exc).__name__}: {exc}")
+        if not (_same(w1, w2) and _same(w1, w3)):
+            return _check("deterministic", False, f"{date:%Y-%m-%d}: repeated calls with the same prices gave "
+                                                  f"different weights ({w1} vs {w2} vs {w3}); remove any state or randomness")
+    return _check("deterministic", True, f"identical weights on repeated calls ({len(picks)} dates)")
+
+
+def check_no_mutation(cls, market: MarketData) -> dict:
+    """weights() must not modify the prices DataFrame it receives."""
+    for i in _sample_dates(cls, market)[:3]:
+        win = bt.price_window(market, cls.universe, i, cls.lookback)
+        snapshot = win.copy(deep=True)
+        try:
+            _call(cls(), market, cls.universe, i, cls.lookback, window=win)
+        except Exception as exc:
+            return _check("no_input_mutation", False, f"weights() raised {type(exc).__name__}: {exc}")
+        if not (win.shape == snapshot.shape and win.equals(snapshot)):
+            return _check("no_input_mutation", False, f"{market.prices.index[i]:%Y-%m-%d}: weights() modified the "
+                                                      "prices DataFrame; work on a copy (prices.copy())")
+    return _check("no_input_mutation", True, "prices unchanged after weights()")
+
+
+# --------------------------------------------------------------------------- #
+# entry point
+# --------------------------------------------------------------------------- #
+RUNTIME_CHECKS = ["interface", "universe_matches_instruments", "data_coverage", "weights_sane",
+                  "deterministic", "no_input_mutation"]
+NO_MARKET = "no market data"
+
+
+def _unparsable(checks: list[dict], detail: str) -> tuple[dict, None]:
+    """Report for code that cannot be parsed: ``imports`` fails with ``detail``, the rest are skipped."""
+    checks.append(_check("imports", False, detail))
+    checks += [_skip(n, "strategy.py is missing or could not be parsed") for n in ["forbidden_calls"] + RUNTIME_CHECKS]
+    return {"passed": False, "checks": checks}, None
+
+
+def validate(entry: StrategyEntry, market: MarketData | None) -> tuple[dict, type | None]:
+    """Run all checks on one strategy. Returns (report, Strategy class if every check passed)."""
+    checks = [check_meta_schema(entry)]
+    if entry.code is None:
+        return _unparsable(checks, "strategy.py is missing")
+    try:
+        tree = ast.parse(entry.code, filename=str(entry.code_path))
+    except (SyntaxError, ValueError) as exc:  # ValueError: e.g. null bytes in the source
+        return _unparsable(checks, f"syntax error line {getattr(exc, 'lineno', '?')}: {getattr(exc, 'msg', exc)}")
+    checks += [check_imports(tree), check_forbidden(tree)]
+    static_ok = all(c["passed"] for c in checks[1:])
+    cls = None
+    if static_ok:
+        try:
+            cls = load_strategy_class(entry)
+        except Exception as exc:
+            checks.append(_check("interface", False, f"importing strategy.py failed: {type(exc).__name__}: {exc}"))
+    if cls is None:
+        why = "fix the import/forbidden_calls problems first" if not static_ok else "strategy.py could not be imported"
+        done = {c["name"] for c in checks}
+        checks += [_skip(n, why) for n in RUNTIME_CHECKS if n not in done]
+        return {"passed": False, "checks": checks}, None
+
+    checks.append(check_interface(cls, entry.meta or {}))
+    checks.append(check_universe(cls, entry.meta or {}) if checks[-1]["passed"]
+                  else _skip("universe_matches_instruments", "interface check failed"))
+    if not checks[-2]["passed"]:
+        checks += [_skip(n, "interface check failed") for n in RUNTIME_CHECKS[2:]]
+        return {"passed": False, "checks": checks}, None
+    if market is None:
+        checks += [_skip(n, NO_MARKET) for n in RUNTIME_CHECKS[2:]]
+        return {"passed": False, "checks": checks}, None
+    checks.append(check_data_coverage(cls, market))
+    if checks[-1]["passed"]:
+        checks.append(check_weights_sane(cls, market))
+        checks.append(check_deterministic(cls, market))
+        checks.append(check_no_mutation(cls, market))
+    else:
+        checks += [_skip(n, "data_coverage failed") for n in RUNTIME_CHECKS[3:]]
+    passed = all(c["passed"] for c in checks)
+    return {"passed": passed, "checks": checks}, (cls if passed else None)
+
+
+def validate_meta_only(entry: StrategyEntry) -> dict:
+    """Report for a ``not_replicable`` strategy: only meta_schema (its code, if any, is never run)."""
+    chk = check_meta_schema(entry)
+    return {"passed": chk["passed"], "checks": [chk]}
+
+
+def _crashed(detail: str) -> dict:
+    return {"passed": False, "checks": [_check("validation", False, detail)]}
+
+
+def validate_folder(path: str | Path, market: MarketData | None = None) -> dict:
+    """Validate one strategy folder (meta.json + strategy.py). Never raises.
+
+    Returns the same ``{"passed", "checks"}`` report as :func:`validate` (only
+    meta_schema for a ``not_replicable`` folder, as run.py does). A missing or
+    unreadable meta.json or strategy.py, or a syntax error, is a failed check.
+    If ``market`` is None, market data for ``Strategy.universe`` is loaded with
+    :func:`engine.data.load_market` (no factors), but only once the static and
+    interface checks have passed; a download error fails ``data_coverage``.
+    """
+    try:
+        entry = load_entry(Path(path).resolve())
+    except Exception as exc:  # e.g. strategy.py is not valid UTF-8
+        return _crashed(f"cannot read {path}: {type(exc).__name__}: {exc}")
+    try:
+        if entry.status == "not_replicable":
+            return validate_meta_only(entry)
+        report, _ = validate(entry, market)
+        if market is not None or not any(c["detail"] == f"skipped: {NO_MARKET}" for c in report["checks"]):
+            return report
+        try:
+            universe = list(load_strategy_class(entry).universe)  # safe: static checks passed
+            market = load_market(universe, with_factors=False)
+        except Exception as exc:
+            checks = [_check(c["name"], False, f"market data could not be loaded: {type(exc).__name__}: {exc}")
+                      if c["name"] == "data_coverage" else c for c in report["checks"]]
+            return {"passed": False, "checks": checks}
+        return validate(entry, market)[0]
+    except Exception as exc:  # a bug in validation itself
+        return _crashed(f"validation crashed: {type(exc).__name__}: {exc}")
+
+
+def format_report(report: dict, title: str = "") -> str:
+    """Readable PASS/FAIL list, one line per check, with an overall verdict first."""
+    lines = [f"{title + ': ' if title else ''}{'PASS' if report['passed'] else 'FAIL'}"]
+    lines += [f"  [{'PASS' if c['passed'] else 'FAIL'}] {c['name']}: {c['detail']}" for c in report["checks"]]
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI: ``python -m engine.validate strategies/<id> [--json]``. Exit 0 if passed, else 1."""
+    ap = argparse.ArgumentParser(prog="python -m engine.validate",
+                                 description="Validate one strategy folder (writes nothing).")
+    ap.add_argument("folder", help="strategy folder, e.g. strategies/<id> (a bare <id> also works)")
+    ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    folder = Path(args.folder)
+    if not folder.is_dir() and (config.STRATEGIES_DIR / args.folder).is_dir():
+        folder = config.STRATEGIES_DIR / args.folder
+    report = validate_folder(folder)
+    print(json.dumps(report, indent=2) if args.json else format_report(report, f"validation for {folder.name}"))
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
