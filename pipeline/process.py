@@ -26,6 +26,8 @@ fixtures. ledger/ is never touched: the next track.py run registers new strategi
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import shutil
 import subprocess
@@ -285,6 +287,55 @@ def git_commit(paths: Paths, added: list[str], log: Log = print) -> bool:
     return True
 
 
+REGISTER_COLUMNS = ["processed", "outcome", "strategy_id", "title", "authors", "year", "venue", "link",
+                    "variant", "key"]
+
+
+def write_register(paths: Paths) -> int:
+    """Rebuild pipeline/queue/papers.csv: one row per paper (or paper variant) processed or in the library.
+
+    Built from runs.jsonl (latest attempt per key), candidates.jsonl (authors, venue, link) and
+    strategies/*/meta.json (hand-written entries). UTF-8 with BOM so Excel shows accents. Returns the row count.
+    """
+    cands = {c["key"]: c for c in read_jsonl(paths.candidates)}
+    latest: dict[str, dict] = {}
+    for r in read_jsonl(paths.runs):
+        if r.get("outcome") != "no_text":
+            latest[r["key"]] = r
+    rows, ids = [], set()
+    for key, r in latest.items():
+        c = cands.get(key, {})
+        outcome = {"error": "error (retried later)"}.get(r.get("outcome"), r.get("outcome"))
+        ids.add(r.get("id"))
+        rows.append({"processed": r.get("date"), "outcome": outcome, "strategy_id": r.get("id") or "",
+                     "title": c.get("title") or r.get("title") or "", "authors": "; ".join(c.get("authors") or []),
+                     "year": c.get("year") or "", "venue": c.get("journal") or c.get("source") or "",
+                     "link": c.get("url") or (f"https://doi.org/{c['doi']}" if c.get("doi") else ""),
+                     "variant": (c.get("variant") or "").split(":", 1)[0], "key": key})
+    for p in sorted(paths.strategies.glob("*/meta.json")) if paths.strategies.exists() else []:
+        try:
+            meta = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if meta.get("id") in ids:
+            continue
+        paper = meta.get("paper") or {}
+        rows.append({"processed": meta.get("added") or "", "outcome": f"in library ({meta.get('origin', '')})",
+                     "strategy_id": meta.get("id", p.parent.name), "title": paper.get("title") or meta.get("name", ""),
+                     "authors": "; ".join(paper.get("authors") or []), "year": paper.get("year") or "",
+                     "venue": paper.get("journal") or "",
+                     "link": paper.get("url") or (f"https://doi.org/{paper['doi']}" if paper.get("doi") else ""),
+                     "variant": "", "key": ""})
+    rows.sort(key=lambda r: (str(r["processed"]), r["title"]), reverse=True)
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=REGISTER_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    paths.register.parent.mkdir(parents=True, exist_ok=True)
+    paths.register.write_bytes(("﻿" + buf.getvalue()).encode("utf-8"))
+    return len(rows)
+
+
 def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = settings.DAILY_LIMIT,
               keys: list[str] | None = None, publish: bool = True, commit: bool = False,
               today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
@@ -331,6 +382,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = s
         log(f"  -> {rec['outcome']}{' ' + rec['id'] if rec.get('id') else ''}: {str(rec.get('reason', ''))[:200]}")
     if skipped:
         log(f"skipped {skipped} paper(s) without open full text (no Claude calls)")
+    write_register(paths)
     added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable")]
     if added and publish:
         rebuild_results(paths, log)

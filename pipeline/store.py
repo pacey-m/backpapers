@@ -6,6 +6,8 @@ Queue files in pipeline/queue/ (all append-only JSON Lines, committed):
 * ``candidates.jsonl``  papers that passed the cheap filter (the work queue)
 * ``runs.jsonl``        one record per processing attempt (outcome, stage, repairs)
 * ``human_reviews.jsonl`` a person's verdict on an AI-generated strategy
+* ``papers.csv``        readable register of every paper processed or in the library (title,
+  authors, outcome, strategy id). Rebuilt from the files above after each run; never edit it.
 """
 from __future__ import annotations
 
@@ -61,6 +63,10 @@ class Paths:
     @property
     def human_reviews(self) -> Path:
         return self.queue / "human_reviews.jsonl"
+
+    @property
+    def register(self) -> Path:
+        return self.queue / "papers.csv"
 
 
 # --------------------------------------------------------------------------- #

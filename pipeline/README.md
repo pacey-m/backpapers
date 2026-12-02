@@ -66,6 +66,7 @@ The next `track.py` run (daily CI) registers each new strategy in `ledger/regist
 | `pipeline/queue/candidates.jsonl` | the work queue: papers that passed the filter, with a `priority`. Committed. |
 | `pipeline/queue/runs.jsonl` | one record per processing attempt: outcome, stage, repairs used. Committed. |
 | `pipeline/queue/human_reviews.jsonl` | your verdicts from `python -m pipeline review`. Committed. |
+| `pipeline/queue/papers.csv` | readable register (opens in Excel): every paper processed or in the library, with title, authors, year, venue, link, outcome and strategy id. Rebuilt after each run from the files above; do not edit. A paper is never processed twice: discovery drops any paper whose DOI, arXiv id or title matches one already seen, and processing skips finished keys. |
 | `pipeline/review/<id>.md` | review note and checklist for every strategy the pipeline added |
 | `pipeline/review/failed/<id>/` | a failed attempt: meta.json (status `failed`), the last strategy.py, validation.json, REVIEW.md |
 | `pipeline/staging/` | work folder for the candidate in progress (gitignored, emptied after each one) |
@@ -130,4 +131,4 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 
 ## Metrics to track
 
-`python -m pipeline status` prints the share of candidates that reach each stage, the validation pass rate on the first attempt and after repairs, and how often a human review found that the code does not match the paper. If the success rate is low, improve the prompts in `pipeline/prompts/` before automating further (enable the daily schedule in `pipeline.yml`).
+`python -m pipeline status` prints the share of candidates that reach each stage, the validation pass rate on the first attempt and after repairs, and how often a human review found that the code does not match the paper. If the success rate is low, improve the prompts in `pipeline/prompts/` (the schedule in `pipeline.yml` runs 3 times a day; comment it out to pause).
