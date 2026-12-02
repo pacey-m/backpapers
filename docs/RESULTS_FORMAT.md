@@ -179,7 +179,7 @@ Notes on the backtest series
 
 How rows are produced (`engine/ledger.py`, run by `track.py` after the close)
 - **Registration.** `live_start` is the last completed session. No row is written for it; NAV is 1.0 at its close, holding the backtest's portfolio at that close.
-- **Forward simulation.** Each run simulates forward from the last recorded holdings and NAV, for every session after the last row. Rows are never re-derived from a fresh backtest. Sessions missed by an outage are filled by the same frozen code, which was fixed before those prices existed, so this is not a backfill.
+- **Forward simulation.** Each run simulates forward from the last recorded holdings and NAV, for every session after the last row. Rows are never re-derived from a fresh backtest. Sessions missed by an outage are filled by the same frozen code, which was fixed before those prices existed, so this is not a backfill. Position entry dates and prices (`ctx.entry_date` / `ctx.entry_price`, used by entry/exit strategies) are rebuilt each run from the recorded `weights` column, with the backtest's holdings covering the time before `live_start`; nothing extra is stored.
 - **New version.** A change of `code_hash` or of any `settings` value starts a new version. A new version is never credited with a session that has already closed:
   1. The unrecorded sessions up to that run's last completed session are appended under the OLD version, holding the last recorded weights with no trades.
   2. The new version's `from` is the first session AFTER that run.

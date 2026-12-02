@@ -8,6 +8,10 @@
 #
 # Runs on the schedule below, or by hand: Actions tab -> "pipeline" -> Run workflow.
 # Papers are never processed twice: see pipeline/queue/papers.csv for every paper handled so far.
+#
+# Scheduled runs take NEW papers only (published from pipeline/settings.py NEW_PAPERS_FROM);
+# they never reach back into older papers to fill the limit. The older backlog is processed
+# only by hand: Run workflow with "backlog" ticked (the bulk scan).
 name: pipeline
 
 on:
@@ -16,13 +20,13 @@ on:
       limit:
         description: "Papers to process with Claude (a run stops cleanly at the usage limit)"
         default: "10"
-      backfill:
-        description: "First run the one-off OpenAlex backfill (most-cited papers since 2010)"
+      backlog:
+        description: "Bulk scan: also process older papers from the backlog"
         type: boolean
         default: false
   schedule:
-    # Three times a day, well away from daily.yml (22:30 UTC). Subscription usage limits reset
-    # every few hours, so several smaller runs get through more papers than one big run.
+    # Three times a day, well away from daily.yml (22:30 UTC). With no new papers a run
+    # makes one tiny login check and stops.
     - cron: "0 2,10,16 * * *"
 
 permissions:
@@ -35,7 +39,8 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # process stops starting papers after --max-minutes 270, leaving time to publish and push.
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
@@ -69,12 +74,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Backfill (one-off)
-        if: ${{ inputs.backfill }}
-        env:
-          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
-        run: python -m pipeline discover --backfill
-
       - name: Discover
         env:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
@@ -88,7 +87,9 @@ jobs:
       - name: Extract, code, validate, publish
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: python -m pipeline process --limit "${{ inputs.limit || '10' }}" --commit
+        run: >
+          python -m pipeline process --limit "${{ inputs.limit || '10' }}" --max-minutes 270 --commit
+          ${{ inputs.backlog && '--backlog' || '' }}
 
       - name: Push
         if: ${{ always() }}

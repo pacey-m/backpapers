@@ -159,6 +159,21 @@ def _rows(path: bt.SimPath, index: pd.DatetimeIndex, start: int, version: int, n
     return out
 
 
+def position_history(rows: pd.DataFrame, result: bt.BacktestResult, live_start: str) -> pd.DataFrame:
+    """End-of-day holdings up to the last recorded session, used to date position entries.
+
+    The backtest's holdings up to ``live_start`` followed by the ledger's recorded
+    weights. Entry dates are always rebuilt from this (nothing extra is stored),
+    so ``ctx.entry_date`` / ``ctx.entry_price`` in live tracking match what the
+    recorded rows show.
+    """
+    before = result.holdings.loc[:pd.Timestamp(live_start)]
+    if not len(rows):
+        return before
+    recorded = pd.DataFrame([json.loads(w) for w in rows["weights"]], index=rows.index, dtype=float)
+    return pd.concat([before, recorded]).fillna(0.0)
+
+
 def _what_changed(latest: dict, code_hash: str, settings: dict) -> str:
     parts = ["code"] if latest["code_hash"] != code_hash else []
     old = latest.get("settings") or {}
@@ -234,6 +249,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         h0 = result.holdings.loc[last_date].reindex(cols).fillna(0.0).tolist()
     else:               # the code changed before any row was written: start in cash
         h0 = [0.0] * len(cols)
+    entry0 = bt.entry_rows(position_history(rows, result, entry["live_start"]), cols, index)
     # Decisions whose orders execute after `start`; for a new version, none before its
     # forced initial decision at the session before `from`.
     first = max(0, start - config.EXEC_LAG + 1)
@@ -242,7 +258,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     decide = {i for i in range(max(first, forced), len(index)) if flags[i]}
     if forced >= first:
         decide.add(forced)
-    path = bt.simulate(market, cols, start, h0, cost_bps, decide, strategy)
+    path = bt.simulate(market, cols, start, h0, cost_bps, decide, strategy, entry0=entry0)
     out = _rows(path, index, start, version, nav)
     _append(ledger_dir, sid, out)
     return len(out), f"appended {len(out)} row(s)"

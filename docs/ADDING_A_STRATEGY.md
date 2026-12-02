@@ -52,11 +52,36 @@ class Strategy(BaseStrategy):
 
 What the engine guarantees:
 - `prices` holds adjusted closes for `universe` only. Rows end at the decision date and include it, and there are at most `lookback` of them. The frame is a copy.
-- `ctx` (`Context`) gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`.
+- `ctx` (`Context`) gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`. It also gives the positions held at that close: `ctx.holdings` (`{ticker: weight}`), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`.
 - The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash, which earns nothing. Negative cash (leverage) pays `BORROW_SPREAD_BPS` a year.
+- Returning `None` means "no change": nothing is traded and positions keep drifting. A single ticker set to `None` keeps just that position (`{"SPY": None, "TLT": 0.0}`).
 - The order executes at the close of the next session (`EXEC_LAG = 1`). Between rebalances, holdings drift with prices.
 - The engine places one forced first decision two sessions before 2018-01-01, so the portfolio is already invested when reporting starts. That decision is usually not a month-end, so don't assume `ctx.is_month_end` is true.
 - Make `lookback` large enough for your longest signal. A 252-session return needs 253 rows, so use something like 300. Warm-up data starts at `config.DATA_START` (2015-01-01).
+
+### Entry/exit strategies
+
+A strategy that trades on conditions rather than a calendar uses `rebalance = "D"`, so it is asked every session, and returns `None` on days when nothing fires. Example: buy SPY after a 3-day losing streak, sell after 5 sessions or on a 5% close-to-close loss from entry.
+
+```python
+class Strategy(BaseStrategy):
+    universe = ["SPY"]
+    rebalance = "D"
+    lookback = 10
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        spy = prices["SPY"]
+        if "SPY" in ctx.holdings:
+            loss = spy.iloc[-1] / ctx.entry_price["SPY"] - 1.0
+            if ctx.sessions_held("SPY", prices) >= 5 or loss <= -0.05:
+                return {"SPY": 0.0}           # exit
+            return None                       # hold, no trade
+        if (spy.diff().iloc[-3:] < 0).all():
+            return {"SPY": 1.0}               # enter
+        return None                           # stay flat
+```
+
+Stops are checked on daily closes only; a stop that would trigger during the day needs intraday data (not available yet). In live tracking, entry dates come from the recorded ledger rows, so they match what was actually held.
 
 ## 3. Rules the validator enforces (`engine/validate.py`)
 

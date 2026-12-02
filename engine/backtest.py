@@ -3,10 +3,14 @@
 Timeline for a decision at the close of session t (index i)
 -----------------------------------------------------------
 1. The strategy sees ``prices.iloc[max(0, i - lookback + 1) : i + 1]`` (a copy,
-   universe columns only) and a :class:`Context` for t, and returns target weights.
+   universe columns only) and a :class:`Context` for t (calendar flags plus the
+   positions held at t's close and their entry dates and prices), and returns
+   target weights. ``None`` (for the whole portfolio or one ticker) means "keep
+   as held".
 2. The target is executed at the close of session ``i + EXEC_LAG``. Executing
-   means the drifted holdings are replaced by the target weights. The trading
-   cost ``cost_bps / 1e4 * sum|w_target - w_drifted|`` is subtracted from that
+   means the drifted holdings are replaced by the target weights; a kept ticker
+   keeps its drifted weight. The trading cost
+   ``cost_bps / 1e4 * sum|w_target - w_drifted|`` is subtracted from that
    day's return (a simplification: it is charged on start-of-day NAV).
 3. From the next session on, the position earns asset returns.
 
@@ -32,6 +36,7 @@ refuses to hold earlier dates.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import traceback
 from dataclasses import dataclass, field
@@ -125,24 +130,33 @@ def price_window(market: MarketData, universe: list[str], i: int, lookback: int)
     return market.prices[universe].iloc[max(0, i - lookback + 1): i + 1].copy()
 
 
-def check_weights(w, universe: list[str], date) -> np.ndarray:
+def check_weights(w, universe: list[str], date, held=None) -> np.ndarray:
     """Validate a weights() return value and convert it to a vector in universe order.
 
-    Raises StrategyError with an actionable message if anything is wrong.
+    ``None`` (the whole return value, or one ticker's value) means "keep as held"
+    and comes back as NaN. ``held`` (universe order, zeros if omitted) values the
+    kept positions for the leverage check. Raises StrategyError with an actionable
+    message if anything is wrong.
     """
+    if w is None:
+        return np.full(len(universe), np.nan)
     if not isinstance(w, dict):
-        raise StrategyError(f"{date:%Y-%m-%d}: weights() must return a dict, got {type(w).__name__}")
+        raise StrategyError(f"{date:%Y-%m-%d}: weights() must return a dict or None, got {type(w).__name__}")
     pos = {t: k for k, t in enumerate(universe)}
     vec = np.zeros(len(universe))
     for t, x in w.items():
         if t not in pos:
             raise StrategyError(f"{date:%Y-%m-%d}: weight for {t!r}, which is not in universe {universe}")
+        if x is None:
+            vec[pos[t]] = np.nan
+            continue
         if isinstance(x, bool) or not isinstance(x, (int, float, np.integer, np.floating)):
-            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t} is {type(x).__name__}, expected a float")
+            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t} is {type(x).__name__}, expected a float or None")
         if not math.isfinite(float(x)):
             raise StrategyError(f"{date:%Y-%m-%d}: weight for {t} is {x} (must be finite)")
         vec[pos[t]] = float(x)
-    gross = float(np.abs(vec).sum())
+    held = np.zeros(len(universe)) if held is None else np.asarray(held, dtype=float)
+    gross = float(np.abs(np.where(np.isnan(vec), held, vec)).sum())
     if gross > config.MAX_GROSS_LEVERAGE + 1e-9:
         raise StrategyError(f"{date:%Y-%m-%d}: gross exposure {gross:.3f} exceeds MAX_GROSS_LEVERAGE "
                             f"{config.MAX_GROSS_LEVERAGE}; scale weights down")
@@ -160,8 +174,30 @@ class SimPath:
     columns: list[str]
 
 
+def entry_rows(history: pd.DataFrame, columns: list[str], index: pd.DatetimeIndex) -> list[int]:
+    """Row in ``index`` of the session that opened each position held on ``history``'s last row.
+
+    ``history`` holds end-of-day weights (dates x tickers, missing = 0). A position's
+    entry is the first session of its unbroken run of same-sign weights; a run that
+    reaches back to history's first row starts there. -1 for tickers not held.
+    """
+    out = []
+    for t in columns:
+        if t not in history.columns or not len(history):
+            out.append(-1)
+            continue
+        s = np.sign(history[t].fillna(0.0).to_numpy(float))
+        if s[-1] == 0:
+            out.append(-1)
+            continue
+        breaks = np.nonzero(s != s[-1])[0]
+        first = int(breaks[-1]) + 1 if len(breaks) else 0
+        out.append(int(index.searchsorted(history.index[first])))
+    return out
+
+
 def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: float,
-             decide=(), strategy: BaseStrategy | None = None) -> SimPath:
+             decide=(), strategy: BaseStrategy | None = None, entry0=None) -> SimPath:
     """The event loop shared by the backtest and the live ledger.
 
     ``h0`` are the post-trade weights (in ``columns`` order) at the close of row
@@ -169,7 +205,12 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     drifts, then executes the order decided EXEC_LAG rows earlier. ``decide`` is
     the set of rows at which ``strategy.weights`` is called (rows before ``start``
     are allowed: their orders execute after ``start``). The strategy only ever
-    sees its own universe, which must be a subset of ``columns``.
+    sees its own universe, which must be a subset of ``columns``; columns outside
+    it are sold by the next executed order.
+
+    ``entry0`` gives, per column, the row at which the ``h0`` position was opened
+    (see :func:`entry_rows`; -1 = not held). Omitted, held positions count as
+    opened at ``start``. Entries feed ``ctx.entry_date`` / ``ctx.entry_price``.
     """
     missing = [t for t in columns if t not in market.prices.columns]
     if missing:
@@ -187,6 +228,12 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     lo = min(decide | {start})
 
     h = np.asarray(h0, dtype=float).copy()
+    if entry0 is None:
+        entry = np.where(h != 0, start, -1)
+    else:
+        entry = np.where(h != 0, np.asarray(entry0, dtype=int), -1)
+        entry = np.where((h != 0) & (entry < 0), start, entry)
+    uni_pos = [col_pos[t] for t in universe]
     pending: dict[int, np.ndarray] = {}
     out = SimPath(np.zeros(n), np.zeros(n), np.zeros(n), np.zeros((n, m)), list(columns))
     out.holdings[start] = h
@@ -205,8 +252,11 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             # 2) execute an order decided EXEC_LAG sessions ago
             if i in pending:
                 target = pending.pop(i)
+                target = np.where(np.isnan(target), h, target)   # NaN = keep the drifted weight
                 trade = float(np.abs(target - h).sum())
                 out.trade[i], out.cost[i] = trade, cost_bps / 1e4 * trade
+                new, old = np.sign(target), np.sign(h)
+                entry = np.where(new == 0, -1, np.where(new != old, i, entry))
                 h = target.copy()
             out.gross[i], out.holdings[i] = g, h
         # 3) decide at today's close
@@ -216,15 +266,20 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 bad = window.columns[window.isna().any()].tolist()
                 raise StrategyError(f"{index[i]:%Y-%m-%d}: no price yet for {bad} (pre-inception?); "
                                     f"warm-up must start at or after every ticker's first price")
-            ctx = cal.context_at(market.cal, index[i])
+            held = [(t, k) for t, k in zip(universe, uni_pos) if h[k] != 0]
+            ctx = dataclasses.replace(
+                cal.context_at(market.cal, index[i]),
+                holdings={t: float(h[k]) for t, k in held},
+                entry_date={t: index[entry[k]] for t, k in held},
+                entry_price={t: float(arr[entry[k], k]) for t, k in held})
             try:
                 w = strategy.weights(window, ctx)
             except Exception as exc:
                 tb = traceback.format_exception_only(type(exc), exc)[-1].strip()
                 raise StrategyError(f"{index[i]:%Y-%m-%d}: weights() raised {tb}") from exc
-            target = np.zeros(m)
-            for t, x in zip(universe, check_weights(w, universe, index[i])):
-                target[col_pos[t]] = x
+            target = np.zeros(m)   # columns outside the universe are sold
+            for k, x in zip(uni_pos, check_weights(w, universe, index[i], h[uni_pos])):
+                target[k] = x
             pending[i + config.EXEC_LAG] = target
     return out
 

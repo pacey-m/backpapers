@@ -35,6 +35,14 @@ CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minut
 # survive out of sample), and a run stops cleanly when the subscription's usage limit is hit:
 # the paper in progress stays queued for the next run.
 DAILY_LIMIT = 10
+# New papers only: by default `process` takes only papers published on or after this date (plus
+# papers queued by hand with `python -m pipeline add`). It never digs into older papers to fill
+# its limit. The older backlog (mostly from the one-off backfill) is processed only on request:
+# `process --backlog`, or the "backlog" box when running the pipeline workflow by hand.
+NEW_PAPERS_FROM = "2026-12-01"
+# A run stops starting new papers after this many minutes (`process --max-minutes` overrides),
+# so a long backlog run ends cleanly before GitHub's job timeout.
+MAX_RUN_MINUTES = 270
 META_REPAIR_ROUNDS = 2           # extra extract calls when the meta.json draft is invalid
 CODE_REPAIR_ROUNDS = 3           # extra code calls after a failed validation (pipeline/README.md)
 MAX_ERRORS_PER_CANDIDATE = 3     # a candidate that errors this often is marked failed

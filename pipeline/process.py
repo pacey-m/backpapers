@@ -2,8 +2,9 @@
 
 Usage (from the repo root)::
 
-    python -m pipeline process                 # next DAILY_LIMIT candidates, then rebuild results/
+    python -m pipeline process                 # next DAILY_LIMIT new papers, then rebuild results/
     python -m pipeline process --limit 1       # just one
+    python -m pipeline process --backlog       # also older papers (the one-off bulk scan)
     python -m pipeline process --key arxiv:2401.01234
     python -m pipeline process --no-publish    # add strategies but do not rerun run.py / fixtures
     python -m pipeline process --commit        # also git-commit the outcome (CI uses this)
@@ -32,6 +33,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from datetime import date
 from pathlib import Path
@@ -52,8 +54,22 @@ Log = Callable[[str], None]
 # --------------------------------------------------------------------------- #
 # queue
 # --------------------------------------------------------------------------- #
-def pending(paths: Paths, keys: list[str] | None = None) -> list[dict]:
-    """Candidates still to process, best first (or exactly ``keys``, in that order)."""
+def is_new(cand: dict) -> bool:
+    """Published on or after settings.NEW_PAPERS_FROM, or queued by hand (``pipeline add``).
+
+    A candidate without a full publication date counts as old.
+    """
+    if cand.get("added_by_hand"):
+        return True
+    pub = str(cand.get("published") or "")[:10]
+    return len(pub) == 10 and pub >= settings.NEW_PAPERS_FROM
+
+
+def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True) -> list[dict]:
+    """Candidates still to process, best first (or exactly ``keys``, in that order).
+
+    ``backlog=False`` keeps only new papers (:func:`is_new`).
+    """
     runs = read_jsonl(paths.runs)
     # "no_text" only counts as done while papers without open full text are being skipped.
     finished = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
@@ -72,7 +88,8 @@ def pending(paths: Paths, keys: list[str] | None = None) -> list[dict]:
            and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
            # a variant shares its paper's identity with the parent entry already in the library
-           and (c.get("variant") or not (record_identities(c) & lib))]
+           and (c.get("variant") or not (record_identities(c) & lib))
+           and (backlog or is_new(c))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
     return sorted(out, key=lambda c: (-discover.priority(c), c.get("discovered") or ""))
 
@@ -339,22 +356,34 @@ def write_register(paths: Paths) -> int:
 def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = settings.DAILY_LIMIT,
               keys: list[str] | None = None, publish: bool = True, commit: bool = False,
               today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
-              allow_abstract: bool = False, **stage_overrides) -> list[dict]:
+              allow_abstract: bool = False, backlog: bool = False,
+              max_minutes: float | None = settings.MAX_RUN_MINUTES, **stage_overrides) -> list[dict]:
     """Process candidates until ``limit`` of them reached Claude. Returns their runs.jsonl records.
 
-    Candidates skipped for lack of open full text (``no_text``) do not count toward ``limit``;
-    at most settings.MAX_SKIPS_PER_RUN are skipped per run.
+    Only new papers (:func:`is_new`) unless ``backlog`` is True or ``keys`` are given; the run
+    never reaches back for older papers to fill ``limit``. No new paper is started after
+    ``max_minutes``. Candidates skipped for lack of open full text (``no_text``) do not count
+    toward ``limit``; at most settings.MAX_SKIPS_PER_RUN are skipped per run.
     """
     paths = paths or Paths.default()
     today = today or date.today()
     llm = llm or ClaudeCLI(model=model)
-    queue = pending(paths, keys)
+    queue = pending(paths, keys, backlog=backlog or bool(keys))
     if not queue:
-        log("queue is empty: run `python -m pipeline discover` (or `--backfill`) first")
+        if backlog or keys:
+            log("queue is empty: run `python -m pipeline discover` first")
+        else:
+            older = len(pending(paths, backlog=True))
+            log(f"no new papers (published from {settings.NEW_PAPERS_FROM}) waiting; {older} older paper(s) "
+                f"in the backlog are processed only with `process --backlog`")
     records = []
     used = skipped = 0
+    started = time.monotonic()
     for cand in queue:
         if used >= limit or skipped >= settings.MAX_SKIPS_PER_RUN:
+            break
+        if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
+            log(f"time budget of {max_minutes:g} minutes used: stopping; the rest stays queued")
             break
         log(f"[{used + 1}/{limit}] {cand['key']}: {cand.get('title', '')[:90]}")
         try:

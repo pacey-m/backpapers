@@ -160,6 +160,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
     p.add_argument("--allow-abstract", action="store_true",
                    help="also send papers without open full text to Claude (abstract only)")
+    p.add_argument("--backlog", action="store_true",
+                   help=f"also process papers published before {settings.NEW_PAPERS_FROM} (bulk scan)")
+    p.add_argument("--max-minutes", type=float, default=settings.MAX_RUN_MINUTES,
+                   help="start no new paper after this many minutes")
     sub.add_parser("status", help="funnel metrics")
     dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, npm, queue)")
     dr.add_argument("--live", action="store_true", help="also send one tiny test message to Claude")
@@ -185,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "process":
         recs = process.run_batch(paths, limit=args.limit, keys=args.key, publish=not args.no_publish,
                                  commit=args.commit, model=args.model or None,
-                                 allow_abstract=args.allow_abstract)
+                                 allow_abstract=args.allow_abstract, backlog=args.backlog,
+                                 max_minutes=args.max_minutes)
         print()
         print(metrics.report(paths))
         return 1 if any(r.get("stage") in ("llm", "crash") for r in recs) else 0
