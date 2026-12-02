@@ -59,7 +59,7 @@ npm run dev                              # http://localhost:4321
    - On your computer, in PowerShell from the repo folder, run `.\.venv\Scripts\python -m pipeline setup-token` and log in when the browser opens. It prints a long token. (This runs `claude setup-token` with whichever `claude` program it finds, including the one bundled with the VS Code extension.)
    - In the GitHub repo: *Settings → Secrets and variables → Actions → New repository secret*, name `CLAUDE_CODE_OAUTH_TOKEN`, paste the token. Treat it like a password.
    - Optional: a free OpenAlex key from https://openalex.org/settings/api as the secret `OPENALEX_API_KEY` (more search budget).
-   - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1) to test. After that it runs by itself 3 times a day (the `schedule` in `.github/workflows/pipeline.yml`). `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
+   - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1) to test. After that it runs by itself 3 times a day (the `schedule` in `.github/workflows/pipeline.yml`), taking only newly published papers. To work through the older backlog, run it by hand with "backlog" ticked and a bigger limit. `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
 
 Milestone 1 needs no secrets. The pipeline needs only `CLAUDE_CODE_OAUTH_TOKEN`; see [pipeline/README.md](pipeline/README.md).
 

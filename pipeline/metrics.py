@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 
 from pipeline import settings
-from pipeline.process import TERMINAL, pending
+from pipeline.process import TERMINAL, is_new, pending
 from pipeline.store import Paths, read_jsonl
 
 
@@ -36,6 +36,7 @@ def compute(paths: Paths) -> dict:
     first = sum(1 for r in reached_code if r.get("first_try_pass"))
     passed = sum(1 for r in reached_code if r.get("stage") in ("gate", "done") or r.get("outcome") == "published")
     latest_review = {r["id"]: r for r in reviews}
+    queue = pending(paths)
     return {
         "seen": len(seen),
         "kept": len(cands),
@@ -50,7 +51,8 @@ def compute(paths: Paths) -> dict:
         "human_reviews": len(latest_review),
         "human_match": sum(1 for r in latest_review.values() if r.get("matches_paper")),
         "human_mismatch": sum(1 for r in latest_review.values() if not r.get("matches_paper")),
-        "queue_eligible": len(pending(paths)),
+        "queue_eligible": len(queue),
+        "queue_new": sum(1 for c in queue if is_new(c)),
     }
 
 
@@ -79,6 +81,7 @@ def report(paths: Paths | None = None) -> str:
         f"    passed after repairs (<= {settings.CODE_REPAIR_ROUNDS})    {_pct(m['pass_after_repairs'], c)}",
         f"  human reviews                    {m['human_reviews']}: code matched the paper {m['human_match']}, "
         f"did not {m['human_mismatch']}",
-        f"  still in the queue (eligible)    {m['queue_eligible']}",
+        f"  still in the queue (eligible)    {m['queue_eligible']}: new papers {m['queue_new']}, "
+        f"older backlog {m['queue_eligible'] - m['queue_new']} (only with --backlog)",
     ]
     return "\n".join(lines)

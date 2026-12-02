@@ -74,7 +74,9 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 - **Volume over caution:** derive a testable strategy from every paper that allows one, including abstract-only papers (documented assumptions, `confidence: low`) and ETF proxies. Multi-strategy papers yield up to `MAX_VARIANTS_PER_PAPER` extra entries.
 - **Active over passive:** the owner wants strategies that trade on a signal (reversal, momentum, trend, carry, calendar effects, long-short spreads), not allocation or rotation schemes ("investing with extra steps"). `discover.style_score` ranks the queue this way and the extract prompt prefers the active rule.
 - **Data:** free Yahoo daily closes today. The owner has Databento credits; adding futures curves, stock-level and intraday data is a future milestone (engine changes needed: opens/intraday bars, continuous futures with rolls, survivorship-free stock universes). Databento data must not be committed to a public repo.
-- **No bulk fill:** the scheduled pipeline (3 × 10 papers a day) is the only source of new AI strategies unless the owner asks for more.
+- **New papers only on the schedule:** scheduled pipeline runs (3 a day, up to 10 papers each) take only papers published on or after `pipeline/settings.py NEW_PAPERS_FROM` (2026-12-01) and never reach back into older papers to fill the limit. The older backlog (about 2,250 papers from the one-off backfill) is processed only when the owner starts a bulk scan by hand (workflow "backlog" box, or `process --backlog`). Don't bulk-process the backlog unless the owner asks.
+- **Entry/exit strategies are supported:** `weights()` may return `None` ("no change") overall or per ticker, and `ctx` carries `holdings`, `entry_date`, `entry_price` and `sessions_held()`. Stops are close-based (daily data).
+- **Small capital:** the owner trades with about $2k now, possibly $10k+ later. Prefer strategies and data that work at that size (ETFs, micro futures later); note capital needs when relevant.
 
 ## Conventions
 - Strategy id: `<short-name>-<first-author>-<year>`, lowercase with hyphens. The folder name equals `meta.id`.

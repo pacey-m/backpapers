@@ -20,6 +20,7 @@ python -m pipeline discover --dry-run     # fetch and filter, write nothing
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
 python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
+python -m pipeline process --backlog --limit 30   # bulk scan: older papers too (scheduled runs take new papers only)
 python -m pipeline review <id> --match yes|no [--note "..."]   # record your check of an AI strategy
 python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN secret for GitHub Actions
 ```
@@ -97,7 +98,7 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass. On failure the folder is moved to `pipeline/review/failed/<id>/`.
    - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
    - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
-5. **Backfill**: `discover --backfill` seeds the queue with the most-cited OpenAlex works since 2010 (two pages per query). `process` then takes the best `DAILY_LIMIT` (10) per run and stops cleanly at the subscription's usage limit.
+5. **New papers vs backlog**: `process` takes only new papers by default: published on or after `settings.NEW_PAPERS_FROM` (2026-12-01), or queued by hand with `add`. It never reaches back into older papers to fill its `DAILY_LIMIT` (10); with nothing new it stops after the login check. The older backlog (mostly from the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only with `process --backlog`, or by running the workflow by hand with "backlog" ticked (the bulk scan). Every run stops cleanly at the subscription's usage limit, and starts no new paper after `--max-minutes` (default 270, so a long bulk run ends before GitHub's job timeout).
 
 ## Validating a candidate
 

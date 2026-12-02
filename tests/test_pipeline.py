@@ -508,6 +508,7 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
 # orchestrator
 # --------------------------------------------------------------------------- #
 def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
+    kw.setdefault("backlog", True)   # cand() papers are dated before settings.NEW_PAPERS_FROM
     return process.run_batch(paths, llm, publish=False, today=TODAY, model="test-model", log=lambda m: None,
                              fetch=fetch, tickers=no_tickers,
                              validator=lambda f: validate_folder(f, market), gate=gate, **kw)
@@ -589,7 +590,7 @@ def test_process_skips_papers_without_full_text_when_required(paths, market, mon
     monkeypatch.setattr(settings, "REQUIRE_FULL_TEXT", True)
     append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
     llm = FakeLLM([envelope("reject")])
-    recs = process.run_batch(paths, llm, limit=1, publish=False, today=TODAY, log=lambda m: None,
+    recs = process.run_batch(paths, llm, limit=1, publish=False, today=TODAY, log=lambda m: None, backlog=True,
                              fetch=lambda c: (None, "abstract only") if c["key"].endswith("1") else fake_text(c),
                              tickers=no_tickers, validator=lambda f: validate_folder(f, market),
                              gate=lambda p, sid, has_code: (True, "ok"))
@@ -607,6 +608,28 @@ def test_process_stops_on_claude_error_and_retries_later(paths, market):
     recs = run_batch(paths, market, FakeLLM(fail_with=LLMError("usage limit reached")))
     assert len(recs) == 1 and recs[0]["outcome"] == "error" and recs[0]["stage"] == "llm"
     assert len(process.pending(paths)) == 2   # both still queued
+
+
+def test_scheduled_runs_take_only_new_papers(paths, market, monkeypatch):
+    monkeypatch.setattr(settings, "NEW_PAPERS_FROM", "2026-11-15")
+    append_jsonl(paths.candidates, [
+        cand("arxiv:old", title="An older paper title here", published="2026-11-01", priority=99.0),
+        cand("arxiv:new", title="A brand new paper title", published="2026-11-20", priority=1.0),
+        cand("doi:hand", title="Queued by hand paper title", published="2009-05-01", added_by_hand=True),
+        cand("doi:nodate", title="Paper without a date title", published=None),
+    ])
+    assert [c["key"] for c in process.pending(paths, backlog=False)] == ["doi:hand", "arxiv:new"]
+    llm = FakeLLM([envelope("reject")] * 2)
+    recs = run_batch(paths, market, llm, backlog=False)     # the old papers do not fill the limit
+    assert sorted(r["key"] for r in recs) == ["arxiv:new", "doi:hand"]
+    assert {c["key"] for c in process.pending(paths)} == {"arxiv:old", "doi:nodate"}   # backlog untouched
+    assert "older backlog 2" in metrics.report(paths)
+
+
+def test_time_budget_stops_starting_papers(paths, market):
+    append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
+    recs = run_batch(paths, market, FakeLLM([envelope("reject")] * 2), max_minutes=0)
+    assert recs == [] and len(process.pending(paths)) == 2
 
 
 def test_pending_order_and_filters(paths, monkeypatch):

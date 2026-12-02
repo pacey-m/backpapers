@@ -293,13 +293,22 @@ def _call(inst, market: MarketData, universe, i: int, lookback: int, window: pd.
     return inst.weights(win, cal.context_at(market.cal, market.prices.index[i]))
 
 
-def _same(a: dict, b: dict) -> bool:
-    """Equal weights (NaN equals NaN here: a NaN is weights_sane's problem, not non-determinism)."""
-    def eq(x: float, y: float) -> bool:
+def _same(a: dict | None, b: dict | None) -> bool:
+    """Equal weights (NaN equals NaN here: a NaN is weights_sane's problem, not non-determinism).
+
+    ``None`` ("keep as held"), as the whole result or one ticker's value, only equals ``None``.
+    """
+    if a is None or b is None:
+        return a is None and b is None
+
+    def eq(x, y) -> bool:
+        if x is None or y is None:
+            return x is None and y is None
+        x, y = float(x), float(y)
         return (math.isnan(x) and math.isnan(y)) or math.isclose(x, y, rel_tol=1e-12, abs_tol=1e-12)
 
     keys = set(a) | set(b)
-    return all(eq(float(a.get(k, 0.0)), float(b.get(k, 0.0))) for k in keys)
+    return all(eq(a.get(k, 0.0), b.get(k, 0.0)) for k in keys)
 
 
 def check_weights_sane(cls, market: MarketData) -> dict:
@@ -316,7 +325,7 @@ def check_weights_sane(cls, market: MarketData) -> dict:
             return _check("weights_sane", False, str(exc))
         except Exception as exc:
             return _check("weights_sane", False, f"{date:%Y-%m-%d}: weights() raised {type(exc).__name__}: {exc}")
-        max_gross = max(max_gross, float(np.abs(vec).sum()))
+        max_gross = max(max_gross, float(np.nansum(np.abs(vec))))   # NaN = keep as held (holds nothing here)
     d0, d1 = market.prices.index[samples[0]], market.prices.index[samples[-1]]
     return _check("weights_sane", True, f"{len(samples)} decision dates {d0:%Y-%m-%d}..{d1:%Y-%m-%d}: "
                                         f"finite weights, keys in universe, max gross {max_gross:.2f}")
