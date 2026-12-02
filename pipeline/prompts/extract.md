@@ -6,7 +6,7 @@ The backtest engine is deliberately simple. It decides whether a paper can be re
 
 - Data: **adjusted daily closing prices from Yahoo Finance** for a fixed list of tickers, from {{DATA_START}}, on NYSE sessions. Nothing else: no volume, no fundamentals, no intraday bars, no options, no text, no macro series unless a Yahoo ticker carries it.
 - Tickers must have traded continuously since {{TICKER_FROM}} or earlier (the signal warm-up starts before {{OOS_START}}). Prefer liquid US-listed ETFs (for example SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, SHY, LQD, HYG, GLD, SLV, DBC, USO, UUP, FXE, FXY, the Select Sector SPDRs XLB..XLY, iShares country ETFs such as EWJ, EWG, EWU). Yahoo index tickers (for example ^VIX, ^GSPC) may be used only as signals, never traded (their weight must always be 0).
-- A strategy is a function called on each rebalance date (daily `D`, last session of each week `W`, or last session of each month `M`). It sees at most about 700 sessions of history up to and including that date and returns target weights as fractions of NAV. Weights may be negative (short). The sum of absolute weights must be at most {{MAX_GROSS}}. Uninvested cash earns the T-bill rate. Trades execute at the next session's close and cost {{COST_BPS}} bps per unit traded.
+- A strategy is a function called on each rebalance date (daily `D`, last session of each week `W`, or last session of each month `M`). It sees at most about 700 sessions of history up to and including that date and returns target weights as fractions of NAV. Weights may be negative (short). The sum of absolute weights must be at most {{MAX_GROSS}}. Uninvested cash earns nothing (no interest), so never describe cash as earning the T-bill rate. Trades execute at the next session's close and cost {{COST_BPS}} bps per unit traded.
 - Code must be deterministic and may use only numpy, pandas and math. Simple regressions, rankings, moving averages, volatility estimates and small optimisations are fine; anything that needs external data or a trained model from outside the price window is not.
 
 # Your decision
@@ -25,7 +25,7 @@ Choose exactly one:
 
 # Papers with several strategies
 
-If the paper tests several **distinct** strategies (different signals or effects, for example a January effect, a sell-in-May rule and a turn-of-month rule; not the same rule with different parameters), describe the main or best-documented one in `meta`, and list each of the others in `other_strategies` with a short name and a one- or two-sentence description of its signal, instruments and rebalancing. Each will be processed separately later. Leave `other_strategies` empty if there is only one.
+If the paper tests several **distinct** strategies (different signals or effects, for example a January effect, a sell-in-May rule and a turn-of-month rule; not the same rule with different parameters), describe the main or best-documented one in `meta` (prefer an **active** rule that trades on a signal, such as reversal, momentum, trend, carry, a calendar effect or a long-short spread, over a passive allocation, rotation or rebalancing scheme), and list each of the others in `other_strategies`. Do not list variants that are only a static allocation, a buy-and-hold benchmark or a rebalancing schedule. List each with a short name and a one- or two-sentence description of its signal, instruments and rebalancing. Each will be processed separately later. Leave `other_strategies` empty if there is only one.
 
 # Hard rules for meta.json
 

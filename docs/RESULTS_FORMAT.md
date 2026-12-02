@@ -7,7 +7,7 @@ General rules
 - Returns, volatility, drawdowns and weights are **fractions**: `0.12` means 12%. Sharpe ratios and t-stats are plain numbers.
 - Anything unknown or not computable is `null`, never `NaN`. Every file is valid strict JSON.
 - All performance figures are net of trading costs and start on the first NYSE session on or after `OOS_START` (2018-01-01), unless a field says otherwise.
-- Sharpe and Sortino are annualised (×√252), computed on daily returns in excess of the T-bill rate.
+- Sharpe and Sortino are annualised (×√252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
 - **In sample / out of sample** is split at the paper's publication: out of sample starts on 1 January of the year after `meta.paper.year` (`engine/metrics.py: publication_cutoff`). Benchmarks have no paper, so all of their data counts as out of sample. `OOS_START` is only the start of the reported backtest.
 
 ## `results/index.json`: library table (one row per strategy)
@@ -22,7 +22,7 @@ General rules
   "benchmark_id": "spy-buy-hold",
   "config": {                       // copied from engine/config.py so the Methodology page never drifts
     "oos_start": "2018-01-01", "exec_lag": 1, "default_cost_bps": 5.0,
-    "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": "^IRX",
+    "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": null,   // null: cash earns nothing; "^IRX": cash earns the T-bill rate
     "factor_model": "FF5+MOM", "factor_se": "Newey-West HAC, 5 lags", "cluster_threshold": 0.5,
     "oos_min_days": 63               // sessions a period needs before its Sharpe / CAGR / vol are reported
   },
@@ -93,7 +93,7 @@ General rules
     "version": 1,                         // current (latest) version
     "versions": [                         // every version in ledger/registry.json, oldest first
       {"version": 1, "code_hash": "abc123def456", "from": "2026-11-20",
-       "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": "^IRX"}}
+       "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": null}}
     ],                                    // settings is null for entries registered before settings were recorded
     "days": 0,                            // number of ledger rows
     "stats": null,                        // same keys as backtest.stats once days >= 20, else null
@@ -149,7 +149,7 @@ Notes on the backtest series
 ```jsonc
 {
   "dates": ["2018-01-02", "..."],
-  "rf": [0.00005, "..."],                 // daily T-bill return, same length: the PREVIOUS session's ^IRX
+  "rf": [0.0, "..."],                     // daily cash return, same length: 0 by default; with "^IRX" the PREVIOUS session's yield / 252
                                           // yield / 100 / 252 (the first session is back-filled). The
                                           // backtest and the ledger accrue cash at this same rate
   "series": {"tsmom-moskowitz-2012": [0.001, null, "..."]}   // aligned to dates; null = no data
@@ -171,7 +171,7 @@ Notes on the backtest series
 
 ## `ledger/`: live track record (source of truth, append-only, committed to git)
 
-- `ledger/registry.json`: `{"<id>": {"live_start": "YYYY-MM-DD", "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD", "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": "^IRX"}}]}}`
+- `ledger/registry.json`: `{"<id>": {"live_start": "YYYY-MM-DD", "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD", "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": null}}]}}`
   - `code_hash`: sha256 of `strategy.py` with LF line endings, first 12 hex characters.
   - `settings`: the engine settings besides the code that move live returns (`cost_bps` is the strategy's effective cost). Entries written before `settings` existed lack it and are compared on `code_hash` only.
   - `from`: the first session the version is credited with. Version 1 has `from` = `live_start`.

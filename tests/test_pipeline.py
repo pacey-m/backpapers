@@ -219,6 +219,16 @@ def test_priority_prefers_free_data_full_text_and_rules():
     assert discover.priority(base | {"added_by_hand": True}) == 100.0
 
 
+def test_active_papers_rank_above_rotation_papers():
+    active = cand(title="Short-term reversal and pairs trading in ETFs",
+                  abstract="A long-short mean reversion strategy on daily ETF prices.")
+    passive = cand(title="Sector rotation for asset allocation",
+                   abstract="A risk parity asset allocation with monthly rebalancing across sector ETFs.")
+    assert discover.style_score(active["title"], active["abstract"]) > 0
+    assert discover.style_score(passive["title"], passive["abstract"]) < 0
+    assert discover.priority(active) > discover.priority(passive)
+
+
 def test_carry_out_is_not_carry():
     assert discover.assess("A study", "We carry out a survey.")["keep_hits"] == []
 

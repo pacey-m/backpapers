@@ -12,7 +12,7 @@ Timeline for a decision at the close of session t (index i)
 
 Daily accounting on session d (holdings h are weights of NAV at the previous close)
     cash      = 1 - sum(h)
-    cash_rate = rf_d                                   if cash >= 0
+    cash_rate = rf_d                                   if cash >= 0  (rf_d = 0 by default: cash earns nothing)
               = rf_d + BORROW_SPREAD_BPS / 1e4 / 252   if cash <  0 (leverage)
     gross_d   = sum(h_i * r_i,d) + cash * cash_rate
     h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
@@ -59,7 +59,7 @@ class BacktestResult:
         costs:     cost charged each day (fraction of NAV)
         trades:    traded notional each day, sum |w_target - w_drifted| (two-sided turnover)
         holdings:  post-trade, end-of-day weights (columns = universe)
-        rf:        daily T-bill return used for cash
+        rf:        daily return earned by cash (zero unless config.RISK_FREE_TICKER is set)
         decisions: decision dates (including the forced initial one, which is before OOS_START)
         cost_bps:  cost per unit of traded notional used in this run
     """

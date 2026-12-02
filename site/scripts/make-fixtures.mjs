@@ -38,7 +38,7 @@ const OUT = path.join(SITE, 'fixtures', 'results');
 
 const CONFIG = {
   oos_start: '2018-01-01', exec_lag: 1, default_cost_bps: 5.0,
-  borrow_spread_bps: 50.0, max_gross_leverage: 2.0, risk_free_ticker: '^IRX',
+  borrow_spread_bps: 50.0, max_gross_leverage: 2.0, risk_free_ticker: null,
   factor_model: 'FF5+MOM', factor_se: 'Newey-West HAC, 5 lags', cluster_threshold: 0.5,
   oos_min_days: 63,
 };
@@ -181,11 +181,8 @@ dates.forEach((d, i) => sessionOfMonth.push(i > 0 && month(dates[i - 1]) === mon
 const inRange = (d, a, b) => d >= a && d <= b;
 
 // ---------------------------------------------------------------- base series
-const rf = dates.map((_, i) => {
-  const f = i / (N - 1);
-  const annual = f < 0.5 ? 0.0135 + 0.01 * (f / 0.5) : 0.0235 - 0.0083 * ((f - 0.5) / 0.5);
-  return annual / 252;
-});
+// Cash earns nothing (engine default: config.RISK_FREE_TICKER is None), so rf is zero.
+const rf = dates.map(() => 0);
 const zm = normalStream('market');
 const mkt = dates.map((d) => {
   let mu = 0.0009, sig = 0.008;

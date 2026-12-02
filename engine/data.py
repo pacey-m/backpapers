@@ -5,7 +5,8 @@ Sources (all free)
 * Prices: Yahoo Finance via ``yfinance`` with ``auto_adjust=True`` (closes are
   adjusted for splits and dividends, so close-to-close returns are total
   returns). One parquet file per ticker in ``data/cache/``.
-* Risk-free: ``^IRX`` (13-week T-bill yield, percent per year) converted to a
+* Cash rate: zero by default (config.RISK_FREE_TICKER is None). If set to
+  ``^IRX`` (13-week T-bill yield, percent per year), it is converted to a
   daily simple return ``IRX / 100 / 252``, forward-filled onto sessions and
   lagged one session (day d accrues at the yield known at the close of d-1).
 * Factors: Ken French daily FF5 (2x3) + daily momentum, converted from percent
@@ -159,12 +160,14 @@ def load_close(ticker: str, end: pd.Timestamp, provider: PriceProvider = yahoo_c
 
 def load_risk_free(sessions: pd.DatetimeIndex, provider: PriceProvider = yahoo_close,
                    refresh: bool = False) -> pd.Series:
-    """Daily simple T-bill return earned on session d (close d-1 to close d).
+    """Daily simple return earned by cash on session d (close d-1 to close d).
 
-    It is the ^IRX yield known at the *previous* session's close, / 100 / 252
+    Zero when config.RISK_FREE_TICKER is None (the default). Otherwise it is the ^IRX yield known at the *previous* session's close, / 100 / 252
     (forward-filled), so cash never accrues at a yield published only at d's
     close. The first session uses its own yield (there is no earlier one).
     """
+    if config.RISK_FREE_TICKER is None:   # cash earns nothing (the default, see config)
+        return pd.Series(0.0, index=sessions, name="rf")
     irx = load_close(config.RISK_FREE_TICKER, sessions[-1], provider, refresh)
     daily = irx / 100.0 / config.TRADING_DAYS
     on_session = daily.reindex(daily.index.union(sessions)).ffill().reindex(sessions)

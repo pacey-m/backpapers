@@ -53,7 +53,7 @@ class Strategy(BaseStrategy):
 What the engine guarantees:
 - `prices` holds adjusted closes for `universe` only. Rows end at the decision date and include it, and there are at most `lookback` of them. The frame is a copy.
 - `ctx` (`Context`) gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`.
-- The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash at the T-bill rate. Negative cash pays T-bill plus `BORROW_SPREAD_BPS`.
+- The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash, which earns nothing. Negative cash (leverage) pays `BORROW_SPREAD_BPS` a year.
 - The order executes at the close of the next session (`EXEC_LAG = 1`). Between rebalances, holdings drift with prices.
 - The engine places one forced first decision two sessions before 2018-01-01, so the portfolio is already invested when reporting starts. That decision is usually not a month-end, so don't assume `ctx.is_month_end` is true.
 - Make `lookback` large enough for your longest signal. A 252-session return needs 253 rows, so use something like 300. Warm-up data starts at `config.DATA_START` (2015-01-01).

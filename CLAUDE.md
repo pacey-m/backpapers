@@ -16,9 +16,9 @@ Everything runs on free data and free hosting.
 engine/        Python engine (pure pandas/numpy)
   config.py      global settings: OOS_START, EXEC_LAG, costs, leverage limit. Change settings only here.
   interface.py   BaseStrategy + Context: the contract every strategy implements
-  data.py        price / T-bill / Fama-French download + cache (data/cache/, gitignored)
+  data.py        price / Fama-French download + cache (data/cache/, gitignored)
   calendar.py    NYSE sessions and month/week-end flags (pandas_market_calendars)
-  backtest.py    simulation: 1-session lag, drifting holdings, costs, cash at the T-bill rate
+  backtest.py    simulation: 1-session lag, drifting holdings, costs; idle cash earns nothing
   metrics.py     stats: Sharpe, drawdown, deflated Sharpe, factor regression, decay
   validate.py    gate for (AI-written) strategy code: imports, schema, leverage, determinism (also a CLI)
   ledger.py      append-only live track record, simulated forward from the last recorded holdings
@@ -63,10 +63,18 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 ## Rules that must not be broken
 1. **No returns before 2018-01-01 are ever reported.** Warm-up data before then is only for signals.
 2. **No look-ahead.** Strategies receive prices up to and including the decision date. Trades execute one session later (`EXEC_LAG`).
-3. **Ledger rows are append-only.** Never recompute, edit or delete rows in `ledger/*.csv`. A change to a live strategy's code hash or settings (cost, exec lag, borrow spread, risk-free ticker) starts a new `version` in `ledger/registry.json` from the session after the run that sees it; a new version is never credited with an already-closed session. Details: docs/RESULTS_FORMAT.md, `ledger/` section.
+3. **Ledger rows are append-only.** Never recompute, edit or delete rows in `ledger/*.csv`. A change to a live strategy's code hash or settings (cost, exec lag, borrow spread, cash rate `RISK_FREE_TICKER`) starts a new `version` in `ledger/registry.json` from the session after the run that sees it; a new version is never credited with an already-closed session. Details: docs/RESULTS_FORMAT.md, `ledger/` section.
 4. **Never present AI-generated code as a verified replication.** `meta.verified` is true only after a human checks the code against the paper.
 5. **Copyright:** summaries and rationale are written in our own words. Link to papers and never host PDFs. Don't scrape SSRN.
 6. Reported paper statistics (`meta.paper.reported`) stay `null` unless checked against the paper, with `source_note` saying where they came from.
+
+## Owner's decisions (keep unless the owner changes them)
+- **In sample / out of sample** is split at the paper's publication (see the top of this file).
+- **Idle cash earns nothing** (`config.RISK_FREE_TICKER = None`). Interest on cash is the owner's own overlay, not part of a strategy. Returns come from positions only; Sharpe is mean ÷ volatility with no risk-free rate subtracted; borrowing costs `BORROW_SPREAD_BPS`. Strategy texts must never say cash earns the T-bill rate.
+- **Volume over caution:** derive a testable strategy from every paper that allows one, including abstract-only papers (documented assumptions, `confidence: low`) and ETF proxies. Multi-strategy papers yield up to `MAX_VARIANTS_PER_PAPER` extra entries.
+- **Active over passive:** the owner wants strategies that trade on a signal (reversal, momentum, trend, carry, calendar effects, long-short spreads), not allocation or rotation schemes ("investing with extra steps"). `discover.style_score` ranks the queue this way and the extract prompt prefers the active rule.
+- **Data:** free Yahoo daily closes today. The owner has Databento credits; adding futures curves, stock-level and intraday data is a future milestone (engine changes needed: opens/intraday bars, continuous futures with rolls, survivorship-free stock universes). Databento data must not be committed to a public repo.
+- **No bulk fill:** the scheduled pipeline (3 × 10 papers a day) is the only source of new AI strategies unless the owner asks for more.
 
 ## Conventions
 - Strategy id: `<short-name>-<first-author>-<year>`, lowercase with hyphens. The folder name equals `meta.id`.
