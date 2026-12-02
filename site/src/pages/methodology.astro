@@ -13,6 +13,8 @@ const index = loadIndex();
 const c = index.config;
 const lag = c?.exec_lag ?? 1;
 const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
+// null (the default): idle cash earns nothing and no risk-free rate is subtracted anywhere.
+const tbill = c?.risk_free_ticker ?? null;
 ---
 <Base title="Methodology" nav="methodology" description="Data, backtest assumptions, statistics and the live ledger behind Backpapers.">
   <h1>Methodology</h1>
@@ -31,7 +33,11 @@ const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
     <h2 id="data">Data</h2>
     <ul>
       <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns.</li>
-      <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{c?.risk_free_ticker ?? '^IRX'}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
+      {tbill ? (
+        <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{tbill}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
+      ) : (
+        <li><strong>Cash:</strong> earns nothing. Interest on idle cash is the investor's own choice, not part of a strategy, so every return shown comes from the strategy's positions alone. A strategy that is often out of the market therefore shows lower returns than a version that credits T-bill interest.</li>
+      )}
       <li><strong>Factors:</strong> daily Fama-French five factors and the momentum factor from Kenneth French's data library, used only for the factor regressions. They are published with a lag, so the regression period ends a month or two before the price data.</li>
       <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week.</li>
     </ul>
@@ -61,12 +67,16 @@ const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
       <li><strong>Decide at the close, trade later.</strong> On a decision date the strategy sees prices up to and including that day's close. Its target weights are traded at the close {sessions} later. A strategy cannot see the future by construction.</li>
       <li><strong>Holdings drift.</strong> Between decision dates positions move with prices and are not rebalanced back to target.</li>
       <li><strong>Costs.</strong> Every trade pays {num(c?.default_cost_bps, 1)} basis points of the traded value, unless a strategy sets its own cost. All returns shown are net of these costs.</li>
-      <li><strong>Cash and leverage.</strong> Uninvested capital earns the T-bill rate. Borrowing (negative cash) pays the T-bill rate plus {num(c?.borrow_spread_bps, 0)} basis points a year. Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
+      <li><strong>Cash and leverage.</strong> {tbill
+        ? <>Uninvested capital earns the T-bill rate. Borrowing (negative cash) pays the T-bill rate plus {num(c?.borrow_spread_bps, 0)} basis points a year.</>
+        : <>Uninvested capital, including the proceeds of short sales, earns nothing. Borrowing (negative cash) pays {num(c?.borrow_spread_bps, 0)} basis points a year.</>} Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
       <li><strong>Shorts.</strong> Short ETF positions earn the negative of the ETF's return. No stock-borrow fee is charged.</li>
     </ul>
 
     <h2 id="statistics">Statistics</h2>
-    <p>All statistics use daily net returns. "Excess" means in excess of the daily T-bill return.</p>
+    <p>All statistics use daily net returns. {tbill
+      ? <>"Excess" means in excess of the daily T-bill return.</>
+      : <>No risk-free rate is subtracted: because cash earns nothing, "excess return" below simply means the daily net return, and the Sharpe ratio is mean return ÷ volatility. The factor regression is the exception: it follows the Fama-French convention and subtracts their risk-free rate.</>}</p>
     <dl class="facts">
       <dt>Total return</dt><dd>Growth of $1 over the period, minus 1.</dd>
       <dt>CAGR</dt><dd>Compound annual growth rate: (1 + total return)<sup>1/years</sup> − 1, where years = (last date − first date) ÷ 365.25 calendar days.</dd>

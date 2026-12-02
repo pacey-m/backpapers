@@ -23,7 +23,7 @@ export interface Config {
   default_cost_bps: number;
   borrow_spread_bps: number;
   max_gross_leverage: number;
-  risk_free_ticker: string;
+  risk_free_ticker: string | null;   // null: cash earns nothing (the default)
   factor_model: string;
   factor_se: string;
   cluster_threshold: number;

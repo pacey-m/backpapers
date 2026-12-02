@@ -27,14 +27,20 @@ EXEC_LAG = 1
 # A strategy's meta.json "cost_bps" overrides this.
 DEFAULT_COST_BPS = 5.0
 
-# Extra annual spread paid on borrowed cash (negative cash = leverage), in bps.
+# Annual rate paid on borrowed cash (negative cash = leverage), in bps, on top of
+# the cash rate below (so with no cash rate, borrowing costs exactly this).
 BORROW_SPREAD_BPS = 50.0
 
 # Hard limits every strategy must respect (enforced by engine/validate.py).
 MAX_GROSS_LEVERAGE = 2.0
 
-# Risk-free rate: 13-week T-bill yield from Yahoo, quoted in percent per year.
-RISK_FREE_TICKER = "^IRX"
+# Cash rate. None (the default): a strategy's idle cash earns nothing, because interest
+# on idle cash is the investor's own choice, not part of a strategy. Returns are then the
+# strategy's positions only, and Sharpe ratios are mean / volatility of those returns
+# (no risk-free rate subtracted). Set to "^IRX" (13-week T-bill yield from Yahoo) to credit
+# idle cash with the T-bill rate and subtract it in Sharpe ratios instead.
+# The factor regression always uses the Fama-French RF column (see metrics.factor_regression).
+RISK_FREE_TICKER: str | None = None
 
 # Default benchmark that every strategy is compared against.
 BENCHMARK_ID = "spy-buy-hold"

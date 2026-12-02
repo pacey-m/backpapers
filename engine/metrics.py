@@ -2,7 +2,9 @@
 
 Definitions (they are also shown on the site's Methodology page)
 -----------------------------------------------------------------
-* excess return   = daily net return - daily T-bill return (rf)
+* excess return   = daily net return - daily cash return (rf). rf is zero by default
+                    (config.RISK_FREE_TICKER is None: cash earns nothing), so "excess" is then
+                    the net return itself and the Sharpe ratio is mean / volatility.
 * sharpe          = mean(excess) / std(excess, ddof=1) * sqrt(252)
 * sortino         = mean(excess) * 252 / (sqrt(mean(min(excess, 0)^2)) * sqrt(252))
 * vol             = std(daily return, ddof=1) * sqrt(252)
@@ -160,7 +162,7 @@ def compute_stats(returns: pd.Series, rf: pd.Series, holdings: pd.DataFrame | No
 
     Args:
         returns: daily net returns.
-        rf: daily T-bill returns (reindexed to ``returns``).
+        rf: daily cash returns (reindexed to ``returns``; zero by default).
         holdings: end-of-day weights, for avg_gross_exposure (optional).
         trades: daily traded notional, for turnover and breakeven (optional).
         gross: daily returns before costs, for breakeven (defaults to ``returns``).

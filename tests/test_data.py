@@ -10,10 +10,21 @@ T = pd.Timestamp
 
 @pytest.fixture
 def tmp_cache(tmp_path, monkeypatch):
+    """Temporary cache, with the optional T-bill cash rate switched on (the tests below check it)."""
     monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(config, "RISK_FREE_TICKER", "^IRX")
     data._FETCHED_THIS_PROCESS.clear()
     yield tmp_path
     data._FETCHED_THIS_PROCESS.clear()
+
+
+def test_cash_earns_nothing_by_default(tmp_cache, monkeypatch):
+    monkeypatch.setattr(config, "RISK_FREE_TICKER", None)
+    last = {"A": T("2018-06-29")}            # no T-bill series is needed (or downloaded)
+    mkt = data.load_market(["A"], now_utc=T("2018-06-29 23:00", tz="UTC"), provider=fake_provider(last),
+                           with_factors=False)
+    assert (mkt.rf == 0.0).all() and len(mkt.rf) == len(mkt.prices)
+    assert not (tmp_cache / "_IRX.parquet").exists()
 
 
 def fake_provider(last_dates):

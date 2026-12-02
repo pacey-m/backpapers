@@ -16,8 +16,8 @@ How the engine calls a strategy
   that could reach it.
 * The return value is the target portfolio as ``{ticker: weight}``. Weights are
   fractions of NAV: 0.25 means 25%, and negative means short. Tickers left out
-  get weight 0. Whatever is not invested (1 - sum of weights) sits in cash and
-  earns the T-bill rate. Negative cash (leverage) pays T-bill plus a spread.
+  get weight 0. Whatever is not invested (1 - sum of weights) sits in cash, which
+  earns nothing. Negative cash (leverage) pays the borrow rate (config.BORROW_SPREAD_BPS).
 * The trade executes at the close of session t + EXEC_LAG (see engine/config.py).
   Between decision dates the holdings drift with prices; the engine does not
   re-normalise them.

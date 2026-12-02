@@ -83,6 +83,29 @@ TITLE_TERMS = [
     r"volatility (targeting|managed|timing)",
 ]
 
+# Active trading (ranked up) vs. passive allocation / rotation (ranked down), from title + abstract.
+# The library favours strategies that trade on a signal over "investing with extra steps".
+ACTIVE_TERMS = [
+    r"mean[- ]reversion", r"reversals?", r"pairs? trading", r"statistical arbitrage", r"cointegrat\w*",
+    r"short[- ]term", r"intraday", r"overnight", r"breakouts?", r"technical (analysis|trading|indicators?|rules?)",
+    r"moving averages?", r"trend[- ]following", r"time[- ]series momentum", r"long[- /]short", r"market[- ]neutral",
+    r"trading (rules?|signals?|strateg(y|ies))", r"\bspreads?\b", r"\bgaps?\b", r"volatility (timing|targeting|managed)",
+    r"\bcarry\b(?! out)", r"anomal(y|ies)", r"calendar effects?", r"day[- ]of[- ]the[- ]week", r"turn[- ]of[- ]the[- ]month",
+]
+PASSIVE_TERMS = [
+    r"asset allocation", r"(sector|style|country|industry) rotation", r"\brotation\b", r"risk parity",
+    r"portfolio (optimi[sz]ation|construction|selection)", r"mean[- ]variance", r"60/40", r"buy[- ]and[- ]hold",
+    r"diversification", r"strategic allocation", r"life[- ]?cycle", r"glide ?path", r"retirement",
+    r"minimum[- ]variance", r"equal[- ]weight\w*", r"rebalancing",
+]
+
+
+def style_score(title: str, abstract: str) -> float:
+    """Ranking adjustment for active vs passive papers: +1.5 per active term (max +4.5),
+    -2 per passive term (max -4)."""
+    text = f"{title or ''}\n{abstract or ''}".lower()
+    return 1.5 * min(len(_hits(ACTIVE_TERMS, text)), 3) - 2.0 * min(len(_hits(PASSIVE_TERMS, text)), 2)
+
 
 def _hits(patterns: list[str], text: str) -> list[str]:
     """The patterns that occur in ``text`` (each counted once), as their first matched text."""
@@ -133,8 +156,10 @@ def priority(rec: dict) -> float:
 
     likely_free first; then empirical-rule words in the title, keywords, free-data
     words, open full text (arXiv or an open-access PDF: extraction works far better
-    from the paper than from the abstract) and citations; papers built on ML training
-    pipelines are ranked down. Papers queued by hand (``pipeline add``) come first.
+    from the paper than from the abstract) and citations; active trading papers are
+    ranked up and passive allocation / rotation papers down (:func:`style_score`);
+    papers built on ML training pipelines are ranked down. Papers queued by hand
+    (``pipeline add``) come first.
     """
     if rec.get("added_by_hand"):
         return 100.0
@@ -144,6 +169,7 @@ def priority(rec: dict) -> float:
     score += min(len(rec.get("keep_hits") or []), 6) * 0.5
     score += min(len(rec.get("free_hits") or []), 3) * 0.5
     score -= 4.0 if rec.get("hard_hits") else 0.0
+    score += style_score(rec.get("title", ""), rec.get("abstract", ""))
     score += math.log1p(rec.get("cited_by_count") or 0) / 2
     return round(score, 3)
 

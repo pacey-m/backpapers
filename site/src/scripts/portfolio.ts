@@ -3,7 +3,8 @@
  *
  * Model: a fixed-weight mix rebalanced every day. On each date
  *   r_p = sum_i w_i * r_i + (1 - sum_i w_i) * rf
- * so unallocated weight earns the T-bill rate (and weight above 100% borrows at it).
+ * so unallocated weight earns the cash rate rf (zero by default, see engine/config.py
+ * RISK_FREE_TICKER; weight above 100% borrows at it).
  * Only dates where rf, the benchmark and every selected series are non-null are used.
  * Each strategy's returns are already net of its own trading costs; the daily rebalancing
  * between strategies is assumed free.
@@ -128,7 +129,7 @@ export async function initPortfolio(base: string) {
     const sel = inputs.filter((el) => weightOf(el) !== 0);
     const total = sel.reduce((s, el) => s + weightOf(el), 0);
     const cash = Math.abs(1 - total) < 1e-9 ? 0 : 1 - total;
-    out('pf-total', `${pct(total)} allocated; ${pct(cash)} in T-bills${cash < 0 ? ' (borrowed at the T-bill rate)' : ''}.`);
+    out('pf-total', `${pct(total)} allocated; ${pct(cash)} in cash${cash < 0 ? ' (borrowed)' : ''}.`);
     const corrBox = $('pf-corr');
     if (!sel.length) {
       status.textContent = 'Enter a weight for at least one strategy.';

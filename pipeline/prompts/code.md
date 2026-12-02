@@ -12,7 +12,7 @@ The code must implement `meta.rules` **exactly**: a reviewer will check it again
 
 - `prices` holds adjusted closes for `universe` only, one column per ticker, rows ending at and including the decision date, at most `lookback` rows. It is a copy.
 - `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`.
-- Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash at the T-bill rate; negative cash pays T-bill plus a spread. Gross exposure (sum of absolute weights) must be at most {{MAX_GROSS}}.
+- Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash, which earns nothing; negative cash (leverage) pays a borrow rate. Gross exposure (sum of absolute weights) must be at most {{MAX_GROSS}}.
 - Orders execute at the next session's close. Holdings drift between rebalances.
 - There is one forced first decision two sessions before {{OOS_START}}, so the portfolio is invested when reporting starts. That date is usually **not** a month-end or week-end, so never assume `ctx.is_month_end` is true.
 - Warm-up data starts at {{DATA_START}}. Set `lookback` large enough for the longest signal (a 252-session return needs 253 rows, so use about 300) but no larger than about 700.
