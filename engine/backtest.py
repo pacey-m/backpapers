@@ -33,6 +33,10 @@ Decision dates
 
 Only sessions >= OOS_START are reported (CLAUDE.md rule 1). BacktestResult
 refuses to hold earlier dates.
+
+Intraday strategies (rebalance "I") are simulated by engine/intraday.py on
+minute data; :func:`run_backtest` hands them over and gets the same daily
+BacktestResult back.
 """
 from __future__ import annotations
 
@@ -114,7 +118,8 @@ def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
              "W": market.cal["is_week_end"].to_numpy(bool),
              "M": market.cal["is_month_end"].to_numpy(bool)}
     if rebalance not in flags:
-        raise StrategyError(f"rebalance must be 'D', 'W' or 'M', got {rebalance!r}")
+        raise StrategyError(f"rebalance must be 'D', 'W' or 'M' here, got {rebalance!r}"
+                            + (" (intraday strategies use engine/intraday.py)" if rebalance == "I" else ""))
     return flags[rebalance]
 
 
@@ -293,6 +298,9 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     universe ticker has no price inside a window it needs.
     """
     cost_bps = config.DEFAULT_COST_BPS if cost_bps is None else float(cost_bps)
+    if strategy.rebalance == "I":   # intraday: minute data and timed decisions (engine/intraday.py)
+        from engine import intraday
+        return intraday.run_backtest(strategy, market, cost_bps, oos_start)
     universe = list(strategy.universe)
     missing = [t for t in universe if t not in market.prices.columns]
     if missing:

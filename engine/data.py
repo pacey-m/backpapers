@@ -23,8 +23,9 @@ A *price provider* is any callable ``provider(ticker, start) -> pd.Series`` of
 closes indexed by date. :func:`yahoo_close` is the default. Tests pass a
 synthetic provider, or skip this module and build :class:`MarketData`
 directly with :func:`make_market`.
-# Alpaca: an ``alpaca_close(ticker, start)`` function with the same signature
-# would plug in here (pass it as ``provider=``); not needed for daily closes.
+
+Intraday strategies additionally get Alpaca 1-minute bars (engine/alpaca.py,
+engine/intraday.py) through ``load_market(..., intraday_tickers=...)``.
 """
 from __future__ import annotations
 
@@ -63,6 +64,8 @@ class MarketData:
         cal:      calendar_frame for the same sessions (Context flags).
         end:      last completed session (last row of ``prices``).
         factors:  daily Fama-French factors (fractions) or None if unavailable.
+        intraday: minute data for intraday strategies (engine.intraday.IntradayData)
+                  or None when no intraday strategy needs it or it could not be loaded.
     """
 
     prices: pd.DataFrame
@@ -70,10 +73,11 @@ class MarketData:
     cal: pd.DataFrame
     end: pd.Timestamp
     factors: pd.DataFrame | None = None
+    intraday: object | None = None
 
 
 def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0,
-                factors: pd.DataFrame | None = None) -> MarketData:
+                factors: pd.DataFrame | None = None, intraday=None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
     ``prices`` must be indexed by NYSE sessions. ``rf`` may be a scalar daily rate.
@@ -87,7 +91,8 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0,
     missing = idx.difference(frame.index)
     if len(missing):
         raise ValueError(f"price index has non-NYSE dates, e.g. {missing[0].date()}")
-    return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors)
+    return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
+                      intraday=intraday)
 
 
 # --------------------------------------------------------------------------- #
@@ -241,8 +246,12 @@ def load_factors(refresh: bool = False) -> pd.DataFrame | None:
 # --------------------------------------------------------------------------- #
 def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
                 provider: PriceProvider = yahoo_close, refresh: bool = False,
-                with_factors: bool = True) -> MarketData:
+                with_factors: bool = True, intraday_tickers: list[str] | None = None) -> MarketData:
     """Download/cache all tickers and return MarketData through the last completed session.
+
+    ``intraday_tickers`` (the universes of intraday strategies) also get Alpaca
+    minute data (engine/intraday.py). If that fails, ``intraday`` is None with a
+    warning and only the intraday strategies fail (data_coverage).
 
     Prices are aligned on NYSE sessions from DATA_START. A small gap (a missing
     Yahoo row inside a ticker's history) is forward-filled for up to 5 sessions;
@@ -287,4 +296,11 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     prices = pd.DataFrame(cols).reindex(idx)
     rf = load_risk_free(idx, provider, refresh)
     factors = load_factors(refresh) if with_factors else None
-    return make_market(prices, rf, factors)
+    intraday = None
+    if intraday_tickers:
+        from engine import intraday as intra   # only intraday strategies need it
+        try:
+            intraday = intra.load(list(intraday_tickers), idx[-1])
+        except Exception as exc:
+            log.warning("intraday data unavailable: %s", exc)
+    return make_market(prices, rf, factors, intraday)

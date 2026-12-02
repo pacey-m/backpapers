@@ -24,9 +24,43 @@ def synth_prices(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=
     return pd.DataFrame(100.0 * np.cumprod(1.0 + r, axis=0), index=idx, columns=list(tickers))
 
 
+def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, vol=0.0006, gap=0.004):
+    """Synthetic adjusted 1-minute bars on the real NYSE minute grid (early closes included).
+
+    Returns (IntradayData, daily closes = each session's last minute close).
+    """
+    from engine import alpaca
+    from engine.intraday import IntradayData
+
+    sessions = alpaca.session_times(start, end)
+    idx, sid, starts, _ = IntradayData(sessions, {}, {}).grid()
+    rng = np.random.default_rng(seed + 100)
+    frames, closes = {}, {}
+    for t in tickers:
+        r = rng.normal(0.000003, vol, len(idx))
+        jump = np.zeros(len(idx))
+        jump[starts[:-1]] = rng.normal(0.0, gap, len(sessions))          # overnight gap into the open
+        logp = np.log(100.0) + np.cumsum(r + jump)
+        close = np.exp(logp)
+        open_ = np.exp(logp - r)                                         # open = previous close * gap
+        hi = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, vol / 2, len(idx))))
+        lo = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, vol / 2, len(idx))))
+        vol_ = rng.integers(100, 5000, len(idx)).astype(float)
+        frames[t] = pd.DataFrame({"open": open_, "high": hi, "low": lo, "close": close, "volume": vol_}, index=idx)
+        closes[t] = pd.Series(close[starts[1:] - 1], index=sessions.index)
+    return IntradayData.from_minutes(frames, sessions), pd.DataFrame(closes)
+
+
 def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, rf=0.0,
-                 daily_returns=None, factors=False) -> MarketData:
-    """MarketData with synthetic prices; optional synthetic Fama-French factors."""
+                 daily_returns=None, factors=False, intraday=False) -> MarketData:
+    """MarketData with synthetic prices; optional synthetic Fama-French factors.
+
+    ``intraday=True`` adds synthetic minute data (synth_minutes); the daily closes
+    are then each session's last minute close.
+    """
+    if intraday:
+        data, px = synth_minutes(tickers, start, end, seed)
+        return make_market(px, rf, None, data)
     px = synth_prices(tickers, start, end, seed, daily_returns)
     ff = None
     if factors:

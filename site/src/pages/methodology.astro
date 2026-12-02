@@ -33,6 +33,7 @@ const tbill = c?.risk_free_ticker ?? null;
     <h2 id="data">Data</h2>
     <ul>
       <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns.</li>
+      <li><strong>Intraday prices:</strong> strategies marked Intraday use 1-minute bars of US stocks and ETFs from Alpaca's free market data (all US exchanges, from 2016, regular trading hours only), adjusted for splits and dividends the same way.</li>
       {tbill ? (
         <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{tbill}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
       ) : (
@@ -65,6 +66,7 @@ const tbill = c?.risk_free_ticker ?? null;
     <h2 id="execution">Execution model</h2>
     <ul>
       <li><strong>Decide at the close, trade later.</strong> On a decision date the strategy sees prices up to and including that day's close. Its target weights are traded at the close {sessions} later. A strategy cannot see the future by construction.</li>
+      <li><strong>Intraday strategies.</strong> These decide at fixed times of day using only the bars completed by then, and each order fills at the price one minute later. A decision at the close fills at the next session's opening price. Returns are still reported once a day, close to close, so intraday and daily strategies are compared on the same footing. Borrowing is charged only on leverage held overnight.</li>
       <li><strong>Holdings drift.</strong> Between decision dates positions move with prices and are not rebalanced back to target.</li>
       <li><strong>Costs.</strong> Every trade pays {num(c?.default_cost_bps, 1)} basis points of the traded value, unless a strategy sets its own cost. All returns shown are net of these costs.</li>
       <li><strong>Cash and leverage.</strong> {tbill

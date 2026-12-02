@@ -22,6 +22,15 @@ When the rules are entry and exit conditions (enter on a signal, exit on a stop,
 - return `None` on days when neither an entry nor an exit fires, so the position is held without being rebalanced every day;
 - read the current position from `ctx.holdings` rather than recomputing it from history;
 - implement stops and holding periods with `ctx.entry_price` and `ctx.sessions_held` (for example exit when `prices[t].iloc[-1] / ctx.entry_price[t] - 1 <= -0.05`). Signals are checked on daily closes only, so a stop is a close-based stop: say so in the docstring.
+
+# Intraday strategies (`meta.rebalance` is "I")
+
+Read the "Intraday strategies" part of the contract above. In short:
+- Set `rebalance = "I"`, `decision_times` (e.g. `["10:00", "close-1"]`), `bar` (`"1Min"`, `"5Min"`, `"15Min"`, `"30Min"`, `"60Min"` or `"1Day"`) and `fields` (default `["close"]`; with more fields use `prices["high"]["SPY"]`). `lookback` counts bars, not days.
+- Use `"close-N"` rather than a clock time for "N minutes before the close", so the rule also works on early-close days; `"close-1"` trades at the close. A `"close"` decision trades at the next session's open.
+- `prices.index` holds bar END times (US Eastern) and contains only bars completed by `ctx.time` (with 30-minute bars, a decision at 15:59 sees the bar ending 15:30 last). Bars never span two sessions, so the first bar of a day starts at the open; use `prices.index.normalize()` to group by day, and the previous day's last bar for the previous close. Pick decision times at bar ends when the rule uses the latest bar.
+- `ctx.time` is the decision time and `ctx.is_close` is True at the `"close"` decision. To be flat overnight, return `{}` at a late decision such as `"close-1"`; otherwise positions are held overnight.
+- Return `None` when nothing should change. Costs are charged on every trade, so do not re-send the same weights at every decision.
 - There is one forced first decision two sessions before {{OOS_START}}, so the portfolio is invested when reporting starts. That date is usually **not** a month-end or week-end, so never assume `ctx.is_month_end` is true.
 - Warm-up data starts at {{DATA_START}}. Set `lookback` large enough for the longest signal (a 252-session return needs 253 rows, so use about 300) but no larger than about 700.
 - To use month-end prices, take the last close of each calendar month in the window, for example `prices.groupby(prices.index.to_period("M")).last()`. The decision date's close is then the latest "month-end" row.

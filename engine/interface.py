@@ -4,8 +4,8 @@ Every strategy, whether hand-written or AI-generated, is a file
 ``strategies/<id>/strategy.py`` that defines exactly one class named
 ``Strategy`` subclassing :class:`BaseStrategy`.
 
-How the engine calls a strategy
--------------------------------
+How the engine calls a daily strategy (rebalance "D", "W" or "M")
+-----------------------------------------------------------------
 * On every *decision date* t (chosen by ``rebalance``), the engine calls
   ``weights(prices, ctx)``.
 * ``prices`` holds adjusted daily closes for ``universe`` only: one column per
@@ -29,6 +29,31 @@ How the engine calls a strategy
   positions held at the close of t, so rules like "exit 10 sessions after
   entry" or "stop out 5% below the entry price" need no bookkeeping of their own.
 
+Intraday strategies (rebalance "I"; US stocks and ETFs, regular hours)
+----------------------------------------------------------------------
+* ``decision_times`` lists when ``weights`` is called on every session:
+  ``"HH:MM"`` (US Eastern clock time; skipped on days that close earlier),
+  ``"close"`` (the session's close, 16:00 or the early close) or ``"close-N"``
+  (N minutes before the close, so ``"close-1"`` trades at the close every day,
+  early closes included).
+* ``prices`` holds bars of size ``bar`` ("1Min", "5Min", "15Min", "30Min",
+  "60Min" or "1Day"), indexed by the bar's END time: the last ``lookback``
+  bars completed by the decision time (a bar still in progress is left out,
+  so at 15:59 the last 30-minute bar is the one ending 15:30). Bars
+  never span two sessions (the last bar of a day ends at the close) and cover
+  regular trading hours only. With ``fields = ["close"]`` (the default) it has
+  one column per ticker; with more fields (from open, high, low, close,
+  volume) the columns are ``(field, ticker)``, e.g. ``prices["high"]["SPY"]``.
+  Prices are adjusted for splits and dividends; volume is adjusted for splits.
+* A decision at time t trades at the price of the minute ending at
+  t + INTRADAY_EXEC_LAG_MIN (one minute later), so "15:59" trades at the
+  close. A decision at ``"close"`` trades at the next session's opening price.
+* ``ctx.time`` is the decision time; ``ctx.entry_date`` holds the time each
+  position was opened and ``ctx.entry_price`` the price it was opened at.
+  ``ctx.sessions_held`` counts bars of ``prices`` since entry.
+* Positions held at the close are carried overnight (no forced exit); return
+  ``{}`` at a late decision time to be flat overnight.
+
 Rules (checked by engine/validate.py)
 -------------------------------------
 * Import only ``__future__``, ``dataclasses``, ``engine.interface``, ``math``,
@@ -45,24 +70,25 @@ from typing import ClassVar, Literal, Mapping
 
 import pandas as pd
 
-Rebalance = Literal["D", "W", "M"]
+Rebalance = Literal["D", "W", "M", "I"]
 
 
 @dataclass(frozen=True)
 class Context:
-    """Facts about the decision date t, all knowable at the close of t.
+    """Facts about the decision date t, all knowable at the time of the decision.
 
     Calendar: the NYSE schedule is published in advance, so knowing how many
     sessions are left in the month is not look-ahead.
 
-    Positions: what the strategy holds at the close of t, after any trade that
-    executed at that close (an order still waiting to execute is not included).
-    Only universe tickers with a non-zero weight appear. A position's entry is
-    the session whose close opened it; adding to it or trimming it keeps the
-    entry, while closing it or flipping between long and short starts a new one.
-    ``entry_price`` is the adjusted close on ``entry_date``, the same price
-    series as ``prices``, so ``prices[t].iloc[-1] / ctx.entry_price[t] - 1`` is
-    the position's price change since entry.
+    Positions: what the strategy holds at the decision (the close of t for a
+    daily strategy), after any trade that executed by then (an order still
+    waiting to execute is not included). Only universe tickers with a non-zero
+    weight appear. A position's entry is the session (intraday: the minute)
+    that opened it; adding to it or trimming it keeps the entry, while closing
+    it or flipping between long and short starts a new one. ``entry_price`` is
+    the adjusted price it was opened at, on the same basis as ``prices``, so
+    ``prices[t].iloc[-1] / ctx.entry_price[t] - 1`` is the position's price
+    change since entry.
     """
 
     date: pd.Timestamp           # decision date t (a NYSE session)
@@ -71,14 +97,17 @@ class Context:
     is_month_end: bool           # t is the last NYSE session of its month
     is_week_end: bool            # t is the last NYSE session of its week
     holdings: Mapping[str, float] = field(default_factory=dict)            # {ticker: weight of NAV}
-    entry_date: Mapping[str, pd.Timestamp] = field(default_factory=dict)   # {ticker: session it was opened}
-    entry_price: Mapping[str, float] = field(default_factory=dict)         # {ticker: adjusted close then}
+    entry_date: Mapping[str, pd.Timestamp] = field(default_factory=dict)   # {ticker: when it was opened}
+    entry_price: Mapping[str, float] = field(default_factory=dict)         # {ticker: adjusted price then}
+    time: pd.Timestamp | None = None   # intraday strategies: the decision time (US Eastern); else None
+    is_close: bool = True              # intraday: True at the "close" decision; daily: always True
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
-        """Sessions since ``ticker`` was entered (0 on the entry session; 0 if not held).
+        """Rows of ``prices`` since ``ticker`` was entered (0 on entry; 0 if not held).
 
-        ``prices`` is the window passed to ``weights``, so positions older than
-        the window count as ``len(prices)``.
+        Daily strategies: sessions. Intraday strategies: bars. ``prices`` is the
+        window passed to ``weights``, so positions older than the window count
+        as ``len(prices)``.
         """
         entered = self.entry_date.get(ticker)
         if entered is None:
@@ -92,11 +121,15 @@ class BaseStrategy:
     #: Tickers the strategy may trade, matching meta.json "instruments" exactly.
     universe: ClassVar[list[str]] = []
     #: "D" = call every session, "W" = last session of each week,
-    #: "M" = last session of each month.
+    #: "M" = last session of each month, "I" = intraday at ``decision_times``.
     rebalance: ClassVar[Rebalance] = "M"
-    #: Number of sessions of history passed to ``weights``. The engine
-    #: downloads enough warm-up data before OOS_START to fill it.
+    #: Rows of history passed to ``weights``: sessions (daily) or bars (intraday).
+    #: The engine downloads enough warm-up data before OOS_START to fill it.
     lookback: ClassVar[int] = 260
+    #: Intraday only: decision times ("HH:MM" US Eastern, or "close"), bar size and fields.
+    decision_times: ClassVar[list[str]] = []
+    bar: ClassVar[str] = "1Min"
+    fields: ClassVar[list[str]] = ["close"]
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
         raise NotImplementedError

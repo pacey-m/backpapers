@@ -110,6 +110,10 @@ def cmd_doctor(paths: Paths, live: bool, model: str | None) -> int:
         print("[WARN] pypdf missing: pip install -r requirements.txt (only arXiv HTML and abstracts will be used)")
     print(f"[{' OK ' if shutil.which('npm') else 'WARN'}] npm {'found' if shutil.which('npm') else 'not found'} "
           "(needed to refresh site/fixtures after a strategy is added)")
+    from engine import alpaca
+    print(f"[{' OK ' if alpaca.api_keys() else 'WARN'}] Alpaca keys "
+          + ("set (intraday strategies can be processed)" if alpaca.api_keys() else
+             "not set: intraday papers wait as 'deferred' (README, 'Intraday data')"))
     print(f"[ OK ] queue: {len(read_jsonl(paths.candidates))} candidates, {len(process.pending(paths))} waiting; "
           f"model {model or 'CLI default'}; OpenAlex key {'set' if settings.OPENALEX_API_KEY else 'not set (optional)'}")
     if live and exe:

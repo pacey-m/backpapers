@@ -626,6 +626,20 @@ def test_scheduled_runs_take_only_new_papers(paths, market, monkeypatch):
     assert "older backlog 2" in metrics.report(paths)
 
 
+def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
+    from engine import alpaca
+    monkeypatch.setattr(alpaca, "api_keys", lambda: None)
+    append_jsonl(paths.candidates, [cand()])
+    llm = FakeLLM([envelope(rebalance="I")])
+    recs = run_batch(paths, market, llm)
+    assert recs[0]["outcome"] == "deferred" and not any(paths.strategies.iterdir())
+    assert len(llm.calls) == 1                                   # extraction only, no code call
+    assert process.pending(paths) == []                          # not retried while there are no keys
+    monkeypatch.setattr(alpaca, "api_keys", lambda: ("id", "secret"))
+    assert [c["key"] for c in process.pending(paths)] == [cand()["key"]]   # keys set: queued again
+    assert "waiting for Alpaca keys" in paths.register.read_text(encoding="utf-8-sig")
+
+
 def test_time_budget_stops_starting_papers(paths, market):
     append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
     recs = run_batch(paths, market, FakeLLM([envelope("reject")] * 2), max_minutes=0)

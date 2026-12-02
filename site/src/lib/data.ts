@@ -49,7 +49,7 @@ export interface IndexRow {
   category: string;
   asset_class: string[];
   instruments: string[];
-  rebalance: 'D' | 'W' | 'M';
+  rebalance: 'D' | 'W' | 'M' | 'I';
   summary: string;
   paper: { title: string; authors: string[]; year: number; journal: string | null; url: string } | null;
   backtest: { cagr: number | null; vol: number | null; sharpe: number | null; max_drawdown: number | null; total_return: number | null } | null;
@@ -91,7 +91,7 @@ export interface Meta {
   id: string; name: string; status: Status; status_reason?: string | null;
   origin: 'hand-coded' | 'ai-generated'; verified: boolean; is_benchmark: boolean;
   category: string; asset_class: string[]; instruments: string[]; instrument_description?: string;
-  rebalance: 'D' | 'W' | 'M'; summary: string; rationale: string; rules: string[];
+  rebalance: 'D' | 'W' | 'M' | 'I'; summary: string; rationale: string; rules: string[];
   paper: {
     title: string; authors: string[]; year: number; journal?: string | null; volume?: string | null;
     pages?: string | null; doi?: string | null; url: string; ssrn_id?: string | null; arxiv_id?: string | null;
@@ -213,7 +213,7 @@ export function loadCorrelation(): Correlation | null {
 
 // ------------------------------------------------------------------ small shared helpers
 
-export const REBALANCE_LABEL: Record<string, string> = { D: 'Daily', W: 'Weekly', M: 'Monthly' };
+export const REBALANCE_LABEL: Record<string, string> = { D: 'Daily', W: 'Weekly', M: 'Monthly', I: 'Intraday' };
 export const STATUS_LABEL: Record<string, string> = {
   active: 'active', not_replicable: 'not replicable', failed: 'failed', retired: 'retired',
 };

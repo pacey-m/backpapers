@@ -38,7 +38,7 @@ General rules
       "category": "trend",
       "asset_class": ["multi-asset"],
       "instruments": ["SPY", "EFA"],
-      "rebalance": "M",
+      "rebalance": "M",                   // D, W, M, or I (intraday: decides at times of day on minute data)
       "summary": "One sentence.",
       "paper": {"title": "...", "authors": ["..."], "year": 2012, "journal": "...", "url": "..."},  // null for benchmarks
       "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6},  // null if not run

@@ -9,7 +9,7 @@ Backpapers is a personal library of quantitative trading strategies taken from p
 
 Everything runs on free data and free hosting.
 
-**Status:** Milestone 1 is done: the engine, seed strategies, live ledger and static website. Milestone 2 (AI paper ingestion) is built: `python -m pipeline` discovers papers, has Claude (headless Claude Code CLI) write `meta.json` + `strategy.py`, validates and publishes them. See [pipeline/README.md](pipeline/README.md). It is live: `.github/workflows/pipeline.yml` runs 3 times a day (10 papers per run), and the site is deployed on Cloudflare (Workers static assets, `site/wrangler.jsonc`). `pipeline/queue/papers.csv` is the readable register of every paper processed.
+**Status:** Milestone 1 is done: the engine, seed strategies, live ledger and static website. Milestone 2 (AI paper ingestion) is built: `python -m pipeline` discovers papers, has Claude (headless Claude Code CLI) write `meta.json` + `strategy.py`, validates and publishes them. See [pipeline/README.md](pipeline/README.md). It is live: `.github/workflows/pipeline.yml` runs 3 times a day (10 papers per run), and the site is deployed on Cloudflare (Workers static assets, `site/wrangler.jsonc`). `pipeline/queue/papers.csv` is the readable register of every paper processed. Milestone 3 (data) is partly built: intraday strategies (`rebalance` "I") on US stocks and ETFs with Alpaca's free 1-minute data (`engine/alpaca.py`, `engine/intraday.py`; keys `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` in `.env` and GitHub secrets). Still to do: survivorship-free stock universes (cross-sectional stock strategies), and futures with rolls from the owner's private data vault (`backpapers-data`, a separate private repo, see below).
 
 ## Layout
 ```
@@ -17,6 +17,8 @@ engine/        Python engine (pure pandas/numpy)
   config.py      global settings: OOS_START, EXEC_LAG, costs, leverage limit. Change settings only here.
   interface.py   BaseStrategy + Context: the contract every strategy implements
   data.py        price / Fama-French download + cache (data/cache/, gitignored)
+  alpaca.py      Alpaca 1-minute + daily bars (raw minutes cached, adjusted per session from daily factors)
+  intraday.py    intraday strategies ("I"): minute grid, bars, timed decisions, 1-minute fill lag
   calendar.py    NYSE sessions and month/week-end flags (pandas_market_calendars)
   backtest.py    simulation: 1-session lag, drifting holdings, costs; idle cash earns nothing
   metrics.py     stats: Sharpe, drawdown, deflated Sharpe, factor regression, decay
@@ -62,7 +64,7 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 
 ## Rules that must not be broken
 1. **No returns before 2018-01-01 are ever reported.** Warm-up data before then is only for signals.
-2. **No look-ahead.** Strategies receive prices up to and including the decision date. Trades execute one session later (`EXEC_LAG`).
+2. **No look-ahead.** Strategies receive prices up to and including the decision date. Trades execute one session later (`EXEC_LAG`). Intraday strategies see only bars completed by the decision time and fill one minute later (`INTRADAY_EXEC_LAG_MIN`); a "close" decision fills at the next open.
 3. **Ledger rows are append-only.** Never recompute, edit or delete rows in `ledger/*.csv`. A change to a live strategy's code hash or settings (cost, exec lag, borrow spread, cash rate `RISK_FREE_TICKER`) starts a new `version` in `ledger/registry.json` from the session after the run that sees it; a new version is never credited with an already-closed session. Details: docs/RESULTS_FORMAT.md, `ledger/` section.
 4. **Never present AI-generated code as a verified replication.** `meta.verified` is true only after a human checks the code against the paper.
 5. **Copyright:** summaries and rationale are written in our own words. Link to papers and never host PDFs. Don't scrape SSRN.
@@ -73,9 +75,10 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 - **Idle cash earns nothing** (`config.RISK_FREE_TICKER = None`). Interest on cash is the owner's own overlay, not part of a strategy. Returns come from positions only; Sharpe is mean ÷ volatility with no risk-free rate subtracted; borrowing costs `BORROW_SPREAD_BPS`. Strategy texts must never say cash earns the T-bill rate.
 - **Volume over caution:** derive a testable strategy from every paper that allows one, including abstract-only papers (documented assumptions, `confidence: low`) and ETF proxies. Multi-strategy papers yield up to `MAX_VARIANTS_PER_PAPER` extra entries.
 - **Active over passive:** the owner wants strategies that trade on a signal (reversal, momentum, trend, carry, calendar effects, long-short spreads), not allocation or rotation schemes ("investing with extra steps"). `discover.style_score` ranks the queue this way and the extract prompt prefers the active rule.
-- **Data:** free Yahoo daily closes today. The owner has Databento credits; adding futures curves, stock-level and intraday data is a future milestone (engine changes needed: opens/intraday bars, continuous futures with rolls, survivorship-free stock universes). Databento data must not be committed to a public repo.
+- **Data:** Yahoo daily closes for daily strategies; Alpaca free 1-minute bars (US stocks/ETFs, from 2016) for intraday strategies. Stock/ETF data is free from Alpaca, so it is never bought. Paid data (futures from Databento; crypto only if a free source is not enough) goes to the owner's **private data vault**, a separate private repo `backpapers-data` (folder next to this one), never into this public repo. Still to build here: continuous futures with rolls and survivorship-free stock universes.
 - **New papers only on the schedule:** scheduled pipeline runs (3 a day, up to 10 papers each) take only papers published on or after `pipeline/settings.py NEW_PAPERS_FROM` (2026-12-01) and never reach back into older papers to fill the limit. The older backlog (about 2,250 papers from the one-off backfill) is processed only when the owner starts a bulk scan by hand (workflow "backlog" box, or `process --backlog`). Don't bulk-process the backlog unless the owner asks.
-- **Entry/exit strategies are supported:** `weights()` may return `None` ("no change") overall or per ticker, and `ctx` carries `holdings`, `entry_date`, `entry_price` and `sessions_held()`. Stops are close-based (daily data).
+- **Entry/exit strategies are supported:** `weights()` may return `None` ("no change") overall or per ticker, and `ctx` carries `holdings`, `entry_date`, `entry_price` and `sessions_held()`. Stops are close-based for daily strategies and checked at each decision time for intraday ones.
+- **Intraday papers wait for keys:** without Alpaca keys an intraday paper is recorded as `deferred` (not failed) and is queued again once keys exist.
 - **Small capital:** the owner trades with about $2k now, possibly $10k+ later. Prefer strategies and data that work at that size (ETFs, micro futures later); note capital needs when relevant.
 
 ## Conventions
