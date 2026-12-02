@@ -179,7 +179,7 @@ const sections = [
   <ul class="labels">
     {labels.map((l, i) => <li class:list={['label', { strong: i === 0 && (row.status !== 'active' || row.is_benchmark) }]}>{l}</li>)}
   </ul>
-  <p class="lede">{row.summary}</p>
+  <p class="prose">{row.summary}</p>
 
   {row.status !== 'active' && (
     <div class="notice" role="note">
@@ -202,10 +202,12 @@ const sections = [
       <h2>Performance since {index.oos_start.slice(0, 4)}</h2>
       {bt ? (
         <>
-          <p class="muted small">
-            Daily net returns from {bt.start} to {bt.end}, after trading costs of {num(bt.cost_bps, 1)} bps per unit traded.
-            {!isBench && ` Benchmark: ${benchName} over the same dates.`}
-          </p>
+          <dl class="figures">
+            <div><dt>From</dt><dd>{bt.start}</dd></div>
+            <div><dt>To</dt><dd>{bt.end}</dd></div>
+            <div><dt>Trading cost</dt><dd>{num(bt.cost_bps, 1)} bps</dd></div>
+            {!isBench && <div><dt>Benchmark</dt><dd>{benchName}</dd></div>}
+          </dl>
           {!isBench && isPeriod && (
             <p class="small">
               <strong>Part of this period is in sample.</strong> The paper was published in {pubYear}, so {isPeriod.start} to {isPeriod.end} is
@@ -372,10 +374,14 @@ const sections = [
       <h2>Factor exposures</h2>
       {factors ? (
         <>
-          <p class="prose small muted">
-            Regression of daily excess returns on the {factors.model} factors from Ken French's data library,{' '}
-            {factors.start} to {factors.end} ({factors.n_obs ?? DASH} days). Standard errors: {cfg?.factor_se ?? 'see Methodology'}.
-          </p>
+          <p class="prose">Regression of daily excess returns on factors from Kenneth French's data library.</p>
+          <dl class="figures">
+            <div><dt>Model</dt><dd>{factors.model}</dd></div>
+            <div><dt>From</dt><dd>{factors.start}</dd></div>
+            <div><dt>To</dt><dd>{factors.end}</dd></div>
+            <div><dt>Days</dt><dd>{factors.n_obs ?? DASH}</dd></div>
+            <div><dt>Standard errors</dt><dd>{cfg?.factor_se ?? DASH}</dd></div>
+          </dl>
           <div class="table-wrap">
             <table class="compact">
               <thead><tr><th>Term</th><th class="n">Estimate</th><th class="n">t-stat</th></tr></thead>
@@ -409,10 +415,10 @@ const sections = [
       {!notReplicable && (
         <div>
           <h3>Code</h3>
-          <p class="small muted">
-            strategies/{row.id}/strategy.py{d?.code_hash && <>, hash <span class="mono">{d.code_hash}</span></>}.
-            The rules on the left must describe exactly what this code does.
-          </p>
+          <dl class="figures">
+            <div><dt>File</dt><dd>strategies/{row.id}/strategy.py</dd></div>
+            {d?.code_hash && <div><dt>Hash</dt><dd>{d.code_hash}</dd></div>}
+          </dl>
           {d?.code ? <pre><code>{d.code}</code></pre> : <p class="muted">No code.</p>}
         </div>
       )}
@@ -447,7 +453,7 @@ const sections = [
       <h2>Current positions</h2>
       {weights ? (
         <>
-          <p class="small muted">
+          <p class="prose">
             {weights.last_rebalance
               ? `Holdings as of ${weights.date}; last rebalanced ${weights.last_rebalance}, weights have drifted with prices since.`
               : `Holdings at the close of ${weights.date}.`}
