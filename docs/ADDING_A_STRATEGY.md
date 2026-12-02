@@ -15,7 +15,7 @@ The id follows the pattern `<short-name>-<first-author>-<year>`, for example `ts
 
 Copy an existing one, such as `strategies/gtaa-faber-2007/meta.json`, and edit it.
 - `instruments` lists the exact Yahoo tickers the code trades. It must equal `Strategy.universe`.
-- `rebalance` must equal `Strategy.rebalance`: `"D"` is daily, `"W"` is the last session of each week, `"M"` is the last session of each month.
+- `rebalance` must equal `Strategy.rebalance`: `"D"` is daily, `"W"` is the last session of each week, `"M"` is the last session of each month, `"I"` is intraday (see below).
 - `rules` describes in plain English exactly what `strategy.py` does, so a reviewer can audit one against the other.
 - `paper.reported.*` stays `null` until someone has checked it against the paper, and `source_note` says where the number came from (CLAUDE.md rule 6).
 - `verified` stays `false` until a human has checked the code against the paper (rule 4).
@@ -81,7 +81,35 @@ class Strategy(BaseStrategy):
         return None                           # stay flat
 ```
 
-Stops are checked on daily closes only; a stop that would trigger during the day needs intraday data (not available yet). In live tracking, entry dates come from the recorded ledger rows, so they match what was actually held.
+Stops are checked on daily closes only (use an intraday strategy, below, to check them during the day). In live tracking, entry dates come from the recorded ledger rows, so they match what was actually held.
+
+### Intraday strategies (`rebalance = "I"`)
+
+For US stocks and ETFs, a strategy can decide at fixed times of day on 1-minute data from Alpaca (free; set the keys first, README "Intraday data"). Example: a 30-minute opening-range breakout on QQQ that is always flat overnight.
+
+```python
+class Strategy(BaseStrategy):
+    universe = ["QQQ"]
+    rebalance = "I"
+    bar = "30Min"
+    fields = ["high", "low", "close"]
+    decision_times = ["10:00", "close-1"]   # after the first half hour; one minute before the close
+    lookback = 1
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        if ctx.time.hour == 10:              # the 09:30-10:00 bar is the opening range
+            first = prices.iloc[-1]
+            mid = (first[("high", "QQQ")] + first[("low", "QQQ")]) / 2
+            return {"QQQ": 1.0 if first[("close", "QQQ")] > mid else -1.0}
+        return {}                            # "close-1": flat at the close (fills at the close)
+```
+
+What the engine does:
+- `decision_times`: `"HH:MM"` (US Eastern), `"close"` or `"close-N"` (N minutes before the close, which also works on early-close days).
+- `prices`: the last `lookback` bars completed by the decision time (a bar still in progress is left out), indexed by bar end time. One column per ticker for `fields = ["close"]`, otherwise `(field, ticker)` columns. Bars never span two sessions, and adjust for splits and dividends.
+- Orders fill at the price one minute after the decision (`config.INTRADAY_EXEC_LAG_MIN`). A `"close"` decision fills at the next session's open. Each trade pays `cost_bps`.
+- Positions held at the close stay open overnight. `ctx.time`, `ctx.is_close`, `ctx.entry_date` (the fill time) and `ctx.entry_price` (the fill price) are available.
+- Results are still daily (close to close), so intraday and daily strategies are compared on the same footing.
 
 ## 3. Rules the validator enforces (`engine/validate.py`)
 

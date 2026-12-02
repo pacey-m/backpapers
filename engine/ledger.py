@@ -64,10 +64,17 @@ def csv_path(ledger_dir: Path, sid: str) -> Path:
     return Path(ledger_dir) / f"{sid}.csv"
 
 
-def version_settings(cost_bps: float) -> dict:
-    """Settings besides strategy.py that change live returns. A change starts a new version."""
-    return {"cost_bps": float(cost_bps), "exec_lag": int(config.EXEC_LAG),
-            "borrow_spread_bps": float(config.BORROW_SPREAD_BPS), "risk_free_ticker": config.RISK_FREE_TICKER}
+def version_settings(cost_bps: float, intraday: bool = False) -> dict:
+    """Settings besides strategy.py that change live returns. A change starts a new version.
+
+    Intraday strategies also record the minute execution lag. (A key missing from an
+    older registry entry is not counted as a change, see _what_changed.)
+    """
+    out = {"cost_bps": float(cost_bps), "exec_lag": int(config.EXEC_LAG),
+           "borrow_spread_bps": float(config.BORROW_SPREAD_BPS), "risk_free_ticker": config.RISK_FREE_TICKER}
+    if intraday:
+        out["intraday_exec_lag_min"] = int(config.INTRADAY_EXEC_LAG_MIN)
+    return out
 
 
 def read_registry(ledger_dir: Path = config.LEDGER_DIR) -> dict:
@@ -106,14 +113,16 @@ def last_weights(rows: pd.DataFrame) -> dict[str, float]:
     return {t: float(x) for t, x in json.loads(rows["weights"].iloc[-1]).items()} if len(rows) else {}
 
 
-def held_tickers(ledger_dir: Path = config.LEDGER_DIR) -> list[str]:
-    """Tickers in the last recorded holdings of every registered strategy.
+def held_tickers(ledger_dir: Path = config.LEDGER_DIR, ids: set[str] | None = None) -> list[str]:
+    """Tickers in the last recorded holdings of every registered strategy (or of ``ids`` only).
 
     track.py loads their prices too, so a ticker dropped from a strategy's
     universe can still be valued (and sold) on the next live session.
     """
     out: set[str] = set()
     for sid in read_registry(ledger_dir):
+        if ids is not None and sid not in ids:
+            continue
         out.update(last_weights(read_rows(ledger_dir, sid)))
     return sorted(out)
 
@@ -148,10 +157,11 @@ def _append(ledger_dir: Path, sid: str, rows: list[list[str]]) -> None:
         w.writerows(rows)
 
 
-def _rows(path: bt.SimPath, index: pd.DatetimeIndex, start: int, version: int, nav: float) -> list[list[str]]:
-    """CSV rows for every simulated session after ``start``, NAV chained from ``nav``."""
+def _rows(path: bt.SimPath, index: pd.DatetimeIndex, start: int, version: int, nav: float,
+          last: int | None = None) -> list[list[str]]:
+    """CSV rows for every simulated session after ``start`` (through ``last``), NAV chained from ``nav``."""
     out = []
-    for i in range(start + 1, len(index)):
+    for i in range(start + 1, (len(index) - 1 if last is None else last) + 1):
         r = path.gross[i] - path.cost[i]
         nav *= 1.0 + r
         out.append([f"{index[i]:%Y-%m-%d}", str(version), _fmt(r), _fmt(path.cost[i]), _fmt(nav),
@@ -203,7 +213,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     Returns (number of rows appended, human-readable note).
     """
     end = pd.Timestamp(market.end)
-    settings = version_settings(cost_bps)
+    settings = version_settings(cost_bps, strategy.rebalance == "I")
     if sid not in registry:
         start = f"{end:%Y-%m-%d}"
         registry[sid] = {"live_start": start,
@@ -249,11 +259,22 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         h0 = result.holdings.loc[last_date].reindex(cols).fillna(0.0).tolist()
     else:               # the code changed before any row was written: start in cash
         h0 = [0.0] * len(cols)
-    entry0 = bt.entry_rows(position_history(rows, result, entry["live_start"]), cols, index)
+    history = position_history(rows, result, entry["live_start"])
+    forced = int(index.searchsorted(pd.Timestamp(latest["from"]))) - 1 if version > 1 else -1
+    if strategy.rebalance == "I":
+        # Intraday: decisions from the close of `start` (or of the session before a new
+        # version's `from`); rows only through the last session with minute data.
+        from engine import intraday
+        state = intraday.replay_entries(market, cols, history, start, h0, cost_bps, strategy)
+        run = intraday.simulate(market, cols, start, h0, cost_bps, strategy, decide_from=max(start, forced),
+                                entry0=state)
+        out = _rows(run.path, index, start, version, nav, last=run.last_row)
+        _append(ledger_dir, sid, out)
+        return len(out), f"appended {len(out)} row(s)"
+    entry0 = bt.entry_rows(history, cols, index)
     # Decisions whose orders execute after `start`; for a new version, none before its
     # forced initial decision at the session before `from`.
     first = max(0, start - config.EXEC_LAG + 1)
-    forced = int(index.searchsorted(pd.Timestamp(latest["from"]))) - 1 if version > 1 else -1
     flags = bt.rebalance_flags(market, strategy.rebalance)
     decide = {i for i in range(max(first, forced), len(index)) if flags[i]}
     if forced >= first:

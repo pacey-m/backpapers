@@ -80,3 +80,22 @@ LIVE_MIN_DAYS_FOR_STATS = 20
 
 # Number of sample decision dates engine/validate.py calls weights() on.
 VALIDATION_SAMPLES = 24
+
+# ---------------------------------------------------------------------------
+# Intraday strategies (rebalance "I"): US stocks and ETFs, regular trading hours
+# (engine/intraday.py, data from engine/alpaca.py).
+# ---------------------------------------------------------------------------
+# A decision at time t (e.g. 10:00 ET) trades at the price of minute t + INTRADAY_EXEC_LAG_MIN.
+# A decision at the close trades at the next session's opening price.
+INTRADAY_EXEC_LAG_MIN = 1
+# First date of downloaded 1-minute history (Alpaca's free history starts in 2016).
+INTRADAY_DATA_START = "2016-01-04"
+INTRADAY_CACHE_DIR = CACHE_DIR / "intraday"
+# Alpaca market data (free plan: historical SIP data, all US exchanges, except the latest
+# 15 minutes). Keys come from the environment or a local .env file (never committed):
+# APCA_API_KEY_ID and APCA_API_SECRET_KEY. Paper-trading keys are enough.
+ALPACA_DATA_URL = "https://data.alpaca.markets/v2/stocks"
+ALPACA_FEED = "sip"
+# Bar sizes a strategy may ask for, in minutes ("1Day" = one bar per session).
+INTRADAY_BARS = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "60Min": 60, "1Day": None}
+INTRADAY_FIELDS = ("open", "high", "low", "close", "volume")

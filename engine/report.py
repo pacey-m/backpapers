@@ -67,6 +67,15 @@ def required_tickers(entries: list[StrategyEntry]) -> list[str]:
     return sorted(out)
 
 
+def required_intraday_tickers(entries: list[StrategyEntry]) -> list[str]:
+    """Instruments of intraday strategies (meta.rebalance "I"), which also need Alpaca minute data."""
+    out: set[str] = set()
+    for e in entries:
+        if e.meta and e.code is not None and e.status != "not_replicable" and e.meta.get("rebalance") == "I":
+            out.update(e.meta.get("instruments") or [])
+    return sorted(out)
+
+
 def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
     """Validate and backtest one strategy. Never raises; failures become status 'failed'."""
     meta = entry.meta or {}

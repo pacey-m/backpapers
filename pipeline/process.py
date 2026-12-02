@@ -39,6 +39,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from engine import alpaca
 from pipeline import coder, discover, extract, settings
 from pipeline.coder import safe_env
 from pipeline.fulltext import fetch_text
@@ -74,6 +75,10 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True) -
     # "no_text" only counts as done while papers without open full text are being skipped.
     finished = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
     done = {r["key"] for r in runs if r.get("outcome") in finished}
+    # Intraday papers wait (outcome "deferred") until the Alpaca keys are set.
+    if alpaca.api_keys() is None:
+        latest = {r["key"]: r.get("outcome") for r in runs}
+        done |= {k for k, o in latest.items() if o == "deferred"}
     errors: dict[str, int] = {}
     for r in runs:
         if r.get("outcome") == "error":
@@ -234,6 +239,18 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         rec["variants_queued"] = queue_variants(paths, cand, ex.variants, today)
         log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
             "from this paper")
+    if ex.decision == "replicate" and meta.get("rebalance") == "I":
+        # Intraday: minute data is downloaded here, in the parent process that has the keys;
+        # the generated code is validated in child processes without them (cache only).
+        if alpaca.api_keys() is None:
+            rec.update(outcome="deferred", stage="data",
+                       reason="intraday strategy: waits until the Alpaca keys (APCA_API_KEY_ID / "
+                              "APCA_API_SECRET_KEY) are set")
+            return rec
+        failed = alpaca.prefetch(list(meta.get("instruments") or []))
+        if failed:
+            rec.update(outcome="error", stage="data", reason=f"Alpaca minute data download failed for {failed}")
+            return rec
     work = paths.staging / sid
     if work.exists():
         shutil.rmtree(work)
@@ -273,6 +290,20 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 # --------------------------------------------------------------------------- #
 # after the batch
 # --------------------------------------------------------------------------- #
+def prefetch_library(paths: Paths, log: Log = print) -> None:
+    """Bring the minute-data cache up to date for every intraday strategy (needs the Alpaca keys).
+
+    run.py then runs without keys (child process) and reads the cache only.
+    """
+    from engine import loader, report
+
+    tickers = report.required_intraday_tickers(loader.discover(paths.strategies))
+    if tickers and alpaca.api_keys() is not None:
+        failed = alpaca.prefetch(tickers)
+        if failed:
+            log(f"intraday data download failed for {failed}; run.py uses the cached data")
+
+
 def rebuild_results(paths: Paths, log: Log = print) -> bool:
     """``run.py`` (rewrites results/) and ``npm run fixtures`` (site/fixtures). Returns True if both ran."""
     proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
@@ -322,7 +353,8 @@ def write_register(paths: Paths) -> int:
     rows, ids = [], set()
     for key, r in latest.items():
         c = cands.get(key, {})
-        outcome = {"error": "error (retried later)"}.get(r.get("outcome"), r.get("outcome"))
+        outcome = {"error": "error (retried later)",
+                   "deferred": "waiting for Alpaca keys (intraday)"}.get(r.get("outcome"), r.get("outcome"))
         ids.add(r.get("id"))
         rows.append({"processed": r.get("date"), "outcome": outcome, "strategy_id": r.get("id") or "",
                      "title": c.get("title") or r.get("title") or "", "authors": "; ".join(c.get("authors") or []),
@@ -414,6 +446,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = s
     write_register(paths)
     added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable")]
     if added and publish:
+        prefetch_library(paths, log)
         rebuild_results(paths, log)
     if commit:
         git_commit(paths, added, log)

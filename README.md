@@ -61,7 +61,13 @@ npm run dev                              # http://localhost:4321
    - Optional: a free OpenAlex key from https://openalex.org/settings/api as the secret `OPENALEX_API_KEY` (more search budget).
    - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1) to test. After that it runs by itself 3 times a day (the `schedule` in `.github/workflows/pipeline.yml`), taking only newly published papers. To work through the older backlog, run it by hand with "backlog" ticked and a bigger limit. `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
 
-Milestone 1 needs no secrets. The pipeline needs only `CLAUDE_CODE_OAUTH_TOKEN`; see [pipeline/README.md](pipeline/README.md).
+5. **Intraday data (Alpaca, free)**, needed only for intraday strategies (`rebalance` "I"):
+   - Log in at https://app.alpaca.markets, switch to the **Paper** account, and on its home page generate API keys (*API Keys → Generate New Keys*). Paper keys are enough for market data and can't touch real money.
+   - In the GitHub repo add two secrets: `APCA_API_KEY_ID` (the key) and `APCA_API_SECRET_KEY` (the secret).
+   - On your computer, create a file named `.env` in the repo folder (it is gitignored, so it is never committed) with two lines: `APCA_API_KEY_ID=...` and `APCA_API_SECRET_KEY=...`. See `.env.example`.
+   - Without keys everything else still runs; intraday papers wait in the queue as "deferred" until the keys exist.
+
+Milestone 1 needs no secrets. The pipeline needs `CLAUDE_CODE_OAUTH_TOKEN`, plus the Alpaca keys for intraday strategies; see [pipeline/README.md](pipeline/README.md).
 
 ## Project layout
 

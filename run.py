@@ -34,7 +34,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         entries = [e for e in entries if e.id in (args.only, config.BENCHMARK_ID)]
 
-    market = data.load_market(report.required_tickers(entries), refresh=args.refresh)
+    market = data.load_market(report.required_tickers(entries), refresh=args.refresh,
+                              intraday_tickers=report.required_intraday_tickers(entries))
     print(f"data: {market.prices.shape[1]} tickers, sessions {market.prices.index[0]:%Y-%m-%d}.."
           f"{market.end:%Y-%m-%d}; factors {'to ' + format(market.factors.index[-1], '%Y-%m-%d') if market.factors is not None else 'unavailable'}")
     runs = report.run_library(entries, market)

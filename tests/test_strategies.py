@@ -22,7 +22,10 @@ ENTRIES = [e for e in discover() if e.code is not None]
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e.id)
 def test_strategy_runs_on_synthetic_data(entry):
     cls = load_strategy_class(entry)
-    mkt = synth_market(tickers=tuple(cls.universe), start="2015-01-02", end="2019-06-28", seed=11)
+    if cls.rebalance == "I":   # intraday: synthetic minute data (Alpaca's history starts in 2016)
+        mkt = synth_market(tickers=tuple(cls.universe), start="2016-01-04", end="2018-06-29", seed=11, intraday=True)
+    else:
+        mkt = synth_market(tickers=tuple(cls.universe), start="2015-01-02", end="2019-06-28", seed=11)
     res = bt.run_backtest(cls(), mkt)
     assert res.returns.index[0] == pd.Timestamp("2018-01-02")
     assert np.isfinite(res.returns).all()

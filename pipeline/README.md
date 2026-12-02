@@ -99,6 +99,7 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
    - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
 5. **New papers vs backlog**: `process` takes only new papers by default: published on or after `settings.NEW_PAPERS_FROM` (2026-12-01), or queued by hand with `add`. It never reaches back into older papers to fill its `DAILY_LIMIT` (10); with nothing new it stops after the login check. The older backlog (mostly from the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only with `process --backlog`, or by running the workflow by hand with "backlog" ticked (the bulk scan). Every run stops cleanly at the subscription's usage limit, and starts no new paper after `--max-minutes` (default 270, so a long bulk run ends before GitHub's job timeout).
+6. **Intraday papers**: when extraction picks `rebalance` "I", the parent process downloads Alpaca minute data for the instruments (it has the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` keys); coding, validation and the gate then run in child processes without keys and read the cache. Without keys the paper is recorded as `deferred` after extraction (no code call) and comes back into the queue once the keys are set.
 
 ## Validating a candidate
 

@@ -64,7 +64,9 @@ def main(argv: list[str] | None = None) -> int:
     entries = loader.discover()
     # Also price what the ledger still holds, so a ticker dropped from a universe can be sold.
     tickers = sorted(set(report.required_tickers(entries)) | set(ledger.held_tickers()))
-    market = data.load_market(tickers, refresh=args.refresh)
+    intraday_ids = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
+    intraday = sorted(set(report.required_intraday_tickers(entries)) | set(ledger.held_tickers(ids=intraday_ids)))
+    market = data.load_market(tickers, refresh=args.refresh, intraday_tickers=intraday)
     print(f"last completed session: {market.end:%Y-%m-%d}")
     runs = report.run_library(entries, market)
     notes = track_runs(runs, market)

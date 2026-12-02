@@ -19,11 +19,13 @@ reported as failed with a "skipped: ..." detail):
                      no dunder attribute tricks, no ``global`` statements. The same
                      rules apply to names brought in by ``from numpy/pandas import ...``.
 4. interface        module defines ``class Strategy(BaseStrategy)``; universe is a
-                     non-empty list of unique strings; rebalance in D/W/M and equal to
-                     meta.rebalance; lookback a positive int
+                     non-empty list of unique strings; rebalance in D/W/M/I and equal to
+                     meta.rebalance; lookback a positive int; intraday ("I"): bar,
+                     fields and decision_times valid (09:31-16:00, "close", "close-N")
 5. universe_matches_instruments   Strategy.universe == meta.instruments (as sets)
 6. data_coverage     every universe ticker has prices from the first warm-up row the
-                     first decision needs, with no gaps after that
+                     first decision needs, with no gaps after that (intraday: minute
+                     data, no session without trades)
 7. weights_sane      on ~24 real decision dates (incl. first and last): returns a dict
                      of finite floats, keys in universe, gross <= MAX_GROSS_LEVERAGE
 8. deterministic     same inputs -> same output (same instance twice, and a new instance)
@@ -227,8 +229,8 @@ def check_interface(cls, meta: dict) -> dict:
         problems.append("universe must be a non-empty list of ticker strings")
     elif len(set(uni)) != len(uni):
         problems.append("universe has duplicate tickers")
-    if cls.rebalance not in ("D", "W", "M"):
-        problems.append(f"rebalance must be 'D', 'W' or 'M', got {cls.rebalance!r}")
+    if cls.rebalance not in ("D", "W", "M", "I"):
+        problems.append(f"rebalance must be 'D', 'W', 'M' or 'I', got {cls.rebalance!r}")
     elif meta and cls.rebalance != meta.get("rebalance"):
         problems.append(f"rebalance {cls.rebalance!r} differs from meta.json rebalance {meta.get('rebalance')!r}")
     lb = cls.lookback
@@ -236,9 +238,44 @@ def check_interface(cls, meta: dict) -> dict:
         problems.append(f"lookback must be a positive int, got {lb!r}")
     if cls.weights is BaseStrategy.weights:
         problems.append("weights(prices, ctx) is not implemented")
+    if cls.rebalance == "I":
+        problems += intraday_interface_problems(cls)
     if problems:
         return _check("interface", False, "; ".join(problems))
-    return _check("interface", True, f"Strategy(BaseStrategy): {len(uni)} tickers, rebalance {cls.rebalance}, lookback {lb}")
+    extra = (f", bar {cls.bar}, decisions {', '.join(cls.decision_times)}, fields {', '.join(cls.fields)}"
+             if cls.rebalance == "I" else "")
+    return _check("interface", True, f"Strategy(BaseStrategy): {len(uni)} tickers, rebalance {cls.rebalance}, "
+                                     f"lookback {lb}{extra}")
+
+
+def intraday_interface_problems(cls) -> list[str]:
+    """Problems with an intraday strategy's ``bar``, ``fields`` and ``decision_times``."""
+    from engine.intraday import close_minus, parse_time
+
+    problems = []
+    if cls.bar not in config.INTRADAY_BARS:
+        problems.append(f"bar must be one of {list(config.INTRADAY_BARS)}, got {cls.bar!r}")
+    fields = cls.fields
+    if (not isinstance(fields, list) or not fields or len(set(fields)) != len(fields)
+            or any(f not in config.INTRADAY_FIELDS for f in fields)):
+        problems.append(f"fields must be a non-empty list of distinct {list(config.INTRADAY_FIELDS)}, got {fields!r}")
+    times = cls.decision_times
+    if not isinstance(times, list) or not times:
+        return problems + ['decision_times must be a non-empty list of "HH:MM" (US Eastern), "close" or "close-N"']
+    for t in times:
+        if t == "close":
+            continue
+        before = close_minus(t)
+        if before is not None:
+            if not 1 <= before <= 389:
+                problems.append(f"decision time {t}: N must be 1..389 minutes before the close")
+            continue
+        mins = parse_time(t) if isinstance(t, str) else None
+        if mins is None:
+            problems.append(f'decision time {t!r} is not "HH:MM", "close" or "close-N"')
+        elif not 9 * 60 + 30 < mins <= 16 * 60:
+            problems.append(f"decision time {t} is outside 09:31-16:00 (regular trading hours, US Eastern)")
+    return problems
 
 
 def check_universe(cls, meta: dict) -> dict:
@@ -256,6 +293,9 @@ def check_universe(cls, meta: dict) -> dict:
 # --------------------------------------------------------------------------- #
 def check_data_coverage(cls, market: MarketData) -> dict:
     """Every ticker must have prices from the first warm-up row onward, without gaps."""
+    if cls.rebalance == "I":
+        from engine import intraday
+        return _check("data_coverage", *intraday.coverage(cls, market))
     idx = market.prices.index
     t0 = bt.initial_decision_index(idx)
     warm = t0 - cls.lookback + 1
@@ -281,16 +321,20 @@ def check_data_coverage(cls, market: MarketData) -> dict:
     return _check("data_coverage", True, f"all tickers priced from {need:%Y-%m-%d} (warm-up start) to {idx[-1]:%Y-%m-%d}")
 
 
-def _sample_dates(cls, market: MarketData) -> list[int]:
+def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object]]:
+    """About VALIDATION_SAMPLES real decision points: [(date, window factory, ctx)], first and last included.
+
+    The factory returns a fresh copy of the prices the strategy would see there.
+    """
+    if cls.rebalance == "I":
+        from engine import intraday
+        return intraday.sample_calls(cls, market, config.VALIDATION_SAMPLES)
     dec = bt.decision_indices(market, cls.rebalance)
     k = min(config.VALIDATION_SAMPLES, len(dec))
     picks = sorted(set(np.linspace(0, len(dec) - 1, k).round().astype(int).tolist()))
-    return [dec[p] for p in picks]
-
-
-def _call(inst, market: MarketData, universe, i: int, lookback: int, window: pd.DataFrame | None = None):
-    win = bt.price_window(market, universe, i, lookback) if window is None else window
-    return inst.weights(win, cal.context_at(market.cal, market.prices.index[i]))
+    idx = market.prices.index
+    return [(idx[dec[p]], (lambda i=dec[p]: bt.price_window(market, cls.universe, i, cls.lookback)),
+             cal.context_at(market.cal, idx[dec[p]])) for p in picks]
 
 
 def _same(a: dict | None, b: dict | None) -> bool:
@@ -313,35 +357,35 @@ def _same(a: dict | None, b: dict | None) -> bool:
 
 def check_weights_sane(cls, market: MarketData) -> dict:
     """Call weights() on sample decision dates and validate each result."""
-    samples = _sample_dates(cls, market)
+    samples = _samples(cls, market)
+    if not samples:
+        return _check("weights_sane", False, "no decision dates in the data")
     inst = cls()
     max_gross = 0.0
-    for i in samples:
-        date = market.prices.index[i]
+    for date, window, ctx in samples:
         try:
-            w = _call(inst, market, cls.universe, i, cls.lookback)
+            w = inst.weights(window(), ctx)
             vec = bt.check_weights(w, cls.universe, date)
         except bt.StrategyError as exc:
             return _check("weights_sane", False, str(exc))
         except Exception as exc:
             return _check("weights_sane", False, f"{date:%Y-%m-%d}: weights() raised {type(exc).__name__}: {exc}")
         max_gross = max(max_gross, float(np.nansum(np.abs(vec))))   # NaN = keep as held (holds nothing here)
-    d0, d1 = market.prices.index[samples[0]], market.prices.index[samples[-1]]
+    d0, d1 = samples[0][0], samples[-1][0]
     return _check("weights_sane", True, f"{len(samples)} decision dates {d0:%Y-%m-%d}..{d1:%Y-%m-%d}: "
                                         f"finite weights, keys in universe, max gross {max_gross:.2f}")
 
 
 def check_deterministic(cls, market: MarketData) -> dict:
     """Same instance twice and a fresh instance must give identical weights."""
-    samples = _sample_dates(cls, market)
+    samples = _samples(cls, market)
     picks = [samples[0], samples[len(samples) // 2], samples[-1]]
     a = cls()
-    for i in picks:
-        date = market.prices.index[i]
+    for date, window, ctx in picks:
         try:
-            w1 = _call(a, market, cls.universe, i, cls.lookback)
-            w2 = _call(a, market, cls.universe, i, cls.lookback)
-            w3 = _call(cls(), market, cls.universe, i, cls.lookback)
+            w1 = a.weights(window(), ctx)
+            w2 = a.weights(window(), ctx)
+            w3 = cls().weights(window(), ctx)
         except Exception as exc:
             return _check("deterministic", False, f"{date:%Y-%m-%d}: weights() raised {type(exc).__name__}: {exc}")
         if not (_same(w1, w2) and _same(w1, w3)):
@@ -352,15 +396,15 @@ def check_deterministic(cls, market: MarketData) -> dict:
 
 def check_no_mutation(cls, market: MarketData) -> dict:
     """weights() must not modify the prices DataFrame it receives."""
-    for i in _sample_dates(cls, market)[:3]:
-        win = bt.price_window(market, cls.universe, i, cls.lookback)
+    for date, window, ctx in _samples(cls, market)[:3]:
+        win = window()
         snapshot = win.copy(deep=True)
         try:
-            _call(cls(), market, cls.universe, i, cls.lookback, window=win)
+            cls().weights(win, ctx)
         except Exception as exc:
             return _check("no_input_mutation", False, f"weights() raised {type(exc).__name__}: {exc}")
         if not (win.shape == snapshot.shape and win.equals(snapshot)):
-            return _check("no_input_mutation", False, f"{market.prices.index[i]:%Y-%m-%d}: weights() modified the "
+            return _check("no_input_mutation", False, f"{date:%Y-%m-%d}: weights() modified the "
                                                       "prices DataFrame; work on a copy (prices.copy())")
     return _check("no_input_mutation", True, "prices unchanged after weights()")
 
@@ -454,8 +498,10 @@ def validate_folder(path: str | Path, market: MarketData | None = None) -> dict:
         if market is not None or not any(c["detail"] == f"skipped: {NO_MARKET}" for c in report["checks"]):
             return report
         try:
-            universe = list(load_strategy_class(entry).universe)  # safe: static checks passed
-            market = load_market(universe, with_factors=False)
+            cls = load_strategy_class(entry)  # safe: static checks passed
+            universe = list(cls.universe)
+            market = load_market(universe, with_factors=False,
+                                 intraday_tickers=universe if cls.rebalance == "I" else None)
         except Exception as exc:
             checks = [_check(c["name"], False, f"market data could not be loaded: {type(exc).__name__}: {exc}")
                       if c["name"] == "data_coverage" else c for c in report["checks"]]
