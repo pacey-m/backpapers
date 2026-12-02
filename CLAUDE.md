@@ -9,7 +9,7 @@ Backpapers is a personal library of quantitative trading strategies taken from p
 
 Everything runs on free data and free hosting.
 
-**Status:** Milestone 1 is done: the engine, seed strategies, live ledger and static website. Milestone 2 (AI paper ingestion) is built: `python -m pipeline` discovers papers, has Claude (headless Claude Code CLI) write `meta.json` + `strategy.py`, validates and publishes them. See [pipeline/README.md](pipeline/README.md). Its first live runs and the daily schedule in `.github/workflows/pipeline.yml` are still to be switched on.
+**Status:** Milestone 1 is done: the engine, seed strategies, live ledger and static website. Milestone 2 (AI paper ingestion) is built: `python -m pipeline` discovers papers, has Claude (headless Claude Code CLI) write `meta.json` + `strategy.py`, validates and publishes them. See [pipeline/README.md](pipeline/README.md). It is live: `.github/workflows/pipeline.yml` runs 3 times a day (10 papers per run), and the site is deployed on Cloudflare (Workers static assets, `site/wrangler.jsonc`). `pipeline/queue/papers.csv` is the readable register of every paper processed.
 
 ## Layout
 ```
@@ -79,7 +79,7 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md). Short version: create `strategies/<id>/meta.json` + `strategy.py`, run `python -m engine.validate strategies/<id>` until every check passes, check the stats with `python run.py --only <id>`, then run `python track.py` to register it for live tracking.
 
 ## Daily automation
-`.github/workflows/daily.yml` runs `track.py` after the US close on weekdays and commits `ledger/` and `results/`. `.github/workflows/pipeline.yml` (manual for now; its daily schedule is commented out) runs the AI pipeline with the `CLAUDE_CODE_OAUTH_TOKEN` secret and commits `strategies/`, `results/`, `site/fixtures/` and `pipeline/queue|review/`, never `ledger/`. Cloudflare Pages rebuilds `site/` on every push. See the README for deployment steps.
+`.github/workflows/daily.yml` runs `track.py` after the US close on weekdays and commits `ledger/` and `results/`. `.github/workflows/pipeline.yml` (3 times a day at 02:00, 10:00 and 16:00 UTC, or by hand) runs the AI pipeline with the `CLAUDE_CODE_OAUTH_TOKEN` secret and commits `strategies/`, `results/`, `site/fixtures/` and `pipeline/queue|review/`, never `ledger/`. Cloudflare rebuilds `site/` on every push (build `npm run build`, path `site`, deploy `npx wrangler deploy` with `site/wrangler.jsonc`). See the README for deployment steps.
 
 ## Pipeline rules
 - AI output never lands in `strategies/` unless it passed `engine.validate` and the publish gate. Failed attempts go to `pipeline/review/failed/<id>/`, because the test suite imports every `strategies/*/strategy.py`.

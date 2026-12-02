@@ -7,6 +7,8 @@ funnel metrics. Nothing here touches the real strategies/ or pipeline/queue/.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
 import subprocess
@@ -245,6 +247,15 @@ def test_discover_run_dedupes_and_writes(paths):
     assert s2["new"] == 0 and len(read_jsonl(paths.candidates)) == 1
     discover.run(paths, fetch=fetch, today=TODAY, dry_run=True, log=lambda m: None)
     assert len(read_jsonl(paths.seen)) == 2
+
+
+def test_triage_drops_the_same_paper_under_another_id(paths):
+    """A journal version (DOI) of a queued arXiv preprint, with the same title, is not queued again."""
+    append_jsonl(paths.candidates, [cand()])
+    journal = {"source": "openalex", "doi": "10.1016/j.jfe.2027.1", "arxiv_id": None,
+               "title": "Trend following with ETFs across asset classes!", "abstract": "momentum strategy"}
+    new, seen, dupes = discover.triage([journal], paths, today=TODAY)
+    assert (new, seen, dupes) == ([], [], 1)
 
 
 def test_requeue_skipped_fetches_held_back_papers_again(paths, monkeypatch):
@@ -505,6 +516,20 @@ def test_process_publishes_a_valid_strategy(paths, market):
     assert not paths.staging.exists()
     assert read_jsonl(paths.runs)[0]["first_try_pass"] is True
     assert process.pending(paths) == []   # done
+
+
+def test_register_lists_titles_authors_and_outcomes(paths, market):
+    append_jsonl(paths.candidates, [cand(), cand("arxiv:2611.00002", title="Another paper title")])
+    run_batch(paths, market, FakeLLM([envelope(), envelope("reject")], [py(GOOD_CODE)]))
+    raw = paths.register.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")                       # BOM, so Excel reads UTF-8
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    by_title = {r["title"]: r for r in rows}
+    first = by_title["Trend Following With ETFs Across Asset Classes"]
+    assert first["outcome"] == "published" and first["authors"] == "Ada Lovelace; Alan Turing"
+    assert first["strategy_id"] and first["link"].startswith("https://arxiv.org/")
+    assert by_title["Another paper title"]["outcome"] == "rejected"
+    assert process.pending(paths) == []                           # neither paper comes back
 
 
 def test_process_keeps_failed_code_out_of_strategies(paths, market):

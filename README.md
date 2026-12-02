@@ -46,19 +46,20 @@ npm run dev                              # http://localhost:4321
    git push -u origin main
    ```
 2. **Daily tracking:** `.github/workflows/daily.yml` runs on its own schedule after each US close. Under the repo's *Settings → Actions → General*, set *Workflow permissions* to **Read and write** so it can commit the ledger. You can also trigger it by hand from the *Actions* tab ("daily" → *Run workflow*).
-3. **Cloudflare Pages:** go to *Workers & Pages → Create → Pages → Connect to Git*, choose the repo, then set:
-   - Framework preset: **Astro**
-   - Root directory: **`site`**
+3. **Cloudflare:** go to *Workers & Pages → Create*, connect the GitHub repo, then set:
+   - Path (under *Advanced settings*): **`site`**
    - Build command: **`npm run build`**
-   - Build output directory: **`dist`**
-   - Environment variable: `NODE_VERSION` = `24`
+   - Deploy command: **`npx wrangler deploy`** (the default; it reads `site/wrangler.jsonc`, which serves `dist/`)
+   - Variable: `NODE_VERSION` = `24`
+
+   If your account still shows the older *Pages* form instead: preset **Astro**, root directory `site`, build command `npm run build`, output directory `dist`, same variable.
 
    Every push, including the daily bot commit, rebuilds the site.
 4. **AI paper ingestion in GitHub Actions** (optional; you can also run it on your computer):
    - On your computer, in PowerShell from the repo folder, run `.\.venv\Scripts\python -m pipeline setup-token` and log in when the browser opens. It prints a long token. (This runs `claude setup-token` with whichever `claude` program it finds, including the one bundled with the VS Code extension.)
    - In the GitHub repo: *Settings → Secrets and variables → Actions → New repository secret*, name `CLAUDE_CODE_OAUTH_TOKEN`, paste the token. Treat it like a password.
    - Optional: a free OpenAlex key from https://openalex.org/settings/api as the secret `OPENALEX_API_KEY` (more search budget).
-   - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1). When you are happy with the result, uncomment the `schedule` lines in `.github/workflows/pipeline.yml` to process a few papers every day.
+   - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1) to test. After that it runs by itself 3 times a day (the `schedule` in `.github/workflows/pipeline.yml`). `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
 
 Milestone 1 needs no secrets. The pipeline needs only `CLAUDE_CODE_OAUTH_TOKEN`; see [pipeline/README.md](pipeline/README.md).
 
