@@ -1,0 +1,92 @@
+{
+  "id": "lasso-sector-rotation-wang-2026",
+  "name": "LASSO-Forecast Long-Short Sector Rotation",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLRE",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Ten SPDR Select Sector ETFs: materials, energy, financials, industrials, technology, staples, real estate, utilities, health care and discretionary. XLC is excluded because it listed in June 2018.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every sector ETF's next-month return with a per-sector LASSO regression on price-based features, then go long the three highest forecasts and short the three lowest.",
+  "rationale": "Information spreads slowly across industries, and sector volatility clusters. Lagged own, market and cross-sector returns plus volatility measures may therefore carry a small amount of information about the next month's sector returns. A penalised linear model keeps only the few features that seem to matter, which limits overfitting with a compact feature set.\n\nThe paper itself is sceptical. Its monthly out-of-sample R-squared of about 6% is not significant once cross-sectional correlation is accounted for. It collapses under a rolling estimation window. The long-short rotation earned roughly the same Sharpe ratio as a static historical-mean tilt. This entry tests whether the rule adds anything out of sample.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY. Use daily log returns of adjusted closes: r(i,t) = ln(P(i,t)/P(i,t-1)).",
+    "Market return m(t) is the equal-weighted average of the ten sector log returns on day t. Cross-sector return c(i,t) is the average log return of the other nine sectors on day t.",
+    "Volatility index v(t) is the 21-session rolling standard deviation of m, times sqrt(252), times 100. dv(t) = v(t) - v(t-1).",
+    "Features for sector i at day t (all known at the close of t), 21 in total: own returns r(i,t), r(i,t-1), ..., r(i,t-4) (5 lags); own absolute returns |r(i,t)|, ..., |r(i,t-3)| (4 lags); market returns m(t), ..., m(t-4) (5 lags); cross-sector returns c(i,t), ..., c(i,t-4) (5 lags); v(t); dv(t).",
+    "Target for sector i at day t: the cumulative log return over the next 22 sessions, y(i,t) = r(i,t+1) + ... + r(i,t+22).",
+    "At each month-end rebalance date T, fit one LASSO per sector. Training rows are every day t in the available history with complete features and with t + 22 <= T, so the target is fully observed by T. This is an expanding window over the roughly 700 sessions the engine provides.",
+    "Standardise each feature with the mean and standard deviation of that sector's training rows. Fit an unpenalised intercept. The objective is (1/(2n)) * sum of squared errors + alpha * sum |beta|, with alpha = 0.05 * std(training targets of that sector), solved by coordinate descent.",
+    "Forecast sector i's next-22-session return from its feature row at T, standardised with the training-row means and standard deviations.",
+    "Rank the ten sectors by forecast. Weight +1/3 on each of the three highest forecasts and -1/3 on each of the three lowest. All other sectors get 0. The book is dollar-neutral with gross exposure 2.",
+    "Hold the weights until the next month-end. If fewer than 250 complete training rows exist for any sector, return all weights 0."
+  ],
+  "paper": {
+    "title": "Sector Return Predictability Revisited: Machine Learning, Traditional Time Series Models and the Fragility of Out-of-Sample Evidence",
+    "authors": [
+      "Kechun Wang"
+    ],
+    "year": 2026,
+    "journal": "Advances in Economics Management and Political Sciences",
+    "volume": null,
+    "pages": "209-222",
+    "doi": "10.54254/2754-1169/2026.ab39593",
+    "url": "https://doi.org/10.54254/2754-1169/2026.ab39593",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2019,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "XLC (listed June 2018) is excluded, so 10 sectors are ranked instead of 11.",
+      "Rebalancing at calendar month-ends instead of every 22 trading days.",
+      "The paper chose the LASSO penalty on a 2023 validation year. We fix alpha = 0.05 x the standard deviation of the training target.",
+      "The paper lists 22 features without giving every lag count. We use 21 features (5 lags each for market and cross-sector returns).",
+      "The paper's expanding window starts in January 2019. The engine provides only about 700 sessions, so the training window is effectively capped at about 2.7 years; the paper found results deteriorate badly with a 500-day rolling window.",
+      "Per-sector LASSO models are assumed; the paper does not say explicitly whether the model is pooled.",
+      "Leg sizing (+/-1/3 per name, gross 2) is our assumption; the paper does not state book scaling.",
+      "Adjusted (total-return) closes instead of the paper's unadjusted price returns.",
+      "Cost is 5 bps per unit traded instead of the paper's 10 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-03",
+  "tags": [
+    "sector rotation",
+    "LASSO",
+    "machine learning",
+    "long-short",
+    "return forecasting"
+  ]
+}
