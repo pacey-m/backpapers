@@ -1,0 +1,88 @@
+{
+  "id": "regression-channel-pullback-zhang-2026",
+  "name": "Rising Regression Channel Bought at Its Lower Band",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "TSLA",
+    "AVGO"
+  ],
+  "instrument_description": "Three US equity index ETFs (S&P 500, Nasdaq-100, Russell 2000) and eight large-cap US technology and growth stocks, the paper's universe minus the bitcoin ETF IBIT.",
+  "rebalance": "D",
+  "summary": "Each day, go long for one session, in equal weight, every name whose 20-day price trend is rising and well fitted (R-squared above 0.5) but whose close sits in the lower third of its 20-day range.",
+  "rationale": "Popular retail charting scripts draw a linear regression channel through recent prices. They treat a dip to the lower band of a rising, cleanly fitted channel as a buying opportunity: the trend is assumed intact, so a temporary pullback should revert toward the channel's centre.\n\nThe paper tests this premise exactly as the scripts state it, with frozen conventional parameters. The rule passed every discovery gate in 2019-2023 and then lost heavily in the 2023-2025 validation window. The library entry tracks whether the premise carries any edge on later data.",
+  "rules": [
+    "Universe: SPY, QQQ, IWM, NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AVGO. Use daily adjusted closes.",
+    "On every session t, for each name, take its last 20 adjusted closes up to and including t.",
+    "Regress the natural log of those 20 closes on a time index 0..19 by ordinary least squares. Record the slope and the R-squared.",
+    "Compute the range position rsv20 = (close_t - min of the 20 closes) / (max of the 20 closes - min of the 20 closes). If max equals min, the name does not qualify.",
+    "A name qualifies on session t if all three conditions hold: slope > 0, R-squared > 0.5, and rsv20 < 0.33.",
+    "Target weights: each qualifying name gets 1/N of NAV, where N is the number of qualifying names that session. Non-qualifying names get 0. If no name qualifies, hold 100% cash, which earns nothing.",
+    "Recompute the targets every session, so each position is held for one session unless the name qualifies again. The strategy is long-only and its gross exposure never exceeds 1."
+  ],
+  "paper": {
+    "title": "Testing the Premises Behind Popular Technical-Analysis Scripts under Pre-Registration",
+    "authors": [
+      "Henry Zhang"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.02302",
+    "ssrn_id": null,
+    "arxiv_id": "2612.02302",
+    "first_public": "2026-12",
+    "sample_start": 2019,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper decides at the close and earns the next session's open-to-close return. Our engine trades at the next session's close, so each position earns the close-to-close return one session later. This adds a one-day lag and includes the overnight move.",
+      "IBIT is dropped because it has no history before 2024. The universe is the other eleven names.",
+      "The paper's feature definitions (trend_slope_20, trend_r2_20, rsv_20) come from its engine and are not fully specified. We assume an OLS fit on log closes over 20 sessions, and a range position computed from closes rather than intraday highs and lows.",
+      "The paper scores trades by their session-weighted average return. We implement this as equal weights across the names that qualify each session, with the rest of the capital in cash.",
+      "Costs are the engine's 5 bps per unit traded, applied to weight changes. The paper charges 5 bps per trade.",
+      "Our test starts in 2018 and overlaps the paper's own 2019-2026 sample. The paper's out-of-sample period only begins in 2027."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AVGO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-04",
+  "tags": [
+    "technical analysis",
+    "regression channel",
+    "pullback",
+    "mean reversion",
+    "pre-registration",
+    "retail indicators"
+  ]
+}

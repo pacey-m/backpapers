@@ -1,0 +1,77 @@
+{
+  "id": "lt-regime-china-xia-2026",
+  "name": "Lunde-Timmermann Bull/Bear Regime Switching on China A-Shares",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The data_coverage check fails on the 000001.SS price data, not on the code. The Shanghai Composite does not trade on Chinese holidays when NYSE is open, such as 2020-01-31 during Lunar New Year, so it will always have gaps on NYSE sessions. Forward-filling inside `weights` cannot fix this because the check runs on the data before the strategy is called. Since `universe` must equal `meta.instrument",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ASHR",
+    "000001.SS"
+  ],
+  "instrument_description": "ASHR (Xtrackers Harvest CSI 300 China A-Shares ETF) is the only traded asset. The Shanghai Stock Exchange Composite Index (000001.SS) is used only as the regime signal.",
+  "rebalance": "D",
+  "summary": "Hold China A-shares while a peak/trough filter on the Shanghai Composite says the market is in a bull phase. Move to cash once the index has fallen 25% from its running peak, and buy back once it has risen 20% from its running trough.",
+  "rationale": "Chinese equity markets go through long, policy- and leverage-driven booms and busts. A large move from a recent extreme tends to mark a real change of regime rather than noise. In a market where state support often absorbs 10-15% declines, a drop of 20-25% from the peak signals that selling pressure has overwhelmed those buffers. A rise of 20% from the trough signals that stimulus has turned sentiment and retail inflows are building.\n\nThe Lunde-Timmermann filter dates these regimes using only past prices, by tracking running peaks and troughs. Being invested only in bull phases aims to keep most of the market's upside and avoid the deep, drawn-out drawdowns typical of A-shares.",
+  "rules": [
+    "Signal series: daily closes of the SSE Composite Index (000001.SS), forward-filled onto NYSE sessions with the last available Chinese close. Thresholds are fixed: bull-entry threshold lambda1 = 0.20 and bear-entry threshold lambda2 = 0.25.",
+    "On each daily decision, run the Lunde-Timmermann filter over the whole available history window, oldest to newest. Start in the bull state, with the running peak equal to the first valid index close.",
+    "In the bull state on each session: first update running peak = max(running peak, today's close). If today's close < (1 - 0.25) x running peak, switch to the bear state and set running trough = today's close.",
+    "In the bear state on each session: first update running trough = min(running trough, today's close). If today's close > (1 + 0.20) x running trough, switch to the bull state and set running peak = today's close.",
+    "The state reached on the decision date is the regime. Bull regime: target weight 1.0 (100% of NAV) in ASHR. Bear regime: weight 0 in ASHR and the whole portfolio in cash, which earns nothing.",
+    "000001.SS is signal-only and always has weight 0. There is no leverage and no short position."
+  ],
+  "paper": {
+    "title": "Systematic identification of bear and bull markets for trading strategy design",
+    "authors": [
+      "Yifan Xia"
+    ],
+    "year": 2026,
+    "journal": "Journal of Fintech and Business Analysis",
+    "volume": "3(4)",
+    "pages": "94-113",
+    "doi": "10.54254/3049-5768/2026.39743",
+    "url": "https://doi.org/10.54254/3049-5768/2026.39743",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2016,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper holds an equally weighted portfolio of 768+ Chinese actively managed equity mutual funds in bull phases. We hold ASHR, a CSI 300 A-share ETF, because fund NAV data is not available. This removes the 'active premium' part of the paper's idea.",
+      "Cash earns nothing here; the paper assumes a 2% risk-free rate in bear phases.",
+      "Chinese and US trading calendars differ. Index closes are forward-filled onto NYSE sessions, and trades execute at the next NYSE close, which adds a lag the paper does not model.",
+      "The filter is restarted at the start of the roughly 700-session window available to the engine, in the bull state. The paper runs it over the full history from 2005, so the regime could differ shortly after the window start.",
+      "The paper's results are gross of costs; here they are net of 5 bps per unit traded."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ASHR",
+      "Daily closes for the SSE Composite Index (000001.SS) from Yahoo Finance"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-04",
+  "tags": [
+    "bull bear regimes",
+    "Lunde-Timmermann",
+    "China A-shares",
+    "market timing",
+    "drawdown filter"
+  ]
+}
