@@ -1,0 +1,86 @@
+{
+  "id": "btc-adaptive-reversal-wolyniak-2026",
+  "name": "Bitcoin Reversal with Information-Ratio Threshold Selection",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin in US dollars (Yahoo BTC-USD spot series), sampled at NYSE session closes and traded long or short.",
+  "rebalance": "D",
+  "summary": "Bet against Bitcoin's most recent price move whenever that move is larger than a no-trade band. The band is picked each day from a fixed grid by the trailing one-year compounded information ratio of each band's own account, and the rule stays in cash when no band has a positive ratio.",
+  "rationale": "Short-horizon overreaction and liquidity-driven price pressure in crypto markets can make large moves partly reverse in the next period. Fading only moves above a band is meant to restrict trading to the moves most likely to reverse, and it also keeps turnover low.\n\nThe band is not fixed in advance. Each candidate band is scored on how its own net-of-cost account performed over the past year, and cash is the default whenever no band has earned a positive risk-adjusted growth rate. In the paper this reversal control lost a little net of 10 bp costs (less than every model-driven account), so the test mainly checks whether the effect is anything more than noise out of sample.",
+  "rules": [
+    "Use daily BTC-USD closes taken on NYSE sessions only. Let r_t = Close_t / Close_{t-1} - 1 be the return between consecutive NYSE sessions; returns over weekends and holidays are folded into the next session.",
+    "Threshold grid, in percent: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30 (21 bands).",
+    "Raw reversal signal for band tau on session s: p_s(tau) = -1 if r_s > tau, +1 if r_s < -tau, 0 if |r_s| <= tau.",
+    "Candidate account for each band: the position decided on session s is held from the close of session s+1 to the close of session s+2. This matches the engine's next-close execution.",
+    "The candidate's net return realized on session k is therefore p_{k-2}(tau) * r_k - 0.001 * |p_{k-2}(tau) - p_{k-3}(tau)|. That is a 10 bp charge per unit of exposure change, with the cost applied as a return subtraction.",
+    "At each decision session t, build each band's candidate return series from the most recent 252 completed rows, i.e. realized returns on sessions up to and including t. Flat rows count as rows.",
+    "Score each band with IR* = ARC / ASD, where ARC = exp((252 / n) * sum(log(1 + R))) - 1 and ASD = sqrt(252) * sample standard deviation of R (ddof = 1).",
+    "Cash has a score of 0. A band can replace cash only if its IR* is finite and strictly positive and its ARC is positive.",
+    "Choose the band with the highest score. On a tie between positive scores, take the larger band; on a zero tie, keep cash.",
+    "Choose cash in any of these cases: fewer than 24 completed rows are available, the candidate's standard deviation is zero or undefined, or no band qualifies.",
+    "Target weight on BTC-USD at session t: if cash was chosen, 0. Otherwise apply the chosen band tau* to today's return: weight = -1 if r_t > tau*, +1 if r_t < -tau*, else 0.",
+    "The rest of the capital stays in uninvested cash, earning nothing. Gross exposure never exceeds 1."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Daily closes on NYSE sessions instead of hourly Bitstamp bars executed at one-minute-delayed opens. The reversal horizon is therefore one session rather than one hour, so the effect being tested is materially different.",
+      "Yahoo BTC-USD composite price instead of Bitstamp BTC/USD. Weekend and holiday moves are folded into the next NYSE session's return.",
+      "The threshold-selection window is 252 sessions instead of 8,760 hourly rows, and returns are annualized with 252 instead of 8,765.82.",
+      "Decisions execute at the next session's close (the engine's convention). The paper executes at the next minute open, with its own exclusion of not-yet-completed returns.",
+      "The paper initialises candidate histories from 2017 calibration data. Here they start from the engine's warm-up history, using at most the trailing 252 sessions.",
+      "The same 21-band threshold grid is kept, even though it was designed for hourly returns, because the bands are adaptively selected anyway.",
+      "No context-coverage gating for data gaps, and no terminal liquidation charge.",
+      "Shorting BTC is assumed costless apart from trading charges (no borrow or funding cost), as in the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BTC-USD from Yahoo Finance"
+    ],
+    "free_data": true
+  },
+  "cost_bps": 10,
+  "added": "2026-12-04",
+  "tags": [
+    "bitcoin",
+    "short-term reversal",
+    "adaptive threshold",
+    "information ratio",
+    "abstention",
+    "crypto"
+  ]
+}

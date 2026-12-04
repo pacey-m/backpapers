@@ -1,0 +1,82 @@
+{
+  "id": "btc-context-mean-reversion-wolyniak-2026",
+  "name": "Bitcoin Context-Mean Reversion with Adaptive IR Threshold (daily GBTC proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "GBTC"
+  ],
+  "instrument_description": "Grayscale Bitcoin Trust (GBTC), a US-traded Bitcoin proxy with Yahoo daily history from 2015, used instead of hourly Bitstamp BTC/USD spot.",
+  "rebalance": "D",
+  "summary": "Go long Bitcoin when its recent average price sits far enough above the current price and short when it sits far enough below. The required gap is re-chosen each day from 21 candidate thresholds by their trailing one-year information ratio, with cash as the default.",
+  "rationale": "When the price has moved sharply away from its recent average, a pull back toward that average is a natural contrarian bet, especially in a noisy, sentiment-driven market such as Bitcoin. The paper uses the context mean as a simple active control against pretrained forecasting models. Many of those models implicitly forecast reversion toward the context level after large moves.\n\nBecause a fixed entry band may trade too often to cover costs, the threshold is chosen adaptively. Each candidate band is scored by its recent compounded return per unit of volatility, and the strategy stays flat unless some band has a positive historical score. In the paper this control lost money on hourly BTC; the test here checks a daily analogue out of sample.",
+  "rules": [
+    "Universe: GBTC only. The strategy is called on every session (daily rebalancing).",
+    "Edge: on each session t, compute M_t, the simple mean of the last 21 closing prices including session t. The edge is e_t = M_t / P_t - 1, where P_t is the close on session t.",
+    "Threshold grid (in percent): 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30. Each value tau (as a fraction) defines a candidate position p_s(tau): +1 if e_s > tau, -1 if e_s < -tau, and 0 otherwise.",
+    "Candidate accounts: for each tau and each past decision session s, the candidate return is R_s(tau) = (1 - 0.0005*|p_s(tau) - p_{s-1}(tau)|) * (1 + p_s(tau) * r_{s+2}) - 1. Here r_{s+2} = P_{s+2}/P_{s+1} - 1, because a decision at s's close fills at s+1's close and earns the return to s+2's close. The first candidate position in the window starts from flat (p = 0 before the first row).",
+    "Scoring window: at decision session t, use only candidate rows whose return is fully known, meaning s + 2 <= t, i.e. s <= t-2. Take at most the 252 most recent such rows.",
+    "Score of each candidate: ARC = exp((252/n) * sum(log(1+R_s))) - 1 and ASD = sqrt(252) * sample standard deviation (ddof=1) of R_s. The score is IR* = ARC / ASD.",
+    "Selection: cash has score 0. A candidate band may be chosen only if its IR* is finite, its ARC > 0 and its ASD > 0. Choose the band with the highest IR*; on an exact tie between bands, take the larger tau. If no band qualifies, or fewer than 24 completed rows are available, choose cash.",
+    "Target weight: if cash is chosen, the GBTC weight is 0. Otherwise the GBTC weight is p_t(tau*): +1.0 (long 100% of NAV) if e_t > tau*, -1.0 (short 100% of NAV) if e_t < -tau*, and 0 if |e_t| <= tau*.",
+    "Return the target weight on every session. Uninvested capital is held as cash earning nothing."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Daily closes instead of hourly bars: decisions are taken at the daily close and filled at the next session's close, instead of at a one-minute-delayed hourly open.",
+      "GBTC is used as a Bitcoin proxy instead of Bitstamp BTC/USD spot. GBTC traded OTC with a large and variable premium or discount to NAV before its 2024 ETF conversion, and it trades only on NYSE sessions, not 24/7.",
+      "The context mean is taken over 21 daily closes, roughly the same calendar span as the paper's 512 hourly closes (about 21 days), instead of 512 observations. A 512-session window would not leave room for the one-year scoring history within the engine's ~700-session limit.",
+      "The scoring window is 252 trading sessions with annualisation factor 252, instead of 8,760 hourly rows with factor 8,765.82.",
+      "Candidate accounts are charged the engine's 5 bps per unit of exposure change, instead of the paper's 10 bps.",
+      "No 2017 calibration seed and no context-coverage eligibility checks. Candidate histories are built from the available price window, and the strategy stays in cash until 24 rows exist.",
+      "Shorting GBTC was often costly or unavailable to borrow; borrowing costs are ignored."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GBTC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-04",
+  "tags": [
+    "bitcoin",
+    "mean reversion",
+    "context mean",
+    "adaptive threshold",
+    "information ratio",
+    "abstention"
+  ]
+}
