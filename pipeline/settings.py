@@ -85,7 +85,7 @@ GATE_TIMEOUT_S = 1800
 SECRET_ENV_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
                    "ANTHROPIC_AUTH_TOKEN", "OPENALEX_API_KEY", "ACTIONS_RUNTIME_TOKEN",
                    "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "CLOUDFLARE_API_TOKEN",
-                   "APCA_API_KEY_ID", "APCA_API_SECRET_KEY", "DATABENTO_API_KEY")
+                   "APCA_API_KEY_ID", "APCA_API_SECRET_KEY")
 
 # --------------------------------------------------------------------------- #
 # discovery (no AI)
