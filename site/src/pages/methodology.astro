@@ -11,6 +11,7 @@ import { num } from '../lib/format';
 
 const index = loadIndex();
 const c = index.config;
+const cr = c?.crypto ?? null;   // crypto settings (missing in older results)
 const lag = c?.exec_lag ?? 1;
 const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
 // null (the default): idle cash earns nothing and no risk-free rate is subtracted anywhere.
@@ -34,13 +35,14 @@ const tbill = c?.risk_free_ticker ?? null;
     <ul>
       <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns.</li>
       <li><strong>Intraday prices:</strong> strategies marked Intraday use 1-minute bars of US stocks and ETFs from Alpaca's free market data (all US exchanges, from 2016, regular trading hours only), adjusted for splits and dividends the same way.</li>
+      <li><strong>Crypto:</strong> daily crypto prices are Yahoo Finance's closes at 24:00 UTC (bitcoin and litecoin from 2014, most other large coins from November 2017). Intraday crypto strategies use Coinbase's free 1-minute candles ({(cr?.intraday_tickers ?? ['BTC-USD', 'ETH-USD', 'LTC-USD']).join(', ')}). Today's list of coins contains only survivors, which flatters strategies that pick among many coins.</li>
       {tbill ? (
         <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{tbill}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
       ) : (
         <li><strong>Cash:</strong> earns nothing. Interest on idle cash is the investor's own choice, not part of a strategy, so every return shown comes from the strategy's positions alone. A strategy that is often out of the market therefore shows lower returns than a version that credits T-bill interest.</li>
       )}
       <li><strong>Factors:</strong> daily Fama-French five factors and the momentum factor from Kenneth French's data library, used only for the factor regressions. They are published with a lag, so the regression period ends a month or two before the price data.</li>
-      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week.</li>
+      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week. Crypto trades every day, so crypto strategies run on their own 24/7 calendar: every day is a session that closes at 24:00 UTC, weeks end on Sunday, and a strategy holds either crypto or exchange-listed assets, never both.</li>
     </ul>
     <p>All data is free and public. Strategies that need paid data are listed as not replicable.</p>
 
@@ -73,6 +75,7 @@ const tbill = c?.risk_free_ticker ?? null;
         ? <>Uninvested capital earns the T-bill rate. Borrowing (negative cash) pays the T-bill rate plus {num(c?.borrow_spread_bps, 0)} basis points a year.</>
         : <>Uninvested capital, including the proceeds of short sales, earns nothing. Borrowing (negative cash) pays {num(c?.borrow_spread_bps, 0)} basis points a year.</>} Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
       <li><strong>Shorts.</strong> Short ETF positions earn the negative of the ETF's return. No stock-borrow fee is charged.</li>
+      <li><strong>Crypto.</strong> Trades pay {num(cr?.cost_bps ?? 25, 0)} basis points of the traded value (a small account's exchange fee), and both borrowing and short positions pay {num((cr?.borrow_spread_bps ?? 1000) / 100, 0)}% a year, because crypto margin and funding are expensive. Intraday crypto never closes overnight, so a decision at the 24:00 UTC close fills one minute later, like any other decision.</li>
     </ul>
 
     <h2 id="statistics">Statistics</h2>
@@ -82,9 +85,9 @@ const tbill = c?.risk_free_ticker ?? null;
     <dl class="facts">
       <dt>Total return</dt><dd>Growth of $1 over the period, minus 1.</dd>
       <dt>CAGR</dt><dd>Compound annual growth rate: (1 + total return)<sup>1/years</sup> − 1, where years = (last date − first date) ÷ 365.25 calendar days.</dd>
-      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252.</dd>
-      <dt>Sharpe ratio</dt><dd>Mean daily excess return ÷ its standard deviation × √252.</dd>
-      <dt>Sortino ratio</dt><dd>Mean daily excess return ÷ downside deviation × √252, where downside deviation is the root mean square of the negative excess returns (positive days count as zero).</dd>
+      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252 (crypto: × √365, since it trades every day).</dd>
+      <dt>Sharpe ratio</dt><dd>Mean daily excess return ÷ its standard deviation × √252 (crypto: √365).</dd>
+      <dt>Sortino ratio</dt><dd>Mean daily excess return ÷ downside deviation × √252 (crypto: √365), where downside deviation is the root mean square of the negative excess returns (positive days count as zero).</dd>
       <dt>Maximum drawdown</dt><dd>The largest fall of the growth-of-$1 curve from a previous peak, with the peak and trough dates.</dd>
       <dt>Calmar ratio</dt><dd>CAGR ÷ |maximum drawdown|.</dd>
       <dt>Best / worst month</dt><dd>Highest and lowest calendar-month compounded return; positive months is the share of months above zero.</dd>
@@ -92,8 +95,8 @@ const tbill = c?.risk_free_ticker ?? null;
       <dt>Break-even cost</dt><dd>The cost per unit traded, in basis points, at which the strategy's annual excess return would be zero: gross (pre-cost) excess return ÷ turnover. Shown only when the gross excess return is positive, so a strategy whose costs already erase its edge can still show a break-even cost (below the cost charged). A low number means the edge is easily eaten by trading frictions.</dd>
       <dt>PSR</dt><dd>Probabilistic Sharpe ratio (Bailey and López de Prado, 2012): the probability that the true Sharpe ratio is above zero, given the sample length, skewness and fat tails of the returns.</dd>
       <dt>DSR</dt><dd>Deflated Sharpe ratio (Bailey and López de Prado, 2014): the PSR measured against the Sharpe ratio the best of {index.n_trials ?? 'N'} unrelated strategies would reach by luck alone, using the spread of Sharpe ratios across the library. It corrects for the fact that we test many strategies. Values near 1 are convincing; values near 0 are not.</dd>
-      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark (S&amp;P 500 buy and hold) on the same dates.</dd>
-      <dt>Factor exposures</dt><dd>Regression of daily excess returns on the {c?.factor_model ?? 'FF5+MOM'} factors: market (Mkt-RF), size (SMB), value (HML), profitability (RMW), investment (CMA) and momentum (MOM). Alpha is the intercept × 252. Standard errors: {c?.factor_se ?? 'Newey-West'}. A t-statistic above about 2 in absolute value is conventionally significant.</dd>
+      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark on the same dates: S&amp;P 500 buy and hold, or bitcoin buy and hold for crypto strategies.</dd>
+      <dt>Factor exposures</dt><dd>Regression of daily excess returns on the {c?.factor_model ?? 'FF5+MOM'} factors: market (Mkt-RF), size (SMB), value (HML), profitability (RMW), investment (CMA) and momentum (MOM). Alpha is the intercept × 252. Standard errors: {c?.factor_se ?? 'Newey-West'}. A t-statistic above about 2 in absolute value is conventionally significant. Crypto returns are first compounded into NYSE sessions (a weekend counts toward Monday).</dd>
       <dt>Decay</dt><dd>Our out-of-sample (after publication) Sharpe ratio minus the Sharpe ratio the paper reported (delta), and their ratio. The paper figure is shown only after it has been checked against the paper. McLean and Pontiff (2016) found that anomaly returns fall by roughly a quarter out of sample and by over half after publication, so some decay is the norm.</dd>
     </dl>
 

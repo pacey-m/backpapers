@@ -17,10 +17,19 @@ Timeline for a decision at the close of session t (index i)
 Daily accounting on session d (holdings h are weights of NAV at the previous close)
     cash      = 1 - sum(h)
     cash_rate = rf_d                                   if cash >= 0  (rf_d = 0 by default: cash earns nothing)
-              = rf_d + BORROW_SPREAD_BPS / 1e4 / 252   if cash <  0 (leverage)
-    gross_d   = sum(h_i * r_i,d) + cash * cash_rate
+              = rf_d + borrow_spread / P               if cash <  0 (leverage)
+    gross_d   = sum(h_i * r_i,d) + cash * cash_rate - short_borrow / P * sum(|h_i| for h_i < 0)
     h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
     net_d     = gross_d - cost_d                       (cost_d from step 2, if a trade executes at d's close)
+with the calendar's settings (config.CALENDARS): P = sessions a year (252 NYSE, 365
+crypto), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS, in bps) and
+short_borrow (0 on NYSE; on crypto, shorts pay the crypto borrow rate too).
+
+Calendars
+---------
+A strategy runs on the calendar of its universe (calendar.calendar_of): NYSE
+sessions, or every UTC day for crypto pairs (``market.for_universe``). A
+"session" below is a row of that calendar.
 
 Decision dates
 --------------
@@ -50,7 +59,7 @@ import pandas as pd
 
 from engine import calendar as cal
 from engine import config
-from engine.data import MarketData
+from engine.data import MarketData, MarketError
 from engine.interface import BaseStrategy
 
 
@@ -71,6 +80,8 @@ class BacktestResult:
         rf:        daily return earned by cash (zero unless config.RISK_FREE_TICKER is set)
         decisions: decision dates (including the forced initial one, which is before OOS_START)
         cost_bps:  cost per unit of traded notional used in this run
+        calendar:  "nyse" or "crypto" (the sessions the series are indexed by)
+        periods_per_year: sessions a year on that calendar (annualisation)
     """
 
     returns: pd.Series
@@ -81,6 +92,8 @@ class BacktestResult:
     rf: pd.Series
     decisions: list[pd.Timestamp] = field(default_factory=list)
     cost_bps: float = config.DEFAULT_COST_BPS
+    calendar: str = "nyse"
+    periods_per_year: int = config.TRADING_DAYS
 
     def __post_init__(self) -> None:
         first = pd.Timestamp(config.OOS_START)
@@ -228,7 +241,8 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     with np.errstate(divide="ignore", invalid="ignore"):
         rets = np.vstack([np.full((1, m), np.nan), arr[1:] / arr[:-1] - 1.0])
     rf = market.rf.reindex(index).to_numpy(float)
-    spread = config.BORROW_SPREAD_BPS / 1e4 / config.TRADING_DAYS
+    spread = market.spec["borrow_spread_bps"] / 1e4 / market.periods_per_year
+    short_rate = market.spec["short_borrow_bps"] / 1e4 / market.periods_per_year
     decide = set(decide)
     lo = min(decide | {start})
 
@@ -252,7 +266,8 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 raise StrategyError(f"{index[i]:%Y-%m-%d}: no price for held ticker(s) {bad}")
             r = np.where(held, r, 0.0)
             cash = 1.0 - h.sum()
-            g = float(h @ r) + cash * (rf[i] + (spread if cash < 0 else 0.0))
+            g = (float(h @ r) + cash * (rf[i] + (spread if cash < 0 else 0.0))
+                 - short_rate * float(-h[h < 0].sum()))
             h = h * (1.0 + r) / (1.0 + g)
             # 2) execute an order decided EXEC_LAG sessions ago
             if i in pending:
@@ -294,10 +309,16 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     """Simulate ``strategy`` on ``market`` and return the reported (>= OOS_START) results.
 
     Starts in cash at the forced initial decision t0 (see module docstring).
+    ``market`` may be the NYSE market: a crypto universe runs on ``market.crypto``.
+    ``cost_bps`` defaults to the calendar's cost (config.CALENDARS).
     Raises StrategyError if the strategy raises, returns invalid weights, or a
     universe ticker has no price inside a window it needs.
     """
-    cost_bps = config.DEFAULT_COST_BPS if cost_bps is None else float(cost_bps)
+    try:
+        market = market.for_universe(strategy.universe)
+    except MarketError as exc:
+        raise StrategyError(str(exc)) from exc
+    cost_bps = float(market.spec["cost_bps"]) if cost_bps is None else float(cost_bps)
     if strategy.rebalance == "I":   # intraday: minute data and timed decisions (engine/intraday.py)
         from engine import intraday
         return intraday.run_backtest(strategy, market, cost_bps, oos_start)
@@ -323,4 +344,6 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
         decisions=[index[i] for i in decisions],
         cost_bps=cost_bps,
+        calendar=market.calendar,
+        periods_per_year=market.periods_per_year,
     )

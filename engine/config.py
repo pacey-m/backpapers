@@ -99,3 +99,36 @@ ALPACA_FEED = "sip"
 # Bar sizes a strategy may ask for, in minutes ("1Day" = one bar per session).
 INTRADAY_BARS = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "60Min": 60, "1Day": None}
 INTRADAY_FIELDS = ("open", "high", "low", "close", "volume")
+
+# ---------------------------------------------------------------------------
+# Crypto (24/7 calendar). A strategy whose tickers are all crypto pairs (names
+# ending in CRYPTO_SUFFIX, e.g. "BTC-USD", the same names on Yahoo and Coinbase)
+# runs on the crypto calendar: every UTC calendar day is a session that closes at
+# 24:00 UTC. A universe may not mix crypto pairs and exchange-listed tickers.
+# Daily closes come from Yahoo; intraday strategies get Coinbase 1-minute candles
+# (engine/coinbase.py, free, no keys).
+# ---------------------------------------------------------------------------
+CRYPTO_SUFFIX = "-USD"
+CRYPTO_DAYS_PER_YEAR = 365
+# Taker fee of a small account on a major exchange, per unit traded (one way).
+CRYPTO_COST_BPS = 25.0
+# Crypto borrowing is expensive (margin interest, perpetual funding): this annual rate is
+# paid on leverage (negative cash) AND on short positions.
+CRYPTO_BORROW_SPREAD_BPS = 1000.0
+CRYPTO_BENCHMARK_ID = "btc-buy-hold"
+# Coins with Coinbase 1-minute history from before CRYPTO_INTRADAY_DATA_START (the only
+# ones an intraday crypto strategy can use with reporting from OOS_START).
+CRYPTO_INTRADAY_TICKERS = ("BTC-USD", "ETH-USD", "LTC-USD")
+CRYPTO_INTRADAY_DATA_START = "2017-12-01"
+COINBASE_URL = "https://api.exchange.coinbase.com"
+COINBASE_REQUESTS_PER_SECOND = 8      # Coinbase allows 10 a second per IP for public data
+
+# Per-calendar settings. "nyse" is everything listed on a US exchange (stocks, ETFs,
+# indices, Yahoo FX rates used as signals); "crypto" is the 24/7 calendar above.
+CALENDARS = {
+    "nyse": {"periods_per_year": TRADING_DAYS, "cost_bps": DEFAULT_COST_BPS,
+             "borrow_spread_bps": BORROW_SPREAD_BPS, "short_borrow_bps": 0.0, "benchmark_id": BENCHMARK_ID},
+    "crypto": {"periods_per_year": CRYPTO_DAYS_PER_YEAR, "cost_bps": CRYPTO_COST_BPS,
+               "borrow_spread_bps": CRYPTO_BORROW_SPREAD_BPS, "short_borrow_bps": CRYPTO_BORROW_SPREAD_BPS,
+               "benchmark_id": CRYPTO_BENCHMARK_ID},
+}

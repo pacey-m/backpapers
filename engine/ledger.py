@@ -50,7 +50,7 @@ import pandas as pd
 from engine import backtest as bt
 from engine import config
 from engine.calendar import next_session
-from engine.data import MarketData
+from engine.data import MarketData, MarketError
 from engine.interface import BaseStrategy
 
 COLUMNS = ["date", "version", "ret", "cost", "nav", "weights"]
@@ -64,16 +64,21 @@ def csv_path(ledger_dir: Path, sid: str) -> Path:
     return Path(ledger_dir) / f"{sid}.csv"
 
 
-def version_settings(cost_bps: float, intraday: bool = False) -> dict:
+def version_settings(cost_bps: float, intraday: bool = False, calendar: str = "nyse") -> dict:
     """Settings besides strategy.py that change live returns. A change starts a new version.
 
-    Intraday strategies also record the minute execution lag. (A key missing from an
-    older registry entry is not counted as a change, see _what_changed.)
+    Intraday strategies also record the minute execution lag; crypto strategies their
+    calendar and the short borrow rate (their borrow_spread_bps is the crypto rate).
+    (A key missing from an older registry entry is not counted as a change, see _what_changed.)
     """
+    spec = config.CALENDARS[calendar]
     out = {"cost_bps": float(cost_bps), "exec_lag": int(config.EXEC_LAG),
-           "borrow_spread_bps": float(config.BORROW_SPREAD_BPS), "risk_free_ticker": config.RISK_FREE_TICKER}
+           "borrow_spread_bps": float(spec["borrow_spread_bps"]), "risk_free_ticker": config.RISK_FREE_TICKER}
     if intraday:
         out["intraday_exec_lag_min"] = int(config.INTRADAY_EXEC_LAG_MIN)
+    if calendar != "nyse":
+        out["calendar"] = calendar
+        out["short_borrow_bps"] = float(spec["short_borrow_bps"])
     return out
 
 
@@ -210,10 +215,15 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         result: the backtest of the current code on ``market`` (used only for the
             starting portfolio of a version-1 ledger that has no rows yet).
 
-    Returns (number of rows appended, human-readable note).
+    Returns (number of rows appended, human-readable note). ``market`` may be the
+    NYSE market: a crypto strategy is tracked on ``market.crypto`` (every UTC day).
     """
+    try:
+        market = market.for_universe(strategy.universe)
+    except MarketError as exc:
+        raise bt.StrategyError(str(exc)) from exc
     end = pd.Timestamp(market.end)
-    settings = version_settings(cost_bps, strategy.rebalance == "I")
+    settings = version_settings(cost_bps, strategy.rebalance == "I", market.calendar)
     if sid not in registry:
         start = f"{end:%Y-%m-%d}"
         registry[sid] = {"live_start": start,
@@ -241,7 +251,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
             cols = sorted(held)
             path = bt.simulate(market, cols, start, [held[t] for t in cols], cost_bps)
             out = _rows(path, index, start, version, nav)
-        new_from = next_session(max(last_date, end))
+        new_from = next_session(max(last_date, end), market.calendar)
         entry["versions"].append({"version": version + 1, "code_hash": code_hash,
                                   "from": f"{new_from:%Y-%m-%d}", "settings": settings})
         if out:

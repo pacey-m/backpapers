@@ -12,9 +12,9 @@ from engine.data import MarketData, make_market
 
 
 def synth_prices(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0,
-                 daily_returns: dict[str, float] | None = None) -> pd.DataFrame:
-    """Prices on real NYSE sessions. Random walk, or constant daily returns if given."""
-    idx = cal.sessions(start, end)
+                 daily_returns: dict[str, float] | None = None, calendar: str = cal.NYSE) -> pd.DataFrame:
+    """Prices on real sessions of ``calendar``. Random walk, or constant daily returns if given."""
+    idx = cal.sessions(start, end, calendar)
     if daily_returns is not None:
         r = np.column_stack([np.full(len(idx), daily_returns[t]) for t in tickers])
     else:
@@ -24,22 +24,26 @@ def synth_prices(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=
     return pd.DataFrame(100.0 * np.cumprod(1.0 + r, axis=0), index=idx, columns=list(tickers))
 
 
-def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, vol=0.0006, gap=0.004):
-    """Synthetic adjusted 1-minute bars on the real NYSE minute grid (early closes included).
+def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, vol=0.0006, gap=0.004,
+                  calendar: str = cal.NYSE):
+    """Synthetic adjusted 1-minute bars on the real minute grid (NYSE: early closes included;
+    crypto: every UTC day, 1,440 minutes, no overnight gap).
 
     Returns (IntradayData, daily closes = each session's last minute close).
     """
-    from engine import alpaca
+    from engine import alpaca, coinbase
     from engine.intraday import IntradayData
 
-    sessions = alpaca.session_times(start, end)
+    crypto = calendar == cal.CRYPTO
+    sessions = coinbase.session_times(start, end) if crypto else alpaca.session_times(start, end)
     idx, sid, starts, _ = IntradayData(sessions, {}, {}).grid()
     rng = np.random.default_rng(seed + 100)
     frames, closes = {}, {}
     for t in tickers:
         r = rng.normal(0.000003, vol, len(idx))
         jump = np.zeros(len(idx))
-        jump[starts[:-1]] = rng.normal(0.0, gap, len(sessions))          # overnight gap into the open
+        if not crypto:
+            jump[starts[:-1]] = rng.normal(0.0, gap, len(sessions))      # overnight gap into the open
         logp = np.log(100.0) + np.cumsum(r + jump)
         close = np.exp(logp)
         open_ = np.exp(logp - r)                                         # open = previous close * gap
@@ -48,27 +52,29 @@ def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed
         vol_ = rng.integers(100, 5000, len(idx)).astype(float)
         frames[t] = pd.DataFrame({"open": open_, "high": hi, "low": lo, "close": close, "volume": vol_}, index=idx)
         closes[t] = pd.Series(close[starts[1:] - 1], index=sessions.index)
-    return IntradayData.from_minutes(frames, sessions), pd.DataFrame(closes)
+    return IntradayData.from_minutes(frames, sessions, continuous=crypto), pd.DataFrame(closes)
 
 
 def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, rf=0.0,
                  daily_returns=None, factors=False, intraday=False) -> MarketData:
     """MarketData with synthetic prices; optional synthetic Fama-French factors.
 
+    Crypto pairs ("BTC-USD") get a market on the crypto calendar (every day).
     ``intraday=True`` adds synthetic minute data (synth_minutes); the daily closes
     are then each session's last minute close.
     """
+    calendar = cal.calendar_of(tickers)
     if intraday:
-        data, px = synth_minutes(tickers, start, end, seed)
-        return make_market(px, rf, None, data)
-    px = synth_prices(tickers, start, end, seed, daily_returns)
+        data, px = synth_minutes(tickers, start, end, seed, calendar=calendar)
+        return make_market(px, rf, None, data, calendar)
+    px = synth_prices(tickers, start, end, seed, daily_returns, calendar)
     ff = None
     if factors:
         rng = np.random.default_rng(seed + 1)
         cols = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "MOM"]
         ff = pd.DataFrame(rng.normal(0, 0.01, (len(px), 6)), index=px.index, columns=cols)
         ff["RF"] = rf
-    return make_market(px, rf, ff)
+    return make_market(px, rf, ff, calendar=calendar)
 
 
 def valid_meta(sid: str, instruments: list[str], rebalance: str = "M", status: str = "active",

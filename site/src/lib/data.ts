@@ -29,7 +29,12 @@ export interface Config {
   cluster_threshold: number;
   /** Sessions a period needs before its Sharpe / CAGR / vol are shown. Missing in older results. */
   oos_min_days?: number;
+  /** Crypto (24/7 calendar) settings. Missing in older results. */
+  crypto?: { cost_bps: number; borrow_spread_bps: number; days_per_year: number; benchmark_id: string; intraday_tickers: string[] };
 }
+
+/** "nyse" = exchange-listed (NYSE sessions); "crypto" = every UTC day. */
+export type Calendar = 'nyse' | 'crypto';
 
 /** decay.in_sample / decay.out_of_sample: one part of the backtest, split at the paper's publication. */
 export interface Period {
@@ -50,6 +55,8 @@ export interface IndexRow {
   asset_class: string[];
   instruments: string[];
   rebalance: 'D' | 'W' | 'M' | 'I';
+  /** Missing in older results (= "nyse"). */
+  calendar?: Calendar;
   summary: string;
   paper: { title: string; authors: string[]; year: number; journal: string | null; url: string } | null;
   backtest: { cagr: number | null; vol: number | null; sharpe: number | null; max_drawdown: number | null; total_return: number | null } | null;
@@ -113,6 +120,8 @@ export interface Detail {
   validation: { passed: boolean; checks: { name: string; passed: boolean; detail: string | null }[] } | null;
   backtest: {
     start: string; end: string; cost_bps: number | null;
+    /** Missing in older results (= "nyse", 252, index.benchmark_id). */
+    calendar?: Calendar; periods_per_year?: number; benchmark_id?: string | null;
     stats: Stats | null; benchmark_stats: Stats | null;
     equity: Series | null; drawdown: Series | null;
     annual_returns: { year: number; return: number | null; benchmark: number | null }[] | null;

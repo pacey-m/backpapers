@@ -5,7 +5,8 @@ Run after the US close (the GitHub Action does it at 22:30 UTC on weekdays)::
     .\\.venv\\Scripts\\python track.py
 
 Steps
-1. Update market data through the last completed NYSE session.
+1. Update market data through the last completed NYSE session (crypto: through the
+   last completed UTC day; a Monday run also appends Saturday and Sunday rows).
 2. Validate and backtest every strategy (report.run_library, as run.py does).
 3. For each strategy with meta.status "active" that passed:
    - not yet in ledger/registry.json -> register with live_start = last completed
@@ -67,7 +68,8 @@ def main(argv: list[str] | None = None) -> int:
     intraday_ids = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
     intraday = sorted(set(report.required_intraday_tickers(entries)) | set(ledger.held_tickers(ids=intraday_ids)))
     market = data.load_market(tickers, refresh=args.refresh, intraday_tickers=intraday)
-    print(f"last completed session: {market.end:%Y-%m-%d}")
+    print(f"last completed session: {market.end:%Y-%m-%d}"
+          + (f"; crypto day: {market.crypto.end:%Y-%m-%d}" if market.crypto is not None else ""))
     runs = report.run_library(entries, market)
     notes = track_runs(runs, market)
     print("\nledger:")

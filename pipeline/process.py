@@ -39,7 +39,8 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from engine import alpaca
+from engine import alpaca, coinbase
+from engine import calendar as cal
 from pipeline import coder, discover, extract, settings
 from pipeline.coder import safe_env
 from pipeline.fulltext import fetch_text
@@ -240,17 +241,25 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
             "from this paper")
     if ex.decision == "replicate" and meta.get("rebalance") == "I":
-        # Intraday: minute data is downloaded here, in the parent process that has the keys;
-        # the generated code is validated in child processes without them (cache only).
-        if alpaca.api_keys() is None:
-            rec.update(outcome="deferred", stage="data",
-                       reason="intraday strategy: waits until the Alpaca keys (APCA_API_KEY_ID / "
-                              "APCA_API_SECRET_KEY) are set")
-            return rec
-        failed = alpaca.prefetch(list(meta.get("instruments") or []))
-        if failed:
-            rec.update(outcome="error", stage="data", reason=f"Alpaca minute data download failed for {failed}")
-            return rec
+        # Intraday: minute data is downloaded here, in the parent process (Alpaca needs the keys;
+        # Coinbase crypto needs none but a first download takes ~35 minutes per coin), so the
+        # generated code is validated in child processes from the cache.
+        instruments = list(meta.get("instruments") or [])
+        if instruments and all(cal.is_crypto(t) for t in instruments):
+            failed = coinbase.prefetch(instruments)
+            if failed:
+                rec.update(outcome="error", stage="data", reason=f"Coinbase minute data download failed for {failed}")
+                return rec
+        else:
+            if alpaca.api_keys() is None:
+                rec.update(outcome="deferred", stage="data",
+                           reason="intraday strategy: waits until the Alpaca keys (APCA_API_KEY_ID / "
+                                  "APCA_API_SECRET_KEY) are set")
+                return rec
+            failed = alpaca.prefetch(instruments)
+            if failed:
+                rec.update(outcome="error", stage="data", reason=f"Alpaca minute data download failed for {failed}")
+                return rec
     work = paths.staging / sid
     if work.exists():
         shutil.rmtree(work)
@@ -291,17 +300,20 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 # after the batch
 # --------------------------------------------------------------------------- #
 def prefetch_library(paths: Paths, log: Log = print) -> None:
-    """Bring the minute-data cache up to date for every intraday strategy (needs the Alpaca keys).
+    """Bring the minute-data cache up to date for every intraday strategy (Alpaca needs the keys).
 
     run.py then runs without keys (child process) and reads the cache only.
     """
     from engine import loader, report
 
     tickers = report.required_intraday_tickers(loader.discover(paths.strategies))
-    if tickers and alpaca.api_keys() is not None:
-        failed = alpaca.prefetch(tickers)
-        if failed:
-            log(f"intraday data download failed for {failed}; run.py uses the cached data")
+    crypto = [t for t in tickers if cal.is_crypto(t)]
+    stocks = [t for t in tickers if not cal.is_crypto(t)]
+    failed = coinbase.prefetch(crypto) if crypto else []
+    if stocks and alpaca.api_keys() is not None:
+        failed += alpaca.prefetch(stocks)
+    if failed:
+        log(f"intraday data download failed for {failed}; run.py uses the cached data")
 
 
 def rebuild_results(paths: Paths, log: Log = print) -> bool:

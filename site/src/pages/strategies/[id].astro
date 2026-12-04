@@ -24,11 +24,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const d = loadDetail(row.id);
 const meta = d?.meta ?? null;
 const paper = meta?.paper ?? null;
-const benchRow = index.strategies.find((s) => s.id === index.benchmark_id);
+const bt = d?.backtest ?? null;
+// Crypto strategies are compared with bitcoin, everything else with the S&P 500.
+const benchId = bt?.benchmark_id ?? index.benchmark_id;
+const benchRow = index.strategies.find((s) => s.id === benchId);
 const benchName = benchRow?.name.replace(/\s*\(Benchmark\)\s*$/, '') ?? 'Benchmark';
 const isBench = row.is_benchmark;
 const notReplicable = row.status === 'not_replicable';
-const bt = d?.backtest ?? null;
+const isCrypto = (bt?.calendar ?? row.calendar) === 'crypto';
 const live = d?.live ?? null;
 // live.versions is missing in results written before it existed; render nothing then.
 const versions = Array.isArray(live?.versions) ? live.versions.filter(Boolean) : [];
@@ -207,6 +210,7 @@ const sections = [
             <div><dt>To</dt><dd>{bt.end}</dd></div>
             <div><dt>Trading cost</dt><dd>{num(bt.cost_bps, 1)} bps</dd></div>
             {!isBench && <div><dt>Benchmark</dt><dd>{benchName}</dd></div>}
+            {isCrypto && <div><dt>Calendar</dt><dd>24/7, every day (UTC)</dd></div>}
           </dl>
           {!isBench && isPeriod && (
             <p class="small">
@@ -251,7 +255,7 @@ const sections = [
     <section id="live">
       <h2>Live track record</h2>
       <p class="prose">
-        Once a strategy is registered, the engine appends one row per NYSE session to an append-only
+        Once a strategy is registered, the engine appends one row per {isCrypto ? 'day (crypto trades every day)' : 'NYSE session'} to an append-only
         ledger after each close, simulated forward from the holdings recorded the day before. A change
         to strategy.py or to its settings starts a new version at the next session; the new code is never
         credited with a session that has already closed. Rows already written are never recomputed or
@@ -433,7 +437,7 @@ const sections = [
           <dt>Confidence</dt><dd>{meta.replication.confidence}</dd>
           <dt>Free data</dt><dd>{meta.replication.free_data ? 'yes' : 'no'}</dd>
           <dt>Instruments</dt><dd>{meta.instruments.length > 0 && <><span class="mono">{meta.instruments.join(', ')}</span><br /></>}{meta.instrument_description ?? (meta.instruments.length ? '' : DASH)}</dd>
-          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? cfg?.default_cost_bps)} per unit traded{meta.cost_bps != null ? ' (strategy override)' : ' (library default)'}</dd></>}
+          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? bt?.cost_bps ?? (isCrypto ? cfg?.crypto?.cost_bps : cfg?.default_cost_bps))} per unit traded{meta.cost_bps != null ? ' (strategy override)' : isCrypto ? ' (crypto default)' : ' (library default)'}</dd></>}
           {paper && <><dt>Paper sample</dt><dd>{sampleText}</dd></>}
           {paper && <><dt>Citation checked</dt><dd>{paper.citation_verified ? 'yes' : 'not yet'}</dd></>}
           <dt>Added to library</dt><dd>{meta.added}</dd>

@@ -3,8 +3,9 @@
 Usage (from the repo root)::
 
     .\\.venv\\Scripts\\python run.py              # everything; writes results/
-    .\\.venv\\Scripts\\python run.py --only <id>  # DRY RUN: validate + backtest <id> (and the
-                                                # benchmark), print checks and stats, write nothing
+    .\\.venv\\Scripts\\python run.py --only <id>  # DRY RUN: validate + backtest <id> (and its
+                                                # benchmark: S&P 500, or bitcoin for crypto),
+                                                # print checks and stats, write nothing
     .\\.venv\\Scripts\\python run.py --refresh    # force re-download of all market data
 
 Exit code is 0 unless every strategy with code failed (or --only <id> failed).
@@ -32,12 +33,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.only not in {e.id for e in entries}:
             print(f"unknown strategy id {args.only!r}; folders: {', '.join(e.id for e in entries)}")
             return 2
-        entries = [e for e in entries if e.id in (args.only, config.BENCHMARK_ID)]
+        target = next(e for e in entries if e.id == args.only)
+        bench = config.CALENDARS[report.calendar_of_meta(target.meta)]["benchmark_id"]   # S&P 500 or bitcoin
+        entries = [e for e in entries if e.id in (args.only, bench)]
 
     market = data.load_market(report.required_tickers(entries), refresh=args.refresh,
                               intraday_tickers=report.required_intraday_tickers(entries))
     print(f"data: {market.prices.shape[1]} tickers, sessions {market.prices.index[0]:%Y-%m-%d}.."
           f"{market.end:%Y-%m-%d}; factors {'to ' + format(market.factors.index[-1], '%Y-%m-%d') if market.factors is not None else 'unavailable'}")
+    if market.crypto is not None:
+        print(f"crypto: {market.crypto.prices.shape[1]} pairs, every day {market.crypto.prices.index[0]:%Y-%m-%d}.."
+              f"{market.crypto.end:%Y-%m-%d}")
     runs = report.run_library(entries, market)
 
     if args.only:

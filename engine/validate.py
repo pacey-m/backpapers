@@ -19,9 +19,12 @@ reported as failed with a "skipped: ..." detail):
                      no dunder attribute tricks, no ``global`` statements. The same
                      rules apply to names brought in by ``from numpy/pandas import ...``.
 4. interface        module defines ``class Strategy(BaseStrategy)``; universe is a
-                     non-empty list of unique strings; rebalance in D/W/M/I and equal to
-                     meta.rebalance; lookback a positive int; intraday ("I"): bar,
-                     fields and decision_times valid (09:31-16:00, "close", "close-N")
+                     non-empty list of unique strings, all crypto pairs or none (one
+                     calendar); rebalance in D/W/M/I and equal to meta.rebalance;
+                     lookback a positive int; intraday ("I"): bar, fields and
+                     decision_times valid (stocks: 09:31-16:00 US Eastern; crypto: any
+                     UTC minute, pairs in config.CRYPTO_INTRADAY_TICKERS; or "close",
+                     "close-N")
 5. universe_matches_instruments   Strategy.universe == meta.instruments (as sets)
 6. data_coverage     every universe ticker has prices from the first warm-up row the
                      first decision needs, with no gaps after that (intraday: minute
@@ -69,7 +72,7 @@ import pandas as pd
 from engine import backtest as bt
 from engine import calendar as cal
 from engine import config
-from engine.data import MarketData, load_market
+from engine.data import MarketData, MarketError, load_market
 from engine.interface import BaseStrategy
 from engine.loader import StrategyEntry, load_entry, load_strategy_class
 
@@ -229,6 +232,11 @@ def check_interface(cls, meta: dict) -> dict:
         problems.append("universe must be a non-empty list of ticker strings")
     elif len(set(uni)) != len(uni):
         problems.append("universe has duplicate tickers")
+    else:
+        try:
+            cal.calendar_of(uni)
+        except ValueError as exc:
+            problems.append(str(exc))
     if cls.rebalance not in ("D", "W", "M", "I"):
         problems.append(f"rebalance must be 'D', 'W', 'M' or 'I', got {cls.rebalance!r}")
     elif meta and cls.rebalance != meta.get("rebalance"):
@@ -249,9 +257,19 @@ def check_interface(cls, meta: dict) -> dict:
 
 
 def intraday_interface_problems(cls) -> list[str]:
-    """Problems with an intraday strategy's ``bar``, ``fields`` and ``decision_times``."""
+    """Problems with an intraday strategy's ``bar``, ``fields`` and ``decision_times``.
+
+    Stocks and ETFs decide in regular hours (US Eastern); crypto pairs at any minute
+    of the UTC day, and only pairs with Coinbase minute history from before 2018.
+    """
     from engine.intraday import close_minus, parse_time
 
+    try:
+        crypto = all(isinstance(t, str) for t in cls.universe) and cal.calendar_of(cls.universe) == cal.CRYPTO
+    except (TypeError, ValueError):
+        crypto = False
+    if crypto:
+        return _crypto_intraday_problems(cls, close_minus, parse_time)
     problems = []
     if cls.bar not in config.INTRADAY_BARS:
         problems.append(f"bar must be one of {list(config.INTRADAY_BARS)}, got {cls.bar!r}")
@@ -275,6 +293,38 @@ def intraday_interface_problems(cls) -> list[str]:
             problems.append(f'decision time {t!r} is not "HH:MM", "close" or "close-N"')
         elif not 9 * 60 + 30 < mins <= 16 * 60:
             problems.append(f"decision time {t} is outside 09:31-16:00 (regular trading hours, US Eastern)")
+    return problems
+
+
+def _crypto_intraday_problems(cls, close_minus, parse_time) -> list[str]:
+    """intraday_interface_problems for a crypto universe (24/7, UTC times)."""
+    problems = []
+    if cls.bar not in config.INTRADAY_BARS:
+        problems.append(f"bar must be one of {list(config.INTRADAY_BARS)}, got {cls.bar!r}")
+    fields = cls.fields
+    if (not isinstance(fields, list) or not fields or len(set(fields)) != len(fields)
+            or any(f not in config.INTRADAY_FIELDS for f in fields)):
+        problems.append(f"fields must be a non-empty list of distinct {list(config.INTRADAY_FIELDS)}, got {fields!r}")
+    other = [t for t in cls.universe if t not in config.CRYPTO_INTRADAY_TICKERS]
+    if other:
+        problems.append(f"intraday crypto can only use {', '.join(config.CRYPTO_INTRADAY_TICKERS)} (Coinbase "
+                        f"1-minute history from {config.CRYPTO_INTRADAY_DATA_START}); not {other}")
+    times = cls.decision_times
+    if not isinstance(times, list) or not times:
+        return problems + ['decision_times must be a non-empty list of "HH:MM" (UTC), "close" or "close-N"']
+    for t in times:
+        if t == "close":
+            continue
+        before = close_minus(t)
+        if before is not None:
+            if not 1 <= before <= 1439:
+                problems.append(f"decision time {t}: N must be 1..1439 minutes before the close (24:00 UTC)")
+            continue
+        mins = parse_time(t) if isinstance(t, str) else None
+        if mins is None:
+            problems.append(f'decision time {t!r} is not "HH:MM" (UTC), "close" or "close-N"')
+        elif mins == 0:
+            problems.append('decision time 00:00 is the previous day\'s close: use "close"')
     return problems
 
 
@@ -455,6 +505,12 @@ def validate(entry: StrategyEntry, market: MarketData | None) -> tuple[dict, typ
         return {"passed": False, "checks": checks}, None
     if market is None:
         checks += [_skip(n, NO_MARKET) for n in RUNTIME_CHECKS[2:]]
+        return {"passed": False, "checks": checks}, None
+    try:
+        market = market.for_universe(cls.universe)   # crypto pairs run on the 24/7 calendar
+    except MarketError as exc:
+        checks.append(_check("data_coverage", False, str(exc)))
+        checks += [_skip(n, "data_coverage failed") for n in RUNTIME_CHECKS[3:]]
         return {"passed": False, "checks": checks}, None
     checks.append(check_data_coverage(cls, market))
     if checks[-1]["passed"]:

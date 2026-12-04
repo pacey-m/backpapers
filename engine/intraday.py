@@ -33,6 +33,15 @@ Timeline of a session (simulate)
 The backtest starts flat at the close of the last session before OOS_START (its
 "close" decision, if any, trades at the first reported open), so no return or
 cost before OOS_START is ever reported.
+
+Crypto (calendar "crypto", engine/coinbase.py)
+----------------------------------------------
+Sessions are UTC days, 00:00 to 24:00 UTC (1,440 minutes); times are UTC. The
+market never closes, so the data is ``continuous``: the next session's open
+follows the close one minute later, and a "close" decision (24:00 UTC) fills one
+minute into the next day (offset INTRADAY_EXEC_LAG_MIN), like any other decision.
+Borrowing (leverage and, on crypto, short positions) is charged once a day on
+the holdings at the day boundary.
 """
 from __future__ import annotations
 
@@ -62,22 +71,25 @@ class IntradayData:
     """Adjusted minute data for a set of tickers (see module docstring).
 
     Attributes:
-        sessions: index = session dates; columns ``open``, ``close`` (US Eastern,
-                  tz-naive) and ``minutes`` (session length).
-        raw:      per ticker, the raw minute bars (index = minute END time).
-        factors:  per ticker, per session: (price multiplier, volume divisor).
+        sessions:   index = session dates; columns ``open``, ``close`` (US Eastern for
+                    stocks, UTC for crypto; tz-naive) and ``minutes`` (session length).
+        raw:        per ticker, the raw minute bars (index = minute END time).
+        factors:    per ticker, per session: (price multiplier, volume divisor).
+        continuous: True for crypto (24/7: no overnight gap; see the module docstring).
     """
 
     sessions: pd.DataFrame
     raw: dict[str, pd.DataFrame]
     factors: dict[str, tuple[np.ndarray, np.ndarray]]
+    continuous: bool = False
     _cache: dict = field(default_factory=dict, repr=False)
 
     @classmethod
-    def from_minutes(cls, minutes: dict[str, pd.DataFrame], sessions: pd.DataFrame) -> "IntradayData":
+    def from_minutes(cls, minutes: dict[str, pd.DataFrame], sessions: pd.DataFrame,
+                     continuous: bool = False) -> "IntradayData":
         """Build from already adjusted minute bars (tests, synthetic data): all factors 1."""
         ones = (np.ones(len(sessions)), np.ones(len(sessions)))
-        return cls(sessions, dict(minutes), {t: ones for t in minutes})
+        return cls(sessions, dict(minutes), {t: ones for t in minutes}, continuous)
 
     # -- minute grid -------------------------------------------------------- #
     def grid(self) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray, np.ndarray]:
@@ -182,12 +194,26 @@ class IntradayData:
         return self._cache[key]
 
 
-def load(tickers: list[str], end: pd.Timestamp, fetch: alpaca.Fetch | None = None) -> IntradayData:
-    """Minute data for ``tickers`` through session ``end`` (downloads with keys, else cache only).
+def load(tickers: list[str], end: pd.Timestamp, fetch=None, calendar: str = cal.NYSE) -> IntradayData:
+    """Minute data for ``tickers`` through session ``end``.
 
+    NYSE: Alpaca (downloads with keys, else cache only). Crypto: Coinbase (no keys).
     A ticker that cannot be loaded is left out with a warning (strategies using it
-    fail data_coverage). Raises AlpacaError if none could be loaded.
+    fail data_coverage). Raises AlpacaError / CoinbaseError if none could be loaded.
     """
+    if calendar == cal.CRYPTO:
+        from engine import coinbase
+        sessions = coinbase.session_times(config.CRYPTO_INTRADAY_DATA_START, end)
+        raw, errors = {}, []
+        for t in sorted(set(tickers)):
+            try:
+                raw[t] = coinbase.load_symbol(t, end, fetch)
+            except Exception as exc:
+                log.warning("no intraday data for %s: %s", t, exc)
+                errors.append(f"{t}: {exc}")
+        if not raw:
+            raise coinbase.CoinbaseError("no crypto minute data could be loaded: " + "; ".join(errors)[:500])
+        return IntradayData.from_minutes(raw, sessions, continuous=True)
     if fetch is None:
         keys = alpaca.api_keys()
         fetch = alpaca.http_fetch(keys) if keys else None
@@ -316,7 +342,8 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     bars = data.bars(universe, strategy.bar, list(strategy.fields)) if strategy is not None else None
     lag = int(config.INTRADAY_EXEC_LAG_MIN)
     rf = market.rf.reindex(index).to_numpy(float)
-    spread = config.BORROW_SPREAD_BPS / 1e4 / config.TRADING_DAYS
+    spread = market.spec["borrow_spread_bps"] / 1e4 / market.periods_per_year
+    short_rate = market.spec["short_borrow_bps"] / 1e4 / market.periods_per_year
 
     h = np.asarray(h0, dtype=float).copy()
     if entry0 is None:
@@ -380,12 +407,15 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
             ps = int(sess_pos[r - 1])
             prev_close = g[first[ps] + int(n_min[ps])]
             cash = 1.0 - h.sum()
-            move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open",
-                 cash * (rf[r] + (spread if cash < 0 else 0.0)))
+            carry = cash * (rf[r] + (spread if cash < 0 else 0.0)) - short_rate * float(-h[h < 0].sum())
+            move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open", carry)
             if pending_open is not None:
-                execute(pending_open, 0)
+                if data.continuous:   # 24/7: a "close" order fills one minute into the next day
+                    exec_at[min(lag, n)] = pending_open
+                else:
+                    execute(pending_open, 0)
                 pending_open = None
-        events = sorted(set(offsets) | {min(k + lag, n) for k in offsets if k < n} | {n})
+        events = sorted(set(offsets) | {min(k + lag, n) for k in offsets if k < n} | set(exec_at) | {n})
         for k in events:
             if r > start:
                 move(prices[pos], prices[k], f"{o + pd.Timedelta(minutes=k):%Y-%m-%d %H:%M}")
@@ -443,7 +473,8 @@ def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_
         trades=pd.Series(p.trade[sl], index=dates, name="trade"),
         holdings=pd.DataFrame(p.holdings[sl], index=dates, columns=universe),
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
-        decisions=run.decisions, cost_bps=cost_bps)
+        decisions=run.decisions, cost_bps=cost_bps, calendar=market.calendar,
+        periods_per_year=market.periods_per_year)
 
 
 def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int, h0, cost_bps: float,
@@ -513,20 +544,25 @@ def first_decision(cls, market) -> pd.Timestamp | None:
 def coverage(cls, market) -> tuple[bool, str]:
     """data_coverage for an intraday strategy: (passed, detail)."""
     data = market.intraday
+    crypto = market.calendar == cal.CRYPTO
     if data is None:
-        return False, ("no intraday data loaded: set APCA_API_KEY_ID / APCA_API_SECRET_KEY "
+        return False, ("no crypto minute data could be downloaded from Coinbase" if crypto else
+                       "no intraday data loaded: set APCA_API_KEY_ID / APCA_API_SECRET_KEY "
                        "(README, 'Intraday data') so it can be downloaded")
     missing = [t for t in cls.universe if t not in data.raw]
     if missing:
-        return False, f"no intraday data could be downloaded for {missing} (check the tickers on Alpaca)"
+        where = (f"Coinbase (intraday crypto can use {', '.join(config.CRYPTO_INTRADAY_TICKERS)})"
+                 if crypto else "Alpaca")
+        return False, f"no intraday data could be downloaded for {missing} (check the tickers on {where})"
     t0 = first_decision(cls, market)
     if t0 is None:
         return False, f"intraday data does not cover the sessions around OOS_START ({config.OOS_START})"
     bars = data.bars(list(cls.universe), cls.bar, list(cls.fields))
     pos = int(bars.index.searchsorted(t0, side="right"))
     if pos < cls.lookback:
+        first = config.CRYPTO_INTRADAY_DATA_START if crypto else config.INTRADAY_DATA_START
         return False, (f"lookback {cls.lookback} {cls.bar} bars needs {cls.lookback - pos} more bars before "
-                       f"{bars.index[0]:%Y-%m-%d} (intraday data starts {config.INTRADAY_DATA_START})")
+                       f"{bars.index[0]:%Y-%m-%d} (intraday data starts {first})")
     window = bars.iloc[pos - cls.lookback: pos]
     sub = window if list(cls.fields) == ["close"] else window[cls.fields[0]]
     problems = []
@@ -536,7 +572,7 @@ def coverage(cls, market) -> tuple[bool, str]:
             problems.append(f"{t}: no intraday prices at {col[col.isna()].index[0]:%Y-%m-%d %H:%M}, "
                             "inside the first decision's lookback")
     _, _, starts, _ = data.grid()
-    lo = int(data.sessions.index.searchsorted(t0.normalize()))
+    lo = int(data.sessions.index.searchsorted(session_of(t0)))
     hi = data.last_session(list(cls.universe)) + 1
     for t in cls.universe:
         no_trades = np.isnan(data.filled(t)["open"][starts[:-1]][lo:hi])
@@ -570,8 +606,14 @@ def sample_calls(cls, market, k: int) -> list[tuple[pd.Timestamp, Callable[[], p
         if offs:
             times.append(o + pd.Timedelta(minutes=offs[j % len(offs)]))
     for t in times:
-        p = data.sessions.index.get_loc(t.normalize())
+        day = session_of(t)
+        p = data.sessions.index.get_loc(day)
         is_close = t >= data.sessions["close"].iloc[p]
-        ctx = dataclasses.replace(cal.context_at(market.cal, t.normalize()), time=t, is_close=bool(is_close))
+        ctx = dataclasses.replace(cal.context_at(market.cal, day), time=t, is_close=bool(is_close))
         out.append((t, (lambda t=t: _window(bars, t, int(cls.lookback))), ctx))
     return out
+
+
+def session_of(t: pd.Timestamp) -> pd.Timestamp:
+    """Session date of a decision time (a crypto "close" at 24:00 is 00:00 of the next calendar day)."""
+    return (pd.Timestamp(t) - pd.Timedelta(minutes=1)).normalize()

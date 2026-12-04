@@ -5,10 +5,10 @@ Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly
 Bitcoin", arXiv:2612.03609.
 
 Rules (meta.json "rules"):
-1. Universe: BTC-USD only. Use adjusted closes on the engine's NYSE session
-   calendar. A session-to-session return therefore spans weekends and
-   holidays: r_t = P_t / P_{t-1} - 1.
-2. Signal on decision date t: the edge e_t equals the latest session return r_t.
+1. Universe: BTC-USD only. Use daily closes on the engine's 24/7 crypto
+   calendar (every calendar day, a day closes at 24:00 UTC):
+   r_t = P_t / P_{t-1} - 1 is a one-day return.
+2. Signal on decision date t: the edge e_t equals the latest one-day return r_t.
 3. Threshold grid (in percent): 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4,
    5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30. For each threshold tau,
    the candidate position is p_s(tau) = +1 if e_s > tau, -1 if e_s < -tau, and
@@ -18,10 +18,10 @@ Rules (meta.json "rules"):
    and earns r_{s+2}. The candidate net return realised at session s+2 is
    (1 - 0.0005 * |p_s(tau) - p_{s-1}(tau)|) * (1 + p_s(tau) * r_{s+2}) - 1.
    Before the first decision the position is 0.
-5. Score on date t: use the last W = 252 candidate net returns that are fully
-   realised by t (end session at or before t). If fewer than 252 exist, use all
-   that exist. With n returns, ARC = exp((252/n) * sum(log(1+R))) - 1,
-   ASD = sqrt(252) * sample std of R (ddof = 1), and IR* = ARC / ASD.
+5. Score on date t: use the last W = 365 candidate net returns that are fully
+   realised by t (end session at or before t). If fewer than 365 exist, use all
+   that exist. With n returns, ARC = exp((365/n) * sum(log(1+R))) - 1,
+   ASD = sqrt(365) * sample std of R (ddof = 1), and IR* = ARC / ASD.
 6. Selection: a threshold is eligible only if n >= 24, ASD > 0, IR* is finite
    and ARC > 0. Pick the eligible threshold with the highest IR*; if two tie,
    pick the larger threshold. Cash has a score of 0 and wins if no threshold is
@@ -29,14 +29,14 @@ Rules (meta.json "rules"):
 7. Target weight on BTC-USD = p_t(tau*), which is +1, -1 or 0, using the
    selected threshold tau* and today's edge e_t. If cash is selected, the
    weight is 0. Uninvested capital stays in cash, which earns nothing.
-8. Recompute the selection and target every session (rebalance D).
+8. Recompute the selection and target every day (rebalance D).
 
 Implementation notes
 * All 21 candidate accounts are rebuilt from the price window on every call.
   The first row of the window has no return, so its candidate position is 0;
   the position before the first row is also 0.
-* With lookback = 300 rows there are 298 realised candidate returns, so the
-  last 252 never touch the window's start (results do not depend on the
+* With lookback = 400 rows there are 398 realised candidate returns, so the
+  last 365 never touch the window's start (results do not depend on the
   window length). On early dates with fewer rows, all available returns are
   used, and fewer than 24 means cash.
 * A candidate whose returns contain a non-finite value or a factor 1 + R <= 0
@@ -58,9 +58,9 @@ TICKER = "BTC-USD"
 GRID_PCT = [0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5,
             15, 17.5, 20, 22.5, 25, 27.5, 30]
 COST = 0.0005
-WINDOW = 252
+WINDOW = 365
 MIN_N = 24
-ANN = 252.0
+ANN = 365.0
 TIE_TOL = 1e-12
 
 
@@ -87,7 +87,7 @@ def _score(rets: np.ndarray) -> float | None:
 class Strategy(BaseStrategy):
     universe = [TICKER]
     rebalance = "D"
-    lookback = 300
+    lookback = 400
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
         px = prices[TICKER].to_numpy(dtype=float)

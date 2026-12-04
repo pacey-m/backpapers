@@ -75,6 +75,9 @@ ALLOW_AI_REPORTED_STATS = False
 # An instrument must have prices from this date (warm-up before OOS_START, with room
 # for a lookback of about one year). Checked right after extraction, before coding.
 TICKER_HISTORY_FROM = "2016-06-01"
+# Crypto pairs: Yahoo's history of most coins starts on this date (BTC-USD and LTC-USD go back to
+# 2014), which still leaves ~50 days of warm-up before OOS_START on the 24/7 calendar.
+CRYPTO_TICKER_HISTORY_FROM = "2017-11-09"
 
 # --------------------------------------------------------------------------- #
 # subprocess limits (generated code runs in a child process with a timeout)

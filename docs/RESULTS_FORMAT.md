@@ -8,6 +8,7 @@ General rules
 - Anything unknown or not computable is `null`, never `NaN`. Every file is valid strict JSON.
 - All performance figures are net of trading costs and start on the first NYSE session on or after `OOS_START` (2018-01-01), unless a field says otherwise.
 - Sharpe and Sortino are annualised (×√252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
+- **Crypto strategies** (every instrument a crypto pair such as `BTC-USD`) run on the 24/7 calendar: their series have one row per UTC day (weekends included, first day 2018-01-01), they are annualised with √365 and compared with bitcoin buy and hold (`config.crypto.benchmark_id`). `backtest.calendar` / `backtest.periods_per_year` say which applies. Where all strategies share one date axis (`returns.json`, `correlation.json`, `factors`), crypto returns are compounded into NYSE sessions first (Saturday and Sunday count toward Monday).
 - **In sample / out of sample** is split at the paper's publication: out of sample starts on 1 January of the year after `meta.paper.year` (`engine/metrics.py: publication_cutoff`). Benchmarks have no paper, so all of their data counts as out of sample. `OOS_START` is only the start of the reported backtest.
 
 ## `results/index.json`: library table (one row per strategy)
@@ -24,7 +25,10 @@ General rules
     "oos_start": "2018-01-01", "exec_lag": 1, "default_cost_bps": 5.0,
     "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": null,   // null: cash earns nothing; "^IRX": cash earns the T-bill rate
     "factor_model": "FF5+MOM", "factor_se": "Newey-West HAC, 5 lags", "cluster_threshold": 0.5,
-    "oos_min_days": 63               // sessions a period needs before its Sharpe / CAGR / vol are reported
+    "oos_min_days": 63,              // sessions a period needs before its Sharpe / CAGR / vol are reported
+    "crypto": {"cost_bps": 25.0, "borrow_spread_bps": 1000.0,   // crypto: cost per unit traded; borrow rate paid on leverage AND shorts
+               "days_per_year": 365, "benchmark_id": "btc-buy-hold",
+               "intraday_tickers": ["BTC-USD", "ETH-USD", "LTC-USD"]}   // pairs with Coinbase 1-minute data
   },
   "strategies": [
     {
@@ -39,6 +43,7 @@ General rules
       "asset_class": ["multi-asset"],
       "instruments": ["SPY", "EFA"],
       "rebalance": "M",                   // D, W, M, or I (intraday: decides at times of day on minute data)
+      "calendar": "nyse",                 // "nyse" (exchange-listed) or "crypto" (24/7, every UTC day); from meta.instruments
       "summary": "One sentence.",
       "paper": {"title": "...", "authors": ["..."], "year": 2012, "journal": "...", "url": "..."},  // null for benchmarks
       "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6},  // null if not run
@@ -71,6 +76,9 @@ General rules
     "start": "2018-01-02",
     "end": "2026-11-20",
     "cost_bps": 5.0,
+    "calendar": "nyse",                  // "crypto": one row per UTC day (start 2018-01-01)
+    "periods_per_year": 252,             // annualisation: 252 (nyse) or 365 (crypto)
+    "benchmark_id": "spy-buy-hold",      // what "benchmark" means below: spy-buy-hold, or btc-buy-hold for crypto
     "stats": {
       "total_return": 0.6, "cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "sortino": 0.6,
       "max_drawdown": -0.2, "max_drawdown_start": "2020-02-19", "max_drawdown_end": "2020-03-23",
@@ -153,14 +161,14 @@ Notes on the backtest series
                                           // yield / 100 / 252 (the first session is back-filled). The
                                           // backtest and the ledger accrue cash at this same rate
   "series": {"tsmom-moskowitz-2012": [0.001, null, "..."]}   // aligned to dates; null = no data
-}
+}                                         // dates are NYSE sessions; crypto series are compounded into them
 ```
 
 ## `results/correlation.json`: return correlations and clusters
 
 ```jsonc
 {
-  "method": "Pearson correlation of daily net returns since OOS start; average-linkage clustering on 1 - correlation, cut at 1 - threshold",
+  "method": "Pearson correlation of daily net returns since OOS start, on NYSE sessions (crypto returns compounded into them); average-linkage clustering on 1 - correlation, cut at 1 - threshold",
   "threshold": 0.5,
   "ids": ["..."],
   "names": ["..."],
@@ -173,7 +181,7 @@ Notes on the backtest series
 
 - `ledger/registry.json`: `{"<id>": {"live_start": "YYYY-MM-DD", "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD", "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": null}}]}}`
   - `code_hash`: sha256 of `strategy.py` with LF line endings, first 12 hex characters.
-  - `settings`: the engine settings besides the code that move live returns (`cost_bps` is the strategy's effective cost). Entries written before `settings` existed lack it and are compared on `code_hash` only.
+  - `settings`: the engine settings besides the code that move live returns (`cost_bps` is the strategy's effective cost). Entries written before `settings` existed lack it and are compared on `code_hash` only. Crypto strategies also record `"calendar": "crypto"` and `short_borrow_bps`, and their `borrow_spread_bps` is the crypto rate; their rows are UTC days, so a Monday run appends Saturday and Sunday too.
   - `from`: the first session the version is credited with. Version 1 has `from` = `live_start`.
 - `ledger/<id>.csv`: columns `date,version,ret,cost,nav,weights`, where `weights` is a JSON object of the post-trade holdings at that day's close (10 significant digits). **Rows are never edited or deleted.** `track.py` only appends sessions after the last row.
 
