@@ -27,7 +27,9 @@ def test_strategy_runs_on_synthetic_data(entry):
     else:
         mkt = synth_market(tickers=tuple(cls.universe), start="2015-01-02", end="2019-06-28", seed=11)
     res = bt.run_backtest(cls(), mkt)
-    assert res.returns.index[0] == pd.Timestamp("2018-01-02")
+    # first session on/after OOS_START: 2018-01-02 on NYSE, 2018-01-01 for crypto (every day)
+    assert res.returns.index[0] == mkt.prices.index[bt.first_oos_index(mkt.prices.index)]
+    assert res.returns.index[0] == pd.Timestamp("2018-01-01" if mkt.calendar == "crypto" else "2018-01-02")
     assert np.isfinite(res.returns).all()
     assert (res.holdings.abs().sum(axis=1) <= config.MAX_GROSS_LEVERAGE * 1.2).all()
 

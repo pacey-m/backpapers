@@ -5,9 +5,9 @@ Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly
 Bitcoin", arXiv:2612.03609.
 
 Rules (meta.json "rules"):
-1. Use daily BTC-USD closes taken on NYSE sessions only. Let
-   r_t = Close_t / Close_{t-1} - 1 be the return between consecutive NYSE
-   sessions; returns over weekends and holidays are folded into the next session.
+1. Use daily BTC-USD closes for every calendar day (the engine's 24/7 crypto
+   calendar; a day closes at 24:00 UTC). Let r_t = Close_t / Close_{t-1} - 1
+   be the one-day return.
 2. Threshold grid, in percent: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5,
    7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30 (21 bands).
 3. Raw reversal signal for band tau on session s: p_s(tau) = -1 if r_s > tau,
@@ -17,11 +17,11 @@ Rules (meta.json "rules"):
 5. The candidate's net return realized on session k is
    p_{k-2}(tau) * r_k - 0.001 * |p_{k-2}(tau) - p_{k-3}(tau)|.
 6. At each decision session t, build each band's candidate return series from
-   the most recent 252 completed rows (realized returns on sessions up to and
+   the most recent 365 completed rows (realized returns on sessions up to and
    including t). Flat rows count as rows.
 7. Score each band with IR* = ARC / ASD, where
-   ARC = exp((252 / n) * sum(log(1 + R))) - 1 and
-   ASD = sqrt(252) * sample standard deviation of R (ddof = 1).
+   ARC = exp((365 / n) * sum(log(1 + R))) - 1 and
+   ASD = sqrt(365) * sample standard deviation of R (ddof = 1).
 8. Cash has a score of 0. A band can replace cash only if its IR* is finite and
    strictly positive and its ARC is positive.
 9. Choose the band with the highest score. On a tie between positive scores,
@@ -38,7 +38,7 @@ Implementation notes
 * p for the first row (no return) is 0, which serves as the "initial previous
   position = 0" for the first candidate row's cost. Candidate rows start at
   the third return-bearing session (k >= 3 in row index), so every row uses a
-  real p_{k-2}. lookback = 300 leaves enough rows that the trailing 252-row
+  real p_{k-2}. lookback = 400 leaves enough rows that the trailing 365-row
   window never relies on that initial zero once history is long enough.
 * A band whose window contains a return with 1 + R <= 0, a zero/undefined
   standard deviation, or a non-finite ARC/IR* is treated as not qualifying.
@@ -60,10 +60,10 @@ TICKER = "BTC-USD"
 GRID_PCT = [0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0,
             10.0, 12.5, 15.0, 17.5, 20.0, 22.5, 25.0, 27.5, 30.0]
 TAUS = np.array(GRID_PCT) / 100.0
-WINDOW = 252
+WINDOW = 365
 MIN_ROWS = 24
 COST = 0.001
-ANN = 252.0
+ANN = 365.0
 TIE_TOL = 1e-12
 
 
@@ -76,7 +76,7 @@ def _signal(r: np.ndarray, tau: np.ndarray) -> np.ndarray:
 class Strategy(BaseStrategy):
     universe = [TICKER]
     rebalance = "D"
-    lookback = 300
+    lookback = 400
 
     def _choose_tau(self, r: np.ndarray) -> float | None:
         n_obs = len(r)

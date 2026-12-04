@@ -111,6 +111,26 @@ What the engine does:
 - Positions held at the close stay open overnight. `ctx.time`, `ctx.is_close`, `ctx.entry_date` (the fill time) and `ctx.entry_price` (the fill price) are available.
 - Results are still daily (close to close), so intraday and daily strategies are compared on the same footing.
 
+### Crypto strategies
+
+A strategy whose tickers are all crypto pairs (`BTC-USD`, `ETH-USD`, ...: names ending in `-USD`, the same on Yahoo and Coinbase) runs on the **24/7 crypto calendar**. Nothing else changes in the code you write:
+- Every UTC calendar day is a session that closes at 24:00 UTC, weekends included. `prices` has a row per day, `lookback` counts days, `ctx.is_week_end` is Sunday and `ctx.is_month_end` the last day of the month. Annualise with 365, not 252.
+- A universe is all crypto or no crypto (validation rejects a mix).
+- Daily closes come from Yahoo: BTC-USD and LTC-USD from 2014, most other large coins from 2017-11-09 (so a lookback of at most ~50 days for those).
+- Intraday (`"I"`) works for BTC-USD, ETH-USD and LTC-USD on Coinbase's free 1-minute candles (no keys). `decision_times` are UTC (`"HH:MM"` 00:01-23:59, `"close"` = 24:00 UTC, `"close-N"`), and a `"close"` decision fills one minute into the next day. The first download of a coin takes about 35 minutes; later runs fetch only new days.
+- Defaults: 25 bps per unit traded (`config.CRYPTO_COST_BPS`), and both leverage and short positions pay 10% a year (`config.CRYPTO_BORROW_SPREAD_BPS`). The benchmark is `btc-buy-hold`.
+
+```python
+class Strategy(BaseStrategy):              # weekly crypto momentum: hold the coin that rose most in 4 weeks
+    universe = ["BTC-USD", "ETH-USD", "LTC-USD"]
+    rebalance = "W"                        # every Sunday (24:00 UTC), filled at Monday's close
+    lookback = 29
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        past = prices.iloc[-1] / prices.iloc[-29] - 1.0   # 28 days
+        return {past.idxmax(): 1.0}
+```
+
 ## 3. Rules the validator enforces (`engine/validate.py`)
 
 | Check | What it requires |
@@ -118,7 +138,7 @@ What the engine does:
 | `meta_schema` | `meta.json` matches the schema and `meta.id` equals the folder name |
 | `imports` | Only `math`, `numpy`, `pandas`, `engine.interface`, `__future__`, `typing` and `dataclasses` are imported |
 | `forbidden_calls` | No `open`, `eval`, `exec`, `compile`, `__import__`, `input`, `getattr`/`setattr`, `print` or `globals`. No `os`, `sys`, `subprocess`, `requests`, `socket`, or introspection modules (`inspect`, `gc`, `types`, `traceback`, `weakref`, `operator`). No `np.random`, `pd.read_*`, `.to_csv`/`.to_string`/`dump`-style I/O, no `.now()`/`.today()`/`.utcnow()` and no `"now"`/`"today"` strings, no `pd.eval`/`.eval`/`.query`/`.format`, no frame, generator or traceback attributes (`f_back`, `gi_frame`, `tb_frame`, ...), no dunder attributes other than `__init__`, and no `global`. The same rules apply to names pulled in with `from numpy/pandas import ...`; `import *` is rejected |
-| `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings; `rebalance` is D/W/M and equals meta; `lookback` is a positive int |
+| `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings, all crypto pairs or none; `rebalance` is D/W/M/I and equals meta; `lookback` is a positive int; intraday settings are valid for the calendar |
 | `universe_matches_instruments` | `set(universe) == set(meta.instruments)` |
 | `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. An ETF that launched too late fails here |
 | `weights_sane` | On 24 real decision dates: a dict of finite floats, keys in `universe`, gross ≤ `MAX_GROSS_LEVERAGE` (2.0) |

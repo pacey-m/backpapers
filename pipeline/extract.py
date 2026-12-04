@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from engine import calendar as cal
 from engine import config
 from engine.loader import StrategyEntry
 from engine.validate import check_meta_schema
@@ -62,7 +63,10 @@ def system_prompt(today: date) -> str:
                 SCHEMA=json.dumps(_schema(), indent=1), EXAMPLE_META=example, TODAY=today.isoformat(),
                 OOS_START=config.OOS_START, DATA_START=config.DATA_START,
                 TICKER_FROM=settings.TICKER_HISTORY_FROM, MAX_GROSS=f"{config.MAX_GROSS_LEVERAGE:g}",
-                COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER))
+                COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
+                CRYPTO_FROM=settings.CRYPTO_TICKER_HISTORY_FROM, CRYPTO_COST_BPS=f"{config.CRYPTO_COST_BPS:g}",
+                CRYPTO_BORROW_PCT=f"{config.CRYPTO_BORROW_SPREAD_BPS / 100:g}",
+                CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS))
 
 
 def paper_header(cand: dict) -> str:
@@ -212,26 +216,38 @@ def semantic_problems(meta: dict) -> list[str]:
     """Checks the schema cannot express."""
     out = []
     if meta["status"] == "active":
-        if not meta.get("instruments"):
+        ins = meta.get("instruments") or []
+        if not ins:
             out.append("instruments is empty; an active strategy must list the Yahoo tickers it uses")
         if not (meta.get("replication") or {}).get("free_data", False):
             out.append("replication.free_data must be true for an active strategy")
+        try:
+            crypto = cal.calendar_of(ins) == cal.CRYPTO
+        except ValueError as exc:
+            out.append(f"instruments: {exc}")
+            crypto = False
+        if crypto and meta.get("rebalance") == "I":
+            other = [t for t in ins if t not in config.CRYPTO_INTRADAY_TICKERS]
+            if other:
+                out.append(f"intraday crypto has 1-minute data only for {', '.join(config.CRYPTO_INTRADAY_TICKERS)}; "
+                           f"not {other} (use daily rebalancing for other coins)")
     if not meta.get("rules"):
         out.append("rules is empty")
     return out
 
 
 def check_tickers(tickers: list[str]) -> list[str]:
-    """Each ticker downloads from Yahoo, has prices from TICKER_HISTORY_FROM and is still trading."""
+    """Each ticker downloads from Yahoo, has prices from TICKER_HISTORY_FROM (crypto pairs:
+    CRYPTO_TICKER_HISTORY_FROM) and is still trading."""
     import pandas as pd
 
-    from engine import calendar as cal
     from engine import data
 
     end = cal.last_completed_session()
-    need = pd.Timestamp(settings.TICKER_HISTORY_FROM)
     problems = []
     for t in tickers:
+        crypto = cal.is_crypto(t)
+        need_from = settings.CRYPTO_TICKER_HISTORY_FROM if crypto else settings.TICKER_HISTORY_FROM
         try:
             s = data.load_close(t, end).dropna()
         except Exception as exc:
@@ -239,9 +255,9 @@ def check_tickers(tickers: list[str]) -> list[str]:
             continue
         if s.empty:
             problems.append(f"{t}: no prices on Yahoo Finance")
-        elif s.index[0] > need:
-            problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but they are needed from "
-                            f"{settings.TICKER_HISTORY_FROM}; use an older proxy")
+        elif s.index[0] > pd.Timestamp(need_from):
+            problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but they are needed from {need_from}; "
+                            + ("use a coin with older history" if crypto else "use an older proxy"))
         elif (end - s.index[-1]).days > 15:
             problems.append(f"{t}: last price {s.index[-1]:%Y-%m-%d}; it seems delisted, use a live ticker")
     return problems

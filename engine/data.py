@@ -24,8 +24,17 @@ closes indexed by date. :func:`yahoo_close` is the default. Tests pass a
 synthetic provider, or skip this module and build :class:`MarketData`
 directly with :func:`make_market`.
 
-Intraday strategies additionally get Alpaca 1-minute bars (engine/alpaca.py,
-engine/intraday.py) through ``load_market(..., intraday_tickers=...)``.
+Intraday strategies additionally get 1-minute bars (Alpaca for US stocks and
+ETFs, engine/alpaca.py; Coinbase for crypto, engine/coinbase.py; both turned into
+bars by engine/intraday.py) through ``load_market(..., intraday_tickers=...)``.
+
+Two calendars
+-------------
+Crypto pairs ("BTC-USD", see calendar.is_crypto) trade every day, so they get
+their own :class:`MarketData` on the crypto calendar (every UTC day), attached
+to the NYSE one as ``market.crypto``. ``market.for_universe(universe)`` returns
+the one a strategy runs on. Yahoo's daily crypto bars are UTC days, so the
+close of day D is the price at 24:00 UTC.
 """
 from __future__ import annotations
 
@@ -51,21 +60,27 @@ _FETCHED_THIS_PROCESS: set[str] = set()
 
 
 # --------------------------------------------------------------------------- #
-# MarketData: everything the backtest needs, aligned on NYSE sessions
+# MarketData: everything the backtest needs, aligned on one calendar's sessions
 # --------------------------------------------------------------------------- #
+class MarketError(ValueError):
+    """The market data a strategy needs is not loaded (e.g. no crypto market), or its universe mixes calendars."""
+
+
 @dataclass
 class MarketData:
-    """Aligned market data for one run.
+    """Aligned market data for one run, on one calendar.
 
     Attributes:
-        prices:   adjusted closes, index = NYSE sessions from DATA_START to
-                  ``end``, one column per ticker; NaN before a ticker's inception.
-        rf:       daily simple T-bill return per session (same index).
+        prices:   adjusted closes, index = sessions from DATA_START to ``end``,
+                  one column per ticker; NaN before a ticker's inception.
+        rf:       daily simple cash return per session (same index; zero by default).
         cal:      calendar_frame for the same sessions (Context flags).
         end:      last completed session (last row of ``prices``).
         factors:  daily Fama-French factors (fractions) or None if unavailable.
         intraday: minute data for intraday strategies (engine.intraday.IntradayData)
                   or None when no intraday strategy needs it or it could not be loaded.
+        calendar: "nyse" or "crypto" (config.CALENDARS).
+        crypto:   the crypto-calendar MarketData loaded alongside an NYSE one (or None).
     """
 
     prices: pd.DataFrame
@@ -74,25 +89,51 @@ class MarketData:
     end: pd.Timestamp
     factors: pd.DataFrame | None = None
     intraday: object | None = None
+    calendar: str = "nyse"
+    crypto: "MarketData | None" = None
+
+    @property
+    def spec(self) -> dict:
+        """This calendar's settings (config.CALENDARS): periods_per_year, cost_bps, borrow rates, benchmark_id."""
+        return config.CALENDARS[self.calendar]
+
+    @property
+    def periods_per_year(self) -> int:
+        return int(self.spec["periods_per_year"])
+
+    def for_universe(self, universe) -> "MarketData":
+        """The market a strategy trading ``universe`` runs on: this one or its crypto companion.
+
+        Raises MarketError if the universe mixes calendars or that market was not loaded.
+        """
+        try:
+            name = cal.calendar_of(universe)
+        except ValueError as exc:
+            raise MarketError(str(exc)) from exc
+        if name == self.calendar:
+            return self
+        if name == cal.CRYPTO and self.crypto is not None:
+            return self.crypto
+        raise MarketError(f"no {name} market data was loaded for {list(universe)}")
 
 
-def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0,
-                factors: pd.DataFrame | None = None, intraday=None) -> MarketData:
+def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.DataFrame | None = None,
+                intraday=None, calendar: str = cal.NYSE, crypto: MarketData | None = None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
-    ``prices`` must be indexed by NYSE sessions. ``rf`` may be a scalar daily rate.
+    ``prices`` must be indexed by sessions of ``calendar``. ``rf`` may be a scalar daily rate.
     """
     prices = prices.sort_index()
     idx = pd.DatetimeIndex(prices.index)
     if isinstance(rf, (int, float)):
         rf = pd.Series(float(rf), index=idx)
     rf = rf.reindex(idx).ffill().bfill().fillna(0.0)
-    frame = cal.calendar_frame(idx[0], idx[-1])
+    frame = cal.calendar_frame(idx[0], idx[-1], calendar)
     missing = idx.difference(frame.index)
     if len(missing):
-        raise ValueError(f"price index has non-NYSE dates, e.g. {missing[0].date()}")
+        raise ValueError(f"price index has dates that are not {calendar} sessions, e.g. {missing[0].date()}")
     return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
-                      intraday=intraday)
+                      intraday=intraday, calendar=calendar, crypto=crypto)
 
 
 # --------------------------------------------------------------------------- #
@@ -164,17 +205,18 @@ def load_close(ticker: str, end: pd.Timestamp, provider: PriceProvider = yahoo_c
 
 
 def load_risk_free(sessions: pd.DatetimeIndex, provider: PriceProvider = yahoo_close,
-                   refresh: bool = False) -> pd.Series:
+                   refresh: bool = False, periods_per_year: int = config.TRADING_DAYS) -> pd.Series:
     """Daily simple return earned by cash on session d (close d-1 to close d).
 
-    Zero when config.RISK_FREE_TICKER is None (the default). Otherwise it is the ^IRX yield known at the *previous* session's close, / 100 / 252
+    Zero when config.RISK_FREE_TICKER is None (the default). Otherwise it is the
+    ^IRX yield known at the *previous* session's close, / 100 / periods_per_year
     (forward-filled), so cash never accrues at a yield published only at d's
     close. The first session uses its own yield (there is no earlier one).
     """
     if config.RISK_FREE_TICKER is None:   # cash earns nothing (the default, see config)
         return pd.Series(0.0, index=sessions, name="rf")
     irx = load_close(config.RISK_FREE_TICKER, sessions[-1], provider, refresh)
-    daily = irx / 100.0 / config.TRADING_DAYS
+    daily = irx / 100.0 / periods_per_year
     on_session = daily.reindex(daily.index.union(sessions)).ffill().reindex(sessions)
     return on_session.shift(1).bfill().rename("rf")
 
@@ -244,33 +286,13 @@ def load_factors(refresh: bool = False) -> pd.DataFrame | None:
 # --------------------------------------------------------------------------- #
 # Everything at once
 # --------------------------------------------------------------------------- #
-def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
-                provider: PriceProvider = yahoo_close, refresh: bool = False,
-                with_factors: bool = True, intraday_tickers: list[str] | None = None) -> MarketData:
-    """Download/cache all tickers and return MarketData through the last completed session.
+def _price_frame(tickers: list[str], idx: pd.DatetimeIndex, provider: PriceProvider,
+                 refresh: bool) -> tuple[pd.DataFrame, list[str]]:
+    """Closes for ``tickers`` aligned on ``idx`` (one calendar's sessions). Returns (prices, failed tickers).
 
-    ``intraday_tickers`` (the universes of intraday strategies) also get Alpaca
-    minute data (engine/intraday.py). If that fails, ``intraday`` is None with a
-    warning and only the intraday strategies fail (data_coverage).
-
-    Prices are aligned on NYSE sessions from DATA_START. A small gap (a missing
-    Yahoo row inside a ticker's history) is forward-filled for up to 5 sessions;
-    rows before a ticker's first price stay NaN so validation can flag them.
-
-    Nothing is forward-filled past a ticker's last real price. If Yahoo has not
-    yet published the latest close for some ticker (lag of <= 10 sessions), the
-    whole market is cut back to the last session every such ticker has, so the
-    ledger never records a fake 0% day; the next run catches up. A ticker more
-    than 10 sessions stale is treated as dead: it keeps NaNs at the end and
-    validation (data_coverage) fails the strategies that use it.
-
-    A ticker that cannot be downloaded and has no cache (a typo, a delisted
-    fund) is left out of ``prices`` with a warning, so only the strategies that
-    use it fail (data_coverage: "no price data was downloaded"). Only the
-    risk-free ticker, or every ticker failing, raises.
+    The rules of :func:`load_market` (gap filling, stale tickers, common end) apply.
     """
-    end = cal.last_completed_session(now_utc)
-    idx = cal.sessions(config.DATA_START, end)
+    end = idx[-1]
     cols, last_dates, failed = {}, {}, []
     for t in sorted(set(tickers)):
         try:
@@ -285,22 +307,71 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
             filled[filled.index > last] = np.nan
             last_dates[t] = last
         cols[t] = filled
-    if failed and not cols:
-        raise RuntimeError(f"no price data could be loaded for any ticker ({', '.join(failed)})")
-    alive ={t: d for t, d in last_dates.items() if d >= idx[max(0, len(idx) - 11)]}
+    alive = {t: d for t, d in last_dates.items() if d >= idx[max(0, len(idx) - 11)]}
     common_end = min(alive.values()) if alive else end
     if common_end < end:
         lagging = sorted(t for t, d in alive.items() if d < end)
         log.warning("latest close missing for %s; using data through %s", lagging, f"{common_end:%Y-%m-%d}")
         idx = idx[idx <= common_end]
-    prices = pd.DataFrame(cols).reindex(idx)
-    rf = load_risk_free(idx, provider, refresh)
+    return pd.DataFrame(cols, index=idx).reindex(idx), failed
+
+
+def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
+                provider: PriceProvider = yahoo_close, refresh: bool = False,
+                with_factors: bool = True, intraday_tickers: list[str] | None = None) -> MarketData:
+    """Download/cache all tickers and return MarketData through the last completed session.
+
+    The result is on the NYSE calendar. Crypto pairs (calendar.is_crypto) go into
+    a second MarketData on the crypto calendar (every UTC day, through the last
+    completed UTC day), returned as ``.crypto`` (None if there are none).
+
+    ``intraday_tickers`` (the universes of intraday strategies) also get minute
+    data (engine/intraday.py: Alpaca for stocks and ETFs, Coinbase for crypto).
+    If that fails, ``intraday`` is None with a warning and only the intraday
+    strategies fail (data_coverage).
+
+    Prices are aligned on sessions from DATA_START. A small gap (a missing Yahoo
+    row inside a ticker's history) is forward-filled for up to 5 sessions; rows
+    before a ticker's first price stay NaN so validation can flag them.
+
+    Nothing is forward-filled past a ticker's last real price. If Yahoo has not
+    yet published the latest close for some ticker (lag of <= 10 sessions), the
+    whole market is cut back to the last session every such ticker has, so the
+    ledger never records a fake 0% day; the next run catches up. A ticker more
+    than 10 sessions stale is treated as dead: it keeps NaNs at the end and
+    validation (data_coverage) fails the strategies that use it.
+
+    A ticker that cannot be downloaded and has no cache (a typo, a delisted
+    fund) is left out of ``prices`` with a warning, so only the strategies that
+    use it fail (data_coverage: "no price data was downloaded"). Only the
+    risk-free ticker, or every ticker failing, raises.
+    """
+    groups: dict[str, list[str]] = {cal.NYSE: [], cal.CRYPTO: []}
+    for t in sorted(set(tickers) | set(intraday_tickers or [])):
+        groups[cal.CRYPTO if cal.is_crypto(t) else cal.NYSE].append(t)
     factors = load_factors(refresh) if with_factors else None
-    intraday = None
-    if intraday_tickers:
-        from engine import intraday as intra   # only intraday strategies need it
-        try:
-            intraday = intra.load(list(intraday_tickers), idx[-1])
-        except Exception as exc:
-            log.warning("intraday data unavailable: %s", exc)
-    return make_market(prices, rf, factors, intraday)
+    markets: dict[str, MarketData] = {}
+    failed_all: list[str] = []
+    for name in (cal.NYSE, cal.CRYPTO):
+        if name == cal.CRYPTO and not groups[name]:
+            continue
+        end = cal.last_completed_session(now_utc, name)
+        idx = cal.sessions(config.DATA_START, end, name)
+        prices, failed = _price_frame(groups[name], idx, provider, refresh)
+        failed_all += failed
+        periods = int(config.CALENDARS[name]["periods_per_year"])
+        rf = load_risk_free(prices.index, provider, refresh, periods)
+        intraday = None
+        wanted = [t for t in (intraday_tickers or []) if (cal.is_crypto(t) == (name == cal.CRYPTO))]
+        if wanted:
+            from engine import intraday as intra   # only intraday strategies need it
+            try:
+                intraday = intra.load(sorted(set(wanted)), prices.index[-1], calendar=name)
+            except Exception as exc:
+                log.warning("intraday data unavailable (%s): %s", name, exc)
+        markets[name] = make_market(prices, rf, factors, intraday, name)
+    if failed_all and all(m.prices.shape[1] == 0 for m in markets.values()):
+        raise RuntimeError(f"no price data could be loaded for any ticker ({', '.join(failed_all)})")
+    nyse = markets[cal.NYSE]
+    nyse.crypto = markets.get(cal.CRYPTO)
+    return nyse

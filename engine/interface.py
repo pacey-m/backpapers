@@ -54,6 +54,23 @@ Intraday strategies (rebalance "I"; US stocks and ETFs, regular hours)
 * Positions held at the close are carried overnight (no forced exit); return
   ``{}`` at a late decision time to be flat overnight.
 
+Crypto (a universe of crypto pairs such as "BTC-USD", "ETH-USD")
+------------------------------------------------------------------
+* Crypto trades every day, so a crypto strategy runs on the 24/7 calendar:
+  every UTC calendar day is a session that closes at 24:00 UTC, weekends
+  included. ``prices`` has one row per day, ``lookback`` counts days, and the
+  ``ctx`` flags follow calendar days (``is_week_end`` = Sunday, ``is_month_end``
+  = the last day of the month). Annualise with 365 days, not 252.
+* A universe is either all crypto pairs or none: no mixing with stocks or ETFs.
+* Daily closes come from Yahoo (BTC-USD and LTC-USD from 2014; most large coins
+  only from 2017-11-09, which allows a lookback of up to ~50 days).
+* Intraday crypto (rebalance "I"): Coinbase 1-minute bars for BTC-USD, ETH-USD
+  and LTC-USD only; ``decision_times`` are UTC clock times "HH:MM" from 00:01
+  to 23:59, "close" (24:00 UTC) or "close-N". The market never closes, so a
+  "close" decision fills one minute into the next day, like any other decision.
+* Trading costs 25 bps per unit traded by default, and both leverage and short
+  positions pay a borrow rate of 10% a year (crypto borrowing is expensive).
+
 Rules (checked by engine/validate.py)
 -------------------------------------
 * Import only ``__future__``, ``dataclasses``, ``engine.interface``, ``math``,
@@ -77,8 +94,9 @@ Rebalance = Literal["D", "W", "M", "I"]
 class Context:
     """Facts about the decision date t, all knowable at the time of the decision.
 
-    Calendar: the NYSE schedule is published in advance, so knowing how many
-    sessions are left in the month is not look-ahead.
+    Calendar: the NYSE schedule is published in advance (and the crypto calendar
+    is every day), so knowing how many sessions are left in the month is not
+    look-ahead.
 
     Positions: what the strategy holds at the decision (the close of t for a
     daily strategy), after any trade that executed by then (an order still
@@ -91,15 +109,15 @@ class Context:
     change since entry.
     """
 
-    date: pd.Timestamp           # decision date t (a NYSE session)
-    session_of_month: int        # 1 = first NYSE session of t's month
+    date: pd.Timestamp           # decision date t (a NYSE session; for crypto, a UTC day)
+    session_of_month: int        # 1 = first session of t's month
     sessions_left_in_month: int  # sessions after t in the same month; 0 = t is the last
-    is_month_end: bool           # t is the last NYSE session of its month
-    is_week_end: bool            # t is the last NYSE session of its week
+    is_month_end: bool           # t is the last session of its month
+    is_week_end: bool            # t is the last session of its week (crypto: Sunday)
     holdings: Mapping[str, float] = field(default_factory=dict)            # {ticker: weight of NAV}
     entry_date: Mapping[str, pd.Timestamp] = field(default_factory=dict)   # {ticker: when it was opened}
     entry_price: Mapping[str, float] = field(default_factory=dict)         # {ticker: adjusted price then}
-    time: pd.Timestamp | None = None   # intraday strategies: the decision time (US Eastern); else None
+    time: pd.Timestamp | None = None   # intraday strategies: the decision time (US Eastern; crypto UTC); else None
     is_close: bool = True              # intraday: True at the "close" decision; daily: always True
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:

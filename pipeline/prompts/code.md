@@ -35,6 +35,10 @@ Read the "Intraday strategies" part of the contract above. In short:
 - Warm-up data starts at {{DATA_START}}. Set `lookback` large enough for the longest signal (a 252-session return needs 253 rows, so use about 300) but no larger than about 700.
 - To use month-end prices, take the last close of each calendar month in the window, for example `prices.groupby(prices.index.to_period("M")).last()`. The decision date's close is then the latest "month-end" row.
 
+# Crypto strategies (`meta.instruments` are pairs such as "BTC-USD")
+
+Read the "Crypto" part of the contract above. In short: every UTC calendar day is a session (weekends included), so `prices` has a row per day, `lookback` counts days, `ctx.is_week_end` is Sunday and anything annualised uses 365, not 252. Intraday crypto decides at UTC clock times (`"HH:MM"` from 00:01 to 23:59, `"close"` = 24:00 UTC, `"close-N"`); there is no overnight gap, and a `"close"` decision fills one minute into the next day.
+
 # Rules the validator enforces
 
 {{VALIDATOR_RULES}}

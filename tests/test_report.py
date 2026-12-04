@@ -17,12 +17,12 @@ from helpers import strategy_code, synth_prices, valid_meta, write_strategy
 
 INDEX_KEYS = {"generated_at", "oos_start", "data_start", "data_end", "n_trials", "benchmark_id", "config", "strategies"}
 ROW_KEYS = {"id", "name", "status", "status_reason", "origin", "verified", "is_benchmark", "category",
-            "asset_class", "instruments", "rebalance", "summary", "paper", "backtest", "live", "decay",
+            "asset_class", "instruments", "rebalance", "calendar", "summary", "paper", "backtest", "live", "decay",
             "deflated_sharpe", "turnover", "breakeven_bps", "cluster"}
 DETAIL_KEYS = {"id", "meta", "code", "code_hash", "status", "error", "validation", "backtest", "live",
                "decay", "factors", "current_weights"}
-BACKTEST_KEYS = {"start", "end", "cost_bps", "stats", "benchmark_stats", "equity", "drawdown",
-                 "annual_returns", "monthly_returns"}
+BACKTEST_KEYS = {"start", "end", "cost_bps", "calendar", "periods_per_year", "benchmark_id", "stats",
+                 "benchmark_stats", "equity", "drawdown", "annual_returns", "monthly_returns"}
 DECAY_KEYS = {"paper_sharpe", "paper_sample_end", "publication_year", "oos_start", "oos_sharpe", "in_sample",
               "out_of_sample", "post_sample_start", "post_sample_sharpe", "delta", "ratio"}
 PERIOD_KEYS = {"start", "end", "days", "total_return", "cagr", "vol", "sharpe", "max_drawdown",

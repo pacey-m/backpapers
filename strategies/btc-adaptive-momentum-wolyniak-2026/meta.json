@@ -13,19 +13,19 @@
   "instruments": [
     "BTC-USD"
   ],
-  "instrument_description": "Bitcoin spot price in US dollars (Yahoo BTC-USD), traded long, short or flat, sampled on NYSE sessions.",
+  "instrument_description": "Bitcoin spot price in US dollars (Yahoo BTC-USD, daily closes at 24:00 UTC, every calendar day), traded long, short or flat.",
   "rebalance": "D",
   "summary": "Go long (short) Bitcoin after a latest return larger (smaller) than a threshold, where the threshold is picked each day from a fixed grid by the best trailing one-year information ratio, and cash is held when no threshold has a positive score.",
   "rationale": "Large short-horizon moves in Bitcoin may continue for a while, for example when news is absorbed gradually or when trend-following and liquidation flows push prices further. A no-trade band keeps the rule out of small, noisy moves, and choosing the band from recent risk-adjusted results lets the rule adapt to changing volatility. The rule steps aside entirely when no band has recently paid off after costs.\n\nIn the paper this rule is an active control for frozen forecasting models on hourly Bitcoin, and it lost money net of costs over 2018-2025. It is tested here as an independent short-horizon momentum idea on daily data.",
   "rules": [
-    "Universe: BTC-USD only. Use adjusted closes on the engine's NYSE session calendar. A session-to-session return therefore spans weekends and holidays: r_t = P_t / P_{t-1} - 1.",
-    "Signal on decision date t: the edge e_t equals the latest session return r_t.",
+    "Universe: BTC-USD only. Use daily closes on the engine's 24/7 crypto calendar (every calendar day, a day closes at 24:00 UTC): r_t = P_t / P_{t-1} - 1 is a one-day return.",
+    "Signal on decision date t: the edge e_t equals the latest one-day return r_t.",
     "Threshold grid (in percent): 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30. For each threshold tau, the candidate position is p_s(tau) = +1 if e_s > tau, -1 if e_s < -tau, and 0 otherwise.",
     "Candidate account for each tau, with timing that mirrors the engine: a position decided at the close of session s is filled at the close of s+1 and earns r_{s+2}. The candidate net return realised at session s+2 is (1 - 0.0005 * |p_s(tau) - p_{s-1}(tau)|) * (1 + p_s(tau) * r_{s+2}) - 1. Before the first decision the position is 0.",
-    "Score on date t: use the last W = 252 candidate net returns that are fully realised by t, meaning their end session is at or before t. If fewer than 252 exist, use all that exist. With n returns, compute ARC = exp((252/n) * sum(log(1+R))) - 1, ASD = sqrt(252) * sample std of R (ddof = 1), and IR* = ARC / ASD.",
+    "Score on date t: use the last W = 365 candidate net returns that are fully realised by t, meaning their end session is at or before t. If fewer than 365 exist, use all that exist. With n returns, compute ARC = exp((365/n) * sum(log(1+R))) - 1, ASD = sqrt(365) * sample std of R (ddof = 1), and IR* = ARC / ASD.",
     "Selection: a threshold is eligible only if n >= 24, ASD > 0, IR* is finite and ARC > 0. Pick the eligible threshold with the highest IR*; if two tie, pick the larger threshold. Cash has a score of 0 and wins if no threshold is eligible or no IR* is above 0.",
     "Target weight on BTC-USD = p_t(tau*), which is +1, -1 or 0, using the selected threshold tau* and today's edge e_t. If cash is selected, the weight is 0. Any capital not invested stays in cash, which earns nothing.",
-    "Recompute the selection and target every session (rebalance D)."
+    "Recompute the selection and target every day (rebalance D)."
   ],
   "paper": {
     "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
@@ -55,14 +55,15 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Daily closes on NYSE sessions instead of hourly Bitstamp bars executed at one-minute-delayed opens; the signal is the last daily (multi-day across weekends) return rather than the last hourly return.",
+      "Daily closes (every calendar day, 24:00 UTC) instead of hourly Bitstamp bars executed at one-minute-delayed opens; the signal is the last one-day return rather than the last hourly return.",
       "Yahoo BTC-USD composite price instead of Bitstamp BTC/USD.",
-      "Execution follows the engine (next session close), so candidate accounts earn the return two sessions after the signal.",
-      "Threshold-scoring window is 252 sessions (about one year) instead of 8,760 hourly rows, and the annualisation factor is 252 instead of 8,765.82.",
-      "Candidate accounts and the engine charge 5 bps per unit of exposure change instead of the paper's 10 bps.",
+      "Execution follows the engine (next day's close), so candidate accounts earn the return two days after the signal.",
+      "Threshold-scoring window is 365 days (one year) instead of 8,760 hourly rows, and the annualisation factor is 365 instead of 8,765.82.",
+      "Candidate accounts charge 5 bps per unit of exposure change instead of the paper's 10 bps; the engine charges its crypto default of 25 bps per unit traded.",
       "The same percentage threshold grid as in the paper is kept, although it was designed for hourly returns.",
       "No 2017 calibration history from the paper is used; candidate histories start from the engine's own price window (BTC-USD from 2015).",
-      "The paper's context-coverage eligibility checks and its terminal liquidation are omitted."
+      "The paper's context-coverage eligibility checks and its terminal liquidation are omitted.",
+      "Short positions pay the engine's crypto borrow rate (10% a year); the paper charges no borrow or funding cost."
     ],
     "data_needed": [
       "Daily adjusted closes for BTC-USD from Yahoo Finance"

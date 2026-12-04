@@ -29,6 +29,12 @@ Definitions (they are also shown on the site's Methodology page)
                     the trials' daily Sharpe ratios, g = Euler-Mascheroni. null if N < 2.
 * beta / correlation_to_benchmark: on overlapping daily excess returns.
 Anything not computable (too few points, zero variance, NaN, inf) is None.
+
+252 above is the number of sessions a year, P. Crypto strategies trade every day,
+so their stats use P = 365 (config.CRYPTO_DAYS_PER_YEAR) wherever 252 appears
+(the ``periods`` argument). PSR / deflated Sharpe compare daily Sharpe ratios of
+all trials, so :func:`daily_sharpe` reports them per NYSE session (a crypto daily
+Sharpe is scaled by sqrt(365 / 252)).
 """
 from __future__ import annotations
 
@@ -100,18 +106,18 @@ def max_drawdown(returns: pd.Series) -> tuple[float | None, str | None, str | No
     return float(dd.loc[trough]), f"{peak:%Y-%m-%d}", f"{trough:%Y-%m-%d}"
 
 
-def sharpe(excess: pd.Series) -> float | None:
-    """Annualised Sharpe ratio of daily excess returns."""
+def sharpe(excess: pd.Series, periods: int = TD) -> float | None:
+    """Annualised Sharpe ratio of daily excess returns (``periods`` sessions a year)."""
     s = _std(excess)
-    return clean(excess.mean() / s * math.sqrt(TD)) if s and s > 0 else None
+    return clean(excess.mean() / s * math.sqrt(periods)) if s and s > 0 else None
 
 
-def sortino(excess: pd.Series) -> float | None:
+def sortino(excess: pd.Series, periods: int = TD) -> float | None:
     """Annualised Sortino ratio (downside deviation around zero)."""
     if len(excess) < 2:
         return None
     dd = math.sqrt(float((np.minimum(excess, 0.0) ** 2).mean()))
-    return clean(excess.mean() * TD / (dd * math.sqrt(TD))) if dd > 0 else None
+    return clean(excess.mean() * periods / (dd * math.sqrt(periods))) if dd > 0 else None
 
 
 def psr(sr_daily: float, skew: float, kurt_excess: float, n: int, sr_star: float = 0.0) -> float | None:
@@ -137,11 +143,32 @@ def dsr_threshold(trial_daily_sharpes: list[float]) -> float | None:
     return math.sqrt(v) * ((1.0 - EULER_GAMMA) * z1 + EULER_GAMMA * z2)
 
 
-def daily_sharpe(returns: pd.Series, rf: pd.Series) -> float | None:
-    """Non-annualised Sharpe of daily excess returns (input to PSR/DSR)."""
+def daily_sharpe(returns: pd.Series, rf: pd.Series, periods: int = TD) -> float | None:
+    """Non-annualised Sharpe of daily excess returns, per NYSE session (input to the deflated Sharpe).
+
+    With ``periods`` != 252 (crypto) the per-day Sharpe is scaled to a per-session
+    one, sqrt(periods / 252), so every trial is on the same footing.
+    """
     ex = returns - rf.reindex(returns.index).fillna(0.0)
     s = _std(ex)
-    return clean(ex.mean() / s) if s and s > 0 else None
+    return clean(ex.mean() / s * math.sqrt(periods / TD)) if s and s > 0 else None
+
+
+def to_sessions(returns: pd.Series, sessions: pd.DatetimeIndex) -> pd.Series:
+    """Compound daily returns into ``sessions``: each day goes to the first session on or after it.
+
+    Used to put crypto (every day) on NYSE sessions for correlations, the factor
+    regression and returns.json: Saturday and Sunday are folded into Monday.
+    Days after the last session are dropped; a session with no days gets NaN.
+    """
+    r = returns.dropna()
+    sessions = pd.DatetimeIndex(sessions)
+    if not len(r) or not len(sessions):
+        return pd.Series(np.nan, index=sessions, name=returns.name)
+    pos = sessions.searchsorted(r.index, side="left")
+    ok = pos < len(sessions)
+    grouped = (1.0 + r[ok]).groupby(sessions[pos[ok]]).prod() - 1.0
+    return grouped.reindex(sessions).rename(returns.name)
 
 
 def monthly_returns(returns: pd.Series) -> pd.Series:
@@ -157,7 +184,7 @@ def annual_returns(returns: pd.Series) -> pd.Series:
 def compute_stats(returns: pd.Series, rf: pd.Series, holdings: pd.DataFrame | None = None,
                   trades: pd.Series | None = None, gross: pd.Series | None = None,
                   benchmark: pd.Series | None = None,
-                  trial_daily_sharpes: list[float] | None = None) -> dict:
+                  trial_daily_sharpes: list[float] | None = None, periods: int = TD) -> dict:
     """All ``backtest.stats`` fields of docs/RESULTS_FORMAT.md for one return series.
 
     Args:
@@ -167,7 +194,9 @@ def compute_stats(returns: pd.Series, rf: pd.Series, holdings: pd.DataFrame | No
         trades: daily traded notional, for turnover and breakeven (optional).
         gross: daily returns before costs, for breakeven (defaults to ``returns``).
         benchmark: benchmark daily returns, for beta/correlation (optional).
-        trial_daily_sharpes: daily Sharpe of every trial, for the deflated Sharpe (optional).
+        trial_daily_sharpes: per-session daily Sharpe of every trial (:func:`daily_sharpe`),
+            for the deflated Sharpe (optional).
+        periods: sessions a year (252 NYSE, 365 crypto).
     """
     out: dict = {k: None for k in STAT_KEYS}
     r = returns.dropna()
@@ -179,9 +208,9 @@ def compute_stats(returns: pd.Series, rf: pd.Series, holdings: pd.DataFrame | No
     total = float((1.0 + r).prod() - 1.0)
     out["total_return"] = clean(total)
     out["cagr"] = clean((1.0 + total) ** (1.0 / yrs) - 1.0) if yrs and yrs > 0 and total > -1 else None
-    out["vol"] = clean(_std(r) * math.sqrt(TD))
-    out["sharpe"] = sharpe(ex)
-    out["sortino"] = sortino(ex)
+    out["vol"] = clean(_std(r) * math.sqrt(periods))
+    out["sharpe"] = sharpe(ex, periods)
+    out["sortino"] = sortino(ex, periods)
     mdd, mdd_s, mdd_e = max_drawdown(r)
     out["max_drawdown"], out["max_drawdown_start"], out["max_drawdown_end"] = clean(mdd), mdd_s, mdd_e
     out["calmar"] = clean(out["cagr"] / abs(mdd)) if out["cagr"] is not None and mdd else None
@@ -196,16 +225,17 @@ def compute_stats(returns: pd.Series, rf: pd.Series, holdings: pd.DataFrame | No
         turnover = float(trades.reindex(r.index).fillna(0.0).sum() / yrs)
         out["turnover"] = clean(turnover)
         g = (gross if gross is not None else r).reindex(r.index).fillna(0.0)
-        gross_excess = float((g - rf).mean() * TD)
+        gross_excess = float((g - rf).mean() * periods)
         if turnover > 0 and gross_excess > 0:
             out["breakeven_bps"] = clean(gross_excess / turnover * 1e4)
-    sr_d = daily_sharpe(r, rf)
+    s_ex = _std(ex)
+    sr_d = clean(ex.mean() / s_ex) if s_ex and s_ex > 0 else None   # per day of this calendar
     if sr_d is not None:
         out["psr"] = psr(sr_d, skew, kurt, len(r))
         if trial_daily_sharpes is not None:
             sr0 = dsr_threshold(trial_daily_sharpes)
-            if sr0 is not None:
-                out["deflated_sharpe"] = psr(sr_d, skew, kurt, len(r), sr_star=sr0)
+            if sr0 is not None:   # sr0 is per NYSE session; convert to this calendar's days
+                out["deflated_sharpe"] = psr(sr_d, skew, kurt, len(r), sr_star=sr0 * math.sqrt(TD / periods))
     if benchmark is not None:
         b = benchmark.reindex(r.index)
         ok = b.notna()
@@ -263,7 +293,8 @@ def publication_cutoff(meta: dict) -> pd.Timestamp | None:
         return None
 
 
-def period_block(returns: pd.Series, rf: pd.Series, benchmark: pd.Series | None = None) -> dict | None:
+def period_block(returns: pd.Series, rf: pd.Series, benchmark: pd.Series | None = None,
+                 periods: int = TD) -> dict | None:
     """Summary of one part of the backtest (in sample or out of sample); None if it is empty.
 
     Sharpe, CAGR, volatility and the benchmark's Sharpe are None until the period has
@@ -273,7 +304,7 @@ def period_block(returns: pd.Series, rf: pd.Series, benchmark: pd.Series | None 
     if not len(r):
         return None
     enough = len(r) >= config.OOS_MIN_DAYS
-    st = compute_stats(r, rf)
+    st = compute_stats(r, rf, periods=periods)
     out = {
         "start": f"{r.index[0]:%Y-%m-%d}",
         "end": f"{r.index[-1]:%Y-%m-%d}",
@@ -291,12 +322,12 @@ def period_block(returns: pd.Series, rf: pd.Series, benchmark: pd.Series | None 
         if len(b):
             out["benchmark_total_return"] = clean(float((1.0 + b).prod() - 1.0))
             if enough:
-                out["benchmark_sharpe"] = sharpe(b - rf.reindex(b.index).fillna(0.0))
+                out["benchmark_sharpe"] = sharpe(b - rf.reindex(b.index).fillna(0.0), periods)
     return out
 
 
 def decay_block(meta: dict, returns: pd.Series | None, rf: pd.Series | None,
-                benchmark: pd.Series | None = None) -> dict:
+                benchmark: pd.Series | None = None, periods: int = TD) -> dict:
     """The ``decay`` block: in sample vs out of sample, and paper Sharpe vs out-of-sample Sharpe.
 
     The reported backtest (from OOS_START) is split at the paper's publication
@@ -325,8 +356,8 @@ def decay_block(meta: dict, returns: pd.Series | None, rf: pd.Series | None,
     if returns is not None and len(returns):
         r = returns.dropna()
         cut = publication_cutoff(meta)
-        out["in_sample"] = period_block(r[r.index < cut] if cut is not None else r.iloc[:0], rf, benchmark)
-        out["out_of_sample"] = period_block(r[r.index >= cut] if cut is not None else r, rf, benchmark)
+        out["in_sample"] = period_block(r[r.index < cut] if cut is not None else r.iloc[:0], rf, benchmark, periods)
+        out["out_of_sample"] = period_block(r[r.index >= cut] if cut is not None else r, rf, benchmark, periods)
         if out["out_of_sample"]:
             out["oos_start"] = out["out_of_sample"]["start"]
             out["oos_sharpe"] = out["out_of_sample"]["sharpe"]
@@ -336,7 +367,7 @@ def decay_block(meta: dict, returns: pd.Series | None, rf: pd.Series | None,
         post = r[r.index >= post_cut]
         if len(post):
             out["post_sample_start"] = f"{post.index[0]:%Y-%m-%d}"
-            out["post_sample_sharpe"] = sharpe(post - rf.reindex(post.index).fillna(0.0))
+            out["post_sample_sharpe"] = sharpe(post - rf.reindex(post.index).fillna(0.0), periods)
     if paper_sharpe is not None and out["oos_sharpe"] is not None:
         out["delta"] = clean(out["oos_sharpe"] - paper_sharpe)
         out["ratio"] = clean(out["oos_sharpe"] / paper_sharpe) if paper_sharpe != 0 else None
