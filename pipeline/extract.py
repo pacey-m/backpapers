@@ -62,7 +62,7 @@ def system_prompt(today: date) -> str:
                 SCHEMA=json.dumps(_schema(), indent=1), EXAMPLE_META=example, TODAY=today.isoformat(),
                 OOS_START=config.OOS_START, DATA_START=config.DATA_START,
                 TICKER_FROM=settings.TICKER_HISTORY_FROM, MAX_GROSS=f"{config.MAX_GROSS_LEVERAGE:g}",
-                COST_BPS=f"{config.DEFAULT_COST_BPS:g}")
+                COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER))
 
 
 def paper_header(cand: dict) -> str:
@@ -90,7 +90,10 @@ def user_prompt(cand: dict, text: str | None, text_source: str, taken_ids: set[s
         parts += ["# Which strategy to implement",
                   "This paper contains several strategies; another entry covers its main one. Implement only this "
                   f"one: {cand['variant']}", "Give it its own descriptive name and id, and leave other_strategies "
-                  "empty.", ""]
+                  "empty. Extra entries exist to add uncorrelated returns: keep this one distinct from the main "
+                  "entry (its own signal, instruments or horizon). If it can only be built as a near-copy of the "
+                  "main entry (the same signal on the same instrument with other parameters), choose reject and "
+                  "say so in the reason.", ""]
     if taken_ids:
         parts.append("Ids already used in the library (choose a different id): " + ", ".join(sorted(taken_ids)))
     parts.append("Answer in the format described in the instructions.")

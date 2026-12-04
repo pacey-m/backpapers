@@ -28,6 +28,8 @@ Choose exactly one:
 
 If the paper tests several **distinct** strategies (different signals or effects, for example a January effect, a sell-in-May rule and a turn-of-month rule; not the same rule with different parameters), describe the main or best-documented one in `meta` (prefer an **active** rule that trades on a signal, such as reversal, momentum, trend, carry, a calendar effect or a long-short spread, over a passive allocation, rotation or rebalancing scheme), and list each of the others in `other_strategies`. Do not list variants that are only a static allocation, a buy-and-hold benchmark or a rebalancing schedule. List each with a short name and a one- or two-sentence description of its signal, instruments and rebalancing. Each will be processed separately later. Leave `other_strategies` empty if there is only one.
 
+**The goal of extra entries is uncorrelated returns.** The owner combines strategies, so a variant is only worth adding if its returns should move differently from the main entry and from the other variants. Prefer variants that use a different signal family (for example a calendar effect next to a trend rule), different instruments or asset classes, or a clearly different holding horizon. Do not list near-copies: the same signal on the same instrument with a different lookback, threshold or filter, or several flavours of one idea on one asset. Listing fewer variants, or none, is better than listing correlated ones. If the paper offers more than {{MAX_VARIANTS}} candidates, list the {{MAX_VARIANTS}} least correlated with the main entry and with each other.
+
 # Hard rules for meta.json
 
 - Follow the JSON Schema below exactly. No extra fields.
