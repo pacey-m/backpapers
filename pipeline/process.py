@@ -39,8 +39,9 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from engine import alpaca, coinbase
+from engine import alpaca, coinbase, dukascopy
 from engine import calendar as cal
+from engine import universe as uni
 from pipeline import coder, discover, extract, settings
 from pipeline.coder import safe_env
 from pipeline.fulltext import fetch_text
@@ -76,7 +77,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True) -
     # "no_text" only counts as done while papers without open full text are being skipped.
     finished = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
     done = {r["key"] for r in runs if r.get("outcome") in finished}
-    # Intraday papers wait (outcome "deferred") until the Alpaca keys are set.
+    # Intraday and index-universe papers wait (outcome "deferred") until the Alpaca keys are set.
     if alpaca.api_keys() is None:
         latest = {r["key"]: r.get("outcome") for r in runs}
         done |= {k for k, o in latest.items() if o == "deferred"}
@@ -240,15 +241,33 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         rec["variants_queued"] = queue_variants(paths, cand, ex.variants, today)
         log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
             "from this paper")
+    names = [t for t in meta.get("instruments") or [] if uni.is_universe(t)]
+    if ex.decision == "replicate" and names:
+        # Index universe (S&P 500): members' prices come from Alpaca (keys needed), downloaded
+        # here in the parent process, so the generated code is validated from the cache.
+        if alpaca.api_keys() is None:
+            rec.update(outcome="deferred", stage="data",
+                       reason=f"index universe {names[0]}: waits until the Alpaca keys (APCA_API_KEY_ID / "
+                              "APCA_API_SECRET_KEY) are set")
+            return rec
+        failed = uni.prefetch(names)
+        if failed:
+            rec.update(outcome="error", stage="data", reason=f"index universe could not be loaded: {failed}")
+            return rec
     if ex.decision == "replicate" and meta.get("rebalance") == "I":
         # Intraday: minute data is downloaded here, in the parent process (Alpaca needs the keys;
-        # Coinbase crypto needs none but a first download takes ~35 minutes per coin), so the
-        # generated code is validated in child processes from the cache.
+        # Coinbase crypto and Dukascopy forex need none, but a first download takes 10-40 minutes
+        # per instrument), so the generated code is validated in child processes from the cache.
         instruments = list(meta.get("instruments") or [])
         if instruments and all(cal.is_crypto(t) for t in instruments):
             failed = coinbase.prefetch(instruments)
             if failed:
                 rec.update(outcome="error", stage="data", reason=f"Coinbase minute data download failed for {failed}")
+                return rec
+        elif instruments and all(cal.is_forex(t) for t in instruments):
+            failed = dukascopy.prefetch(instruments)
+            if failed:
+                rec.update(outcome="error", stage="data", reason=f"Dukascopy minute data download failed for {failed}")
                 return rec
         else:
             if alpaca.api_keys() is None:
@@ -300,20 +319,26 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 # after the batch
 # --------------------------------------------------------------------------- #
 def prefetch_library(paths: Paths, log: Log = print) -> None:
-    """Bring the minute-data cache up to date for every intraday strategy (Alpaca needs the keys).
+    """Bring the minute-data and index-universe caches up to date (Alpaca needs the keys).
 
     run.py then runs without keys (child process) and reads the cache only.
     """
     from engine import loader, report
 
-    tickers = report.required_intraday_tickers(loader.discover(paths.strategies))
+    entries = loader.discover(paths.strategies)
+    tickers = report.required_intraday_tickers(entries)
     crypto = [t for t in tickers if cal.is_crypto(t)]
-    stocks = [t for t in tickers if not cal.is_crypto(t)]
+    fx = [t for t in tickers if cal.is_forex(t)]
+    stocks = [t for t in tickers if not cal.is_crypto(t) and not cal.is_forex(t)]
     failed = coinbase.prefetch(crypto) if crypto else []
+    failed += dukascopy.prefetch(fx) if fx else []
     if stocks and alpaca.api_keys() is not None:
         failed += alpaca.prefetch(stocks)
+    names = sorted({t for t in report.required_tickers(entries) if uni.is_universe(t)})
+    if names and alpaca.api_keys() is not None:
+        failed += uni.prefetch(names)
     if failed:
-        log(f"intraday data download failed for {failed}; run.py uses the cached data")
+        log(f"data download failed for {failed}; run.py uses the cached data")
 
 
 def rebuild_results(paths: Paths, log: Log = print) -> bool:

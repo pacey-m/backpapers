@@ -14,9 +14,10 @@ docs/RESULTS_FORMAT.md and site/src/lib/data.ts too.
 
 Crypto strategies (24/7 calendar) keep their own daily series, are annualised
 with 365 days and compared with config.CRYPTO_BENCHMARK_ID (bitcoin buy and
-hold). Wherever strategies are put side by side on one date axis (correlation,
-returns.json for the portfolio page, the factor regression), their returns are
-compounded into NYSE sessions first (metrics.to_sessions).
+hold); forex strategies (weekdays) with 260 days and config.FOREX_BENCHMARK_ID
+(the dollar basket). Wherever strategies are put side by side on one date axis
+(correlation, returns.json for the portfolio page, the factor regression), their
+returns are compounded into NYSE sessions first (metrics.to_sessions).
 """
 from __future__ import annotations
 
@@ -63,7 +64,7 @@ class StrategyRun:
 
     @property
     def calendar(self) -> str:
-        """"crypto" for a universe of crypto pairs, else "nyse" (from meta.instruments)."""
+        """"crypto" / "forex" for a universe of crypto / currency pairs, else "nyse" (from meta.instruments)."""
         return calendar_of_meta(self.entry.meta)
 
 
@@ -128,7 +129,7 @@ def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
     return StrategyRun(entry, status, None, report, result, cost_bps, cls)
 
 
-BENCHMARK_IDS = (config.BENCHMARK_ID, config.CRYPTO_BENCHMARK_ID)
+BENCHMARK_IDS = (config.BENCHMARK_ID, config.CRYPTO_BENCHMARK_ID, config.FOREX_BENCHMARK_ID)
 
 
 def run_library(entries: list[StrategyEntry], market: MarketData | None) -> list[StrategyRun]:
@@ -138,7 +139,7 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None) -> list
 
 
 def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | None:
-    """The benchmark run a strategy is compared with: S&P 500 (NYSE) or bitcoin (crypto)."""
+    """The benchmark run a strategy is compared with: S&P 500 (NYSE), bitcoin (crypto) or the dollar basket (forex)."""
     bid = config.CALENDARS[run.calendar]["benchmark_id"]
     return next((r for r in runs if r.id == bid), None)
 
@@ -429,6 +430,16 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
             "crypto": {"cost_bps": config.CRYPTO_COST_BPS, "borrow_spread_bps": config.CRYPTO_BORROW_SPREAD_BPS,
                        "days_per_year": config.CRYPTO_DAYS_PER_YEAR, "benchmark_id": config.CRYPTO_BENCHMARK_ID,
                        "intraday_tickers": list(config.CRYPTO_INTRADAY_TICKERS)},
+            "forex": {"cost_bps": config.FOREX_COST_BPS, "financing_spread_bps": config.FOREX_FINANCING_SPREAD_BPS,
+                      "days_per_year": config.FOREX_DAYS_PER_YEAR, "benchmark_id": config.FOREX_BENCHMARK_ID,
+                      "currencies": list(config.FOREX_CURRENCIES),
+                      "rate_series": {c: s for c, (s, _) in config.FOREX_RATE_SERIES.items()}},
+            "universes": {name: {"name": u["name"], "data_start": config.UNIVERSE_DATA_START,
+                                 "members_today": (int(market.universes[name].members.iloc[-1].sum())
+                                                   if name in market.universes else None),
+                                 "stocks": (int(market.universes[name].members.shape[1])
+                                            if name in market.universes else None)}
+                          for name, u in config.UNIVERSES.items()},
         },
         "strategies": rows,
     }

@@ -10,8 +10,8 @@ The code must implement `meta.rules` **exactly**: a reviewer will check it again
 
 # What the engine guarantees
 
-- `prices` holds adjusted closes for `universe` only, one column per ticker, rows ending at and including the decision date, at most `lookback` rows. It is a copy.
-- `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`, plus the positions held at the decision date's close: `ctx.holdings` ({ticker: weight}, held tickers only), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`.
+- `prices` holds adjusted closes for `universe` only, one column per ticker, rows ending at and including the decision date, at most `lookback` rows. It is a copy. (With an index universe, the columns are that day's members; see below.)
+- `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`, plus the positions held at the decision date's close: `ctx.holdings` ({ticker: weight}, held tickers only), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`. Forex strategies also get `ctx.carry`.
 - Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash, which earns nothing; negative cash (leverage) pays a borrow rate. Gross exposure (sum of absolute weights, kept positions included) must be at most {{MAX_GROSS}}.
 - Returning `None` means "no change": nothing is traded. A ticker whose value is `None` keeps its current position untouched.
 - Orders execute at the next session's close. Holdings drift between rebalances.
@@ -39,6 +39,14 @@ Read the "Intraday strategies" part of the contract above. In short:
 
 Read the "Crypto" part of the contract above. In short: every UTC calendar day is a session (weekends included), so `prices` has a row per day, `lookback` counts days, `ctx.is_week_end` is Sunday and anything annualised uses 365, not 252. Intraday crypto decides at UTC clock times (`"HH:MM"` from 00:01 to 23:59, `"close"` = 24:00 UTC, `"close-N"`); there is no overnight gap, and a `"close"` decision fills one minute into the next day.
 
+# Forex strategies (`meta.instruments` are pairs such as "EUR_USD")
+
+Read the "Forex" part of the contract above. In short: every weekday is a session, `lookback` counts weekdays, `ctx.is_week_end` is Friday and anything annualised uses 260. A pair's price is QUOTE per BASE; a positive weight is long the base currency against the quote. To hold a currency X against the dollar, use +w on X_USD when the dollar is the quote (EUR_USD, GBP_USD, AUD_USD, NZD_USD) and -w on USD_X when it is the base (USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK). Interest rates come as `ctx.carry[pair]` = r(base) - r(quote), a yearly fraction known on the decision date; a currency's rate relative to the dollar is `ctx.carry["X_USD"]` or `-ctx.carry["USD_X"]`. Prices are spot rates, so a momentum or trend signal on `prices` ignores carry unless the rules say to add it. If `ctx.carry` lacks a pair the rules need, hold nothing. Intraday forex decides at New York clock times (`"HH:MM"`, any minute except 17:00, which is `"close"`).
+
+# Index universes (`meta.instruments` contains "SP500")
+
+Read the "Index universes" part of the contract above. In short: `universe = ["SP500"]` (plus any extra tickers listed in `meta.instruments`). On each decision date `prices` has one column per stock in the index that day (about 500; the set changes over time) plus the extra tickers. Never hard-code stock tickers; take them from `prices.columns`, and tell the extra tickers apart by name. A column can start with NaN (a recent listing): compute signals only for stocks with the history they need and skip the others. Return weights only for columns of `prices`. Use vectorised pandas/numpy over the columns (rank, nlargest, quantiles), break ties deterministically (for example by ticker), and remember the forced first decision is not a month-end.
+
 # Rules the validator enforces
 
 {{VALIDATOR_RULES}}
@@ -50,7 +58,7 @@ Practical consequences:
 - The engine runs pandas {{PANDAS_VERSION}} and numpy {{NUMPY_VERSION}}. Avoid deprecated APIs (for example use `DatetimeIndex.day_of_week`, not `.weekday` or `.dayofweek`; no `fillna(method=...)`; no chained assignment): a strategy that breaks on a later library version would have to change its code, which starts a new live-ledger version.
 - Do not modify `prices` in place (no `prices[...] = ...`, no `inplace=True`); work on derived objects.
 - Keep no state between calls (no counters or caches on `self`): the same input must always give the same output.
-- Return plain Python floats (or `None` for "keep") for tickers in `universe` only, and never NaN or inf. Handle missing or zero values explicitly (for example, treat a NaN signal as "no position").
+- Return plain Python floats (or `None` for "keep") for tickers in `universe` (index universes: columns of `prices`) only, and never NaN or inf. Handle missing or zero values explicitly (for example, treat a NaN signal as "no position").
 - `universe` must equal `meta.instruments` and `rebalance` must equal `meta.rebalance`.
 
 # Style

@@ -32,10 +32,17 @@ export interface Config {
   min_backtest_years?: number;       // a late-starting strategy needs at least this many years of backtest
   /** Crypto (24/7 calendar) settings. Missing in older results. */
   crypto?: { cost_bps: number; borrow_spread_bps: number; days_per_year: number; benchmark_id: string; intraday_tickers: string[] };
+  /** Forex (24/5 calendar) settings. Missing in older results. */
+  forex?: {
+    cost_bps: number; financing_spread_bps: number; days_per_year: number; benchmark_id: string;
+    currencies: string[]; rate_series: Record<string, string>;
+  };
+  /** Index universes ("SP500"): point-in-time members. Missing in older results; counts null if not loaded. */
+  universes?: Record<string, { name: string; data_start: string; members_today: number | null; stocks: number | null }>;
 }
 
-/** "nyse" = exchange-listed (NYSE sessions); "crypto" = every UTC day. */
-export type Calendar = 'nyse' | 'crypto';
+/** "nyse" = exchange-listed (NYSE sessions); "crypto" = every UTC day; "forex" = every weekday. */
+export type Calendar = 'nyse' | 'crypto' | 'forex';
 
 /** decay.in_sample / decay.out_of_sample: one part of the backtest, split at the paper's publication. */
 export interface Period {

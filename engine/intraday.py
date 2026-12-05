@@ -42,6 +42,15 @@ follows the close one minute later, and a "close" decision (24:00 UTC) fills one
 minute into the next day (offset INTRADAY_EXEC_LAG_MIN), like any other decision.
 Borrowing (leverage and, on crypto, short positions) is charged once a day on
 the holdings at the day boundary.
+
+Forex (calendar "forex", engine/dukascopy.py)
+---------------------------------------------
+Sessions are FX trading days, 17:00 to 17:00 New York time (1,440 minutes), times
+in New York clock time. Like crypto the data is ``continuous`` (Tuesday opens
+where Monday closed; Monday's open on Sunday 17:00 follows Friday's close, so the
+weekend gap is earned overnight), and a "close" decision fills one minute into
+the next session. The rollover (carry, engine/forex.py) and the broker's markup
+are charged once a session on the holdings at the session boundary.
 """
 from __future__ import annotations
 
@@ -198,9 +207,23 @@ def load(tickers: list[str], end: pd.Timestamp, fetch=None, calendar: str = cal.
     """Minute data for ``tickers`` through session ``end``.
 
     NYSE: Alpaca (downloads with keys, else cache only). Crypto: Coinbase (no keys).
-    A ticker that cannot be loaded is left out with a warning (strategies using it
-    fail data_coverage). Raises AlpacaError / CoinbaseError if none could be loaded.
+    Forex: Dukascopy (no keys). A ticker that cannot be loaded is left out with a
+    warning (strategies using it fail data_coverage). Raises AlpacaError /
+    CoinbaseError / DukascopyError if none could be loaded.
     """
+    if calendar == cal.FOREX:
+        from engine import dukascopy
+        sessions = dukascopy.session_times(config.FOREX_INTRADAY_DATA_START, end)
+        raw, errors = {}, []
+        for t in sorted(set(tickers)):
+            try:
+                raw[t] = dukascopy.load_symbol(t, end, fetch)
+            except Exception as exc:
+                log.warning("no intraday data for %s: %s", t, exc)
+                errors.append(f"{t}: {exc}")
+        if not raw:
+            raise dukascopy.DukascopyError("no forex minute data could be loaded: " + "; ".join(errors)[:500])
+        return IntradayData.from_minutes(raw, sessions, continuous=True)
     if calendar == cal.CRYPTO:
         from engine import coinbase
         sessions = coinbase.session_times(config.CRYPTO_INTRADAY_DATA_START, end)
@@ -258,6 +281,8 @@ def decision_offsets(times: list[str], open_ts: pd.Timestamp, n: int) -> list[in
 
     "HH:MM" is a clock time (skipped on days that close earlier), "close" the
     session's close and "close-N" N minutes before it (so it also fires on early-close days).
+    A session that starts the evening before (forex) maps a clock time to its one
+    occurrence after the open (minutes counted modulo a day).
     """
     o = open_ts.hour * 60 + open_ts.minute
     out = set()
@@ -271,8 +296,8 @@ def decision_offsets(times: list[str], open_ts: pd.Timestamp, n: int) -> list[in
                 out.add(n - before)
             continue
         mins = parse_time(t)
-        if mins is not None and 1 <= mins - o <= n:
-            out.add(mins - o)
+        if mins is not None and 1 <= (mins - o) % 1440 <= n:
+            out.add((mins - o) % 1440)
     return sorted(out)
 
 
@@ -342,8 +367,12 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     bars = data.bars(universe, strategy.bar, list(strategy.fields)) if strategy is not None else None
     lag = int(config.INTRADAY_EXEC_LAG_MIN)
     rf = market.rf.reindex(index).to_numpy(float)
-    spread = market.spec["borrow_spread_bps"] / 1e4 / market.periods_per_year
-    short_rate = market.spec["short_borrow_bps"] / 1e4 / market.periods_per_year
+    per = market.periods_per_year
+    spread = market.spec["borrow_spread_bps"] / 1e4 / per
+    short_rate = market.spec["short_borrow_bps"] / 1e4 / per
+    financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
+    carry_rates = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
+                   if market.carry is not None else None)
 
     h = np.asarray(h0, dtype=float).copy()
     if entry0 is None:
@@ -407,7 +436,10 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
             ps = int(sess_pos[r - 1])
             prev_close = g[first[ps] + int(n_min[ps])]
             cash = 1.0 - h.sum()
-            carry = cash * (rf[r] + (spread if cash < 0 else 0.0)) - short_rate * float(-h[h < 0].sum())
+            carry = (cash * (rf[r] + (spread if cash < 0 else 0.0)) - short_rate * float(-h[h < 0].sum())
+                     - financing * float(np.abs(h).sum()))
+            if carry_rates is not None:
+                carry += float(h @ carry_rates[r - 1])
             move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open", carry)
             if pending_open is not None:
                 if data.continuous:   # 24/7: a "close" order fills one minute into the next day
@@ -430,7 +462,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
                                            "(before a ticker's first trade, or a session without trades)")
                 held = [(tk, c) for tk, c in zip(universe, uni_pos) if h[c] != 0]
                 ctx = dataclasses.replace(
-                    cal.context_at(market.cal, index[r]), time=t, is_close=(k == n),
+                    bt.context_for(market, index[r], universe), time=t, is_close=(k == n),
                     holdings={tk: float(h[c]) for tk, c in held},
                     entry_date={tk: pd.Timestamp(entry_time[c]) for tk, c in held},
                     entry_price={tk: float(entry_px[c]) for tk, c in held})
@@ -545,14 +577,18 @@ def coverage(cls, market) -> tuple[bool, str]:
     """data_coverage for an intraday strategy: (passed, detail)."""
     data = market.intraday
     crypto = market.calendar == cal.CRYPTO
+    forex = market.calendar == cal.FOREX
     if data is None:
         return False, ("no crypto minute data could be downloaded from Coinbase" if crypto else
+                       "no forex minute data could be downloaded from Dukascopy" if forex else
                        "no intraday data loaded: set APCA_API_KEY_ID / APCA_API_SECRET_KEY "
                        "(README, 'Intraday data') so it can be downloaded")
+    if forex and market.carry_error:
+        return False, market.carry_error
     missing = [t for t in cls.universe if t not in data.raw]
     if missing:
         where = (f"Coinbase (intraday crypto can use {', '.join(config.CRYPTO_INTRADAY_TICKERS)})"
-                 if crypto else "Alpaca")
+                 if crypto else "Dukascopy" if forex else "Alpaca")
         return False, f"no intraday data could be downloaded for {missing} (check the tickers on {where})"
     t0 = first_decision(cls, market)
     if t0 is None:
@@ -560,7 +596,8 @@ def coverage(cls, market) -> tuple[bool, str]:
     bars = data.bars(list(cls.universe), cls.bar, list(cls.fields))
     pos = int(bars.index.searchsorted(t0, side="right"))
     if pos < cls.lookback:
-        first = config.CRYPTO_INTRADAY_DATA_START if crypto else config.INTRADAY_DATA_START
+        first = (config.CRYPTO_INTRADAY_DATA_START if crypto else
+                 config.FOREX_INTRADAY_DATA_START if forex else config.INTRADAY_DATA_START)
         return False, (f"lookback {cls.lookback} {cls.bar} bars needs {cls.lookback - pos} more bars before "
                        f"{bars.index[0]:%Y-%m-%d} (intraday data starts {first})")
     window = bars.iloc[pos - cls.lookback: pos]
@@ -572,7 +609,7 @@ def coverage(cls, market) -> tuple[bool, str]:
             problems.append(f"{t}: no intraday prices at {col[col.isna()].index[0]:%Y-%m-%d %H:%M}, "
                             "inside the first decision's lookback")
     _, _, starts, _ = data.grid()
-    lo = int(data.sessions.index.searchsorted(session_of(t0)))
+    lo = int(data.sessions.index.searchsorted(session_of(t0, market.calendar)))
     hi = data.last_session(list(cls.universe)) + 1
     for t in cls.universe:
         no_trades = np.isnan(data.filled(t)["open"][starts[:-1]][lo:hi])
@@ -606,14 +643,21 @@ def sample_calls(cls, market, k: int) -> list[tuple[pd.Timestamp, Callable[[], p
         if offs:
             times.append(o + pd.Timedelta(minutes=offs[j % len(offs)]))
     for t in times:
-        day = session_of(t)
+        day = session_of(t, market.calendar)
         p = data.sessions.index.get_loc(day)
         is_close = t >= data.sessions["close"].iloc[p]
-        ctx = dataclasses.replace(cal.context_at(market.cal, day), time=t, is_close=bool(is_close))
+        ctx = dataclasses.replace(bt.context_for(market, day, list(cls.universe)), time=t, is_close=bool(is_close))
         out.append((t, (lambda t=t: _window(bars, t, int(cls.lookback))), ctx))
     return out
 
 
-def session_of(t: pd.Timestamp) -> pd.Timestamp:
-    """Session date of a decision time (a crypto "close" at 24:00 is 00:00 of the next calendar day)."""
-    return (pd.Timestamp(t) - pd.Timedelta(minutes=1)).normalize()
+def session_of(t: pd.Timestamp, calendar: str = cal.NYSE) -> pd.Timestamp:
+    """Session date of a decision time (a crypto "close" at 24:00 is 00:00 of the next calendar day).
+
+    Forex sessions end at 17:00 New York time, so a time after 17:00 belongs to the
+    next day's session.
+    """
+    d = pd.Timestamp(t) - pd.Timedelta(minutes=1)
+    if calendar == cal.FOREX and d.hour >= 17:
+        return d.normalize() + pd.Timedelta(days=1)
+    return d.normalize()

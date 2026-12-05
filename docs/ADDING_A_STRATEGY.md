@@ -131,6 +131,35 @@ class Strategy(BaseStrategy):              # weekly crypto momentum: hold the co
         return {past.idxmax(): 1.0}
 ```
 
+### Forex strategies
+
+A strategy whose tickers are all currency pairs written `BASE_QUOTE` (`EUR_USD`, `USD_JPY`, `EUR_GBP`, ...) runs on the **24/5 forex calendar**. Pairs come from `config.FOREX_PAIRS`: any two of the G10 currencies (USD EUR JPY GBP CHF CAD AUD NZD NOK SEK) in market order. (Yahoo FX rates such as `EURUSD=X` are different: they stay NYSE-calendar signals, as in `fx-carry-mom-value-barroso-2015`.)
+- Every weekday is a session, holidays included. `lookback` counts weekdays, `ctx.is_week_end` is Friday, annualise with 260.
+- Prices are QUOTE per BASE from the ECB's daily reference rates (from 1999, free, one file). +0.5 on `EUR_USD` is long euros worth half of NAV against dollars; -0.5 on `USD_JPY` is long yen against dollars. Positions need no cash, so gross exposure is the leverage.
+- Each session a position earns its base currency's short-term rate and pays its quote currency's (the rollover, `engine/forex.py`, rates from FRED used only once they were known), minus the broker markup `config.FOREX_FINANCING_SPREAD_BPS` (1% a year) on every open position. Strategies read the rate difference as `ctx.carry[pair]` (a yearly fraction) for carry signals.
+- Trades cost `config.FOREX_COST_BPS` (2 bps). The benchmark is `fx-dollar-basket`; `fx-carry-lustig-2011` is a worked example of a carry strategy.
+- Intraday (`"I"`): Dukascopy's free 1-minute bid bars (no keys) from `config.FOREX_INTRADAY_DATA_START`. A session runs 17:00 to 17:00 New York time; `decision_times` are New York clock times (any minute but 17:00, which is `"close"`, or `"close-N"`). The first download of a pair takes 10-20 minutes.
+
+```python
+class Strategy(BaseStrategy):              # long the higher-rate currency of a pair, monthly
+    universe = ["AUD_USD"]
+    rebalance = "M"
+    lookback = 1
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        return {"AUD_USD": 1.0 if ctx.carry.get("AUD_USD", 0.0) > 0 else -1.0}
+```
+
+### Stock strategies on the S&P 500 (no survivorship bias)
+
+To pick stocks, put the index name in the universe instead of tickers: `universe = ["SP500"]` (and `"instruments": ["SP500"]`), optionally with tickers outside the index such as `["SP500", "SPY"]`.
+- On each decision date `prices` has one column per stock that was in the S&P 500 that day and has a price, plus the extra tickers. Membership is point in time (`engine/universe.py`): stocks later removed, taken over or bankrupt are there while they were members.
+- The columns change between decisions, so take tickers from `prices.columns`. A stock listed recently has NaN at the start of the window; skip stocks without the history a signal needs.
+- Weights may only name today's columns. A held stock that left the index is sold at the next decision; a held stock whose prices stop (delisted) is closed at its last price.
+- Prices are Alpaca's adjusted daily closes from 2016 (keys needed to download; `.env` or GitHub secrets), so `lookback` can be at most about 500. Daily rebalancing only (D, W or M).
+- `data_coverage` checks that at least `config.UNIVERSE_MIN_COVERAGE` (97%) of the members have a price on every session, and its detail says how the membership was assembled. `momentum-jegadeesh-1993` is a worked example.
+- Never hard-code a list of today's large stocks: that is the survivorship bias this universe avoids.
+
 ### Late start: instruments that started trading after 2018
 
 Normally a backtest reports from 2018-01-01 and uses earlier prices for the warm-up. If an instrument started trading too late for that (a coin listed in 2020, an ETF launched in 2017 with a 12-month lookback), a daily strategy starts later instead: on the first session at which every instrument has `lookback` sessions of prices behind the first decision (`engine/backtest.py: report_start`). The rest of the library works the same way:
@@ -148,9 +177,9 @@ Intraday strategies (`"I"`) do not start late; their minute data must cover 2018
 | `meta_schema` | `meta.json` matches the schema and `meta.id` equals the folder name |
 | `imports` | Only `math`, `numpy`, `pandas`, `engine.interface`, `__future__`, `typing` and `dataclasses` are imported |
 | `forbidden_calls` | No `open`, `eval`, `exec`, `compile`, `__import__`, `input`, `getattr`/`setattr`, `print` or `globals`. No `os`, `sys`, `subprocess`, `requests`, `socket`, or introspection modules (`inspect`, `gc`, `types`, `traceback`, `weakref`, `operator`). No `np.random`, `pd.read_*`, `.to_csv`/`.to_string`/`dump`-style I/O, no `.now()`/`.today()`/`.utcnow()` and no `"now"`/`"today"` strings, no `pd.eval`/`.eval`/`.query`/`.format`, no frame, generator or traceback attributes (`f_back`, `gi_frame`, `tb_frame`, ...), no dunder attributes other than `__init__`, and no `global`. The same rules apply to names pulled in with `from numpy/pandas import ...`; `import *` is rejected |
-| `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings, all crypto pairs or none; `rebalance` is D/W/M/I and equals meta; `lookback` is a positive int; intraday settings are valid for the calendar |
+| `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings on one calendar (all crypto pairs, all supported currency pairs, or exchange-listed tickers with at most one index name, daily only); `rebalance` is D/W/M/I and equals meta; `lookback` is a positive int; intraday settings are valid for the calendar |
 | `universe_matches_instruments` | `set(universe) == set(meta.instruments)` |
-| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. A ticker that launched too late for 2018 moves the start later (see "Late start"); it fails here only if fewer than `MIN_BACKTEST_YEARS` (3) years would remain |
+| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. A ticker that launched too late for 2018 moves the start later (see "Late start"); it fails here only if fewer than `MIN_BACKTEST_YEARS` (3) years would remain. Forex: the rollover rates loaded. Index universe: loaded, lookback within its price history, and at least 97% of members priced on every session |
 | `weights_sane` | On 24 real decision dates: a dict of finite floats, keys in `universe`, gross ≤ `MAX_GROSS_LEVERAGE` (2.0) |
 | `deterministic` | Repeated calls with the same input return the same weights. No counters and no randomness |
 | `no_input_mutation` | `prices` is unchanged after the call |

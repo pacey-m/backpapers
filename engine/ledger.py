@@ -67,8 +67,9 @@ def csv_path(ledger_dir: Path, sid: str) -> Path:
 def version_settings(cost_bps: float, intraday: bool = False, calendar: str = "nyse") -> dict:
     """Settings besides strategy.py that change live returns. A change starts a new version.
 
-    Intraday strategies also record the minute execution lag; crypto strategies their
-    calendar and the short borrow rate (their borrow_spread_bps is the crypto rate).
+    Intraday strategies also record the minute execution lag; crypto and forex strategies
+    their calendar and the short borrow rate (their borrow_spread_bps is the calendar's
+    rate); forex strategies the rollover markup too.
     (A key missing from an older registry entry is not counted as a change, see _what_changed.)
     """
     spec = config.CALENDARS[calendar]
@@ -79,6 +80,8 @@ def version_settings(cost_bps: float, intraday: bool = False, calendar: str = "n
     if calendar != "nyse":
         out["calendar"] = calendar
         out["short_borrow_bps"] = float(spec["short_borrow_bps"])
+    if calendar == "forex":
+        out["financing_spread_bps"] = float(spec["financing_spread_bps"])
     return out
 
 
@@ -118,15 +121,17 @@ def last_weights(rows: pd.DataFrame) -> dict[str, float]:
     return {t: float(x) for t, x in json.loads(rows["weights"].iloc[-1]).items()} if len(rows) else {}
 
 
-def held_tickers(ledger_dir: Path = config.LEDGER_DIR, ids: set[str] | None = None) -> list[str]:
+def held_tickers(ledger_dir: Path = config.LEDGER_DIR, ids: set[str] | None = None,
+                 exclude: set[str] | None = None) -> list[str]:
     """Tickers in the last recorded holdings of every registered strategy (or of ``ids`` only).
 
     track.py loads their prices too, so a ticker dropped from a strategy's
-    universe can still be valued (and sold) on the next live session.
+    universe can still be valued (and sold) on the next live session. ``exclude``
+    leaves out strategies (index universes, whose stocks are priced with the index).
     """
     out: set[str] = set()
     for sid in read_registry(ledger_dir):
-        if ids is not None and sid not in ids:
+        if (ids is not None and sid not in ids) or (exclude and sid in exclude):
             continue
         out.update(last_weights(read_rows(ledger_dir, sid)))
     return sorted(out)
@@ -262,6 +267,8 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     if start is None or start == len(index) - 1:
         return 0, "appended 0 row(s)"
     universe = list(strategy.universe)
+    if market.members is not None:   # an index universe: every stock that was ever a member
+        universe = list(market.prices.columns)
     cols = universe + sorted(set(held) - set(universe))
     if len(rows):
         h0 = [held.get(t, 0.0) for t in cols]

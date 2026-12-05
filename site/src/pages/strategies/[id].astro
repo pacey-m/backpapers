@@ -1,4 +1,4 @@
----
+﻿---
 /**
  * Strategy detail page: /strategies/<id>/
  * One page per row of results/index.json, filled from results/strategies/<id>.json.
@@ -25,19 +25,23 @@ const d = loadDetail(row.id);
 const meta = d?.meta ?? null;
 const paper = meta?.paper ?? null;
 const bt = d?.backtest ?? null;
-// Crypto strategies are compared with bitcoin, everything else with the S&P 500.
+// Crypto strategies are compared with bitcoin, forex with the dollar basket, everything else with the S&P 500.
 const benchId = bt?.benchmark_id ?? index.benchmark_id;
 const benchRow = index.strategies.find((s) => s.id === benchId);
 const benchName = benchRow?.name.replace(/\s*\(Benchmark\)\s*$/, '') ?? 'Benchmark';
 const isBench = row.is_benchmark;
 const notReplicable = row.status === 'not_replicable';
-const isCrypto = (bt?.calendar ?? row.calendar) === 'crypto';
+const calendar = bt?.calendar ?? row.calendar ?? 'nyse';
+const isCrypto = calendar === 'crypto';
+const isForex = calendar === 'forex';
 const live = d?.live ?? null;
 // live.versions is missing in results written before it existed; render nothing then.
 const versions = Array.isArray(live?.versions) ? live.versions.filter(Boolean) : [];
 const decay = d?.decay ?? null;
 const factors = d?.factors ?? null;
 const cfg = index.config;
+// An index universe ("SP500") in the instruments: the strategy trades that index's point-in-time members.
+const indexName = (row.instruments ?? []).map((t) => cfg?.universes?.[t]?.name).find(Boolean) ?? null;
 const showPerf = !notReplicable;
 
 const labels = strategyLabels(row);
@@ -57,7 +61,7 @@ const isPeriod = decay?.in_sample ?? null;
 const oosPeriod = decay?.out_of_sample ?? null;
 const minDays = cfg?.oos_min_days ?? 63;
 const splitInWindow = !isBench && !!isPeriod && !!oosPeriod;
-const marker = splitInWindow ? { at: oosPeriod!.start, label: `Out of sample (published ${pubYear}) →` } : null;
+const marker = splitInWindow ? { at: oosPeriod!.start, label: `Out of sample (published ${pubYear}) â†’` } : null;
 
 // chart specs
 const eq = bt?.equity;
@@ -88,7 +92,7 @@ const annual = bt?.annual_returns ?? [];
 const lastYear = annual.length ? annual[annual.length - 1].year : null;
 
 // decay text
-const sampleText = paper?.sample_start && paper?.sample_end ? `${paper.sample_start}–${paper.sample_end}` : paper?.sample_end ? `to ${paper.sample_end}` : DASH;
+const sampleText = paper?.sample_start && paper?.sample_end ? `${paper.sample_start}â€“${paper.sample_end}` : paper?.sample_end ? `to ${paper.sample_end}` : DASH;
 const paperChecked = !!paper?.reported?.source_note;
 let splitSentence = '';
 let decaySentence = '';
@@ -218,6 +222,8 @@ const sections = [
             <div><dt>Trading cost</dt><dd>{num(bt.cost_bps, 1)} bps</dd></div>
             {!isBench && <div><dt>Benchmark</dt><dd>{benchName}</dd></div>}
             {isCrypto && <div><dt>Calendar</dt><dd>24/7, every day (UTC)</dd></div>}
+            {isForex && <div><dt>Calendar</dt><dd>24/5, every weekday</dd></div>}
+            {indexName && <div><dt>Universe</dt><dd>{indexName} members, point in time</dd></div>}
           </dl>
           {!isBench && isPeriod && (
             <p class="small">
@@ -262,7 +268,7 @@ const sections = [
     <section id="live">
       <h2>Live track record</h2>
       <p class="prose">
-        Once a strategy is registered, the engine appends one row per {isCrypto ? 'day (crypto trades every day)' : 'NYSE session'} to an append-only
+        Once a strategy is registered, the engine appends one row per {isCrypto ? 'day (crypto trades every day)' : isForex ? 'weekday (currencies trade every weekday)' : 'NYSE session'} to an append-only
         ledger after each close, simulated forward from the holdings recorded the day before. A change
         to strategy.py or to its settings starts a new version at the next session; the new code is never
         credited with a session that has already closed. Rows already written are never recomputed or
@@ -366,7 +372,7 @@ const sections = [
               <tbody>
                 <tr><th scope="row">Paper Sharpe ratio</th><td class="n">{decay.paper_sharpe !== null ? num(decay.paper_sharpe) : paperChecked ? 'not reported' : 'not yet verified'}</td></tr>
                 <tr><th scope="row">Our out-of-sample Sharpe{decay.oos_start && ` (from ${decay.oos_start})`}</th><td class="n">{num(decay.oos_sharpe)}</td></tr>
-                <tr><th scope="row">Difference (ours − paper)</th><td class="n">{signed(decay.delta)}</td></tr>
+                <tr><th scope="row">Difference (ours âˆ’ paper)</th><td class="n">{signed(decay.delta)}</td></tr>
                 <tr><th scope="row">Ratio (ours / paper)</th><td class="n">{num(decay.ratio)}</td></tr>
                 <tr><th scope="row">Paper sample</th><td class="n">{sampleText}</td></tr>
                 <tr><th scope="row">Published</th><td class="n">{decay.publication_year ?? DASH}</td></tr>
@@ -401,7 +407,7 @@ const sections = [
                 {Object.entries(factors.betas ?? {}).map(([k, v]) => (
                   <tr><th scope="row">{k}</th><td class="n">{num(v?.beta)}</td><td class="n">{num(v?.t)}</td></tr>
                 ))}
-                <tr><th scope="row">R²</th><td class="n">{num(factors.r2)}</td><td class="n"></td></tr>
+                <tr><th scope="row">RÂ²</th><td class="n">{num(factors.r2)}</td><td class="n"></td></tr>
               </tbody>
             </table>
           </div>
@@ -444,7 +450,7 @@ const sections = [
           <dt>Confidence</dt><dd>{meta.replication.confidence}</dd>
           <dt>Free data</dt><dd>{meta.replication.free_data ? 'yes' : 'no'}</dd>
           <dt>Instruments</dt><dd>{meta.instruments.length > 0 && <><span class="mono">{meta.instruments.join(', ')}</span><br /></>}{meta.instrument_description ?? (meta.instruments.length ? '' : DASH)}</dd>
-          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? bt?.cost_bps ?? (isCrypto ? cfg?.crypto?.cost_bps : cfg?.default_cost_bps))} per unit traded{meta.cost_bps != null ? ' (strategy override)' : isCrypto ? ' (crypto default)' : ' (library default)'}</dd></>}
+          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? bt?.cost_bps ?? (isCrypto ? cfg?.crypto?.cost_bps : isForex ? cfg?.forex?.cost_bps : cfg?.default_cost_bps))} per unit traded{meta.cost_bps != null ? ' (strategy override)' : isCrypto ? ' (crypto default)' : isForex ? ' (forex default)' : ' (library default)'}</dd></>}
           {paper && <><dt>Paper sample</dt><dd>{sampleText}</dd></>}
           {paper && <><dt>Citation checked</dt><dd>{paper.citation_verified ? 'yes' : 'not yet'}</dd></>}
           <dt>Added to library</dt><dd>{meta.added}</dd>
@@ -478,7 +484,7 @@ const sections = [
                 {weightRows.map(([t, w]) => <tr><td class="mono">{t}</td><td class="n">{pct(w)}</td></tr>)}
                 <tr><td>Cash</td><td class="n">{pct(weights.cash)}</td></tr>
               </tbody>
-              <caption>Gross exposure {pct(gross)}. The {num(cfg?.max_gross_leverage, 1)}× leverage cap applies to target weights at each rebalance.</caption>
+              <caption>Gross exposure {pct(gross)}. The {num(cfg?.max_gross_leverage, 1)}Ã— leverage cap applies to target weights at each rebalance.</caption>
             </table>
           </div>
         </>

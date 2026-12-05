@@ -4,7 +4,8 @@ Usage (from the repo root)::
 
     .\\.venv\\Scripts\\python run.py              # everything; writes results/
     .\\.venv\\Scripts\\python run.py --only <id>  # DRY RUN: validate + backtest <id> (and its
-                                                # benchmark: S&P 500, or bitcoin for crypto),
+                                                # benchmark: S&P 500, bitcoin for crypto, the
+                                                # dollar basket for forex),
                                                 # print checks and stats, write nothing
     .\\.venv\\Scripts\\python run.py --refresh    # force re-download of all market data
 
@@ -44,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     if market.crypto is not None:
         print(f"crypto: {market.crypto.prices.shape[1]} pairs, every day {market.crypto.prices.index[0]:%Y-%m-%d}.."
               f"{market.crypto.end:%Y-%m-%d}")
+    if market.forex is not None:
+        print(f"forex: {market.forex.prices.shape[1]} pairs, weekdays {market.forex.prices.index[0]:%Y-%m-%d}.."
+              f"{market.forex.end:%Y-%m-%d}" + (f" ({market.forex.carry_error})" if market.forex.carry_error else ""))
+    for name, u in market.universes.items():
+        print(f"{name}: {u.members.shape[1]} stocks priced, {int(u.members.iloc[-1].sum())} members today; "
+              f"{len(u.missing)} former members without prices")
     runs = report.run_library(entries, market)
 
     if args.only:

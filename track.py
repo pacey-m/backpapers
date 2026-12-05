@@ -6,7 +6,8 @@ Run after the US close (the GitHub Action does it at 22:30 UTC on weekdays)::
 
 Steps
 1. Update market data through the last completed NYSE session (crypto: through the
-   last completed UTC day; a Monday run also appends Saturday and Sunday rows).
+   last completed UTC day, so a Monday run also appends Saturday and Sunday rows;
+   forex: through the last weekday the ECB has published).
 2. Validate and backtest every strategy (report.run_library, as run.py does).
 3. For each strategy with meta.status "active" that passed:
    - not yet in ledger/registry.json -> register with live_start = last completed
@@ -63,13 +64,16 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
     entries = loader.discover()
-    # Also price what the ledger still holds, so a ticker dropped from a universe can be sold.
-    tickers = sorted(set(report.required_tickers(entries)) | set(ledger.held_tickers()))
+    # Also price what the ledger still holds, so a ticker dropped from a universe can be sold
+    # (index-universe strategies hold index stocks, which are priced with the index).
+    index_ids = {e.id for e in entries if e.meta and any(t in config.UNIVERSES for t in e.meta.get("instruments") or [])}
+    tickers = sorted(set(report.required_tickers(entries)) | set(ledger.held_tickers(exclude=index_ids)))
     intraday_ids = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
     intraday = sorted(set(report.required_intraday_tickers(entries)) | set(ledger.held_tickers(ids=intraday_ids)))
     market = data.load_market(tickers, refresh=args.refresh, intraday_tickers=intraday)
     print(f"last completed session: {market.end:%Y-%m-%d}"
-          + (f"; crypto day: {market.crypto.end:%Y-%m-%d}" if market.crypto is not None else ""))
+          + (f"; crypto day: {market.crypto.end:%Y-%m-%d}" if market.crypto is not None else "")
+          + (f"; forex day: {market.forex.end:%Y-%m-%d}" if market.forex is not None else ""))
     runs = report.run_library(entries, market)
     notes = track_runs(runs, market)
     print("\nledger:")

@@ -112,8 +112,8 @@ def cmd_doctor(paths: Paths, live: bool, model: str | None) -> int:
           "(needed to refresh site/fixtures after a strategy is added)")
     from engine import alpaca
     print(f"[{' OK ' if alpaca.api_keys() else 'WARN'}] Alpaca keys "
-          + ("set (intraday strategies can be processed)" if alpaca.api_keys() else
-             "not set: intraday papers wait as 'deferred' (README, 'Intraday data')"))
+          + ("set (intraday and S&P 500 strategies can be processed)" if alpaca.api_keys() else
+             "not set: intraday and S&P 500 papers wait as 'deferred' (README, 'Alpaca data')"))
     print(f"[ OK ] queue: {len(read_jsonl(paths.candidates))} candidates, {len(process.pending(paths))} waiting; "
           f"model {model or 'CLI default'}; OpenAlex key {'set' if settings.OPENALEX_API_KEY else 'not set (optional)'}")
     if live and exe:
