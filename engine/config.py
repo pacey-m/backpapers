@@ -15,6 +15,12 @@ SCHEMA_DIR = ROOT / "schemas"
 # metrics.publication_cutoff.)
 OOS_START = "2018-01-01"
 
+# Late start: a daily strategy whose instruments start trading after DATA_START (a
+# coin launched in 2020, an ETF launched in 2019) begins its reported backtest once
+# every instrument has a full warm-up window (engine/backtest.py: report_start), not
+# on OOS_START. That later start must still leave this many years of backtest.
+MIN_BACKTEST_YEARS = 3
+
 # Sharpe, CAGR and volatility of an in-sample / out-of-sample period are reported
 # only once it has this many sessions (about three months); before that only the
 # total return and drawdown are shown.

@@ -28,7 +28,9 @@ reported as failed with a "skipped: ..." detail):
 5. universe_matches_instruments   Strategy.universe == meta.instruments (as sets)
 6. data_coverage     every universe ticker has prices from the first warm-up row the
                      first decision needs, with no gaps after that (intraday: minute
-                     data, no session without trades)
+                     data, no session without trades). A daily strategy with a ticker
+                     that started trading too late for OOS_START starts late instead
+                     (backtest.report_start; at least config.MIN_BACKTEST_YEARS left)
 7. weights_sane      on ~24 real decision dates (incl. first and last): returns a dict
                      of finite floats, keys in universe, gross <= MAX_GROSS_LEVERAGE
 8. deterministic     same inputs -> same output (same instance twice, and a new instance)
@@ -342,33 +344,38 @@ def check_universe(cls, meta: dict) -> dict:
 # 6-9. runtime checks on real data
 # --------------------------------------------------------------------------- #
 def check_data_coverage(cls, market: MarketData) -> dict:
-    """Every ticker must have prices from the first warm-up row onward, without gaps."""
+    """Every ticker must have prices from the first warm-up row onward, without gaps.
+
+    The warm-up ends at the initial decision before the first reported session:
+    OOS_START, or later for an instrument that started trading too late for it
+    (backtest.report_start, which also enforces config.MIN_BACKTEST_YEARS).
+    """
     if cls.rebalance == "I":
         from engine import intraday
         return _check("data_coverage", *intraday.coverage(cls, market))
     idx = market.prices.index
-    t0 = bt.initial_decision_index(idx)
-    warm = t0 - cls.lookback + 1
-    if warm < 0:
-        return _check("data_coverage", False,
-                      f"lookback {cls.lookback} needs {-warm} more sessions before {idx[0]:%Y-%m-%d}; "
-                      f"reduce lookback or move config.DATA_START earlier")
-    need = idx[warm]
     problems = []
     for t in cls.universe:
         if t not in market.prices.columns:
             problems.append(f"{t}: no price data was downloaded (check the ticker on Yahoo Finance)")
-            continue
-        s = market.prices[t].iloc[warm:]
-        if s.isna().all():
+        elif market.prices[t].isna().all():
             problems.append(f"{t}: no prices at all")
-        elif s.iloc[0] != s.iloc[0]:  # NaN at the warm-up start
-            problems.append(f"{t}: first price {s.first_valid_index():%Y-%m-%d}, but warm-up needs prices from {need:%Y-%m-%d}")
-        elif s.isna().any():
+    if problems:
+        return _check("data_coverage", False, "; ".join(problems))
+    try:
+        start, note = bt.report_start(market, list(cls.universe), int(cls.lookback))
+    except bt.StrategyError as exc:
+        return _check("data_coverage", False, str(exc))
+    warm = bt.initial_decision_index(idx, start) - int(cls.lookback) + 1
+    need = idx[warm]
+    for t in cls.universe:
+        s = market.prices[t].iloc[warm:]
+        if s.isna().any():
             problems.append(f"{t}: missing prices on {int(s.isna().sum())} sessions, first {s[s.isna()].index[0]:%Y-%m-%d}")
     if problems:
         return _check("data_coverage", False, "; ".join(problems))
-    return _check("data_coverage", True, f"all tickers priced from {need:%Y-%m-%d} (warm-up start) to {idx[-1]:%Y-%m-%d}")
+    return _check("data_coverage", True, f"all tickers priced from {need:%Y-%m-%d} (warm-up start) to {idx[-1]:%Y-%m-%d}"
+                  + (f"; late start {start:%Y-%m-%d}: {note}" if note else ""))
 
 
 def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object]]:
@@ -379,7 +386,8 @@ def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object
     if cls.rebalance == "I":
         from engine import intraday
         return intraday.sample_calls(cls, market, config.VALIDATION_SAMPLES)
-    dec = bt.decision_indices(market, cls.rebalance)
+    start, _ = bt.report_start(market, list(cls.universe), int(cls.lookback))   # data_coverage passed
+    dec = bt.decision_indices(market, cls.rebalance, start)
     k = min(config.VALIDATION_SAMPLES, len(dec))
     picks = sorted(set(np.linspace(0, len(dec) - 1, k).round().astype(int).tolist()))
     idx = market.prices.index

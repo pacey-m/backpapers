@@ -204,8 +204,26 @@ def test_validate_cli(tmp_path, market, monkeypatch, capsys):
     assert report["passed"] is False and report["checks"][0]["name"] == "meta_schema"
 
 
-def test_data_coverage_flags_late_inception(tmp_path):
-    px = synth_prices()
+def test_data_coverage_flags_late_inception_with_too_little_backtest(tmp_path):
+    px = synth_prices()   # ends 2018-12-31: a late start leaves less than MIN_BACKTEST_YEARS
     px.loc[px.index < pd.Timestamp("2017-11-01"), "B"] = float("nan")
     _, checks, _ = run(tmp_path, make_market(px, 0.0), strategy_code(["A", "B"], "return {}", lookback=60))
-    assert not checks["data_coverage"]["passed"] and "B: first price" in checks["data_coverage"]["detail"]
+    detail = checks["data_coverage"]["detail"]
+    assert not checks["data_coverage"]["passed"] and "B is priced only from 2017-11-01" in detail
+    assert "MIN_BACKTEST_YEARS" in detail
+
+
+def test_data_coverage_accepts_late_start(tmp_path):
+    px = synth_prices(end="2022-12-30")
+    px.loc[px.index < pd.Timestamp("2018-06-01"), "B"] = float("nan")
+    report, checks, _ = run(tmp_path, make_market(px, 0.0), strategy_code(["A", "B"], "return {}", lookback=60))
+    assert report["passed"], report
+    assert "late start 2018-08-2" in checks["data_coverage"]["detail"]   # 60 sessions + the lag after 2018-06-01
+    assert checks["weights_sane"]["detail"].split(" decision dates ")[1].startswith("2018-08-2")
+
+
+def test_data_coverage_flags_gaps(tmp_path):
+    px = synth_prices()
+    px.loc[pd.Timestamp("2018-05-01"):pd.Timestamp("2018-05-03"), "B"] = float("nan")
+    _, checks, _ = run(tmp_path, make_market(px, 0.0), strategy_code(["A", "B"], "return {}", lookback=60))
+    assert not checks["data_coverage"]["passed"] and "B: missing prices on 3 sessions" in checks["data_coverage"]["detail"]

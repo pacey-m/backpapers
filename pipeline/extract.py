@@ -63,6 +63,8 @@ def system_prompt(today: date) -> str:
                 SCHEMA=json.dumps(_schema(), indent=1), EXAMPLE_META=example, TODAY=today.isoformat(),
                 OOS_START=config.OOS_START, DATA_START=config.DATA_START,
                 TICKER_FROM=settings.TICKER_HISTORY_FROM, MAX_GROSS=f"{config.MAX_GROSS_LEVERAGE:g}",
+                LATEST_FROM=latest_first_price(today), MIN_YEARS=str(config.MIN_BACKTEST_YEARS),
+                OOS_YEAR=config.OOS_START[:4],
                 COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
                 CRYPTO_FROM=settings.CRYPTO_TICKER_HISTORY_FROM, CRYPTO_COST_BPS=f"{config.CRYPTO_COST_BPS:g}",
                 CRYPTO_BORROW_PCT=f"{config.CRYPTO_BORROW_SPREAD_BPS / 100:g}",
@@ -236,18 +238,27 @@ def semantic_problems(meta: dict) -> list[str]:
     return out
 
 
+def latest_first_price(today) -> str:
+    """Latest first-price date an instrument may have: a late start must still leave
+    config.MIN_BACKTEST_YEARS after up to settings.LATE_START_WARMUP_YEARS of warm-up."""
+    import pandas as pd
+
+    years = config.MIN_BACKTEST_YEARS + settings.LATE_START_WARMUP_YEARS
+    return f"{pd.Timestamp(today) - pd.DateOffset(years=years):%Y-%m-%d}"
+
+
 def check_tickers(tickers: list[str]) -> list[str]:
-    """Each ticker downloads from Yahoo, has prices from TICKER_HISTORY_FROM (crypto pairs:
-    CRYPTO_TICKER_HISTORY_FROM) and is still trading."""
+    """Each ticker downloads from Yahoo, is priced from latest_first_price() or earlier (a
+    younger one would leave too short a backtest) and is still trading."""
     import pandas as pd
 
     from engine import data
 
     end = cal.last_completed_session()
+    need_from = latest_first_price(end)
     problems = []
     for t in tickers:
         crypto = cal.is_crypto(t)
-        need_from = settings.CRYPTO_TICKER_HISTORY_FROM if crypto else settings.TICKER_HISTORY_FROM
         try:
             s = data.load_close(t, end).dropna()
         except Exception as exc:
@@ -256,8 +267,9 @@ def check_tickers(tickers: list[str]) -> list[str]:
         if s.empty:
             problems.append(f"{t}: no prices on Yahoo Finance")
         elif s.index[0] > pd.Timestamp(need_from):
-            problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but they are needed from {need_from}; "
-                            + ("use a coin with older history" if crypto else "use an older proxy"))
+            problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but the backtest needs "
+                            f"{config.MIN_BACKTEST_YEARS} years after the warm-up, so they are needed from "
+                            f"{need_from}; " + ("use a coin with older history" if crypto else "use an older proxy"))
         elif (end - s.index[-1]).days > 15:
             problems.append(f"{t}: last price {s.index[-1]:%Y-%m-%d}; it seems delisted, use a live ticker")
     return problems

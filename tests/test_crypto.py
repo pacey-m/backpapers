@@ -66,6 +66,19 @@ def test_crypto_backtest_earns_every_day_with_crypto_costs():
     assert res.cost_bps == config.CRYPTO_COST_BPS
 
 
+def test_young_coin_starts_the_backtest_late_on_calendar_days():
+    mkt = synth_market(("BTC-USD", "SOL-USD"), start="2017-06-01", end="2024-12-31", seed=4)
+    mkt.prices.loc[mkt.prices.index < T("2020-04-10"), "SOL-USD"] = np.nan     # listed in 2020
+    res = bt.run_backtest(make(["BTC-USD", "SOL-USD"], {"BTC-USD": 0.5, "SOL-USD": 0.5}, "M", lookback=30), mkt)
+    # 30 days of lookback from 2020-04-10, then the 1-day execution lag: every day counts on this calendar
+    assert res.returns.index[0] == T("2020-04-10") + pd.Timedelta(days=31)
+    assert res.start_note.startswith("SOL-USD is priced only from 2020-04-10")
+    # three years needed: a coin listed in mid-2022 leaves too little
+    mkt.prices.loc[mkt.prices.index < T("2022-06-01"), "SOL-USD"] = np.nan
+    with pytest.raises(bt.StrategyError, match="MIN_BACKTEST_YEARS"):
+        bt.run_backtest(make(["BTC-USD", "SOL-USD"], {"BTC-USD": 1.0}, "M", lookback=30), mkt)
+
+
 def test_strategies_run_on_the_calendar_of_their_universe():
     nyse = synth_market(("SPY",), start="2017-06-01", end="2018-03-29", seed=1)
     nyse.crypto = synth_market(("BTC-USD",), start="2017-06-01", end="2018-03-31", seed=2)

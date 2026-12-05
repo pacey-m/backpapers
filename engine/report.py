@@ -207,6 +207,7 @@ def backtest_block(run: StrategyRun, market: MarketData, bench: StrategyRun | No
     block = {
         "start": f"{r.index[0]:%Y-%m-%d}",
         "end": f"{r.index[-1]:%Y-%m-%d}",
+        "start_note": res.start_note,
         "cost_bps": run.cost_bps,
         "calendar": res.calendar,
         "periods_per_year": p,
@@ -393,7 +394,8 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
             "calendar": run.calendar,
             "summary": meta.get("summary"),
             "paper": {k: paper.get(k) for k in INDEX_PAPER_KEYS} if paper else None,
-            "backtest": {k: stats[k] for k in INDEX_BACKTEST_KEYS} if stats else None,
+            "backtest": ({k: stats[k] for k in INDEX_BACKTEST_KEYS}
+                         | {"start": bt_block["start"], "start_note": bt_block["start_note"]}) if stats else None,
             "live": ({k: live.get(k) for k in ("start", "end", "days", "total_return")}
                      | {"sharpe": (live["stats"] or {}).get("sharpe")}) if (live and not stub) else None,
             "decay": {k: decay[k] for k in ("paper_sharpe", "oos_start", "oos_sharpe", "delta")},
@@ -421,7 +423,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
             "oos_start": config.OOS_START, "exec_lag": config.EXEC_LAG,
             "default_cost_bps": config.DEFAULT_COST_BPS, "borrow_spread_bps": config.BORROW_SPREAD_BPS,
             "max_gross_leverage": config.MAX_GROSS_LEVERAGE, "risk_free_ticker": config.RISK_FREE_TICKER,
-            "oos_min_days": config.OOS_MIN_DAYS,
+            "oos_min_days": config.OOS_MIN_DAYS, "min_backtest_years": config.MIN_BACKTEST_YEARS,
             "factor_model": config.FACTOR_MODEL, "factor_se": f"Newey-West HAC, {config.NEWEY_WEST_LAGS} lags",
             "cluster_threshold": config.CLUSTER_THRESHOLD,
             "crypto": {"cost_bps": config.CRYPTO_COST_BPS, "borrow_spread_bps": config.CRYPTO_BORROW_SPREAD_BPS,

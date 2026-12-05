@@ -63,13 +63,24 @@ Crypto (a universe of crypto pairs such as "BTC-USD", "ETH-USD")
   = the last day of the month). Annualise with 365 days, not 252.
 * A universe is either all crypto pairs or none: no mixing with stocks or ETFs.
 * Daily closes come from Yahoo (BTC-USD and LTC-USD from 2014; most large coins
-  only from 2017-11-09, which allows a lookback of up to ~50 days).
+  only from 2017-11-09, which allows a lookback of up to ~50 days before 2018).
+  A longer lookback or a younger coin starts the backtest later (see "Late
+  start" below).
 * Intraday crypto (rebalance "I"): Coinbase 1-minute bars for BTC-USD, ETH-USD
   and LTC-USD only; ``decision_times`` are UTC clock times "HH:MM" from 00:01
   to 23:59, "close" (24:00 UTC) or "close-N". The market never closes, so a
   "close" decision fills one minute into the next day, like any other decision.
 * Trading costs 25 bps per unit traded by default, and both leverage and short
   positions pay a borrow rate of 10% a year (crypto borrowing is expensive).
+
+Late start (daily strategies)
+-----------------------------
+* If an instrument started trading after the data begins (config.DATA_START)
+  and too late to fill ``lookback`` before OOS_START, the backtest starts on
+  the first session whose initial decision has ``lookback`` priced sessions
+  for every instrument (engine/backtest.py: report_start). It must leave at
+  least config.MIN_BACKTEST_YEARS of backtest, or the strategy fails
+  data_coverage. ``weights`` never sees a missing price either way.
 
 Rules (checked by engine/validate.py)
 -------------------------------------
@@ -142,7 +153,8 @@ class BaseStrategy:
     #: "M" = last session of each month, "I" = intraday at ``decision_times``.
     rebalance: ClassVar[Rebalance] = "M"
     #: Rows of history passed to ``weights``: sessions (daily) or bars (intraday).
-    #: The engine downloads enough warm-up data before OOS_START to fill it.
+    #: The engine downloads enough warm-up data before OOS_START to fill it
+    #: (an instrument that started trading later delays the start; see "Late start").
     lookback: ClassVar[int] = 260
     #: Intraday only: decision times ("HH:MM" US Eastern, or "close"), bar size and fields.
     decision_times: ClassVar[list[str]] = []

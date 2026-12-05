@@ -40,7 +40,7 @@ const CONFIG = {
   oos_start: '2018-01-01', exec_lag: 1, default_cost_bps: 5.0,
   borrow_spread_bps: 50.0, max_gross_leverage: 2.0, risk_free_ticker: null,
   factor_model: 'FF5+MOM', factor_se: 'Newey-West HAC, 5 lags', cluster_threshold: 0.5,
-  oos_min_days: 63,
+  oos_min_days: 63, min_backtest_years: 3,
 };
 const BENCHMARK_ID = 'spy-buy-hold';
 const START = '2018-01-02';
@@ -465,7 +465,7 @@ function main() {
       const ann = annualReturns(r, dts);
       const bann = annualReturns(b, dts);
       backtest = {
-        start: dts[0], end: dts[dts.length - 1], cost_bps: meta.cost_bps ?? CONFIG.default_cost_bps,
+        start: dts[0], end: dts[dts.length - 1], start_note: null, cost_bps: meta.cost_bps ?? CONFIG.default_cost_bps,
         stats,
         benchmark_stats: isBench ? null : computeStats(b, rfx, dts, b, BENCHMARK_ID, null),
         equity: { dates: dts, values: eq, benchmark: isBench ? null : beq },
@@ -550,7 +550,7 @@ function main() {
       category: meta.category, asset_class: meta.asset_class, instruments: meta.instruments,
       rebalance: meta.rebalance, summary: meta.summary,
       paper: p ? { title: p.title, authors: p.authors, year: p.year, journal: p.journal ?? null, url: p.url } : null,
-      backtest: backtest ? { cagr: backtest.stats.cagr, vol: backtest.stats.vol, sharpe: backtest.stats.sharpe, max_drawdown: backtest.stats.max_drawdown, total_return: backtest.stats.total_return } : null,
+      backtest: backtest ? { cagr: backtest.stats.cagr, vol: backtest.stats.vol, sharpe: backtest.stats.sharpe, max_drawdown: backtest.stats.max_drawdown, total_return: backtest.stats.total_return, start: backtest.start, start_note: null } : null,
       live: live ? { start: live.start, end: live.end, days: live.days, total_return: live.total_return, sharpe: live.stats?.sharpe ?? null } : null,
       decay: { paper_sharpe: paperSharpe, oos_start: outOfSample?.start ?? null, oos_sharpe: oos, delta },
       deflated_sharpe: backtest?.stats.deflated_sharpe ?? null,
