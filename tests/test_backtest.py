@@ -96,13 +96,48 @@ def test_result_refuses_dates_before_oos_start():
         bt.BacktestResult(returns=s, gross=s, costs=s, trades=s, holdings=s.to_frame(), rf=s)
 
 
-def test_pre_inception_ticker_raises():
-    px = synth_prices()
-    # B starts trading 2017-12-27: the 5-row window of the first decision (2017-12-28) has NaNs.
+def test_late_inception_too_short_raises():
+    px = synth_prices()   # ends 2018-12-31
+    # B starts trading 2017-12-27: the 5-row window of the first decision (2017-12-28) would have NaNs,
+    # and a late start leaves about one year, less than MIN_BACKTEST_YEARS.
     px.loc[px.index < T("2017-12-27"), "B"] = float("nan")
     mkt = make_market(px, 0.0)
-    with pytest.raises(bt.StrategyError, match="pre-inception"):
+    with pytest.raises(bt.StrategyError, match="MIN_BACKTEST_YEARS"):
         bt.run_backtest(make({"A": 0.5, "B": 0.5}, rebalance="M"), mkt)
+
+
+def test_late_inception_starts_backtest_later():
+    px = synth_prices(end="2022-12-30")
+    born = T("2019-03-01")
+    px.loc[px.index < born, "B"] = float("nan")
+    mkt = make_market(px, 0.0)
+    res = bt.run_backtest(make({"A": 0.5, "B": 0.5}, rebalance="M"), mkt)
+    idx = mkt.prices.index
+    p = idx.get_loc(born)
+    first = idx[p + 5 + config.EXEC_LAG]                      # lookback 5 sessions, then the lag
+    assert res.returns.index[0] == first and res.start_note.startswith("B is priced only from 2019-03-01")
+    assert res.decisions[0] == idx[p + 5 - 1]                 # the window [p, p+4] is fully priced
+    assert res.costs.loc[first] == 0.0                         # bought at the close before the start
+    r = mkt.prices.pct_change().loc[first]
+    assert res.gross.loc[first] == pytest.approx(0.5 * r["A"] + 0.5 * r["B"], abs=1e-15)
+    # without the late instrument the same strategy still starts on OOS_START
+    full = bt.run_backtest(make({"A": 0.5, "B": 0.5}, rebalance="M"), make_market(synth_prices(end="2022-12-30"), 0.0))
+    assert full.returns.index[0] == F and full.start_note is None
+
+
+def test_lookback_longer_than_downloaded_history_raises():
+    mkt = synth_market()   # every ticker priced from the first row (2016-06-01)
+    s = make({"A": 1.0}, rebalance="M")
+    s.lookback = 2000
+    with pytest.raises(bt.StrategyError, match="DATA_START"):
+        bt.run_backtest(s, mkt)
+
+
+def test_gap_inside_window_raises():
+    px = synth_prices()
+    px.loc[T("2018-03-05"):T("2018-03-07"), "B"] = float("nan")
+    with pytest.raises(bt.StrategyError, match="missing prices for \\['B'\\]"):
+        bt.run_backtest(make({"A": 1.0}, rebalance="D"), make_market(px, 0.0))
 
 
 def test_bad_weights_raise():

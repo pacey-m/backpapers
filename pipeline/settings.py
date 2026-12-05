@@ -72,12 +72,16 @@ MAX_PAPER_CHARS = 200_000       # about 50,000 tokens; most papers fit without t
 # only if you accept AI-extracted figures (they are then labelled as AI-extracted).
 ALLOW_AI_REPORTED_STATS = False
 
-# An instrument must have prices from this date (warm-up before OOS_START, with room
-# for a lookback of about one year). Checked right after extraction, before coding.
+# Instruments priced from this date give a backtest from OOS_START (warm-up before it, with
+# room for a lookback of about one year); the extract prompt asks for these first.
 TICKER_HISTORY_FROM = "2016-06-01"
-# Crypto pairs: Yahoo's history of most coins starts on this date (BTC-USD and LTC-USD go back to
-# 2014), which still leaves ~50 days of warm-up before OOS_START on the 24/7 calendar.
+# Crypto pairs: Yahoo's history of most older coins starts on this date (BTC-USD and LTC-USD go
+# back to 2014), which leaves ~50 days of warm-up before OOS_START on the 24/7 calendar.
 CRYPTO_TICKER_HISTORY_FROM = "2017-11-09"
+# A younger instrument is allowed when no older one fits: the strategy's backtest then starts
+# late (engine/backtest.py report_start). It must be priced at least config.MIN_BACKTEST_YEARS
+# plus this many years (room for the warm-up) before today. Checked right after extraction.
+LATE_START_WARMUP_YEARS = 1
 
 # --------------------------------------------------------------------------- #
 # subprocess limits (generated code runs in a child process with a timeout)

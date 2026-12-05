@@ -26,6 +26,7 @@ General rules
     "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": null,   // null: cash earns nothing; "^IRX": cash earns the T-bill rate
     "factor_model": "FF5+MOM", "factor_se": "Newey-West HAC, 5 lags", "cluster_threshold": 0.5,
     "oos_min_days": 63,              // sessions a period needs before its Sharpe / CAGR / vol are reported
+    "min_backtest_years": 3,         // a late-starting strategy needs at least this many years of backtest
     "crypto": {"cost_bps": 25.0, "borrow_spread_bps": 1000.0,   // crypto: cost per unit traded; borrow rate paid on leverage AND shorts
                "days_per_year": 365, "benchmark_id": "btc-buy-hold",
                "intraday_tickers": ["BTC-USD", "ETH-USD", "LTC-USD"]}   // pairs with Coinbase 1-minute data
@@ -46,7 +47,8 @@ General rules
       "calendar": "nyse",                 // "nyse" (exchange-listed) or "crypto" (24/7, every UTC day); from meta.instruments
       "summary": "One sentence.",
       "paper": {"title": "...", "authors": ["..."], "year": 2012, "journal": "...", "url": "..."},  // null for benchmarks
-      "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6},  // null if not run
+      "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6,
+                   "start": "2018-01-02", "start_note": null},  // null if not run; start_note as in the detail file
       "live": {"start": "2026-11-20", "end": "2026-11-20", "days": 0, "total_return": null, "sharpe": null},  // null if not tracked
       "decay": {"paper_sharpe": null, "oos_start": "2018-01-02", "oos_sharpe": 0.4, "delta": null},  // oos = after publication; delta = oos_sharpe - paper_sharpe
       "deflated_sharpe": 0.31,                  // probability in [0,1], or null
@@ -73,8 +75,12 @@ General rules
     "checks": [{"name": "imports", "passed": true, "detail": "only allowed modules (__future__, dataclasses, engine.interface, math, numpy, pandas, typing)"}]
   },
   "backtest": {                          // null if not run
-    "start": "2018-01-02",
+    "start": "2018-01-02",               // later for a late start (see start_note)
     "end": "2026-11-20",
+    "start_note": null,                  // late start only: why, e.g. "SOL-USD is priced only from 2020-04-10 and the
+                                         // strategy needs 30 sessions of its prices before the first trade"
+                                         // (engine/backtest.py report_start); every series below starts at "start",
+                                         // the benchmark included; returns.json has nulls before it
     "cost_bps": 5.0,
     "calendar": "nyse",                  // "crypto": one row per UTC day (start 2018-01-01)
     "periods_per_year": 252,             // annualisation: 252 (nyse) or 365 (crypto)

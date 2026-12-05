@@ -43,6 +43,15 @@ Decision dates
 Only sessions >= OOS_START are reported (CLAUDE.md rule 1). BacktestResult
 refuses to hold earlier dates.
 
+Late start
+----------
+If an instrument starts trading after DATA_START and too late to fill the
+``lookback`` window before OOS_START (a coin launched in 2020, an ETF launched
+in 2017), the backtest starts later instead: f becomes the first session at
+which every instrument has ``lookback`` sessions of prices behind the initial
+decision (:func:`report_start`). It must leave config.MIN_BACKTEST_YEARS of
+backtest. The result's ``start_note`` says why it starts late.
+
 Intraday strategies (rebalance "I") are simulated by engine/intraday.py on
 minute data; :func:`run_backtest` hands them over and gets the same daily
 BacktestResult back.
@@ -82,6 +91,7 @@ class BacktestResult:
         cost_bps:  cost per unit of traded notional used in this run
         calendar:  "nyse" or "crypto" (the sessions the series are indexed by)
         periods_per_year: sessions a year on that calendar (annualisation)
+        start_note: why the backtest starts after OOS_START (a late start), else None
     """
 
     returns: pd.Series
@@ -94,6 +104,7 @@ class BacktestResult:
     cost_bps: float = config.DEFAULT_COST_BPS
     calendar: str = "nyse"
     periods_per_year: int = config.TRADING_DAYS
+    start_note: str | None = None
 
     def __post_init__(self) -> None:
         first = pd.Timestamp(config.OOS_START)
@@ -109,20 +120,62 @@ class BacktestResult:
         return (1.0 + self.returns).cumprod()
 
 
-def first_oos_index(index: pd.DatetimeIndex, oos_start: str = config.OOS_START) -> int:
-    """Position of the first session on/after OOS_START in ``index``."""
+def first_oos_index(index: pd.DatetimeIndex, oos_start: str | pd.Timestamp = config.OOS_START) -> int:
+    """Position of the first session on/after ``oos_start`` (default OOS_START) in ``index``."""
     pos = int(index.searchsorted(pd.Timestamp(oos_start)))
     if pos >= len(index):
         raise StrategyError(f"no data on or after OOS_START {oos_start}")
     return pos
 
 
-def initial_decision_index(index: pd.DatetimeIndex, oos_start: str = config.OOS_START) -> int:
+def initial_decision_index(index: pd.DatetimeIndex, oos_start: str | pd.Timestamp = config.OOS_START) -> int:
     """Index t0 of the forced initial decision (executes at the close before the first OOS session)."""
     t0 = first_oos_index(index, oos_start) - 1 - config.EXEC_LAG
     if t0 < 0:
         raise StrategyError("not enough sessions before OOS_START for the initial decision")
     return t0
+
+
+def report_start(market: MarketData, universe: list[str], lookback: int,
+                 oos_start: str = config.OOS_START) -> tuple[pd.Timestamp, str | None]:
+    """First reported session of a daily strategy, and why it is late (None when it is not).
+
+    Normally the first session on/after ``oos_start``. The initial decision needs
+    ``lookback`` priced sessions, the first of them at row f - EXEC_LAG - lookback
+    (f = first reported row). If the latest-starting instrument's first price p is
+    after the first row of the data (it started trading inside the downloaded
+    history) and too late for that, f moves to p + lookback + EXEC_LAG. At least
+    config.MIN_BACKTEST_YEARS must remain after it.
+
+    Raises StrategyError if an instrument has no prices, the late start leaves too
+    little backtest, or the lookback is longer than the downloaded history allows
+    (then move config.DATA_START earlier or reduce the lookback).
+    """
+    prices = market.prices
+    index = prices.index
+    f = first_oos_index(index, oos_start)
+    firsts = {}
+    for t in universe:
+        if t not in prices.columns or prices[t].isna().all():
+            raise StrategyError(f"no price data for {t}")
+        firsts[t] = int(index.get_loc(prices[t].first_valid_index()))
+    late = max(universe, key=lambda t: firsts[t])
+    p = firsts[late]
+    need = p + int(lookback) + config.EXEC_LAG
+    if need <= f:
+        return index[f], None
+    if p == 0:
+        raise StrategyError(f"lookback {lookback} needs {need - f} more sessions before {index[0]:%Y-%m-%d}; "
+                            f"reduce lookback or move config.DATA_START earlier")
+    first_px = f"{index[p]:%Y-%m-%d}"
+    years = (len(index) - need) / market.periods_per_year
+    if years < config.MIN_BACKTEST_YEARS:
+        when = f"{index[need]:%Y-%m-%d}" if need < len(index) else "after today"
+        raise StrategyError(f"{late} is priced only from {first_px}: with lookback {lookback} the backtest "
+                            f"could start only {when}, leaving {max(years, 0.0):.1f} years "
+                            f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
+    return index[need], (f"{late} is priced only from {first_px} and the strategy needs {lookback} "
+                         f"sessions of its prices before the first trade")
 
 
 def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
@@ -136,8 +189,9 @@ def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
     return flags[rebalance]
 
 
-def decision_indices(market: MarketData, rebalance: str, oos_start: str = config.OOS_START) -> list[int]:
-    """Row positions (in market.prices) at which ``weights`` is called."""
+def decision_indices(market: MarketData, rebalance: str,
+                     oos_start: str | pd.Timestamp = config.OOS_START) -> list[int]:
+    """Row positions (in market.prices) at which ``weights`` is called (``oos_start``: the first reported date)."""
     t0 = initial_decision_index(market.prices.index, oos_start)
     f = rebalance_flags(market, rebalance)
     return [t0] + [i for i in range(t0 + 1, len(market.prices)) if f[i]]
@@ -284,8 +338,8 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             window = px[universe].iloc[max(0, i - int(strategy.lookback) + 1): i + 1].copy()
             if window.isna().to_numpy().any():
                 bad = window.columns[window.isna().any()].tolist()
-                raise StrategyError(f"{index[i]:%Y-%m-%d}: no price yet for {bad} (pre-inception?); "
-                                    f"warm-up must start at or after every ticker's first price")
+                raise StrategyError(f"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session "
+                                    f"lookback window (a gap in the data, or before the ticker's first price)")
             held = [(t, k) for t, k in zip(universe, uni_pos) if h[k] != 0]
             ctx = dataclasses.replace(
                 cal.context_at(market.cal, index[i]),
@@ -308,7 +362,8 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
                  oos_start: str = config.OOS_START) -> BacktestResult:
     """Simulate ``strategy`` on ``market`` and return the reported (>= OOS_START) results.
 
-    Starts in cash at the forced initial decision t0 (see module docstring).
+    Starts in cash at the forced initial decision t0 (see module docstring), later
+    if an instrument started trading too late for the warm-up (:func:`report_start`).
     ``market`` may be the NYSE market: a crypto universe runs on ``market.crypto``.
     ``cost_bps`` defaults to the calendar's cost (config.CALENDARS).
     Raises StrategyError if the strategy raises, returns invalid weights, or a
@@ -327,8 +382,9 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     if missing:
         raise StrategyError(f"no price data for {missing}")
     index = market.prices.index
-    f = first_oos_index(index, oos_start)
-    decisions = decision_indices(market, strategy.rebalance, oos_start)
+    start, note = report_start(market, universe, int(strategy.lookback), oos_start)
+    f = first_oos_index(index, start)
+    decisions = decision_indices(market, strategy.rebalance, start)
     path = simulate(market, universe, decisions[0], np.zeros(len(universe)), cost_bps, decisions, strategy)
 
     sl = slice(f, len(index))
@@ -346,4 +402,5 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         cost_bps=cost_bps,
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
+        start_note=note,
     )

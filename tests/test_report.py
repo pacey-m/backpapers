@@ -21,7 +21,7 @@ ROW_KEYS = {"id", "name", "status", "status_reason", "origin", "verified", "is_b
             "deflated_sharpe", "turnover", "breakeven_bps", "cluster"}
 DETAIL_KEYS = {"id", "meta", "code", "code_hash", "status", "error", "validation", "backtest", "live",
                "decay", "factors", "current_weights"}
-BACKTEST_KEYS = {"start", "end", "cost_bps", "calendar", "periods_per_year", "benchmark_id", "stats",
+BACKTEST_KEYS = {"start", "end", "start_note", "cost_bps", "calendar", "periods_per_year", "benchmark_id", "stats",
                  "benchmark_stats", "equity", "drawdown", "annual_returns", "monthly_returns"}
 DECAY_KEYS = {"paper_sharpe", "paper_sample_end", "publication_year", "oos_start", "oos_sharpe", "in_sample",
               "out_of_sample", "post_sample_start", "post_sample_sharpe", "delta", "ratio"}
@@ -108,6 +108,39 @@ def test_results_files_are_strict_json_with_required_keys(tmp_path, library):
     corr = strict_load(out / "correlation.json")
     assert len(corr["matrix"]) == len(corr["ids"]) == 3
     assert sorted(m for c in corr["clusters"] for m in c["members"]) == sorted(corr["ids"])
+
+
+def test_late_start_strategy_in_results(tmp_path):
+    """An instrument that starts trading in 2019: its strategy starts late, compared on the same dates."""
+    sdir = tmp_path / "strategies"
+    write_strategy(sdir, config.BENCHMARK_ID, strategy_code(["SPY"], "return {'SPY': 1.0}"),
+                   valid_meta(config.BENCHMARK_ID, ["SPY"], is_benchmark=True))
+    write_strategy(sdir, "late-l-2010", strategy_code(["A", "B"], "return {'A': 0.5, 'B': 0.5}"),
+                   valid_meta("late-l-2010", ["A", "B"]))
+    mkt = market_until("2022-12-30")
+    mkt.prices.loc[mkt.prices.index < pd.Timestamp("2019-06-03"), "B"] = np.nan
+    runs = report.run_library(discover(sdir), mkt)
+    assert all(r.ok for r in runs), [r.error for r in runs]
+    out = tmp_path / "results"
+    report.write_results(runs, mkt, out_dir=out, ledger_dir=tmp_path / "ledger")
+
+    d = strict_load(out / "strategies" / "late-l-2010.json")
+    start = d["backtest"]["start"]
+    assert "2019-06" < start < "2019-12" and d["backtest"]["start_note"].startswith("B is priced only from 2019-06-03")
+    eq = d["backtest"]["equity"]
+    assert eq["dates"][0] == start and len(eq["benchmark"]) == len(eq["values"])   # benchmark on the same dates
+    assert d["decay"]["out_of_sample"]["start"] == start
+    row = {r["id"]: r for r in strict_load(out / "index.json")["strategies"]}["late-l-2010"]
+    assert row["backtest"]["start"] == start and row["backtest"]["start_note"] == d["backtest"]["start_note"]
+    spy = strict_load(out / "strategies" / f"{config.BENCHMARK_ID}.json")["backtest"]
+    assert spy["start"] == "2018-01-02" and spy["start_note"] is None
+
+    ret = strict_load(out / "returns.json")
+    k = ret["dates"].index(start)
+    series = ret["series"]["late-l-2010"]
+    assert all(x is None for x in series[:k]) and None not in series[k:]
+    corr = strict_load(out / "correlation.json")
+    assert all(x is not None for row_ in corr["matrix"] for x in row_)   # on the overlapping dates
 
 
 def test_track_registers_then_appends_and_is_idempotent(tmp_path, library):

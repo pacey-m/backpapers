@@ -116,7 +116,7 @@ What the engine does:
 A strategy whose tickers are all crypto pairs (`BTC-USD`, `ETH-USD`, ...: names ending in `-USD`, the same on Yahoo and Coinbase) runs on the **24/7 crypto calendar**. Nothing else changes in the code you write:
 - Every UTC calendar day is a session that closes at 24:00 UTC, weekends included. `prices` has a row per day, `lookback` counts days, `ctx.is_week_end` is Sunday and `ctx.is_month_end` the last day of the month. Annualise with 365, not 252.
 - A universe is all crypto or no crypto (validation rejects a mix).
-- Daily closes come from Yahoo: BTC-USD and LTC-USD from 2014, most other large coins from 2017-11-09 (so a lookback of at most ~50 days for those).
+- Daily closes come from Yahoo: BTC-USD and LTC-USD from 2014, most other large coins from 2017-11-09 (so a lookback of at most ~50 days if the backtest is to start in 2018). A longer lookback, or a coin listed later (SOL, AVAX, ...), starts the backtest later; see "Late start" below.
 - Intraday (`"I"`) works for BTC-USD, ETH-USD and LTC-USD on Coinbase's free 1-minute candles (no keys). `decision_times` are UTC (`"HH:MM"` 00:01-23:59, `"close"` = 24:00 UTC, `"close-N"`), and a `"close"` decision fills one minute into the next day. The first download of a coin takes about 35 minutes; later runs fetch only new days.
 - Defaults: 25 bps per unit traded (`config.CRYPTO_COST_BPS`), and both leverage and short positions pay 10% a year (`config.CRYPTO_BORROW_SPREAD_BPS`). The benchmark is `btc-buy-hold`.
 
@@ -131,6 +131,16 @@ class Strategy(BaseStrategy):              # weekly crypto momentum: hold the co
         return {past.idxmax(): 1.0}
 ```
 
+### Late start: instruments that started trading after 2018
+
+Normally a backtest reports from 2018-01-01 and uses earlier prices for the warm-up. If an instrument started trading too late for that (a coin listed in 2020, an ETF launched in 2017 with a 12-month lookback), a daily strategy starts later instead: on the first session at which every instrument has `lookback` sessions of prices behind the first decision (`engine/backtest.py: report_start`). The rest of the library works the same way:
+- The benchmark is compared over the same dates, and correlations use the dates two strategies share.
+- The strategy page explains the later start, and the library table labels the strategy "from 2021" (or whichever year).
+- At least `config.MIN_BACKTEST_YEARS` (3) years of backtest must remain, otherwise the strategy fails `data_coverage`.
+- Prefer instruments with full history: one young ticker delays the whole strategy.
+
+Intraday strategies (`"I"`) do not start late; their minute data must cover 2018.
+
 ## 3. Rules the validator enforces (`engine/validate.py`)
 
 | Check | What it requires |
@@ -140,7 +150,7 @@ class Strategy(BaseStrategy):              # weekly crypto momentum: hold the co
 | `forbidden_calls` | No `open`, `eval`, `exec`, `compile`, `__import__`, `input`, `getattr`/`setattr`, `print` or `globals`. No `os`, `sys`, `subprocess`, `requests`, `socket`, or introspection modules (`inspect`, `gc`, `types`, `traceback`, `weakref`, `operator`). No `np.random`, `pd.read_*`, `.to_csv`/`.to_string`/`dump`-style I/O, no `.now()`/`.today()`/`.utcnow()` and no `"now"`/`"today"` strings, no `pd.eval`/`.eval`/`.query`/`.format`, no frame, generator or traceback attributes (`f_back`, `gi_frame`, `tb_frame`, ...), no dunder attributes other than `__init__`, and no `global`. The same rules apply to names pulled in with `from numpy/pandas import ...`; `import *` is rejected |
 | `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings, all crypto pairs or none; `rebalance` is D/W/M/I and equals meta; `lookback` is a positive int; intraday settings are valid for the calendar |
 | `universe_matches_instruments` | `set(universe) == set(meta.instruments)` |
-| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. An ETF that launched too late fails here |
+| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. A ticker that launched too late for 2018 moves the start later (see "Late start"); it fails here only if fewer than `MIN_BACKTEST_YEARS` (3) years would remain |
 | `weights_sane` | On 24 real decision dates: a dict of finite floats, keys in `universe`, gross ≤ `MAX_GROSS_LEVERAGE` (2.0) |
 | `deterministic` | Repeated calls with the same input return the same weights. No counters and no randomness |
 | `no_input_mutation` | `prices` is unchanged after the call |
