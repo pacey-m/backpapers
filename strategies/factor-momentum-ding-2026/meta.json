@@ -1,0 +1,84 @@
+{
+  "id": "factor-momentum-ding-2026",
+  "name": "Cross-Sectional Factor Momentum with ETF Factor Proxies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "IWB",
+    "IWD",
+    "IWF",
+    "QUAL",
+    "MTUM",
+    "USMV"
+  ],
+  "instrument_description": "Six US equity factor proxies built from ETFs. Market is SPY. Size is IWM minus IWB. Value is IWD minus IWF. Quality/profitability is QUAL minus SPY. Momentum is MTUM minus SPY. Low volatility is USMV minus SPY.",
+  "rebalance": "M",
+  "summary": "Each month, go long the three equity factor proxies with the best 12-1 month returns and short the three with the worst.",
+  "rationale": "Factor returns tend to persist: a factor that has done well over the past year tends to keep doing well over the next month. Possible reasons are slow-moving flows into styles, gradual repricing of the risks the factors carry, and positive autocorrelation in individual factor returns. Ranking factors against each other captures this persistence.\n\nThe paper notes that factor momentum, like stock momentum, has a severe left tail: rare crash months overlap with stock-momentum crashes. Its turnover is much lower than that of stock momentum, so the premium should survive trading costs better.",
+  "rules": [
+    "Define six factor proxies, each a daily long-short ETF return or a single ETF. MKT = SPY, with no risk-free rate subtracted. SMB = IWM minus IWB. HML = IWD minus IWF. RMW = QUAL minus SPY. MOM = MTUM minus SPY. LOWVOL = USMV minus SPY.",
+    "Take the last close of each month for every ETF. For each long-short factor, the monthly factor return is the long ETF's simple month-over-month return minus the short ETF's simple return. For MKT it is SPY's monthly return.",
+    "At each month-end t, compute each factor's 12-1 momentum score by compounding its monthly factor returns over months t-11 through t-1. These are the 11 months ending one month before the current month-end, so the most recent month is skipped: score = prod(1 + r_m) - 1. This needs 13 month-end closes.",
+    "Rank the six factors by score. Go long the top three factors (sign +1) and short the bottom three (sign -1).",
+    "Each factor position has size 1/6. For a long-short factor A minus B with sign s, add +s/6 to ETF A's weight and -s/6 to ETF B's weight. For MKT with sign s, add +s/6 to SPY. Sum the contributions per ETF, so SPY can receive contributions from MKT, RMW, MOM and LOWVOL that partly cancel.",
+    "The resulting net ETF weights are the targets. Their gross exposure is at most 11/6, below 2. Any capital not used stays in cash earning nothing. Hold the positions until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Factor Momentum Crashes: The Left Tail of Cross-Sectional Factor Momentum and Its Cost-Adjusted Robustness",
+    "authors": [
+      "铭扬 丁"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24842599",
+    "url": "https://doi.org/10.5281/zenodo.24842599",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1932,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Kenneth French factor returns are replaced by ETF long-short spreads: IWM-IWB for SMB, IWD-IWF for HML, QUAL-SPY for RMW and MTUM-SPY for Mom. These are long-only style tilts relative to a benchmark, not the academic long-short factors.",
+      "CMA, ST_Rev and LT_Rev have no clean ETF proxy and are dropped. A low-volatility factor (USMV-SPY) is added in their place, giving six factors instead of eight.",
+      "The market factor is SPY's total return; the risk-free rate is not subtracted because cash earns nothing in the engine.",
+      "The 12-1 window is taken as the 11 monthly returns from t-11 to t-1, using month-end ETF closes. Top half versus bottom half means three versus three.",
+      "Each factor position gets an equal size of 1/6, and positions are netted at the ETF level. The paper's exact weighting is unknown.",
+      "Results are net of the engine's 5 bps costs, while the paper reports gross returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, IWB, IWD, IWF, QUAL, MTUM, USMV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-05",
+  "tags": [
+    "factor momentum",
+    "cross-sectional momentum",
+    "style rotation",
+    "long-short",
+    "momentum crashes"
+  ]
+}
