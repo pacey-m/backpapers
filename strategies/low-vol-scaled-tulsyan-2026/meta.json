@@ -1,0 +1,75 @@
+{
+  "id": "low-vol-scaled-tulsyan-2026",
+  "name": "Low-Volatility Decile Spread (Proxy for Profitability-Scaled Volatility)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks. Each month the strategy buys the least volatile tenth and sells short the most volatile tenth.",
+  "rebalance": "M",
+  "summary": "Each month, rank S&P 500 members by their past one-year daily return volatility, then go long the lowest-volatility decile and short the highest-volatility decile in equal weights.",
+  "rationale": "The low-risk anomaly says that stocks with lower volatility have earned returns as high as or higher than riskier stocks, which contradicts the usual risk-return trade-off. Common explanations are leverage-constrained investors who bid up high-risk stocks to get more market exposure, a preference for lottery-like payoffs, and benchmarked managers who avoid low-beta names.\n\nThe paper adjusts volatility for profitability: it divides it by one plus the net profit margin, so that volatile but profitable firms rank as less risky. In Indian large and mid caps this sharpens the risk ranking, but the low-minus-high return spread remains. Our test keeps only the volatility ranking, which the paper reports to be the robust part of the effect.",
+  "rules": [
+    "Universe: on each month-end decision date (last session of the month), take the S&P 500 members on that date.",
+    "For each member, compute daily simple returns from adjusted closes over the last 252 sessions up to and including the decision date. Exclude stocks with fewer than 200 valid daily returns in that window.",
+    "Signal: the sample standard deviation of those daily returns (raw volatility; no profitability adjustment).",
+    "Sort the eligible stocks by volatility into deciles. The low decile is the floor(N/10) stocks with the lowest volatility; the high decile is the floor(N/10) stocks with the highest volatility.",
+    "Weights: each low-decile stock gets +1/(number of low-decile stocks), so the long leg totals +100% of NAV. Each high-decile stock gets -1/(number of high-decile stocks), so the short leg totals -100% of NAV. All other stocks get 0. Gross exposure is 2, net exposure is 0.",
+    "Hold until the next month-end, then recompute and rebalance. A stock that leaves the index between rebalances is held until the next month-end decision, where it is no longer eligible."
+  ],
+  "paper": {
+    "title": "Profitability-Adjusted Volatility and the Low-Risk Effect: Insights from Indian Markets",
+    "authors": [
+      "Divya Prakash Tulsyan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.18154702",
+    "url": "https://doi.org/10.5281/zenodo.18154702",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": 2003,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's signal is volatility divided by (1 + net profit margin). Net profit margin is accounting data we do not have, so we rank on raw volatility only.",
+      "S&P 500 point-in-time members (US) instead of Nifty 500 stocks (India).",
+      "Volatility window of 252 daily returns, monthly rebalancing and equal weights within deciles are our assumptions.",
+      "The paper reports decile portfolio returns; we trade a dollar-neutral long-lowest-decile / short-highest-decile spread to capture the low-minus-high differential. Shorting costs and borrow limits are ignored beyond the engine's standard cost."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-05",
+  "tags": [
+    "low volatility",
+    "low-risk anomaly",
+    "betting against beta",
+    "cross-sectional",
+    "decile sort"
+  ]
+}
