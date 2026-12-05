@@ -28,13 +28,23 @@ Intraday strategies additionally get 1-minute bars (Alpaca for US stocks and
 ETFs, engine/alpaca.py; Coinbase for crypto, engine/coinbase.py; both turned into
 bars by engine/intraday.py) through ``load_market(..., intraday_tickers=...)``.
 
-Two calendars
--------------
+Three calendars
+---------------
 Crypto pairs ("BTC-USD", see calendar.is_crypto) trade every day, so they get
 their own :class:`MarketData` on the crypto calendar (every UTC day), attached
-to the NYSE one as ``market.crypto``. ``market.for_universe(universe)`` returns
-the one a strategy runs on. Yahoo's daily crypto bars are UTC days, so the
-close of day D is the price at 24:00 UTC.
+to the NYSE one as ``market.crypto``. Currency pairs ("EUR_USD", calendar.is_forex)
+get one on the forex calendar (weekdays), ``market.forex``, priced from the ECB's
+reference rates and carrying the rollover rates (``carry``, engine/forex.py).
+``market.for_universe(universe)`` returns the one a strategy runs on. Yahoo's daily
+crypto bars are UTC days, so the close of day D is the price at 24:00 UTC.
+
+Index universes
+---------------
+An index name in a universe ("SP500", config.UNIVERSES) loads that index's
+point-in-time members and their prices (engine/universe.py) into
+``market.universes``. ``for_universe`` then returns a market whose prices are the
+strategy's plain tickers plus every stock that was ever a member, and whose
+``members`` frame says which were members on each session.
 """
 from __future__ import annotations
 
@@ -43,7 +53,7 @@ import logging
 import time
 import urllib.request
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 import numpy as np
@@ -51,6 +61,7 @@ import pandas as pd
 
 from engine import calendar as cal
 from engine import config
+from engine import universe as uni
 
 log = logging.getLogger(__name__)
 
@@ -79,8 +90,14 @@ class MarketData:
         factors:  daily Fama-French factors (fractions) or None if unavailable.
         intraday: minute data for intraday strategies (engine.intraday.IntradayData)
                   or None when no intraday strategy needs it or it could not be loaded.
-        calendar: "nyse" or "crypto" (config.CALENDARS).
+        calendar: "nyse", "crypto" or "forex" (config.CALENDARS).
         crypto:   the crypto-calendar MarketData loaded alongside an NYSE one (or None).
+        forex:    the forex-calendar MarketData loaded alongside an NYSE one (or None).
+        carry:    forex only: annual rollover rate r(base) - r(quote) per session and
+                  pair, known at that session's close (engine/forex.py); else None.
+        universes: index universes loaded alongside an NYSE market ({"SP500": UniverseData}).
+        members:  on a market made by for_universe for an index universe: True where a
+                  ticker was an index member that session (columns = member tickers); else None.
     """
 
     prices: pd.DataFrame
@@ -91,6 +108,13 @@ class MarketData:
     intraday: object | None = None
     calendar: str = "nyse"
     crypto: "MarketData | None" = None
+    forex: "MarketData | None" = None
+    carry: pd.DataFrame | None = None
+    universes: dict = field(default_factory=dict)
+    members: pd.DataFrame | None = None
+    universe_key: tuple | None = None
+    carry_error: str | None = None   # forex: why the rollover rates are missing (fails data_coverage)
+    _derived: dict = field(default_factory=dict, repr=False)
 
     @property
     def spec(self) -> dict:
@@ -102,26 +126,63 @@ class MarketData:
         return int(self.spec["periods_per_year"])
 
     def for_universe(self, universe) -> "MarketData":
-        """The market a strategy trading ``universe`` runs on: this one or its crypto companion.
+        """The market a strategy trading ``universe`` runs on: this one, its crypto or forex
+        companion, or (for an index universe such as "SP500") a market with the index's stocks.
 
         Raises MarketError if the universe mixes calendars or that market was not loaded.
         """
+        names, plain = uni.split_universe(universe)
         try:
-            name = cal.calendar_of(universe)
+            name = cal.calendar_of(plain)
         except ValueError as exc:
             raise MarketError(str(exc)) from exc
+        if names:
+            return self._index_market(names, plain, name)
         if name == self.calendar:
             return self
-        if name == cal.CRYPTO and self.crypto is not None:
-            return self.crypto
+        companion = {cal.CRYPTO: self.crypto, cal.FOREX: self.forex}.get(name)
+        if companion is not None:
+            return companion
         raise MarketError(f"no {name} market data was loaded for {list(universe)}")
+
+    def _index_market(self, names: list[str], plain: list[str], calendar: str) -> "MarketData":
+        """The market of a universe with an index name (see the module docstring)."""
+        key = (names[0], tuple(sorted(plain)))
+        if self.members is not None:
+            if self.universe_key == key:
+                return self
+            raise MarketError(f"this market was built for {self.universe_key}, not {key}")
+        if len(names) > 1:
+            raise MarketError(f"a universe may contain one index, not {names}")
+        if calendar != cal.NYSE or self.calendar != cal.NYSE:
+            raise MarketError(f"index universe {names[0]} trades on NYSE; it cannot be mixed with {plain}")
+        if key in self._derived:
+            return self._derived[key]
+        data = self.universes.get(names[0])
+        if data is None:
+            raise MarketError(f"no {names[0]} data was loaded (index members and their prices come from "
+                              "Alpaca: set APCA_API_KEY_ID / APCA_API_SECRET_KEY, see README)")
+        overlap = sorted(t for t in plain if t in data.members.columns or t in data.missing)
+        if overlap:
+            raise MarketError(f"{overlap} are {names[0]} members; the index already includes them, "
+                              "so list only tickers outside it (e.g. SPY)")
+        own = self.prices[[t for t in plain if t in self.prices.columns]]
+        prices = pd.concat([own, data.prices.reindex(self.prices.index)], axis=1)
+        members = data.members.reindex(self.prices.index, fill_value=False)
+        market = MarketData(prices=prices, rf=self.rf, cal=self.cal, end=self.end, factors=self.factors,
+                            calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key)
+        self._derived[key] = market
+        return market
 
 
 def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.DataFrame | None = None,
-                intraday=None, calendar: str = cal.NYSE, crypto: MarketData | None = None) -> MarketData:
+                intraday=None, calendar: str = cal.NYSE, crypto: MarketData | None = None,
+                carry: pd.DataFrame | None = None, forex: MarketData | None = None,
+                universes: dict | None = None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
     ``prices`` must be indexed by sessions of ``calendar``. ``rf`` may be a scalar daily rate.
+    A forex market without ``carry`` gets zero carry (engine/forex.py: zero_carry).
     """
     prices = prices.sort_index()
     idx = pd.DatetimeIndex(prices.index)
@@ -132,8 +193,14 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
     missing = idx.difference(frame.index)
     if len(missing):
         raise ValueError(f"price index has dates that are not {calendar} sessions, e.g. {missing[0].date()}")
+    if calendar == cal.FOREX and carry is None:
+        from engine import forex as fx
+        carry = fx.zero_carry(list(prices.columns), idx)
+    if carry is not None:
+        carry = carry.reindex(idx).ffill().fillna(0.0)
     return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
-                      intraday=intraday, calendar=calendar, crypto=crypto)
+                      intraday=intraday, calendar=calendar, crypto=crypto, forex=forex, carry=carry,
+                      universes=dict(universes or {}))
 
 
 # --------------------------------------------------------------------------- #
@@ -318,17 +385,26 @@ def _price_frame(tickers: list[str], idx: pd.DatetimeIndex, provider: PriceProvi
 
 def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
                 provider: PriceProvider = yahoo_close, refresh: bool = False,
-                with_factors: bool = True, intraday_tickers: list[str] | None = None) -> MarketData:
+                with_factors: bool = True, intraday_tickers: list[str] | None = None,
+                universe_loader: Callable | None = None) -> MarketData:
     """Download/cache all tickers and return MarketData through the last completed session.
 
     The result is on the NYSE calendar. Crypto pairs (calendar.is_crypto) go into
     a second MarketData on the crypto calendar (every UTC day, through the last
-    completed UTC day), returned as ``.crypto`` (None if there are none).
+    completed UTC day), returned as ``.crypto`` (None if there are none); currency
+    pairs (calendar.is_forex) into one on the forex calendar (weekdays), ``.forex``,
+    priced from the ECB with FRED rollover rates (with a test ``provider``: that
+    provider and zero carry).
+
+    Index names (config.UNIVERSES, e.g. "SP500") load the index's members and prices
+    into ``.universes`` with ``universe_loader`` (default engine/universe.py: load,
+    only with the real Yahoo provider). If that fails, only the strategies that use
+    the index fail (data_coverage).
 
     ``intraday_tickers`` (the universes of intraday strategies) also get minute
-    data (engine/intraday.py: Alpaca for stocks and ETFs, Coinbase for crypto).
-    If that fails, ``intraday`` is None with a warning and only the intraday
-    strategies fail (data_coverage).
+    data (engine/intraday.py: Alpaca for stocks and ETFs, Coinbase for crypto,
+    Dukascopy for forex). If that fails, ``intraday`` is None with a warning and
+    only the intraday strategies fail (data_coverage).
 
     Prices are aligned on sessions from DATA_START. A small gap (a missing Yahoo
     row inside a ticker's history) is forward-filled for up to 5 sessions; rows
@@ -346,32 +422,58 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     use it fail (data_coverage: "no price data was downloaded"). Only the
     risk-free ticker, or every ticker failing, raises.
     """
-    groups: dict[str, list[str]] = {cal.NYSE: [], cal.CRYPTO: []}
+    groups: dict[str, list[str]] = {cal.NYSE: [], cal.CRYPTO: [], cal.FOREX: []}
+    index_names: set[str] = set()
     for t in sorted(set(tickers) | set(intraday_tickers or [])):
-        groups[cal.CRYPTO if cal.is_crypto(t) else cal.NYSE].append(t)
+        if uni.is_universe(t):
+            index_names.add(t)
+        else:
+            groups[cal.calendar_of_ticker(t)].append(t)
+    real = provider is yahoo_close
     factors = load_factors(refresh) if with_factors else None
     markets: dict[str, MarketData] = {}
     failed_all: list[str] = []
-    for name in (cal.NYSE, cal.CRYPTO):
-        if name == cal.CRYPTO and not groups[name]:
+    for name in (cal.NYSE, cal.CRYPTO, cal.FOREX):
+        if name != cal.NYSE and not groups[name]:
             continue
         end = cal.last_completed_session(now_utc, name)
         idx = cal.sessions(config.DATA_START, end, name)
-        prices, failed = _price_frame(groups[name], idx, provider, refresh)
+        prov = provider
+        if name == cal.FOREX and real:
+            from engine import forex as fx
+            prov = fx.ecb_close
+        prices, failed = _price_frame(groups[name], idx, prov, refresh)
         failed_all += failed
         periods = int(config.CALENDARS[name]["periods_per_year"])
         rf = load_risk_free(prices.index, provider, refresh, periods)
+        carry, carry_error = None, None
+        if name == cal.FOREX and real and prices.shape[1]:
+            try:
+                carry = fx.carry_frame(list(prices.columns), prices.index, refresh=refresh)
+            except Exception as exc:   # forex strategies then fail data_coverage
+                log.warning("forex interest rates unavailable: %s", exc)
+                carry_error = f"interest rates for the rollover could not be loaded: {exc}"
         intraday = None
-        wanted = [t for t in (intraday_tickers or []) if (cal.is_crypto(t) == (name == cal.CRYPTO))]
+        wanted = [t for t in (intraday_tickers or []) if not uni.is_universe(t) and cal.calendar_of_ticker(t) == name]
         if wanted:
             from engine import intraday as intra   # only intraday strategies need it
             try:
                 intraday = intra.load(sorted(set(wanted)), prices.index[-1], calendar=name)
             except Exception as exc:
                 log.warning("intraday data unavailable (%s): %s", name, exc)
-        markets[name] = make_market(prices, rf, factors, intraday, name)
-    if failed_all and all(m.prices.shape[1] == 0 for m in markets.values()):
+        markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry)
+        markets[name].carry_error = carry_error
+    if failed_all and all(m.prices.shape[1] == 0 for m in markets.values()) and not index_names:
         raise RuntimeError(f"no price data could be loaded for any ticker ({', '.join(failed_all)})")
     nyse = markets[cal.NYSE]
     nyse.crypto = markets.get(cal.CRYPTO)
+    nyse.forex = markets.get(cal.FOREX)
+    loader = universe_loader or (uni.load if real else None)
+    for n in sorted(index_names):
+        if loader is None:
+            continue
+        try:
+            nyse.universes[n] = loader(n, nyse.prices.index, refresh)
+        except Exception as exc:   # strategies using the index then fail data_coverage
+            log.warning("index universe %s unavailable: %s", n, exc)
     return nyse

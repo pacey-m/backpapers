@@ -31,18 +31,20 @@ def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed
 
     Returns (IntradayData, daily closes = each session's last minute close).
     """
-    from engine import alpaca, coinbase
+    from engine import alpaca, coinbase, dukascopy
     from engine.intraday import IntradayData
 
     crypto = calendar == cal.CRYPTO
-    sessions = coinbase.session_times(start, end) if crypto else alpaca.session_times(start, end)
+    continuous = calendar in (cal.CRYPTO, cal.FOREX)
+    sessions = (coinbase.session_times(start, end) if crypto else
+                dukascopy.session_times(start, end) if calendar == cal.FOREX else alpaca.session_times(start, end))
     idx, sid, starts, _ = IntradayData(sessions, {}, {}).grid()
     rng = np.random.default_rng(seed + 100)
     frames, closes = {}, {}
     for t in tickers:
         r = rng.normal(0.000003, vol, len(idx))
         jump = np.zeros(len(idx))
-        if not crypto:
+        if not continuous:
             jump[starts[:-1]] = rng.normal(0.0, gap, len(sessions))      # overnight gap into the open
         logp = np.log(100.0) + np.cumsum(r + jump)
         close = np.exp(logp)
@@ -52,29 +54,62 @@ def synth_minutes(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed
         vol_ = rng.integers(100, 5000, len(idx)).astype(float)
         frames[t] = pd.DataFrame({"open": open_, "high": hi, "low": lo, "close": close, "volume": vol_}, index=idx)
         closes[t] = pd.Series(close[starts[1:] - 1], index=sessions.index)
-    return IntradayData.from_minutes(frames, sessions, continuous=crypto), pd.DataFrame(closes)
+    return IntradayData.from_minutes(frames, sessions, continuous=continuous), pd.DataFrame(closes)
+
+
+def synth_universe(name: str, sessions: pd.DatetimeIndex, n: int = 30, seed: int = 0):
+    """A synthetic index universe (engine.universe.UniverseData) on ``sessions``.
+
+    Stocks S00..S{n-1}, random walks. Members: S00..S19 from the start; on
+    2018-03-01 S05 leaves and S20 joins; S07 is delisted on 2018-04-30 (its prices
+    stop, and it leaves the index the next session); S21 lists on 2017-09-01 and
+    joins on 2018-06-01. Prices from 2016-01-04 (like Alpaca's).
+    """
+    from engine.universe import UniverseData
+
+    rng = np.random.default_rng(seed + 7)
+    tickers = [f"S{k:02d}" for k in range(n)]
+    r = rng.normal(0.0004, 0.015, (len(sessions), n))
+    px = pd.DataFrame(100.0 * np.cumprod(1.0 + r, axis=0), index=sessions, columns=tickers)
+    px.loc[px.index < pd.Timestamp("2016-01-04")] = np.nan
+    px.loc[px.index > pd.Timestamp("2018-04-30"), "S07"] = np.nan
+    px.loc[px.index < pd.Timestamp("2017-09-01"), "S21"] = np.nan
+    members = pd.DataFrame(False, index=sessions, columns=tickers)
+    members[tickers[:20]] = True
+    members.loc[members.index >= pd.Timestamp("2018-03-01"), "S05"] = False
+    members.loc[members.index >= pd.Timestamp("2018-03-01"), "S20"] = True
+    members.loc[members.index > pd.Timestamp("2018-04-30"), "S07"] = False
+    members.loc[members.index >= pd.Timestamp("2018-06-01"), "S21"] = True
+    keep = [t for t in tickers if members[t].any()]
+    return UniverseData(name, px[keep], members[keep], [], members[keep].sum(axis=1), ["synthetic"])
 
 
 def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, rf=0.0,
                  daily_returns=None, factors=False, intraday=False) -> MarketData:
     """MarketData with synthetic prices; optional synthetic Fama-French factors.
 
-    Crypto pairs ("BTC-USD") get a market on the crypto calendar (every day).
+    Crypto pairs ("BTC-USD") get a market on the crypto calendar (every day),
+    currency pairs ("EUR_USD") one on the forex calendar (weekdays, zero carry).
+    An index name ("SP500") adds a synthetic index universe (synth_universe).
     ``intraday=True`` adds synthetic minute data (synth_minutes); the daily closes
     are then each session's last minute close.
     """
-    calendar = cal.calendar_of(tickers)
+    from engine import universe as uni
+
+    names, plain = uni.split_universe(tickers)
+    calendar = cal.calendar_of(plain)
     if intraday:
-        data, px = synth_minutes(tickers, start, end, seed, calendar=calendar)
+        data, px = synth_minutes(plain, start, end, seed, calendar=calendar)
         return make_market(px, rf, None, data, calendar)
-    px = synth_prices(tickers, start, end, seed, daily_returns, calendar)
+    px = synth_prices(plain, start, end, seed, daily_returns, calendar)
     ff = None
     if factors:
         rng = np.random.default_rng(seed + 1)
         cols = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "MOM"]
         ff = pd.DataFrame(rng.normal(0, 0.01, (len(px), 6)), index=px.index, columns=cols)
         ff["RF"] = rf
-    return make_market(px, rf, ff, calendar=calendar)
+    universes = {n: synth_universe(n, px.index, seed=seed) for n in names}
+    return make_market(px, rf, ff, calendar=calendar, universes=universes)
 
 
 def valid_meta(sid: str, instruments: list[str], rebalance: str = "M", status: str = "active",

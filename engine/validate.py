@@ -19,18 +19,23 @@ reported as failed with a "skipped: ..." detail):
                      no dunder attribute tricks, no ``global`` statements. The same
                      rules apply to names brought in by ``from numpy/pandas import ...``.
 4. interface        module defines ``class Strategy(BaseStrategy)``; universe is a
-                     non-empty list of unique strings, all crypto pairs or none (one
-                     calendar); rebalance in D/W/M/I and equal to meta.rebalance;
+                     non-empty list of unique strings on one calendar (all crypto pairs,
+                     all currency pairs from config.FOREX_PAIRS, or exchange-listed
+                     tickers with at most one index name such as "SP500", daily only);
+                     rebalance in D/W/M/I and equal to meta.rebalance;
                      lookback a positive int; intraday ("I"): bar, fields and
                      decision_times valid (stocks: 09:31-16:00 US Eastern; crypto: any
-                     UTC minute, pairs in config.CRYPTO_INTRADAY_TICKERS; or "close",
-                     "close-N")
+                     UTC minute, pairs in config.CRYPTO_INTRADAY_TICKERS; forex: any
+                     New York minute but 17:00; or "close", "close-N")
 5. universe_matches_instruments   Strategy.universe == meta.instruments (as sets)
 6. data_coverage     every universe ticker has prices from the first warm-up row the
                      first decision needs, with no gaps after that (intraday: minute
                      data, no session without trades). A daily strategy with a ticker
                      that started trading too late for OOS_START starts late instead
-                     (backtest.report_start; at least config.MIN_BACKTEST_YEARS left)
+                     (backtest.report_start; at least config.MIN_BACKTEST_YEARS left).
+                     Forex: the rollover rates loaded. An index universe: loaded, and
+                     at least config.UNIVERSE_MIN_COVERAGE of its members priced on
+                     every session
 7. weights_sane      on ~24 real decision dates (incl. first and last): returns a dict
                      of finite floats, keys in universe, gross <= MAX_GROSS_LEVERAGE
 8. deterministic     same inputs -> same output (same instance twice, and a new instance)
@@ -236,9 +241,20 @@ def check_interface(cls, meta: dict) -> dict:
         problems.append("universe has duplicate tickers")
     else:
         try:
-            cal.calendar_of(uni)
+            name = cal.calendar_of(uni)
         except ValueError as exc:
             problems.append(str(exc))
+            name = None
+        indexes = [t for t in uni if t in config.UNIVERSES]
+        if len(indexes) > 1:
+            problems.append(f"a universe may contain one index, not {indexes}")
+        if indexes and cls.rebalance == "I":
+            problems.append(f"index universe {indexes[0]} is for daily strategies (rebalance D, W or M), not intraday")
+        if name == cal.FOREX:
+            bad = [t for t in uni if t not in config.FOREX_PAIRS]
+            if bad:
+                problems.append(f"unsupported currency pairs {bad}: use two of {', '.join(config.FOREX_CURRENCIES)} "
+                                "in market order, base first (e.g. EUR_USD, USD_JPY, EUR_GBP; config.FOREX_PAIRS)")
     if cls.rebalance not in ("D", "W", "M", "I"):
         problems.append(f"rebalance must be 'D', 'W', 'M' or 'I', got {cls.rebalance!r}")
     elif meta and cls.rebalance != meta.get("rebalance"):
@@ -267,11 +283,13 @@ def intraday_interface_problems(cls) -> list[str]:
     from engine.intraday import close_minus, parse_time
 
     try:
-        crypto = all(isinstance(t, str) for t in cls.universe) and cal.calendar_of(cls.universe) == cal.CRYPTO
+        name = cal.calendar_of(cls.universe) if all(isinstance(t, str) for t in cls.universe) else cal.NYSE
     except (TypeError, ValueError):
-        crypto = False
-    if crypto:
+        name = cal.NYSE
+    if name == cal.CRYPTO:
         return _crypto_intraday_problems(cls, close_minus, parse_time)
+    if name == cal.FOREX:
+        return _forex_intraday_problems(cls, close_minus, parse_time)
     problems = []
     if cls.bar not in config.INTRADAY_BARS:
         problems.append(f"bar must be one of {list(config.INTRADAY_BARS)}, got {cls.bar!r}")
@@ -330,6 +348,34 @@ def _crypto_intraday_problems(cls, close_minus, parse_time) -> list[str]:
     return problems
 
 
+def _forex_intraday_problems(cls, close_minus, parse_time) -> list[str]:
+    """intraday_interface_problems for a forex universe (17:00-17:00 New York sessions)."""
+    problems = []
+    if cls.bar not in config.INTRADAY_BARS:
+        problems.append(f"bar must be one of {list(config.INTRADAY_BARS)}, got {cls.bar!r}")
+    fields = cls.fields
+    if (not isinstance(fields, list) or not fields or len(set(fields)) != len(fields)
+            or any(f not in config.INTRADAY_FIELDS for f in fields)):
+        problems.append(f"fields must be a non-empty list of distinct {list(config.INTRADAY_FIELDS)}, got {fields!r}")
+    times = cls.decision_times
+    if not isinstance(times, list) or not times:
+        return problems + ['decision_times must be a non-empty list of "HH:MM" (New York), "close" or "close-N"']
+    for t in times:
+        if t == "close":
+            continue
+        before = close_minus(t)
+        if before is not None:
+            if not 1 <= before <= 1439:
+                problems.append(f"decision time {t}: N must be 1..1439 minutes before the close (17:00 New York)")
+            continue
+        mins = parse_time(t) if isinstance(t, str) else None
+        if mins is None:
+            problems.append(f'decision time {t!r} is not "HH:MM" (New York), "close" or "close-N"')
+        elif mins == 17 * 60:
+            problems.append('decision time 17:00 is the session\'s close: use "close"')
+    return problems
+
+
 def check_universe(cls, meta: dict) -> dict:
     """Strategy.universe must equal meta.instruments."""
     uni, ins = set(cls.universe), set(meta.get("instruments") or [])
@@ -353,11 +399,16 @@ def check_data_coverage(cls, market: MarketData) -> dict:
     if cls.rebalance == "I":
         from engine import intraday
         return _check("data_coverage", *intraday.coverage(cls, market))
+    if market.calendar == cal.FOREX and market.carry_error:
+        return _check("data_coverage", False, market.carry_error)
     idx = market.prices.index
+    names = [t for t in cls.universe if t in config.UNIVERSES]
+    plain = [t for t in cls.universe if t not in config.UNIVERSES]
+    where = "the ECB reference rates" if market.calendar == cal.FOREX else "Yahoo Finance"
     problems = []
-    for t in cls.universe:
+    for t in plain:
         if t not in market.prices.columns:
-            problems.append(f"{t}: no price data was downloaded (check the ticker on Yahoo Finance)")
+            problems.append(f"{t}: no price data was downloaded (check the ticker on {where})")
         elif market.prices[t].isna().all():
             problems.append(f"{t}: no prices at all")
     if problems:
@@ -368,14 +419,25 @@ def check_data_coverage(cls, market: MarketData) -> dict:
         return _check("data_coverage", False, str(exc))
     warm = bt.initial_decision_index(idx, start) - int(cls.lookback) + 1
     need = idx[warm]
-    for t in cls.universe:
+    for t in plain:
         s = market.prices[t].iloc[warm:]
         if s.isna().any():
             problems.append(f"{t}: missing prices on {int(s.isna().sum())} sessions, first {s[s.isna()].index[0]:%Y-%m-%d}")
+    extra = ""
+    if names:
+        data = market.universes.get(names[0])
+        cover = data.coverage().reindex(idx).iloc[warm:]
+        worst = float(cover.min())
+        if worst < config.UNIVERSE_MIN_COVERAGE:
+            problems.append(f"{names[0]}: only {worst:.1%} of the index members have a price on "
+                            f"{cover.idxmin():%Y-%m-%d} (at least {config.UNIVERSE_MIN_COVERAGE:.0%} needed)")
+        gone = f"; no prices for {len(data.missing)} former member(s): {', '.join(data.missing[:10])}" if data.missing else ""
+        extra = (f"; {names[0]}: {data.members.shape[1]} stocks were members since {idx[0]:%Y}, "
+                 f"at least {worst:.1%} of members priced on every session{gone}; " + "; ".join(data.notes))
     if problems:
         return _check("data_coverage", False, "; ".join(problems))
     return _check("data_coverage", True, f"all tickers priced from {need:%Y-%m-%d} (warm-up start) to {idx[-1]:%Y-%m-%d}"
-                  + (f"; late start {start:%Y-%m-%d}: {note}" if note else ""))
+                  + (f"; late start {start:%Y-%m-%d}: {note}" if note else "") + extra)
 
 
 def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object]]:
@@ -391,8 +453,9 @@ def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object
     k = min(config.VALIDATION_SAMPLES, len(dec))
     picks = sorted(set(np.linspace(0, len(dec) - 1, k).round().astype(int).tolist()))
     idx = market.prices.index
+    rows_at = bt.universe_rows(market, list(cls.universe), list(market.prices.columns))
     return [(idx[dec[p]], (lambda i=dec[p]: bt.price_window(market, cls.universe, i, cls.lookback)),
-             cal.context_at(market.cal, idx[dec[p]])) for p in picks]
+             bt.context_for(market, idx[dec[p]], rows_at(dec[p])[0])) for p in picks]
 
 
 def _same(a: dict | None, b: dict | None) -> bool:
@@ -422,8 +485,10 @@ def check_weights_sane(cls, market: MarketData) -> dict:
     max_gross = 0.0
     for date, window, ctx in samples:
         try:
-            w = inst.weights(window(), ctx)
-            vec = bt.check_weights(w, cls.universe, date)
+            win = window()
+            tickers = list(win.columns)   # an index universe trades that day's members
+            w = inst.weights(win, ctx)
+            vec = bt.check_weights(w, tickers, date)
         except bt.StrategyError as exc:
             return _check("weights_sane", False, str(exc))
         except Exception as exc:

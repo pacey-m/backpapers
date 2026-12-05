@@ -1,4 +1,4 @@
-"""Event-loop backtest: one pass over NYSE sessions, no look-ahead.
+"""Event-loop backtest: one pass over a calendar's sessions, no look-ahead.
 
 Timeline for a decision at the close of session t (index i)
 -----------------------------------------------------------
@@ -19,17 +19,33 @@ Daily accounting on session d (holdings h are weights of NAV at the previous clo
     cash_rate = rf_d                                   if cash >= 0  (rf_d = 0 by default: cash earns nothing)
               = rf_d + borrow_spread / P               if cash <  0 (leverage)
     gross_d   = sum(h_i * r_i,d) + cash * cash_rate - short_borrow / P * sum(|h_i| for h_i < 0)
+                + sum(h_i * carry_i,d-1) / P - financing / P * sum(|h_i|)
     h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
     net_d     = gross_d - cost_d                       (cost_d from step 2, if a trade executes at d's close)
 with the calendar's settings (config.CALENDARS): P = sessions a year (252 NYSE, 365
-crypto), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS, in bps) and
-short_borrow (0 on NYSE; on crypto, shorts pay the crypto borrow rate too).
+crypto, 260 forex), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS, in
+bps; 0 for forex), short_borrow (0 on NYSE; on crypto, shorts pay the crypto borrow
+rate too) and financing (forex: the broker's rollover markup, on gross exposure).
+carry_i,d-1 is the forex rollover rate r(base) - r(quote) known at the previous close
+(engine/forex.py; zero elsewhere).
 
 Calendars
 ---------
 A strategy runs on the calendar of its universe (calendar.calendar_of): NYSE
-sessions, or every UTC day for crypto pairs (``market.for_universe``). A
-"session" below is a row of that calendar.
+sessions, every UTC day for crypto pairs, or every weekday for currency pairs
+(``market.for_universe``). A "session" below is a row of that calendar.
+
+Index universes
+---------------
+A universe with an index name ("SP500", engine/universe.py) is decided on the
+stocks that are index members on the decision date and have a price that day,
+plus its plain tickers. ``prices`` then has one column per such ticker; a member
+may lack prices in the early rows of the window (a recent listing), so it can hold
+NaN there. Positions in stocks that have left the index are sold by the next
+executed order. A held stock whose prices stop (delisted after a takeover or a
+bankruptcy) is closed at its last price: it earns nothing more and its value
+becomes cash. An order for a stock that has no price on the execution day is
+not filled (that weight stays in cash).
 
 Decision dates
 --------------
@@ -68,8 +84,9 @@ import pandas as pd
 
 from engine import calendar as cal
 from engine import config
+from engine import universe as uni
 from engine.data import MarketData, MarketError
-from engine.interface import BaseStrategy
+from engine.interface import BaseStrategy, Context
 
 
 class StrategyError(Exception):
@@ -89,7 +106,7 @@ class BacktestResult:
         rf:        daily return earned by cash (zero unless config.RISK_FREE_TICKER is set)
         decisions: decision dates (including the forced initial one, which is before OOS_START)
         cost_bps:  cost per unit of traded notional used in this run
-        calendar:  "nyse" or "crypto" (the sessions the series are indexed by)
+        calendar:  "nyse", "crypto" or "forex" (the sessions the series are indexed by)
         periods_per_year: sessions a year on that calendar (annualisation)
         start_note: why the backtest starts after OOS_START (a late start), else None
     """
@@ -150,32 +167,52 @@ def report_start(market: MarketData, universe: list[str], lookback: int,
     Raises StrategyError if an instrument has no prices, the late start leaves too
     little backtest, or the lookback is longer than the downloaded history allows
     (then move config.DATA_START earlier or reduce the lookback).
+
+    An index universe (market.members set) adds no late start: its members come and
+    go. Its prices start at config.UNIVERSE_DATA_START, and the first decision's
+    window must not reach before that.
     """
     prices = market.prices
     index = prices.index
     f = first_oos_index(index, oos_start)
+    names, plain = uni.split_universe(universe)
+    start, note = index[f], None
     firsts = {}
-    for t in universe:
+    for t in plain:
         if t not in prices.columns or prices[t].isna().all():
             raise StrategyError(f"no price data for {t}")
         firsts[t] = int(index.get_loc(prices[t].first_valid_index()))
-    late = max(universe, key=lambda t: firsts[t])
-    p = firsts[late]
-    need = p + int(lookback) + config.EXEC_LAG
-    if need <= f:
-        return index[f], None
-    if p == 0:
-        raise StrategyError(f"lookback {lookback} needs {need - f} more sessions before {index[0]:%Y-%m-%d}; "
-                            f"reduce lookback or move config.DATA_START earlier")
-    first_px = f"{index[p]:%Y-%m-%d}"
-    years = (len(index) - need) / market.periods_per_year
-    if years < config.MIN_BACKTEST_YEARS:
-        when = f"{index[need]:%Y-%m-%d}" if need < len(index) else "after today"
-        raise StrategyError(f"{late} is priced only from {first_px}: with lookback {lookback} the backtest "
-                            f"could start only {when}, leaving {max(years, 0.0):.1f} years "
-                            f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
-    return index[need], (f"{late} is priced only from {first_px} and the strategy needs {lookback} "
-                         f"sessions of its prices before the first trade")
+    if plain:
+        late = max(plain, key=lambda t: firsts[t])
+        p = firsts[late]
+        need = p + int(lookback) + config.EXEC_LAG
+        if need > f:
+            if p == 0:
+                raise StrategyError(f"lookback {lookback} needs {need - f} more sessions before {index[0]:%Y-%m-%d}; "
+                                    f"reduce lookback or move config.DATA_START earlier")
+            first_px = f"{index[p]:%Y-%m-%d}"
+            years = (len(index) - need) / market.periods_per_year
+            if years < config.MIN_BACKTEST_YEARS:
+                when = f"{index[need]:%Y-%m-%d}" if need < len(index) else "after today"
+                raise StrategyError(f"{late} is priced only from {first_px}: with lookback {lookback} the backtest "
+                                    f"could start only {when}, leaving {max(years, 0.0):.1f} years "
+                                    f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
+            start, note = index[need], (f"{late} is priced only from {first_px} and the strategy needs {lookback} "
+                                        f"sessions of its prices before the first trade")
+    if names:
+        if market.members is None:
+            raise StrategyError(f"no {names[0]} data was loaded")
+        cols = list(market.members.columns)
+        any_px = prices[cols].notna().any(axis=1).to_numpy() if cols else np.zeros(len(index), bool)
+        if not any_px.any():
+            raise StrategyError(f"no {names[0]} prices")
+        first_row = int(np.argmax(any_px))
+        t0 = initial_decision_index(index, start)
+        if t0 - int(lookback) + 1 < first_row:
+            room = t0 - first_row + 1
+            raise StrategyError(f"{names[0]} prices start {index[first_row]:%Y-%m-%d} (Alpaca's free history); "
+                                f"lookback {lookback} reaches back further, so use a lookback of at most {room}")
+    return start, note
 
 
 def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
@@ -197,9 +234,41 @@ def decision_indices(market: MarketData, rebalance: str,
     return [t0] + [i for i in range(t0 + 1, len(market.prices)) if f[i]]
 
 
+def universe_rows(market: MarketData, universe: list[str], columns: list[str]):
+    """A function ``at(i) -> (tickers, positions in columns)``: what the strategy trades at row ``i``.
+
+    For a plain universe that is always the universe. With an index (market.members
+    set) it is the plain tickers plus the members on row i that have a price that day.
+    """
+    _, plain = uni.split_universe(universe)
+    col_pos = {t: k for k, t in enumerate(columns)}
+    ppos = [col_pos[t] for t in plain]
+    if market.members is None:
+        return lambda i: (list(plain), list(ppos))
+    mcols = [t for t in market.members.columns if t in col_pos]
+    marr = market.members[mcols].to_numpy(bool)
+    priced = market.prices[mcols].notna().to_numpy()
+    mpos = np.array([col_pos[t] for t in mcols], dtype=int)
+
+    def at(i: int) -> tuple[list[str], list[int]]:
+        sel = np.nonzero(marr[i] & priced[i])[0]
+        return list(plain) + [mcols[k] for k in sel], list(ppos) + mpos[sel].tolist()
+    return at
+
+
+def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> Context:
+    """Calendar flags for ``date`` plus, on forex, the carry of ``tickers`` known at that close."""
+    ctx = cal.context_at(market.cal, date)
+    if market.carry is not None:
+        row = market.carry.loc[pd.Timestamp(date)]
+        ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in tickers if t in row.index})
+    return ctx
+
+
 def price_window(market: MarketData, universe: list[str], i: int, lookback: int) -> pd.DataFrame:
     """The exact prices a strategy sees at decision row ``i`` (a fresh copy)."""
-    return market.prices[universe].iloc[max(0, i - lookback + 1): i + 1].copy()
+    tickers, _ = universe_rows(market, universe, list(market.prices.columns))(i)
+    return market.prices[tickers].iloc[max(0, i - lookback + 1): i + 1].copy()
 
 
 def check_weights(w, universe: list[str], date, held=None) -> np.ndarray:
@@ -218,7 +287,8 @@ def check_weights(w, universe: list[str], date, held=None) -> np.ndarray:
     vec = np.zeros(len(universe))
     for t, x in w.items():
         if t not in pos:
-            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t!r}, which is not in universe {universe}")
+            shown = universe if len(universe) <= 20 else f"(today's {len(universe)} tickers: the columns of prices)"
+            raise StrategyError(f"{date:%Y-%m-%d}: weight for {t!r}, which is not in universe {shown}")
         if x is None:
             vec[pos[t]] = np.nan
             continue
@@ -283,20 +353,30 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     ``entry0`` gives, per column, the row at which the ``h0`` position was opened
     (see :func:`entry_rows`; -1 = not held). Omitted, held positions count as
     opened at ``start``. Entries feed ``ctx.entry_date`` / ``ctx.entry_price``.
+
+    With an index universe (market.members), the tradable tickers change from row
+    to row (:func:`universe_rows`), and a held member whose prices stop is closed
+    at its last price (module docstring).
     """
     missing = [t for t in columns if t not in market.prices.columns]
     if missing:
         raise StrategyError(f"no price data for {missing}")
     universe = list(strategy.universe) if strategy is not None else []
-    col_pos = {t: k for k, t in enumerate(columns)}
     px = market.prices[columns]
     index, n, m = px.index, len(px), len(columns)
     arr = px.to_numpy(float)
     with np.errstate(divide="ignore", invalid="ignore"):
         rets = np.vstack([np.full((1, m), np.nan), arr[1:] / arr[:-1] - 1.0])
     rf = market.rf.reindex(index).to_numpy(float)
-    spread = market.spec["borrow_spread_bps"] / 1e4 / market.periods_per_year
-    short_rate = market.spec["short_borrow_bps"] / 1e4 / market.periods_per_year
+    per = market.periods_per_year
+    spread = market.spec["borrow_spread_bps"] / 1e4 / per
+    short_rate = market.spec["short_borrow_bps"] / 1e4 / per
+    financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
+    carry = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
+             if market.carry is not None else None)
+    dyn = (np.isin(np.asarray(columns, dtype=object), np.asarray(list(market.members.columns), dtype=object))
+           if market.members is not None else np.zeros(m, dtype=bool))
+    rows_at = universe_rows(market, universe, columns) if strategy is not None else None
     decide = set(decide)
     lo = min(decide | {start})
 
@@ -306,7 +386,6 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     else:
         entry = np.where(h != 0, np.asarray(entry0, dtype=int), -1)
         entry = np.where((h != 0) & (entry < 0), start, entry)
-    uni_pos = [col_pos[t] for t in universe]
     pending: dict[int, np.ndarray] = {}
     out = SimPath(np.zeros(n), np.zeros(n), np.zeros(n), np.zeros((n, m)), list(columns))
     out.holdings[start] = h
@@ -315,18 +394,26 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             # 1) earn the day's return on holdings from the previous close, then drift
             r = rets[i]
             held = h != 0
-            if np.isnan(r[held]).any():
-                bad = [columns[k] for k in np.where(held & np.isnan(r))[0]]
-                raise StrategyError(f"{index[i]:%Y-%m-%d}: no price for held ticker(s) {bad}")
-            r = np.where(held, r, 0.0)
+            no_px = held & np.isnan(r)
+            if no_px.any():
+                if (no_px & ~dyn).any():
+                    bad = [columns[k] for k in np.where(no_px & ~dyn)[0]]
+                    raise StrategyError(f"{index[i]:%Y-%m-%d}: no price for held ticker(s) {bad}")
+            r = np.where(held & ~no_px, r, 0.0)
             cash = 1.0 - h.sum()
             g = (float(h @ r) + cash * (rf[i] + (spread if cash < 0 else 0.0))
-                 - short_rate * float(-h[h < 0].sum()))
+                 - short_rate * float(-h[h < 0].sum()) - financing * float(np.abs(h).sum()))
+            if carry is not None:
+                g += float(h @ carry[i - 1])
             h = h * (1.0 + r) / (1.0 + g)
+            if no_px.any():   # index member without prices any more: closed at its last price, now cash
+                h = np.where(no_px, 0.0, h)
+                entry = np.where(no_px, -1, entry)
             # 2) execute an order decided EXEC_LAG sessions ago
             if i in pending:
                 target = pending.pop(i)
                 target = np.where(np.isnan(target), h, target)   # NaN = keep the drifted weight
+                target = np.where(dyn & np.isnan(arr[i]), 0.0, target)   # no price today: not filled
                 trade = float(np.abs(target - h).sum())
                 out.trade[i], out.cost[i] = trade, cost_bps / 1e4 * trade
                 new, old = np.sign(target), np.sign(h)
@@ -335,14 +422,16 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             out.gross[i], out.holdings[i] = g, h
         # 3) decide at today's close
         if i in decide:
-            window = px[universe].iloc[max(0, i - int(strategy.lookback) + 1): i + 1].copy()
-            if window.isna().to_numpy().any():
-                bad = window.columns[window.isna().any()].tolist()
+            tickers, pos = rows_at(i)
+            window = px[tickers].iloc[max(0, i - int(strategy.lookback) + 1): i + 1].copy()
+            fixed = [t for t, k in zip(tickers, pos) if not dyn[k]]
+            if window[fixed].isna().to_numpy().any():
+                bad = [t for t in fixed if window[t].isna().any()]
                 raise StrategyError(f"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session "
                                     f"lookback window (a gap in the data, or before the ticker's first price)")
-            held = [(t, k) for t, k in zip(universe, uni_pos) if h[k] != 0]
+            held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]
             ctx = dataclasses.replace(
-                cal.context_at(market.cal, index[i]),
+                context_for(market, index[i], tickers),
                 holdings={t: float(h[k]) for t, k in held},
                 entry_date={t: index[entry[k]] for t, k in held},
                 entry_price={t: float(arr[entry[k], k]) for t, k in held})
@@ -351,8 +440,8 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             except Exception as exc:
                 tb = traceback.format_exception_only(type(exc), exc)[-1].strip()
                 raise StrategyError(f"{index[i]:%Y-%m-%d}: weights() raised {tb}") from exc
-            target = np.zeros(m)   # columns outside the universe are sold
-            for k, x in zip(uni_pos, check_weights(w, universe, index[i], h[uni_pos])):
+            target = np.zeros(m)   # columns outside today's universe are sold
+            for k, x in zip(pos, check_weights(w, tickers, index[i], h[pos])):
                 target[k] = x
             pending[i + config.EXEC_LAG] = target
     return out
@@ -378,25 +467,30 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         from engine import intraday
         return intraday.run_backtest(strategy, market, cost_bps, oos_start)
     universe = list(strategy.universe)
-    missing = [t for t in universe if t not in market.prices.columns]
+    _, plain = uni.split_universe(universe)
+    missing = [t for t in plain if t not in market.prices.columns]
     if missing:
         raise StrategyError(f"no price data for {missing}")
     index = market.prices.index
     start, note = report_start(market, universe, int(strategy.lookback), oos_start)
     f = first_oos_index(index, start)
     decisions = decision_indices(market, strategy.rebalance, start)
-    path = simulate(market, universe, decisions[0], np.zeros(len(universe)), cost_bps, decisions, strategy)
+    columns = list(market.prices.columns) if market.members is not None else plain
+    path = simulate(market, columns, decisions[0], np.zeros(len(columns)), cost_bps, decisions, strategy)
 
     sl = slice(f, len(index))
     dates = index[sl]
     gross = pd.Series(path.gross[sl], index=dates, name="gross")
     costs = pd.Series(path.cost[sl], index=dates, name="cost")
+    holdings = pd.DataFrame(path.holdings[sl], index=dates, columns=columns)
+    if market.members is not None:   # keep only the stocks that were ever held (an index has hundreds)
+        holdings = holdings.loc[:, (holdings != 0).any(axis=0)]
     return BacktestResult(
         returns=(gross - costs).rename("ret"),
         gross=gross,
         costs=costs,
         trades=pd.Series(path.trade[sl], index=dates, name="trade"),
-        holdings=pd.DataFrame(path.holdings[sl], index=dates, columns=universe),
+        holdings=holdings,
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
         decisions=[index[i] for i in decisions],
         cost_bps=cost_bps,

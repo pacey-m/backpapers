@@ -41,6 +41,12 @@ const CONFIG = {
   borrow_spread_bps: 50.0, max_gross_leverage: 2.0, risk_free_ticker: null,
   factor_model: 'FF5+MOM', factor_se: 'Newey-West HAC, 5 lags', cluster_threshold: 0.5,
   oos_min_days: 63, min_backtest_years: 3,
+  forex: {
+    cost_bps: 2.0, financing_spread_bps: 100.0, days_per_year: 260, benchmark_id: 'fx-dollar-basket',
+    currencies: ['USD', 'EUR', 'JPY', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD', 'NOK', 'SEK'],
+    rate_series: { USD: 'DFF', EUR: 'ECBDFR', GBP: 'IUDSOIA' },
+  },
+  universes: { SP500: { name: 'S&P 500', data_start: '2016-01-04', members_today: 503, stocks: 771 } },
 };
 const BENCHMARK_ID = 'spy-buy-hold';
 const START = '2018-01-02';

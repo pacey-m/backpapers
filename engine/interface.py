@@ -73,6 +73,50 @@ Crypto (a universe of crypto pairs such as "BTC-USD", "ETH-USD")
 * Trading costs 25 bps per unit traded by default, and both leverage and short
   positions pay a borrow rate of 10% a year (crypto borrowing is expensive).
 
+Forex (a universe of currency pairs such as "EUR_USD", "USD_JPY")
+------------------------------------------------------------------
+* A pair is written BASE_QUOTE in market order (config.FOREX_PAIRS: every pair
+  of two G10 currencies, USD EUR JPY GBP CHF CAD AUD NZD NOK SEK). Its price is
+  QUOTE per BASE: EUR_USD = 1.08 means one euro costs 1.08 dollars. A weight of
+  +0.5 on EUR_USD is long euros worth 50% of NAV against dollars; -0.5 on USD_JPY
+  is long yen against dollars. Weights are notional exposure; positions need no
+  cash (they are financed by the rollover), so gross exposure is the leverage.
+* Forex trades every weekday, so it runs on the 24/5 calendar: one session per
+  weekday (holidays included), ``lookback`` counts weekdays, ``ctx.is_week_end``
+  is Friday, and anything annualised uses 260, not 252. A universe is either all
+  currency pairs or none. (Yahoo FX rates such as "EURUSD=X" are different: they
+  are NYSE-calendar signals that cannot be traded.)
+* Daily prices are the ECB's reference rates (about 14:15 Frankfurt time), from 1999.
+* Carry: a position earns the interest rate of the currency it is long and pays
+  the one it is short (the rollover), every session, so total return = price change
+  + carry. ``ctx.carry[pair]`` is that annual rate difference r(base) - r(quote) as
+  a fraction (0.03 = 3% a year), known at the decision date: the input for carry
+  strategies. The broker's markup (config.FOREX_FINANCING_SPREAD_BPS) is paid on
+  every open position, and trades cost config.FOREX_COST_BPS per unit traded.
+* Intraday forex (rebalance "I"): Dukascopy 1-minute bid bars; a session runs
+  from 17:00 New York time the day before to 17:00 on the day; ``decision_times``
+  are New York clock times "HH:MM" (any minute; "17:00" is the "close"),
+  "close" or "close-N". A "close" decision fills one minute into the next
+  session (Friday's on Sunday at 17:01, after the weekend gap).
+
+Index universes ("SP500": stocks without survivorship bias)
+-----------------------------------------------------------
+* Put an index name from config.UNIVERSES in ``universe`` (and meta.instruments)
+  instead of tickers: ``universe = ["SP500"]``, optionally with tickers outside
+  the index such as ``["SP500", "SPY"]``. Daily rebalancing only (D, W or M).
+* On each decision date ``prices`` has one column per stock that was in the
+  index on that date (point in time, including companies later removed, acquired
+  or bankrupt) and has a price that day, plus the extra tickers. The columns
+  change from one decision to the next; never hard-code stock tickers.
+* A stock's column can start with NaN (it listed within the window): handle
+  NaN, e.g. skip stocks without enough history. Prices are Alpaca's adjusted
+  daily closes from 2016, so ``lookback`` can be at most about 500.
+* Weights may only name today's columns. Stocks held but no longer in the index
+  are sold at the next decision (whatever ``weights`` returns). A held stock
+  whose prices stop (delisted) is closed at its last price.
+* With hundreds of stocks, rank and pick a basket (top decile, top 20, ...);
+  keep the number of holdings sensible for a small account.
+
 Late start (daily strategies)
 -----------------------------
 * If an instrument started trading after the data begins (config.DATA_START)
@@ -120,16 +164,17 @@ class Context:
     change since entry.
     """
 
-    date: pd.Timestamp           # decision date t (a NYSE session; for crypto, a UTC day)
+    date: pd.Timestamp           # decision date t (a NYSE session; crypto: a UTC day; forex: a weekday)
     session_of_month: int        # 1 = first session of t's month
     sessions_left_in_month: int  # sessions after t in the same month; 0 = t is the last
     is_month_end: bool           # t is the last session of its month
-    is_week_end: bool            # t is the last session of its week (crypto: Sunday)
+    is_week_end: bool            # t is the last session of its week (crypto: Sunday; forex: Friday)
     holdings: Mapping[str, float] = field(default_factory=dict)            # {ticker: weight of NAV}
     entry_date: Mapping[str, pd.Timestamp] = field(default_factory=dict)   # {ticker: when it was opened}
     entry_price: Mapping[str, float] = field(default_factory=dict)         # {ticker: adjusted price then}
-    time: pd.Timestamp | None = None   # intraday strategies: the decision time (US Eastern; crypto UTC); else None
+    time: pd.Timestamp | None = None   # intraday: the decision time (US Eastern / New York; crypto UTC); else None
     is_close: bool = True              # intraday: True at the "close" decision; daily: always True
+    carry: Mapping[str, float] = field(default_factory=dict)  # forex: {pair: r(base) - r(quote) a year}; else {}
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
         """Rows of ``prices`` since ``ticker`` was entered (0 on entry; 0 if not held).
@@ -147,7 +192,8 @@ class Context:
 class BaseStrategy:
     """Subclass this as ``class Strategy(BaseStrategy)`` in strategy.py."""
 
-    #: Tickers the strategy may trade, matching meta.json "instruments" exactly.
+    #: Tickers the strategy may trade, matching meta.json "instruments" exactly
+    #: (or an index name such as "SP500" for that index's point-in-time members).
     universe: ClassVar[list[str]] = []
     #: "D" = call every session, "W" = last session of each week,
     #: "M" = last session of each month, "I" = intraday at ``decision_times``.

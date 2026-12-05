@@ -129,12 +129,98 @@ CRYPTO_INTRADAY_DATA_START = "2017-12-01"
 COINBASE_URL = "https://api.exchange.coinbase.com"
 COINBASE_REQUESTS_PER_SECOND = 8      # Coinbase allows 10 a second per IP for public data
 
+# ---------------------------------------------------------------------------
+# Forex (24/5 calendar, engine/forex.py). A strategy whose tickers are all currency
+# pairs written BASE_QUOTE (e.g. "EUR_USD": US dollars per euro, the OANDA style) runs
+# on the forex calendar: every weekday is a session. Yahoo FX rates such as "EURUSD=X"
+# are NOT forex pairs here: they stay NYSE-calendar signals, as before.
+# ---------------------------------------------------------------------------
+FOREX_SEPARATOR = "_"
+# The G10 currencies. Every pair of two of them in market convention (FOREX_PAIRS) can be traded.
+FOREX_CURRENCIES = ("USD", "EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "NOK", "SEK")
+# Market-convention order: the currency that comes first is the base (EUR_USD, not USD_EUR).
+FOREX_PRIORITY = ("EUR", "GBP", "AUD", "NZD", "USD", "CAD", "CHF", "NOK", "SEK", "JPY")
+FOREX_PAIRS = tuple(f"{a}{FOREX_SEPARATOR}{b}" for i, a in enumerate(FOREX_PRIORITY)
+                    for b in FOREX_PRIORITY[i + 1:])
+FOREX_DAYS_PER_YEAR = 260
+# Half the bid-ask spread of a small retail account plus slippage, per unit traded (one way).
+# Majors cost less (about 1 bp), crosses and the Scandinavian currencies more.
+FOREX_COST_BPS = 2.0
+# Holding a pair overnight earns (or pays) the interest-rate difference between its two
+# currencies (the rollover, computed from the rates below). Brokers keep a markup on it:
+# this annual rate is paid on every open position, long or short (gross exposure).
+FOREX_FINANCING_SPREAD_BPS = 100.0
+FOREX_BENCHMARK_ID = "fx-dollar-basket"
+# Daily prices: the ECB's euro foreign exchange reference rates (official, free, one file,
+# published around 16:00 Frankfurt time on TARGET business days). A pair's price is the
+# cross of two euro rates. A missing day (a TARGET holiday) repeats the last rate.
+ECB_RATES_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
+ECB_TIMEZONE = "Europe/Berlin"
+ECB_PUBLISHED = "16:00"
+# Short-term interest rates for the rollover, from FRED (free, no key), in percent a
+# year: (series id, "D" daily or "M" monthly). A daily value is used from the next
+# day; a monthly average from the first day of the month after next (when it is
+# certainly published), so neither returns nor signals ever use a rate before it was known.
+FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
+FOREX_RATE_SERIES = {
+    "USD": ("DFF", "D"),                  # effective federal funds rate
+    "EUR": ("ECBDFR", "D"),               # ECB deposit facility rate
+    "GBP": ("IUDSOIA", "D"),              # SONIA
+    "JPY": ("IRSTCI01JPM156N", "M"),      # call money rate (OECD)
+    "CHF": ("IRSTCI01CHM156N", "M"),
+    "CAD": ("IRSTCI01CAM156N", "M"),
+    "AUD": ("IRSTCI01AUM156N", "M"),
+    "NZD": ("IR3TIB01NZM156N", "M"),      # 3-month interbank (the call-money series stopped in 2024)
+    "NOK": ("IRSTCI01NOM156N", "M"),
+    "SEK": ("IR3TIB01SEM156N", "M"),      # 3-month interbank (the call-money series stopped in 2020)
+}
+# Intraday forex (rebalance "I"): Dukascopy's free 1-minute bid candles (engine/dukascopy.py,
+# no keys). A session is the FX trading day, 17:00 to 17:00 New York time; decision times
+# are New York clock times. The first download of a pair takes 10-20 minutes.
+FOREX_INTRADAY_DATA_START = "2017-12-01"
+DUKASCOPY_URL = "https://datafeed.dukascopy.com/datafeed"
+DUKASCOPY_SECONDS_BETWEEN_REQUESTS = 0.05
+
+# ---------------------------------------------------------------------------
+# Index universes (engine/universe.py): a daily strategy may put an index name such as
+# "SP500" in its universe instead of tickers. On each decision date it then sees, and may
+# trade, the stocks that were in the index on that date (point in time), including those
+# later removed or delisted, so the backtest has no survivorship bias. Prices are Alpaca's
+# split- and dividend-adjusted daily closes (free, from 2016; keys needed to download).
+# ---------------------------------------------------------------------------
+UNIVERSES = {
+    "SP500": {
+        "name": "S&P 500",
+        # Daily membership 1996 to its last update (hand-checked, MIT licence) ...
+        "history_url": ("https://raw.githubusercontent.com/fja05680/sp500/master/"
+                        "S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv"),
+        # ... then the dated changes since, and today's list, from Wikipedia.
+        "changes_url": "https://en.wikipedia.org/w/index.php?title=Historical_components_of_the_S%26P_500&action=raw",
+        "current_url": "https://en.wikipedia.org/w/index.php?title=List_of_S%26P_500_companies&action=raw",
+    },
+}
+UNIVERSE_DATA_START = "2016-01-04"     # Alpaca's free daily history starts here
+UNIVERSE_CACHE_DIR = CACHE_DIR / "universe"
+# Membership files are downloaded again after this many hours.
+UNIVERSE_REFRESH_HOURS = 20
+# A removed stock's prices are still refreshed for this many sessions after it left the
+# index, so a strategy holding it can sell it at real prices.
+UNIVERSE_EXIT_SESSIONS = 30
+# data_coverage fails if fewer index members than this have a price on some session.
+UNIVERSE_MIN_COVERAGE = 0.97
+
 # Per-calendar settings. "nyse" is everything listed on a US exchange (stocks, ETFs,
-# indices, Yahoo FX rates used as signals); "crypto" is the 24/7 calendar above.
+# indices, Yahoo FX rates used as signals); "crypto" and "forex" are the calendars above.
+# financing_spread_bps is paid on gross exposure (forex rollover markup).
 CALENDARS = {
     "nyse": {"periods_per_year": TRADING_DAYS, "cost_bps": DEFAULT_COST_BPS,
-             "borrow_spread_bps": BORROW_SPREAD_BPS, "short_borrow_bps": 0.0, "benchmark_id": BENCHMARK_ID},
+             "borrow_spread_bps": BORROW_SPREAD_BPS, "short_borrow_bps": 0.0, "financing_spread_bps": 0.0,
+             "benchmark_id": BENCHMARK_ID},
     "crypto": {"periods_per_year": CRYPTO_DAYS_PER_YEAR, "cost_bps": CRYPTO_COST_BPS,
                "borrow_spread_bps": CRYPTO_BORROW_SPREAD_BPS, "short_borrow_bps": CRYPTO_BORROW_SPREAD_BPS,
-               "benchmark_id": CRYPTO_BENCHMARK_ID},
+               "financing_spread_bps": 0.0, "benchmark_id": CRYPTO_BENCHMARK_ID},
+    # Forex positions are financed by the rollover, so leverage and shorts pay no borrow rate.
+    "forex": {"periods_per_year": FOREX_DAYS_PER_YEAR, "cost_bps": FOREX_COST_BPS,
+              "borrow_spread_bps": 0.0, "short_borrow_bps": 0.0,
+              "financing_spread_bps": FOREX_FINANCING_SPREAD_BPS, "benchmark_id": FOREX_BENCHMARK_ID},
 }

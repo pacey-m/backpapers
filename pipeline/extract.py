@@ -68,7 +68,10 @@ def system_prompt(today: date) -> str:
                 COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
                 CRYPTO_FROM=settings.CRYPTO_TICKER_HISTORY_FROM, CRYPTO_COST_BPS=f"{config.CRYPTO_COST_BPS:g}",
                 CRYPTO_BORROW_PCT=f"{config.CRYPTO_BORROW_SPREAD_BPS / 100:g}",
-                CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS))
+                CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
+                FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
+                FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",
+                FX_INTRADAY_FROM=config.FOREX_INTRADAY_DATA_START)
 
 
 def paper_header(cand: dict) -> str:
@@ -224,15 +227,26 @@ def semantic_problems(meta: dict) -> list[str]:
         if not (meta.get("replication") or {}).get("free_data", False):
             out.append("replication.free_data must be true for an active strategy")
         try:
-            crypto = cal.calendar_of(ins) == cal.CRYPTO
+            name = cal.calendar_of(ins)
         except ValueError as exc:
             out.append(f"instruments: {exc}")
-            crypto = False
+            name = None
+        crypto = name == cal.CRYPTO
         if crypto and meta.get("rebalance") == "I":
             other = [t for t in ins if t not in config.CRYPTO_INTRADAY_TICKERS]
             if other:
                 out.append(f"intraday crypto has 1-minute data only for {', '.join(config.CRYPTO_INTRADAY_TICKERS)}; "
                            f"not {other} (use daily rebalancing for other coins)")
+        if name == cal.FOREX:
+            bad = [t for t in ins if t not in config.FOREX_PAIRS]
+            if bad:
+                out.append(f"unsupported currency pairs {bad}: write pairs as BASE_QUOTE from "
+                           f"{', '.join(config.FOREX_CURRENCIES)} in market order (EUR_USD, USD_JPY, EUR_GBP, ...)")
+        indexes = [t for t in ins if t in config.UNIVERSES]
+        if len(indexes) > 1:
+            out.append(f"use one index universe, not {indexes}")
+        if indexes and meta.get("rebalance") == "I":
+            out.append(f"index universe {indexes[0]} works with daily rebalancing (D, W or M) only")
     if not meta.get("rules"):
         out.append("rules is empty")
     return out
@@ -248,21 +262,31 @@ def latest_first_price(today) -> str:
 
 
 def check_tickers(tickers: list[str]) -> list[str]:
-    """Each ticker downloads from Yahoo, is priced from latest_first_price() or earlier (a
-    younger one would leave too short a backtest) and is still trading."""
+    """Each ticker downloads (Yahoo; currency pairs from the ECB), is priced from latest_first_price()
+    or earlier (a younger one would leave too short a backtest) and is still trading. Index universe
+    names ("SP500") are not tickers and are skipped here (engine/universe.py loads them)."""
     import pandas as pd
 
-    from engine import data
+    from engine import data, forex
 
     end = cal.last_completed_session()
     need_from = latest_first_price(end)
     problems = []
     for t in tickers:
+        if t in config.UNIVERSES:
+            continue
         crypto = cal.is_crypto(t)
+        provider, where = data.yahoo_close, "Yahoo Finance"
+        if cal.is_forex(t):
+            if t not in config.FOREX_PAIRS:
+                problems.append(f"{t}: not a supported currency pair (two of {', '.join(config.FOREX_CURRENCIES)}, "
+                                "market order, e.g. EUR_USD, USD_JPY)")
+                continue
+            provider, where = forex.ecb_close, "the ECB reference rates"
         try:
-            s = data.load_close(t, end).dropna()
+            s = data.load_close(t, end, provider).dropna()
         except Exception as exc:
-            problems.append(f"{t}: no price data on Yahoo Finance ({type(exc).__name__}); use a ticker that exists")
+            problems.append(f"{t}: no price data on {where} ({type(exc).__name__}); use a ticker that exists")
             continue
         if s.empty:
             problems.append(f"{t}: no prices on Yahoo Finance")

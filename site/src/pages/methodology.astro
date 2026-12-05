@@ -12,6 +12,8 @@ import { num } from '../lib/format';
 const index = loadIndex();
 const c = index.config;
 const cr = c?.crypto ?? null;   // crypto settings (missing in older results)
+const fx = c?.forex ?? null;    // forex settings (missing in older results)
+const sp = c?.universes?.SP500 ?? null;
 const lag = c?.exec_lag ?? 1;
 const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
 // null (the default): idle cash earns nothing and no risk-free rate is subtracted anywhere.
@@ -36,13 +38,15 @@ const tbill = c?.risk_free_ticker ?? null;
       <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns.</li>
       <li><strong>Intraday prices:</strong> strategies marked Intraday use 1-minute bars of US stocks and ETFs from Alpaca's free market data (all US exchanges, from 2016, regular trading hours only), adjusted for splits and dividends the same way.</li>
       <li><strong>Crypto:</strong> daily crypto prices are Yahoo Finance's closes at 24:00 UTC (bitcoin and litecoin from 2014, most other large coins from November 2017). Intraday crypto strategies use Coinbase's free 1-minute candles ({(cr?.intraday_tickers ?? ['BTC-USD', 'ETH-USD', 'LTC-USD']).join(', ')}). Today's list of coins contains only survivors, which flatters strategies that pick among many coins.</li>
+      <li><strong>Currencies:</strong> currency pairs of the G10 currencies ({(fx?.currencies ?? ['USD', 'EUR', 'JPY', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD', 'NOK', 'SEK']).join(', ')}) are priced from the European Central Bank's daily euro reference rates (set around 14:15 Frankfurt time; a pair is the cross of two euro rates). A position also earns the interest rate of the currency it holds and pays the rate of the one it borrows, as a broker's daily rollover does. The rates are short-term central-bank and money-market rates from FRED, each used only from the day it was known (monthly averages from the month after next). Intraday currency strategies use Dukascopy's free 1-minute bid prices, with the trading day running from 17:00 to 17:00 New York time.</li>
+      <li><strong>S&amp;P 500 stocks:</strong> strategies that select stocks from the S&amp;P 500 see, on each date, the companies that were in the index on that date, including those later removed, taken over or bankrupt, so they do not only pick from today's survivors. Membership comes from a hand-checked public history of index changes, updated with Wikipedia's list of changes and today's list. Prices are split- and dividend-adjusted daily closes from Alpaca's free market data, from {sp?.data_start ?? '2016-01-04'}. A stock that is delisted while held is closed at its last price.{sp?.stocks ? ` ${sp.stocks} different stocks have been members since 2015.` : ''}</li>
       {tbill ? (
         <li><strong>Cash:</strong> the 13-week US Treasury bill yield (Yahoo ticker <span class="mono">{tbill}</span>), converted from an annual yield to a daily return (yield ÷ 252). Each day earns the yield quoted at the previous session's close, which was known in advance. It is the rate earned on cash and the risk-free rate in Sharpe ratios.</li>
       ) : (
         <li><strong>Cash:</strong> earns nothing. Interest on idle cash is the investor's own choice, not part of a strategy, so every return shown comes from the strategy's positions alone. A strategy that is often out of the market therefore shows lower returns than a version that credits T-bill interest.</li>
       )}
       <li><strong>Factors:</strong> daily Fama-French five factors and the momentum factor from Kenneth French's data library, used only for the factor regressions. They are published with a lag, so the regression period ends a month or two before the price data.</li>
-      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week. Crypto trades every day, so crypto strategies run on their own 24/7 calendar: every day is a session that closes at 24:00 UTC, weeks end on Sunday, and a strategy holds either crypto or exchange-listed assets, never both.</li>
+      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week. Crypto trades every day, so crypto strategies run on their own 24/7 calendar: every day is a session that closes at 24:00 UTC, weeks end on Sunday, and a strategy holds either crypto or exchange-listed assets, never both. Currencies trade around the clock on weekdays, so currency strategies run on a 24/5 calendar: every weekday is a session (holidays included) and weeks end on Friday.</li>
     </ul>
     <p>All data is free and public. Strategies that need paid data are listed as not replicable.</p>
 
@@ -83,6 +87,8 @@ const tbill = c?.risk_free_ticker ?? null;
         : <>Uninvested capital, including the proceeds of short sales, earns nothing. Borrowing (negative cash) pays {num(c?.borrow_spread_bps, 0)} basis points a year.</>} Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
       <li><strong>Shorts.</strong> Short ETF positions earn the negative of the ETF's return. No stock-borrow fee is charged.</li>
       <li><strong>Crypto.</strong> Trades pay {num(cr?.cost_bps ?? 25, 0)} basis points of the traded value (a small account's exchange fee), and both borrowing and short positions pay {num((cr?.borrow_spread_bps ?? 1000) / 100, 0)}% a year, because crypto margin and funding are expensive. Intraday crypto never closes overnight, so a decision at the 24:00 UTC close fills one minute later, like any other decision.</li>
+      <li><strong>Currencies.</strong> Trades pay {num(fx?.cost_bps ?? 2, 0)} basis points of the traded value (about half a small account's bid-ask spread). Positions need no cash: each day they earn or pay the interest-rate difference between their two currencies, minus a broker markup of {num((fx?.financing_spread_bps ?? 100) / 100, 0)}% a year on every open position, long or short. Gross exposure is therefore the leverage.</li>
+      <li><strong>Stocks leaving the index.</strong> A stock that leaves the S&amp;P 500 is sold at the strategy's next decision. An order for a stock that has no price on the execution day is not filled.</li>
     </ul>
 
     <h2 id="statistics">Statistics</h2>
@@ -92,9 +98,9 @@ const tbill = c?.risk_free_ticker ?? null;
     <dl class="facts">
       <dt>Total return</dt><dd>Growth of $1 over the period, minus 1.</dd>
       <dt>CAGR</dt><dd>Compound annual growth rate: (1 + total return)<sup>1/years</sup> − 1, where years = (last date − first date) ÷ 365.25 calendar days.</dd>
-      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252 (crypto: × √365, since it trades every day).</dd>
-      <dt>Sharpe ratio</dt><dd>Mean daily excess return ÷ its standard deviation × √252 (crypto: √365).</dd>
-      <dt>Sortino ratio</dt><dd>Mean daily excess return ÷ downside deviation × √252 (crypto: √365), where downside deviation is the root mean square of the negative excess returns (positive days count as zero).</dd>
+      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252 (crypto: × √365, since it trades every day; currencies: × √260, every weekday).</dd>
+      <dt>Sharpe ratio</dt><dd>Mean daily excess return ÷ its standard deviation × √252 (crypto: √365; currencies: √260).</dd>
+      <dt>Sortino ratio</dt><dd>Mean daily excess return ÷ downside deviation × √252 (crypto: √365; currencies: √260), where downside deviation is the root mean square of the negative excess returns (positive days count as zero).</dd>
       <dt>Maximum drawdown</dt><dd>The largest fall of the growth-of-$1 curve from a previous peak, with the peak and trough dates.</dd>
       <dt>Calmar ratio</dt><dd>CAGR ÷ |maximum drawdown|.</dd>
       <dt>Best / worst month</dt><dd>Highest and lowest calendar-month compounded return; positive months is the share of months above zero.</dd>
@@ -102,7 +108,7 @@ const tbill = c?.risk_free_ticker ?? null;
       <dt>Break-even cost</dt><dd>The cost per unit traded, in basis points, at which the strategy's annual excess return would be zero: gross (pre-cost) excess return ÷ turnover. Shown only when the gross excess return is positive, so a strategy whose costs already erase its edge can still show a break-even cost (below the cost charged). A low number means the edge is easily eaten by trading frictions.</dd>
       <dt>PSR</dt><dd>Probabilistic Sharpe ratio (Bailey and López de Prado, 2012): the probability that the true Sharpe ratio is above zero, given the sample length, skewness and fat tails of the returns.</dd>
       <dt>DSR</dt><dd>Deflated Sharpe ratio (Bailey and López de Prado, 2014): the PSR measured against the Sharpe ratio the best of {index.n_trials ?? 'N'} unrelated strategies would reach by luck alone, using the spread of Sharpe ratios across the library. It corrects for the fact that we test many strategies. Values near 1 are convincing; values near 0 are not.</dd>
-      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark on the same dates: S&amp;P 500 buy and hold, or bitcoin buy and hold for crypto strategies.</dd>
+      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark on the same dates: S&amp;P 500 buy and hold, bitcoin buy and hold for crypto strategies, or an equal-weight basket long the other nine G10 currencies against the dollar for currency strategies.</dd>
       <dt>Factor exposures</dt><dd>Regression of daily excess returns on the {c?.factor_model ?? 'FF5+MOM'} factors: market (Mkt-RF), size (SMB), value (HML), profitability (RMW), investment (CMA) and momentum (MOM). Alpha is the intercept × 252. Standard errors: {c?.factor_se ?? 'Newey-West'}. A t-statistic above about 2 in absolute value is conventionally significant. Crypto returns are first compounded into NYSE sessions (a weekend counts toward Monday).</dd>
       <dt>Decay</dt><dd>Our out-of-sample (after publication) Sharpe ratio minus the Sharpe ratio the paper reported (delta), and their ratio. The paper figure is shown only after it has been checked against the paper. McLean and Pontiff (2016) found that anomaly returns fall by roughly a quarter out of sample and by over half after publication, so some decay is the norm.</dd>
     </dl>
@@ -141,7 +147,7 @@ const tbill = c?.risk_free_ticker ?? null;
     <h2 id="labels">Statuses and labels</h2>
     <dl class="facts">
       <dt><span class="label">active</span></dt><dd>Code exists, passed validation, is backtested and tracked live.</dd>
-      <dt><span class="label">not replicable</span></dt><dd>Listed for reference only, usually because the paper needs data that is not free (for example CRSP stock data). No code or results.</dd>
+      <dt><span class="label">not replicable</span></dt><dd>Listed for reference only, usually because the paper needs data that is not free (for example accounting data or analyst forecasts). No code or results.</dd>
       <dt><span class="label">failed</span></dt><dd>Code exists but did not pass validation, or the backtest raised an error. A not-replicable entry whose metadata does not match the schema is also shown as failed.</dd>
       <dt><span class="label">retired</span></dt><dd>No longer tracked. Its ledger is kept.</dd>
       <dt><span class="label">hand-coded</span> / <span class="label">AI-generated</span></dt><dd>Who wrote strategy.py: a person, or the automated paper-ingestion pipeline.</dd>
@@ -154,7 +160,7 @@ const tbill = c?.risk_free_ticker ?? null;
     <ul>
       <li><strong>ETF proxies.</strong> Most papers trade futures, indices or individual stocks. We use liquid ETFs, which changes the universe, adds fund fees and shortens the history.</li>
       <li><strong>Short history.</strong> The backtest starts in {(c?.oos_start ?? index.oos_start).slice(0, 4)}, and for recent papers the out-of-sample part is shorter still. A few years of data cannot distinguish a modest edge from luck; read PSR and DSR alongside the Sharpe ratio.</li>
-      <li><strong>Survivorship.</strong> ETFs that closed are not in Yahoo's data, and the library itself favours well-known papers.</li>
+      <li><strong>Survivorship.</strong> ETFs that closed are not in Yahoo's data, today's list of coins holds only survivors, and the library itself favours well-known papers. Stock strategies avoid the worst of it by trading the S&amp;P 500's members as they were on each date; a strategy that names individual stocks chosen today does not.</li>
       <li><strong>Simple costs.</strong> A flat cost per unit traded ignores market impact, bid-ask changes in stress, taxes and borrow fees.</li>
       <li><strong>Our own reading.</strong> Rules are our interpretation of each paper and may differ from the authors' intent. Summaries and rationale are written in our own words; papers are linked, never hosted.</li>
       <li><strong>Not investment advice.</strong> This is a research notebook. Past and simulated performance does not predict future results.</li>
