@@ -1,0 +1,74 @@
+{
+  "id": "active-rl-ppo-rosaler-2026",
+  "name": "Reinforcement-Learned Active Sector Tilts (PPO, Differential Information Ratio)",
+  "status": "not_replicable",
+  "status_reason": "The trading rule is a PPO neural-network policy retrained each year on 8 years of history (6 for fitting, 2 for validation) with three random seeds. That needs a deep-RL training pipeline and more history than the engine's roughly 700-session window, and the engine only allows numpy, pandas and math.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "The 11 Select Sector SPDR ETFs (XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY). They are tilted against either a SPY-replicating, regression-based set of sector weights or an equal-weighted sector portfolio.",
+  "rebalance": "M",
+  "summary": "A reinforcement-learning agent learns small monthly over- and underweights of the 11 US sector ETFs relative to a benchmark, trained to maximise the information ratio, with turnover capped at 5% per month.",
+  "rationale": "Rather than asking a learning agent to build a whole portfolio from scratch, the agent only learns deviations from a benchmark that is already sensible, which is a much easier task. The reward is a per-step decomposition of the information ratio (a benchmark-relative version of Moody and Saffell's differential Sharpe ratio), so training targets the same metric used to judge the strategy.\n\nThe agent's inputs are standard cross-sectional signals: short- and long-term momentum, volatility, size, and beta to the benchmark, plus a market volatility regime. Any edge would come from combining these tilts nonlinearly and conditioning them on the regime, while the tight turnover cap keeps tracking error and costs small.",
+  "rules": [
+    "Universe: the 11 sector SPDR ETFs. Benchmark: either (a) sector weights estimated each day by regressing SPY's daily returns on the 11 sector ETF returns over the previous 126 trading days, or (b) fixed equal weights of 1/11.",
+    "Features, each lagged one day: per ETF, the mean daily return over 20 days, the mean daily return over days t-252 to t-22 (12-1 momentum), the 20-day standard deviation of daily returns, the log regression benchmark weight floored at 1e-4, 60-day beta to the benchmark and 252-day beta to the benchmark; each of these is z-scored across the 11 ETFs. Market-wide: the benchmark's annualised 20-day realised volatility, z-scored over time against the training period.",
+    "A PPO agent (Stable-Baselines3, MLP with hidden layers [256,256] for both policy and value) outputs an active-weight vector. Portfolio weights are (active + benchmark weights), renormalised to sum to 1 in absolute value. The strategy is long-only.",
+    "Reward: the differential information ratio D_t = B/(B-A^2)^1.5 * [a_t - A/(2B) a_t^2 - A/2]. Here a_t is the active return net of a 2 bp linear cost, and A and B are exponential moving averages of a_t and a_t^2.",
+    "Training is rolling: for each yearly test window, the agent is trained on the preceding 8 years. The first 6 years are used for fitting and the last 2 to pick the checkpoint with the best validation reward. Three seeds are trained and their portfolio weights averaged.",
+    "Rebalance monthly. Total turnover per rebalance is capped at 5% of portfolio weight."
+  ],
+  "paper": {
+    "title": "Reinforcement Learning of Active Weights for Portfolio Optimization",
+    "authors": [
+      "Joshua Rosaler",
+      "Keiko Kimura",
+      "Hanyi Chen",
+      "Guanchao Feng",
+      "Dan Mbanga"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.04137",
+    "ssrn_id": null,
+    "arxiv_id": "2612.04137",
+    "first_public": "2026-12",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily adjusted closes for the 11 sector SPDR ETFs and SPY (free)",
+      "A deep reinforcement-learning training pipeline (PPO) with 8 years of rolling training history per window",
+      "Constituent-based proxy prices to backfill XLC and XLRE before their launches"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "reinforcement learning",
+    "PPO",
+    "sector ETFs",
+    "active management",
+    "information ratio",
+    "machine learning"
+  ]
+}
