@@ -1,0 +1,86 @@
+{
+  "id": "winner-loser-logit-rihtamo-2026",
+  "name": "Winner/Loser Classification with a Smoothed Multinomial Logit on Return Anomalies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-short in decile portfolios.",
+  "rebalance": "M",
+  "summary": "Each month, a cross-sectional multinomial logit with coefficients averaged over recent months estimates each stock's chance of landing in next month's top or bottom return decile; the strategy buys the stocks most likely to be winners and shorts those most likely to be losers.",
+  "rationale": "Return-based anomalies such as short-term reversal, momentum, volatility and lottery-like maximum returns predict future returns, but they may matter in different ways for the stocks that become extreme winners and those that become extreme losers. A linear Fama-MacBeth regression forces one slope for the whole return distribution. A classification model that targets the tails directly can pick up these asymmetric effects.\n\nAveraging the cross-sectional coefficients over recent months follows the smoothed-parameter idea. It reduces estimation noise and lets the weights on each anomaly change slowly over time, which the paper says they do.",
+  "rules": [
+    "Universe: on each month-end decision date, the S&P 500 members of that date. Drop a stock if it lacks a valid adjusted close on any session needed for its features at that date.",
+    "Month-ends are the last session of each calendar month in the price window. Daily returns are simple returns of adjusted closes.",
+    "Features at a month-end date s, for each stock: (1) STR = return over the last 21 sessions; (2) MOM = return from session s-252 to session s-21; (3) VOL = standard deviation of daily returns over the last 21 sessions; (4) MAX = largest daily return over the last 21 sessions.",
+    "Standardise each feature cross-sectionally at each date: winsorise at the 1st and 99th percentiles, subtract the cross-sectional mean, divide by the cross-sectional standard deviation, then clip to [-3, 3].",
+    "Training sets: for each of the last 9 completed months k = 1..9, the target month runs from month-end m(k-1) back to month-end m(k), where m(0) is the current decision date. Features are taken at m(k). The label is each stock's return from m(k) to m(k-1): 'winner' if it is in the top 10% of that month's cross-section, 'loser' if it is in the bottom 10%, 'middle' otherwise. Use only stocks that were S&P 500 members at m(k) and have prices at both dates.",
+    "For each training month, fit a multinomial logit with 'middle' as the base class. Each of the winner and loser equations has an intercept and the 4 feature coefficients. Fit by Newton-Raphson (at most 25 iterations, stop when the coefficient change is below 1e-6) with a small L2 penalty of 1e-3 on the non-intercept coefficients.",
+    "Smoothing: average the coefficient vectors of the 9 monthly fits with equal weight. If fewer than 6 monthly fits are available, hold no positions.",
+    "Prediction: apply the averaged coefficients to the current month-end's standardised features. For each current member, compute P(winner) and P(loser) and the score = P(winner) - P(loser).",
+    "Portfolio: rank stocks by score. Go long the top 10% (rounded down, at least 1 stock) with equal weights summing to +1.0. Go short the bottom 10% with equal weights summing to -1.0. Gross exposure is 2.0 and net exposure is 0.",
+    "Rebalance at every month-end. Weights are held until the next month-end. No other capital is invested."
+  ],
+  "paper": {
+    "title": "Predicting Winner and Loser Stocks: A Classification Approach to Return‐Based Anomalies",
+    "authors": [
+      "Roope Rihtamo",
+      "Matthijs Lof",
+      "Henri Nyberg"
+    ],
+    "year": 2026,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.70247",
+    "url": "https://doi.org/10.1002/for.70247",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The anomaly set is assumed to be four signals computable within the price window: short-term reversal, 12-1 momentum, 1-month volatility and the maximum daily return. Long-term reversal and any other anomalies used in the paper are left out.",
+      "Winner and loser classes are assumed to be the top and bottom deciles of next-month returns.",
+      "Parameter smoothing is approximated by an equal-weight average of the last 9 monthly cross-sectional logit estimates. The paper's smoothing scheme and window are unknown, and the window is short because S&P 500 prices start in 2016.",
+      "S&P 500 members instead of the full US stock cross-section, which leaves out small caps where these anomalies are usually stronger.",
+      "Equal-weighted decile long-short portfolios with gross exposure 2 are assumed.",
+      "A small L2 penalty is added to keep the logit fits numerically stable."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "multinomial logit",
+    "classification",
+    "return anomalies",
+    "short-term reversal",
+    "momentum",
+    "MAX effect",
+    "long-short",
+    "machine learning"
+  ]
+}
