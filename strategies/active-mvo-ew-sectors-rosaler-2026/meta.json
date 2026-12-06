@@ -1,0 +1,95 @@
+{
+  "id": "active-mvo-ew-sectors-rosaler-2026",
+  "name": "Information-Ratio-Maximising Sector Tilts Against an Equal-Weight Benchmark",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLRE",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Ten Select Sector SPDR ETFs (US GICS sectors). The benchmark holds them in equal weight; the strategy tilts away from it.",
+  "rebalance": "M",
+  "summary": "Each month, tilt an equal-weighted portfolio of US sector ETFs toward the active weights that maximise expected active return per unit of tracking error, using exponentially weighted return and covariance estimates, with no shorting and at most 5% turnover per month.",
+  "rationale": "Active management tries to beat a benchmark with small, risk-controlled tilts rather than building a portfolio from scratch. If sectors with strong long-horizon average returns keep outperforming for a while (a slow sector-momentum effect), then tilting toward them should add active return. Scaling the tilt by its estimated tracking error, rather than by a risk-aversion penalty, targets the information ratio directly.\n\nThe tight 5% monthly turnover cap means the tilts build up slowly, so the strategy behaves like a smoothed, risk-aware sector momentum overlay on an equal-weight sector portfolio. The paper uses this mean-variance construction as the classical comparison for its reinforcement-learning agent. Against the equal-weight benchmark it did not add value out of sample.",
+  "rules": [
+    "Universe: the 10 sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY (N = 10). Benchmark weights are fixed at w_b = 1/N each.",
+    "On the last session of each month, compute daily simple returns from adjusted closes over all available history in the window, up to the most recent 700 returns. Require at least 252 returns; before that, hold the benchmark (10% in each ETF).",
+    "Exponential weights: the return k sessions before the decision date (k = 0 for the latest) gets raw weight exp(-k/360). Normalise the weights to sum to 1.",
+    "Expected returns mu: the exponentially weighted mean of each ETF's daily returns.",
+    "Covariance: S = sum_t w_t x_t x_t', where x_t is the vector of returns demeaned by mu.",
+    "Ledoit-Wolf shrinkage of the covariance toward a scaled identity: m = trace(S)/N, d2 = ||S - m I||_F^2 / N, b2bar = sum_t w_t^2 ||x_t x_t' - S||_F^2 / N, b2 = min(b2bar, d2), delta = b2/d2 (0 if d2 = 0), Sigma = delta m I + (1 - delta) S.",
+    "Active weights w_a (sum zero) are chosen to maximise the ratio R(w_a) = (mu . w_a - 0.0002 * sum|w_a - w_a_prev|) / sqrt(w_a' Sigma w_a), where w_a_prev is the previous month's target active weight vector (all zeros at the first decision).",
+    "Constraints on w_a: (i) sum of w_a = 0; (ii) w_b + w_a >= 0 for every ETF, i.e. no shorting; (iii) turnover cap sum|w_a - w_a_prev| <= 0.05.",
+    "Solver (deterministic greedy search in place of Dinkelbach's algorithm, same objective and constraints): start from w_a = w_a_prev. The current ratio is R(w_a_prev), or 0 if w_a_prev is all zeros. At each step, consider every ordered pair (i, j) with i != j that moves 0.0025 of weight from ETF i to ETF j (w_a[i] -= 0.0025, w_a[j] += 0.0025). Keep only moves that respect all constraints and do not produce w_a = 0. Pick the move with the highest R. Apply it only if it raises R by more than 1e-10; otherwise stop. Stop after at most 20 steps, and in any case once the turnover cap leaves no room for another move.",
+    "Portfolio target: w = w_b + w_a. The weights are long-only and sum to 1 (fully invested, no cash). The target active weights are stored as w_a_prev for the next month."
+  ],
+  "paper": {
+    "title": "Reinforcement Learning of Active Weights for Portfolio Optimization",
+    "authors": [
+      "Joshua Rosaler",
+      "Keiko Kimura",
+      "Hanyi Chen",
+      "Guanchao Feng",
+      "Dan Mbanga"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.04137",
+    "ssrn_id": null,
+    "arxiv_id": "2612.04137",
+    "first_public": "2026-12",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "XLC (launched June 2018) is dropped, so the universe has 10 sectors instead of 11. This keeps the backtest starting in 2018; the paper instead back-filled XLC with constituent-based proxies, which free data cannot provide.",
+      "The ratio is maximised with a deterministic greedy search over pairwise weight transfers in 0.25% steps, not an exact Dinkelbach and convex-solver solution. The objective and constraints are the same, but the optimum is approximate.",
+      "Ledoit-Wolf shrinkage toward a scaled identity, extended to exponentially weighted samples, is our assumed form. The paper does not state the target or how the weighting enters.",
+      "The turnover cap and the transaction-cost term are measured against the previous month's target active weights, not against drifted holdings.",
+      "The EWMA uses at most about 700 daily returns, because of the engine's history window, and needs at least 252.",
+      "The time constant tau = 360 days was tuned by the paper on 2014-2018 data and is taken as given.",
+      "Engine costs are 5 bps per unit traded; the paper used 2 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "mean-variance optimization",
+    "information ratio",
+    "active weights",
+    "sector ETFs",
+    "Ledoit-Wolf",
+    "turnover cap"
+  ]
+}
