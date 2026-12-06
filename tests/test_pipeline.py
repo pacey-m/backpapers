@@ -508,7 +508,7 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
 # orchestrator
 # --------------------------------------------------------------------------- #
 def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
-    kw.setdefault("backlog", True)   # cand() papers are dated before settings.NEW_PAPERS_FROM
+    kw.setdefault("backlog", True)   # cand() papers are older than settings.NEW_PAPERS_DAYS on TODAY
     return process.run_batch(paths, llm, publish=False, today=TODAY, model="test-model", log=lambda m: None,
                              fetch=fetch, tickers=no_tickers,
                              validator=lambda f: validate_folder(f, market), gate=gate, **kw)
@@ -611,19 +611,28 @@ def test_process_stops_on_claude_error_and_retries_later(paths, market):
 
 
 def test_scheduled_runs_take_only_new_papers(paths, market, monkeypatch):
-    monkeypatch.setattr(settings, "NEW_PAPERS_FROM", "2026-11-15")
+    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 7)          # TODAY is 2026-11-21: new from 2026-11-14
     append_jsonl(paths.candidates, [
-        cand("arxiv:old", title="An older paper title here", published="2026-11-01", priority=99.0),
-        cand("arxiv:new", title="A brand new paper title", published="2026-11-20", priority=1.0),
+        cand("arxiv:old", title="An older paper title here", published="2026-11-13", priority=99.0),
+        cand("arxiv:new", title="A brand new paper title", published="2026-11-14", priority=1.0),
         cand("doi:hand", title="Queued by hand paper title", published="2009-05-01", added_by_hand=True),
         cand("doi:nodate", title="Paper without a date title", published=None),
     ])
-    assert [c["key"] for c in process.pending(paths, backlog=False)] == ["doi:hand", "arxiv:new"]
+    assert [c["key"] for c in process.pending(paths, backlog=False, today=TODAY)] == ["doi:hand", "arxiv:new"]
     llm = FakeLLM([envelope("reject")] * 2)
-    recs = run_batch(paths, market, llm, backlog=False)     # the old papers do not fill the limit
+    recs = run_batch(paths, market, llm, backlog=False, limit=None)   # the old papers do not fill the run
     assert sorted(r["key"] for r in recs) == ["arxiv:new", "doi:hand"]
+    assert all(isinstance(r["seconds"], int) for r in read_jsonl(paths.runs))   # time per paper is recorded
     assert {c["key"] for c in process.pending(paths)} == {"arxiv:old", "doi:nodate"}   # backlog untouched
     assert "older backlog 2" in metrics.report(paths)
+
+
+def test_the_new_papers_window_rolls(monkeypatch):
+    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 7)
+    paper = cand(published="2026-11-14")
+    assert process.is_new(paper, date(2026, 11, 21)) and not process.is_new(paper, date(2026, 11, 22))
+    assert process.is_new(cand(published="2026-12-30"), date(2026, 11, 21))   # journals date some issues ahead
+    assert process.new_from(date(2026, 11, 21)) == "2026-11-14"
 
 
 def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):

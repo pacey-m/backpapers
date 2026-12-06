@@ -6,12 +6,16 @@
 # paste the token under Settings -> Secrets and variables -> Actions). Optional secret:
 # OPENALEX_API_KEY (free, https://openalex.org/settings/api) for a bigger OpenAlex budget.
 #
-# Runs on the schedule below, or by hand: Actions tab -> "pipeline" -> Run workflow.
+# By hand only: Actions tab -> "pipeline" -> Run workflow. The scheduled runs happen on the
+# owner's computer (`python -m pipeline cycle` from Windows Task Scheduler, set up by
+# pipeline/local_setup.ps1): the repo is private, and GitHub Free's 2,000 Actions minutes a
+# month are far too few to process every new paper. This workflow stays as a fallback, e.g.
+# while the computer is away for a long time; don't run it while the computer's pipeline is
+# running, or both may process the same paper.
 # Papers are never processed twice: see pipeline/queue/papers.csv for every paper handled so far.
 #
-# Scheduled runs take NEW papers only (published from pipeline/settings.py NEW_PAPERS_FROM);
-# they never reach back into older papers to fill the limit. The older backlog is processed
-# only by hand: Run workflow with "backlog" ticked (the bulk scan).
+# It takes NEW papers only (published in the last pipeline/settings.py NEW_PAPERS_DAYS days);
+# tick "backlog" to also process older papers (the bulk scan).
 name: pipeline
 
 on:
@@ -24,10 +28,6 @@ on:
         description: "Bulk scan: also process older papers from the backlog"
         type: boolean
         default: false
-  schedule:
-    # Three times a day, well away from daily.yml (22:30 UTC). With no new papers a run
-    # makes one tiny login check and stops.
-    - cron: "0 2,10,16 * * *"
 
 permissions:
   contents: write

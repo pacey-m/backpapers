@@ -1,0 +1,285 @@
+"""The scheduled pipeline run on the owner's computer: ``python -m pipeline cycle``.
+
+Windows Task Scheduler starts it every few hours in a separate clone of the repo, outside
+OneDrive (``pipeline/local_setup.ps1`` sets that up; see pipeline/README.md, "Running on your
+computer"). One cycle:
+
+1. tidies up after an interrupted run (commits finished work, drops a strategy folder that never
+   passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
+2. discovers new papers (no AI);
+3. processes every new paper (published in the last settings.NEW_PAPERS_DAYS days), in batches
+   of settings.DAILY_LIMIT; after each batch it commits (never ledger/) and pushes, so the site
+   grows during a long run and an interruption loses at most one batch;
+4. with ``--backlog N``, then up to N older papers, still taking newly found papers first
+   (discovery runs again every DISCOVER_EVERY_HOURS during a long run).
+
+It stops cleanly at the Claude usage limit; whatever is left waits for the next cycle. Only one
+cycle runs at a time (an OS file lock in logs/, released even if the process dies). Everything
+is logged to logs/pipeline-<date>.log.
+"""
+from __future__ import annotations
+
+import hashlib
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Iterator, TextIO
+
+from pipeline import discover, metrics, process, settings
+from pipeline.store import Paths, read_jsonl
+
+Log = Callable[[str], None]
+Git = Callable[..., subprocess.CompletedProcess]
+Batch = Callable[..., list[dict]]
+
+DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
+PUSH_TRIES = 3
+
+
+class Busy(RuntimeError):
+    """Another pipeline run holds the lock."""
+
+
+@contextmanager
+def lock(path: Path) -> Iterator[None]:
+    """Hold an exclusive OS lock on ``path``; raises Busy if another process holds it.
+
+    The OS releases the lock when the process ends, so a crash never leaves a stale lock.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(path, "a+")
+    locked = False
+    try:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
+        except OSError as exc:
+            raise Busy(f"another pipeline run is in progress ({path})") from exc
+        yield
+    finally:
+        if locked and sys.platform == "win32":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        fh.close()
+
+
+def git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    """Run git in ``root`` and capture its output (never raises on a git error)."""
+    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace")
+
+
+def _tail(p: subprocess.CompletedProcess) -> str:
+    return ((p.stderr or "") + (p.stdout or "")).strip()[-400:]
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
+def finish_interrupted(paths: Paths, log: Log, run_git: Git = git, rebuild: Callable[[], None] | None = None) -> None:
+    """Clean up after a run that was killed (PC shut down, Windows Update restart...).
+
+    A strategy folder that is not committed and has no published / not_replicable record in
+    runs.jsonl never passed the gate: it is deleted (its paper is not marked done, so it is
+    processed again). results/ and site/fixtures/ may be half-written: they are reset and, if
+    finished strategies were left uncommitted, rebuilt. Then the finished work is committed.
+    """
+    root = paths.root
+    if (root / ".git" / "rebase-merge").exists() or (root / ".git" / "rebase-apply").exists():
+        run_git(root, "rebase", "--abort")
+        log("aborted a rebase left by an interrupted run")
+    shutil.rmtree(paths.staging, ignore_errors=True)
+    if not run_git(root, "status", "--porcelain").stdout.strip():
+        return
+    passed = {r.get("id") for r in read_jsonl(paths.runs) if r.get("outcome") in ("published", "not_replicable")}
+    recovered = []
+    status = run_git(root, "status", "--porcelain", "--untracked-files=normal", "--", "strategies").stdout
+    for line in status.splitlines():
+        rel = Path(line[3:].strip().strip('"').rstrip("/"))
+        if not line.startswith("??") or len(rel.parts) != 2:
+            continue
+        if rel.parts[1] in passed:
+            recovered.append(rel.parts[1])
+        else:
+            shutil.rmtree(root / rel, ignore_errors=True)
+            log(f"removed {rel.as_posix()}: an interrupted run left it before it passed the gate")
+    run_git(root, "checkout", "--", "results", "site/fixtures")
+    run_git(root, "clean", "-fdq", "--", "results", "site/fixtures")
+    if recovered:
+        log(f"finishing an interrupted run: {', '.join(recovered)}")
+        (rebuild or (lambda: (process.prefetch_library(paths, log), process.rebuild_results(paths, log))))()
+    process.git_commit(paths, recovered, log)
+
+
+def update(paths: Paths, log: Log, run_git: Git = git) -> bool:
+    """``git pull --rebase`` (local commits win results/ conflicts); pip install if requirements changed.
+
+    Returns False when the clone cannot be brought up to date (offline, conflict): the cycle
+    then stops and the next one tries again.
+    """
+    req = paths.root / "requirements.txt"
+    before = _digest(req)
+    p = run_git(paths.root, "pull", "--rebase", "-X", "theirs")
+    if p.returncode != 0:
+        run_git(paths.root, "rebase", "--abort")
+        log(f"git pull failed, so this run stops here (the next one retries): {_tail(p)}")
+        return False
+    if _digest(req) != before:
+        log("requirements.txt changed: pip install -r requirements.txt")
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(req)], cwd=str(paths.root))
+    return True
+
+
+def push(paths: Paths, log: Log, run_git: Git = git, tries: int = PUSH_TRIES, wait_s: float = 30) -> bool:
+    """Push the local commits, rebasing onto what GitHub got meanwhile (e.g. the daily ledger job).
+
+    results/ conflicts keep this run's copy (the next track.py run regenerates results/ anyway);
+    the append-only queue files merge line by line (.gitattributes ``merge=union``).
+    """
+    ahead = run_git(paths.root, "rev-list", "--count", "@{u}..HEAD")
+    if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+        return True                   # nothing new to send
+    for attempt in range(1, tries + 1):
+        p = run_git(paths.root, "pull", "--rebase", "-X", "theirs")
+        if p.returncode != 0:
+            run_git(paths.root, "rebase", "--abort")
+        else:
+            p = run_git(paths.root, "push")
+            if p.returncode == 0:
+                log("pushed to GitHub")
+                return True
+        log(f"push attempt {attempt} failed: {_tail(p)}")
+        if attempt < tries:
+            time.sleep(wait_s * attempt)
+    log("could not push; the commits stay in this clone and go out with the next run")
+    return False
+
+
+def _stopped(recs: list[dict]) -> bool:
+    """True if Claude refused (usage limit, login): stop the whole cycle."""
+    return any(r.get("stage") == "llm" for r in recs)
+
+
+def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch: Batch,
+                publish: Callable[[], None], model: str | None) -> tuple[int, bool]:
+    """Process pending papers in batches of settings.DAILY_LIMIT, publishing after each batch.
+
+    Returns (papers sent to Claude, stopped at the usage limit).
+    """
+    done = 0
+    while limit is None or done < limit:
+        n = settings.DAILY_LIMIT if limit is None else min(settings.DAILY_LIMIT, limit - done)
+        recs = batch(paths, limit=n, commit=True, backlog=backlog, max_minutes=None, log=log, model=model)
+        counted = [r for r in recs if r.get("outcome") != "no_text"]
+        done += len(counted)
+        if recs:
+            publish()
+        if _stopped(recs):
+            return done, True
+        if len(counted) < n:          # the queue ran dry
+            break
+    return done, False
+
+
+def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
+        model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
+        batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None) -> int:
+    """One cycle (see the module docstring). Returns a process exit code (0 = fine)."""
+    paths = paths or Paths.default()
+    find = find or (lambda p: discover.run(p))
+
+    def publish() -> None:
+        if do_push:
+            push(paths, log, run_git)
+
+    def look() -> None:
+        try:
+            find(paths)
+        except Exception as exc:  # discovery failing must not block processing the queue
+            log(f"discover failed: {type(exc).__name__}: {exc}")
+
+    try:
+        with lock(paths.root / "logs" / "cycle.lock"):
+            started = time.monotonic()
+            finish_interrupted(paths, log, run_git)
+            if do_push and not update(paths, log, run_git):
+                return 1
+            look()
+            n_new, stopped = process_all(paths, log, False, limit, batch, publish, model)
+            log(f"new papers processed: {n_new}")
+            n_old = 0
+            last_look = time.monotonic()
+            while backlog and not stopped and n_old < backlog:
+                if time.monotonic() - last_look >= DISCOVER_EVERY_HOURS * 3600:
+                    look()
+                    last_look = time.monotonic()
+                    _, stopped = process_all(paths, log, False, None, batch, publish, model)
+                    if stopped:
+                        break
+                k = min(settings.DAILY_LIMIT, backlog - n_old)
+                got, stopped = process_all(paths, log, True, k, batch, publish, model)
+                n_old += got
+                if got < k and not stopped:
+                    break                 # nothing left in the backlog
+            if backlog:
+                log(f"backlog papers processed: {n_old}")
+            if stopped:
+                log("stopped at the Claude usage limit (or a login problem); the rest waits for the next run")
+            if run_git(paths.root, "status", "--porcelain", "--", "pipeline/queue").stdout.strip():
+                process.git_commit(paths, [], log)
+            publish()
+            log(f"cycle finished in {(time.monotonic() - started) / 60:.0f} min")
+            return 0
+    except Busy as exc:
+        log(f"{exc}: nothing to do")
+        return 0
+
+
+class _Tee:
+    """Write to the console (if any) and to the log file."""
+
+    def __init__(self, *streams: TextIO | None) -> None:
+        self.streams = [s for s in streams if s is not None]
+
+    def write(self, s: str) -> int:
+        for st in self.streams:
+            st.write(s)
+            st.flush()
+        return len(s)
+
+    def flush(self) -> None:
+        for st in self.streams:
+            st.flush()
+
+
+def main(limit: int | None, backlog: int, do_push: bool, model: str | None) -> int:
+    """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run."""
+    paths = Paths.default()
+    logs = paths.root / "logs"
+    logs.mkdir(exist_ok=True)
+    with open(logs / f"pipeline-{datetime.now():%Y-%m-%d}.log", "a", encoding="utf-8") as fh:
+        out, err = sys.stdout, sys.stderr
+        sys.stdout = sys.stderr = _Tee(out, fh)  # type: ignore[assignment]
+        try:
+            def log(msg: str) -> None:
+                print(f"{datetime.now():%H:%M:%S} {msg}")
+
+            log(f"=== cycle start: new papers{'' if limit is None else f' (up to {limit})'}"
+                f"{f', then up to {backlog} backlog papers' if backlog else ''}")
+            code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log)
+            print(metrics.report(paths))
+            return code
+        finally:
+            sys.stdout, sys.stderr = out, err
