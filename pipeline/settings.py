@@ -31,17 +31,20 @@ CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minut
 # --------------------------------------------------------------------------- #
 # processing budget
 # --------------------------------------------------------------------------- #
-# Candidates sent to Claude per run (python -m pipeline process). Volume matters (few strategies
-# survive out of sample), and a run stops cleanly when the subscription's usage limit is hit:
-# the paper in progress stays queued for the next run.
+# Candidates sent to Claude per `python -m pipeline process` run (`--limit` overrides). The
+# scheduled `cycle` on the owner's computer has no limit: it takes every new paper. Volume
+# matters (few strategies survive out of sample), and a run stops cleanly when the subscription's
+# usage limit is hit: the paper in progress stays queued for the next run.
 DAILY_LIMIT = 10
-# New papers only: by default `process` takes only papers published on or after this date (plus
-# papers queued by hand with `python -m pipeline add`). It never digs into older papers to fill
-# its limit. The older backlog (mostly from the one-off backfill) is processed only on request:
-# `process --backlog`, or the "backlog" box when running the pipeline workflow by hand.
-NEW_PAPERS_FROM = "2026-12-01"
-# A run stops starting new papers after this many minutes (`process --max-minutes` overrides),
-# so a long backlog run ends cleanly before GitHub's job timeout.
+# New papers only: by default `process` and `cycle` take only papers published in the last
+# NEW_PAPERS_DAYS days (plus papers queued by hand with `python -m pipeline add`). They never dig
+# into older papers. arXiv and OpenAlex list most papers 0-5 days after their publication date,
+# so a week catches nearly all of them; a paper not processed within the window falls into the
+# backlog, which is processed only on request (`cycle --backlog`, `process --backlog`, or the
+# "backlog" box when running the GitHub workflow by hand).
+NEW_PAPERS_DAYS = 7
+# `process` stops starting new papers after this many minutes (`--max-minutes` overrides), so a
+# long run ends cleanly before GitHub's 6-hour job timeout. `cycle` (on a computer) has no budget.
 MAX_RUN_MINUTES = 270
 META_REPAIR_ROUNDS = 2           # extra extract calls when the meta.json draft is invalid
 CODE_REPAIR_ROUNDS = 3           # extra code calls after a failed validation (pipeline/README.md)

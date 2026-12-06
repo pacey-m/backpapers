@@ -3,6 +3,7 @@
 Usage (from the repo root)::
 
     python -m pipeline process                 # next DAILY_LIMIT new papers, then rebuild results/
+    python -m pipeline cycle                   # the scheduled run: pull, discover, every new paper, push
     python -m pipeline process --limit 1       # just one
     python -m pipeline process --backlog       # also older papers (the one-off bulk scan)
     python -m pipeline process --key arxiv:2401.01234
@@ -35,7 +36,7 @@ import subprocess
 import sys
 import time
 import traceback
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
@@ -57,21 +58,27 @@ Log = Callable[[str], None]
 # --------------------------------------------------------------------------- #
 # queue
 # --------------------------------------------------------------------------- #
-def is_new(cand: dict) -> bool:
-    """Published on or after settings.NEW_PAPERS_FROM, or queued by hand (``pipeline add``).
+def new_from(today: date | None = None) -> str:
+    """The oldest publication date (ISO) that still counts as new: today - NEW_PAPERS_DAYS."""
+    return ((today or date.today()) - timedelta(days=settings.NEW_PAPERS_DAYS)).isoformat()
+
+
+def is_new(cand: dict, today: date | None = None) -> bool:
+    """Published in the last settings.NEW_PAPERS_DAYS days, or queued by hand (``pipeline add``).
 
     A candidate without a full publication date counts as old.
     """
     if cand.get("added_by_hand"):
         return True
     pub = str(cand.get("published") or "")[:10]
-    return len(pub) == 10 and pub >= settings.NEW_PAPERS_FROM
+    return len(pub) == 10 and pub >= new_from(today)
 
 
-def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True) -> list[dict]:
+def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
+            today: date | None = None) -> list[dict]:
     """Candidates still to process, best first (or exactly ``keys``, in that order).
 
-    ``backlog=False`` keeps only new papers (:func:`is_new`).
+    ``backlog=False`` keeps only new papers (:func:`is_new` on ``today``).
     """
     runs = read_jsonl(paths.runs)
     # "no_text" only counts as done while papers without open full text are being skipped.
@@ -96,7 +103,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True) -
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
            # a variant shares its paper's identity with the parent entry already in the library
            and (c.get("variant") or not (record_identities(c) & lib))
-           and (backlog or is_new(c))]
+           and (backlog or is_new(c, today))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
     return sorted(out, key=lambda c: (-discover.priority(c), c.get("discovered") or ""))
 
@@ -422,7 +429,7 @@ def write_register(paths: Paths) -> int:
     return len(rows)
 
 
-def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = settings.DAILY_LIMIT,
+def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | None = settings.DAILY_LIMIT,
               keys: list[str] | None = None, publish: bool = True, commit: bool = False,
               today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
               allow_abstract: bool = False, backlog: bool = False,
@@ -430,37 +437,41 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = s
     """Process candidates until ``limit`` of them reached Claude. Returns their runs.jsonl records.
 
     Only new papers (:func:`is_new`) unless ``backlog`` is True or ``keys`` are given; the run
-    never reaches back for older papers to fill ``limit``. No new paper is started after
-    ``max_minutes``. Candidates skipped for lack of open full text (``no_text``) do not count
-    toward ``limit``; at most settings.MAX_SKIPS_PER_RUN are skipped per run.
+    never reaches back for older papers to fill ``limit``. ``limit=None`` takes every pending
+    paper. No new paper is started after ``max_minutes``. Candidates skipped for lack of open
+    full text (``no_text``) do not count toward ``limit``; at most settings.MAX_SKIPS_PER_RUN are
+    skipped per run. Each record carries ``seconds``, the time the paper took.
     """
     paths = paths or Paths.default()
     today = today or date.today()
     llm = llm or ClaudeCLI(model=model)
-    queue = pending(paths, keys, backlog=backlog or bool(keys))
+    queue = pending(paths, keys, backlog=backlog or bool(keys), today=today)
     if not queue:
         if backlog or keys:
             log("queue is empty: run `python -m pipeline discover` first")
         else:
             older = len(pending(paths, backlog=True))
-            log(f"no new papers (published from {settings.NEW_PAPERS_FROM}) waiting; {older} older paper(s) "
-                f"in the backlog are processed only with `process --backlog`")
+            log(f"no new papers (published from {new_from(today)}) waiting; {older} older paper(s) "
+                f"in the backlog are processed only with `--backlog`")
     records = []
     used = skipped = 0
     started = time.monotonic()
     for cand in queue:
-        if used >= limit or skipped >= settings.MAX_SKIPS_PER_RUN:
+        if (limit is not None and used >= limit) or skipped >= settings.MAX_SKIPS_PER_RUN:
             break
         if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
             log(f"time budget of {max_minutes:g} minutes used: stopping; the rest stays queued")
             break
-        log(f"[{used + 1}/{limit}] {cand['key']}: {cand.get('title', '')[:90]}")
+        total = len(queue) if limit is None else min(limit, len(queue))
+        log(f"[{used + 1}/{total}] {cand['key']}: {cand.get('title', '')[:90]}")
+        t0 = time.monotonic()
         try:
             rec = process_one(cand, llm, paths, today, model=model, log=log, allow_abstract=allow_abstract,
                               **stage_overrides)
         except LLMError as exc:
             rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
-                   "outcome": "error", "stage": "llm", "id": None, "reason": str(exc)[:800]}
+                   "outcome": "error", "stage": "llm", "id": None, "reason": str(exc)[:800],
+                   "seconds": round(time.monotonic() - t0)}
             append_jsonl(paths.runs, [rec])
             records.append(rec)
             log(f"  STOP: {exc}")
@@ -471,6 +482,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int = s
                    "reason": f"{type(exc).__name__}: {exc} | {traceback.format_exc(limit=3)}"[:1500]}
         finally:
             shutil.rmtree(paths.staging, ignore_errors=True)
+        rec["seconds"] = round(time.monotonic() - t0)
         append_jsonl(paths.runs, [rec])
         records.append(rec)
         if rec["outcome"] == "no_text":

@@ -1,0 +1,154 @@
+"""The scheduled pipeline run (pipeline/cycle.py): batches, backlog, usage limit, lock, git handling."""
+from __future__ import annotations
+
+import subprocess
+
+import pytest
+
+from pipeline import cycle, settings
+from pipeline.store import Paths, append_jsonl
+
+
+class FakeGit:
+    """Records git calls; ``fail`` = {subcommand: how many times it fails first}."""
+
+    def __init__(self, fail: dict[str, int] | None = None, ahead: str = "1"):
+        self.calls: list[tuple[str, ...]] = []
+        self.fail = dict(fail or {})
+        self.ahead = ahead
+
+    def __call__(self, root, *args):
+        self.calls.append(args)
+        code = 0
+        if self.fail.get(args[0], 0) > 0:
+            self.fail[args[0]] -= 1
+            code = 1
+        out = self.ahead if args[0] == "rev-list" else ""
+        return subprocess.CompletedProcess(["git", *args], code, out, "boom" if code else "")
+
+    def count(self, sub: str) -> int:
+        return sum(1 for a in self.calls if a[0] == sub)
+
+
+class FakeBatch:
+    """A queue of ``new`` new and ``old`` backlog papers; Claude refuses after ``stop_after`` papers."""
+
+    def __init__(self, new=0, old=0, stop_after=None):
+        self.new, self.old, self.stop_after = new, old, stop_after
+        self.calls: list[tuple[int, bool]] = []
+        self.sent = 0
+
+    def __call__(self, paths, limit, commit, backlog, max_minutes, log, model):
+        assert commit and max_minutes is None
+        self.calls.append((limit, backlog))
+        recs = []
+        while len(recs) < limit:
+            pool = "new" if self.new else ("old" if backlog and self.old else None)
+            if pool is None:
+                break
+            if self.stop_after is not None and self.sent >= self.stop_after:
+                recs.append({"outcome": "error", "stage": "llm"})
+                break
+            setattr(self, pool, getattr(self, pool) - 1)
+            self.sent += 1
+            recs.append({"outcome": "rejected"})
+        return recs
+
+
+@pytest.fixture
+def paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DAILY_LIMIT", 3)
+    p = Paths.under(tmp_path)
+    p.queue.mkdir(parents=True)
+    return p
+
+
+def run(paths, batch, git=None, **kw):
+    found = []
+    code = cycle.run(paths, batch=batch, run_git=git or FakeGit(), find=lambda p: found.append(1),
+                     log=lambda m: None, **kw)
+    return code, found
+
+
+def test_cycle_takes_every_new_paper_in_batches_and_pushes_each(paths):
+    batch, git = FakeBatch(new=7, old=50), FakeGit()
+    code, found = run(paths, batch, git)
+    assert code == 0 and found == [1]
+    assert batch.calls == [(3, False), (3, False), (3, False)]     # 3 + 3 + 1: the queue ran dry
+    assert batch.old == 50                                         # the backlog is untouched by default
+    assert git.calls[0][0] == "status" and git.calls[1][:2] == ("pull", "--rebase")   # tidy, then update
+    assert git.count("push") == 4                                  # after each batch, and once at the end
+
+
+def test_cycle_does_the_backlog_after_the_new_papers(paths):
+    batch = FakeBatch(new=2, old=10)
+    run(paths, batch, backlog=5)
+    assert batch.calls == [(3, False), (3, True), (2, True)]
+    assert batch.new == 0 and batch.old == 5
+
+
+def test_cycle_stops_at_the_usage_limit(paths):
+    batch = FakeBatch(new=10, old=10, stop_after=4)
+    code, _ = run(paths, batch, backlog=5)
+    assert code == 0 and batch.calls == [(3, False), (3, False)]   # no backlog after Claude refused
+
+
+def test_cycle_stops_when_it_cannot_pull(paths):
+    batch, git = FakeBatch(new=5), FakeGit(fail={"pull": 1})
+    code, found = run(paths, batch, git)
+    assert code == 1 and batch.calls == [] and found == []
+    assert ("rebase", "--abort") in git.calls
+
+
+def test_only_one_cycle_runs_at_a_time(paths):
+    batch = FakeBatch(new=5)
+    with cycle.lock(paths.root / "logs" / "cycle.lock"):
+        with pytest.raises(cycle.Busy):
+            with cycle.lock(paths.root / "logs" / "cycle.lock"):
+                pass
+        code, found = run(paths, batch)
+    assert code == 0 and batch.calls == [] and found == []
+    run(paths, batch)                                              # the lock is released afterwards
+    assert batch.calls
+
+
+def test_push_retries_and_skips_when_nothing_is_new(paths):
+    assert cycle.push(paths, lambda m: None, FakeGit(fail={"push": 1}), wait_s=0)
+    git = FakeGit(fail={"push": 5})
+    assert not cycle.push(paths, lambda m: None, git, tries=3, wait_s=0) and git.count("push") == 3
+    git = FakeGit(ahead="0")
+    assert cycle.push(paths, lambda m: None, git) and git.count("pull") == 0
+
+
+def test_finish_interrupted_keeps_finished_work_and_drops_the_rest(tmp_path):
+    root = tmp_path
+    paths = Paths.under(root)
+
+    def g(*args):
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+    g("init", "-q")
+    g("config", "user.email", "test@example.com")
+    g("config", "user.name", "test")
+    g("config", "core.autocrlf", "false")
+    for d in ("strategies", "results", "site/fixtures", "pipeline/queue", "pipeline/review"):
+        (root / d).mkdir(parents=True)
+        (root / d / ".keep").write_text("")
+    (root / "results" / "index.json").write_text("{}")
+    paths.runs.write_text("")
+    g("add", "-A")
+    g("commit", "-qm", "init")
+
+    for sid in ("done-x-2026", "half-y-2026"):                    # the run was killed during half-y's gate
+        (paths.strategies / sid).mkdir()
+        (paths.strategies / sid / "meta.json").write_text("{}")
+    append_jsonl(paths.runs, [{"key": "k1", "id": "done-x-2026", "outcome": "published"}])
+    (root / "results" / "index.json").write_text("{half-writ")    # killed while writing results/
+    rebuilt = []
+    cycle.finish_interrupted(paths, lambda m: None, rebuild=lambda: rebuilt.append(1))
+
+    assert (paths.strategies / "done-x-2026" / "meta.json").exists()
+    assert not (paths.strategies / "half-y-2026").exists()        # never passed the gate: processed again later
+    assert rebuilt == [1] and (root / "results" / "index.json").read_text() == "{}"
+    assert g("status", "--porcelain") == ""
+    assert g("log", "-1", "--format=%s").strip() == "pipeline: done-x-2026"

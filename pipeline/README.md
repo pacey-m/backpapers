@@ -21,11 +21,42 @@ python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
 python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
 python -m pipeline process --backlog --limit 30   # bulk scan: older papers too (scheduled runs take new papers only)
+python -m pipeline cycle [--backlog N]    # the scheduled run: pull, discover, every new paper (+ N backlog), push
 python -m pipeline review <id> --match yes|no [--note "..."]   # record your check of an AI strategy
 python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN secret for GitHub Actions
 ```
 
 `process` uses the [Claude Code](https://code.claude.com/docs/en/setup) command-line program, logged in with your Claude subscription. It finds `claude` on the PATH or, if that fails, the copy bundled with the Claude Code extension for VS Code. Run `claude` once to log in if `doctor --live` says you are not logged in.
+
+## Running on your computer (the schedule)
+
+The repo is private, and GitHub Free gives a private repo 2,000 Actions minutes a month. About 15 new papers a day at several minutes each, plus the daily ledger job, needs more than that, and the backlog far more. So the scheduled pipeline runs on the owner's Windows computer. GitHub keeps the daily ledger job (`daily.yml`, a few hundred minutes a month); the `pipeline` workflow can still be started by hand as a fallback (never while the computer's pipeline is running).
+
+Set it up once, from the repo root:
+
+```
+powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1               # new papers only
+powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1 -Backlog 10   # ...plus up to 10 backlog papers per run
+```
+
+It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env` and `data\cache`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`.
+
+Each cycle (`pipeline/cycle.py`):
+1. tidies up after an interrupted run (a shutdown mid-run), then `git pull`;
+2. discovers new papers;
+3. processes every new paper (published in the last `settings.NEW_PAPERS_DAYS` = 7 days) in batches of 10, committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
+4. then up to `--backlog N` older papers, still taking newly found papers first.
+
+It stops cleanly at the Claude usage limit; the rest waits for the next run. Only one cycle runs at a time. Each paper's time is recorded in `runs.jsonl` (`seconds`). Logs: `%USERPROFILE%\backpapers-pipeline\logs\pipeline-<date>.log`.
+
+```
+Start-ScheduledTask "Backpapers pipeline"            # run now
+Get-ScheduledTaskInfo "Backpapers pipeline"          # last and next run; LastTaskResult 0 = fine
+Disable-ScheduledTask "Backpapers pipeline"          # pause (Enable-ScheduledTask to resume)
+cd ~\backpapers-pipeline; .\.venv\Scripts\python -m pipeline cycle --backlog 50   # one bulk run by hand
+```
+
+The runs use this computer's Claude Code login: the same subscription, and the same usage limit, as your own chats with Claude. Bulk backlog runs are best left to the night.
 
 ## Flow
 
@@ -98,7 +129,7 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass. On failure the folder is moved to `pipeline/review/failed/<id>/`.
    - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
    - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
-5. **New papers vs backlog**: `process` takes only new papers by default: published on or after `settings.NEW_PAPERS_FROM` (2026-12-01), or queued by hand with `add`. It never reaches back into older papers to fill its `DAILY_LIMIT` (10); with nothing new it stops after the login check. The older backlog (mostly from the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only with `process --backlog`, or by running the workflow by hand with "backlog" ticked (the bulk scan). Every run stops cleanly at the subscription's usage limit, and starts no new paper after `--max-minutes` (default 270, so a long bulk run ends before GitHub's job timeout).
+5. **New papers vs backlog**: `process` and `cycle` take only new papers by default: published in the last `settings.NEW_PAPERS_DAYS` days (7, a rolling window), or queued by hand with `add`. They never reach back into older papers; a paper not processed within its week falls into the backlog. The backlog (also the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only on request: `cycle --backlog N`, `process --backlog`, or the workflow run by hand with "backlog" ticked. Every run stops cleanly at the subscription's usage limit; `process` also starts no new paper after `--max-minutes` (default 270, so a GitHub run ends before the job timeout).
 6. **Intraday papers**: when extraction picks `rebalance` "I", the parent process downloads Alpaca minute data for the instruments (it has the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` keys); coding, validation and the gate then run in child processes without keys and read the cache. Without keys the paper is recorded as `deferred` after extraction (no code call) and comes back into the queue once the keys are set. Intraday **crypto** papers (BTC-USD, ETH-USD, LTC-USD) need no keys: the parent process downloads Coinbase 1-minute candles instead (about 35 minutes the first time per coin, then cached). Daily crypto papers use Yahoo closes on the 24/7 calendar like any other daily strategy. Intraday **forex** papers (pairs such as EUR_USD) need no keys either: the parent process downloads Dukascopy 1-minute candles (10-20 minutes the first time per pair). Daily forex papers use the ECB reference rates and FRED interest rates (no keys).
 7. **S&P 500 papers**: when the instruments contain `"SP500"` (a cross-sectional stock strategy on the index's point-in-time members), the parent process loads the membership and downloads the members' Alpaca daily closes (keys needed; the first download covers about 770 stocks). Without keys the paper is `deferred` like an intraday one. `prefetch_library` refreshes this cache after each batch so `run.py` (run without keys) reads it.
 
