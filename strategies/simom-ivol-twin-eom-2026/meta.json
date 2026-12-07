@@ -1,0 +1,78 @@
+{
+  "id": "simom-ivol-twin-eom-2026",
+  "name": "Short-Term Idiosyncratic Momentum (SIMOM) as the Twin of the Low-IVOL Anomaly",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, traded long and short. SPY is used only as the market factor for the residual regression and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the highest compounded daily market-model residual return over the past month and short those with the lowest; this reproduces the low-minus-high idiosyncratic volatility effect from the return side.",
+  "rationale": "Daily residual returns from a pricing model average about zero by construction. Because of volatility drag, compounding them gives a short-term idiosyncratic momentum (SIMOM) that falls as their dispersion rises. High idiosyncratic volatility (IVOL) stocks therefore tend to be low-SIMOM 'losers', and low-IVOL stocks tend to be high-SIMOM 'winners'.\n\nThe paper argues that the well-known underperformance of high-IVOL stocks is the same phenomenon as the underperformance of these idiosyncratic losers. Sorting on SIMOM captures the IVOL premium, and in Korea almost entirely subsumes it. A long-short SIMOM portfolio should then earn the low-IVOL premium, which is often attributed to lottery demand and limits to arbitrage on volatile stocks.",
+  "rules": [
+    "On the last session of each month, take the current S&P 500 members. Use the 22 most recent daily closes, which give 21 daily simple returns, for each member and for SPY. Drop members that lack all 22 closes in this window.",
+    "For each remaining stock, run an OLS regression of its 21 daily returns on SPY's 21 daily returns, with an intercept. Compute the 21 daily residuals: stock return minus intercept minus beta times SPY return.",
+    "Compute SIMOM = product over the 21 days of (1 + residual), minus 1, which is the geometrically compounded residual return.",
+    "Rank the stocks by SIMOM. The long leg is the top decile (highest SIMOM) and the short leg is the bottom decile (lowest SIMOM). Decile size is floor(N/10), with at least 1 stock per leg.",
+    "Equal-weight each leg: each long stock gets +1/n_long and each short stock gets -1/n_short. This gives gross exposure 2 and net exposure 0. SPY weight is always 0, and every other stock gets weight 0.",
+    "Hold the positions until the next month-end rebalance. No cash interest is earned."
+  ],
+  "paper": {
+    "title": "Twin Anomalies in the Stock Markets: Idiosyncratic Volatility and Short-term Idiosyncratic Momentum",
+    "authors": [
+      "Cheoljun Eom"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7689878",
+    "url": "https://doi.org/10.2139/ssrn.7689878",
+    "ssrn_id": "7689878",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Residuals come from a one-factor market model with SPY as the market factor and the regression estimated over the previous month itself. The paper's pricing model (possibly a multi-factor model such as Fama-French) is not known.",
+      "The universe is point-in-time S&P 500 members instead of all Korean or all U.S. listed stocks, so small caps, where the IVOL anomaly is strongest, are excluded.",
+      "Assumed decile sorts, equal weighting, monthly rebalancing with no skip period, and a dollar-neutral long-short portfolio. The paper's portfolio construction (for example value weighting or quintiles) is unknown.",
+      "Only the SIMOM sort is tested. The companion IVOL sort is omitted because the paper shows it holds largely the same stocks."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "idiosyncratic volatility",
+    "idiosyncratic momentum",
+    "low volatility",
+    "residual returns",
+    "long-short",
+    "cross-sectional"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "hurst-bollinger-spread-balemarthy-2026",
+  "name": "Hurst-Filtered Bollinger Mean Reversion of Stocks Hedged Against the S&P 500 (HBB)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, each traded against an SPY hedge sized by its rolling hedge ratio.",
+  "rebalance": "D",
+  "summary": "Buy or short an S&P 500 stock hedged with SPY when its index-hedged spread is two standard deviations from its 20-session mean, but only when a Hurst exponent estimated from the spread's changes signals mean reversion (H < 0.5).",
+  "rationale": "A stock's price relative to the market contains an idiosyncratic component that often overshoots on temporary news, liquidity shocks or order imbalances and then partly reverts. A Bollinger-band rule on the market-hedged spread bets on that reversion.\n\nNot every stretched spread reverts: some trend because of genuine information. The Hurst exponent separates the two regimes. If the variance of spread changes grows more slowly than the horizon (H < 0.5), the spread has recently been anti-persistent, so a band extreme is more likely to snap back than to keep going. The author proposes using this filter to trade only in the mean-reverting regime. The idea is an untested hypothesis in the paper.",
+  "rules": [
+    "Universe: on each daily decision date, the S&P 500 members of that date that have at least 121 consecutive valid closes up to and including the date. SPY is the hedge instrument.",
+    "Hedge ratio: for each eligible stock, run an OLS regression with an intercept of the stock's log close on SPY's log close over the last 60 sessions, including today. The slope is beta. Clip beta to the range [0, 3].",
+    "Spread: s_t = log(stock close_t) - beta * log(SPY close_t), computed for the last 120 sessions with today's beta.",
+    "Bollinger z-score: z = (s_today - mean of s over the last 20 sessions) / (population standard deviation of s over the last 20 sessions). Skip the stock if that standard deviation is zero.",
+    "Hurst exponent: over the last 100 sessions of s, for each lag k in {1, 2, 4, 8}, compute the variance of the k-session differences s_t - s_{t-k}. Regress log(variance) on log(k) by OLS. H = slope / 2.",
+    "Entry: a stock with no open position is entered long (long stock, short beta x stock weight of SPY) if z <= -2 and H < 0.5. It is entered short (short stock, long beta x stock weight of SPY) if z >= +2 and H < 0.5. Record the entry date, the side and the beta at entry.",
+    "Exit: close a long position when z >= 0 and a short position when z <= 0 (the spread is back at its 20-session mean). Also close any position held for 20 sessions, and any position whose stock leaves the S&P 500 or has no price.",
+    "Sizing: each open position gets a stock-leg weight of 1 / max(20, number of open positions), positive for longs and negative for shorts. The SPY weight is the sum over open positions of (-sign x beta at entry x stock-leg weight), netted into a single SPY position.",
+    "Leverage cap: if the sum of absolute stock weights plus the absolute SPY weight exceeds 2, scale all weights down proportionally so that it equals 2. Capital not used by these weights stays in cash.",
+    "Decisions use the daily close. Trades execute at the next session's close (engine convention). On days without entries or exits, positions are not changed except to re-apply the sizing and netting rules."
+  ],
+  "paper": {
+    "title": "Hurst-Filtered Mean Reversion in Stock-Index Spreads: The HBB Model",
+    "authors": [
+      "Pragnyatejas Balemarthy"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24166559",
+    "url": "https://doi.org/10.5281/zenodo.24166559",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an untested hypothesis with no empirical results of its own.",
+      "Daily closes instead of the paper's 15-minute bars, because the bias-free S&P 500 universe is available only at daily frequency. This is a strong change of horizon.",
+      "The paper describes a single, unspecified US stock. We apply the rule to all point-in-time S&P 500 members to avoid picking stocks by hand.",
+      "SPY is used as the S&P 500 hedge instrument.",
+      "The following parameters are our assumptions: hedge-ratio window of 60 sessions (OLS of log prices with intercept, beta clipped to [0, 3]), Bollinger window of 20, Hurst window of 100 sessions, exit at the mean (z crosses 0), maximum holding period of 20 sessions, and equal sizing at 1/max(20, open positions) with a gross exposure cap of 2.",
+      "The paper's Bayesian extension (carrying the Hurst estimate across sessions as a belief) is not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "pairs trading",
+    "Hurst exponent",
+    "Bollinger bands",
+    "mean reversion",
+    "beta-hedged",
+    "statistical arbitrage"
+  ]
+}
