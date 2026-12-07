@@ -486,7 +486,9 @@ def check_weights_sane(cls, market: MarketData) -> dict:
     for date, window, ctx in samples:
         try:
             win = window()
-            tickers = list(win.columns)   # an index universe trades that day's members
+            cols = win.columns   # an index universe trades that day's members
+            # intraday with several fields: (field, ticker) columns; the weights are keyed by ticker
+            tickers = list(dict.fromkeys(cols.get_level_values(-1))) if isinstance(cols, pd.MultiIndex) else list(cols)
             w = inst.weights(win, ctx)
             vec = bt.check_weights(w, tickers, date)
         except bt.StrategyError as exc:
