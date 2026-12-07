@@ -1,0 +1,83 @@
+{
+  "id": "copula-pairs-sp500-chattopadhyay-2026",
+  "name": "Copula-Implied Pseudo-Cointegration Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, traded as dollar-neutral long-short pairs.",
+  "rebalance": "D",
+  "summary": "Each month, pick stock pairs whose Gaussian-copula mispricing index is stationary, then go long the relatively cheap stock and short the relatively rich one when the cumulative mispricing stretches, closing when it reverts.",
+  "rationale": "Pairs-trading selection usually relies on linear correlation or Engle-Granger cointegration, which can discard pairs whose co-movement is non-linear or concentrated in the tails. Measuring each day's relative mispricing through a fitted copula, and keeping only pairs whose cumulated copula residual behaves like a stationary series, aims to keep pairs whose relative prices tend to snap back after a divergence.\n\nThe profit comes from short-term relative mispricing between economically linked stocks. Temporary liquidity or flow shocks push one stock away from its partner, and arbitrage pulls the two back together.",
+  "rules": [
+    "Formation (on the last session of each month): take the S&P 500 members on that date that have 253 consecutive valid adjusted closes ending that day. Compute 252 daily log returns for each of these stocks.",
+    "Compute the Spearman rank-correlation matrix of these returns across all eligible stocks. Keep the 200 distinct pairs with the highest Spearman correlation as candidates. Spearman is a nonparametric pre-screen used only for computational feasibility.",
+    "For each candidate pair (A, B), build pseudo-observations u_t = rank(r_t) / 253 for each stock over the 252 formation days. Set z_t = Phi^{-1}(u_t), where Phi is the standard normal CDF. The Gaussian-copula parameter rho is the Pearson correlation of z_A and z_B. Skip pairs with |rho| >= 0.999.",
+    "Copula-implied residual for each formation day: m_t = h(u_A|u_B) - 0.5, where h(u_A|u_B) = Phi((z_A - rho*z_B) / sqrt(1 - rho^2)) is the Gaussian-copula conditional probability. The pseudo-spread is the cumulative sum CMI_t = sum of m_t over the formation window.",
+    "Stationarity test: run an ADF regression without lags and with a constant on the pseudo-spread: delta CMI_t = a + b*CMI_{t-1} + e_t. Keep pairs whose t-statistic on b is below -2.86 (5% critical value).",
+    "Among the kept pairs, select up to 20 with the most negative t-statistics. Do not allow a stock to appear in more than 2 selected pairs; when this cap is hit, skip that pair and move to the next one. These pairs are traded during the following calendar month (the trading period).",
+    "Trading period: for each selected pair, set CMI = 0 at formation. On each session of the next month, compute each stock's daily log return r. Map it to u through the formation-period empirical CDF: u = (number of formation returns <= r) / 253, clipped to [1/253, 252/253]. Add m = Phi((z_A - rho*z_B) / sqrt(1 - rho^2)) - 0.5 to CMI, where z = Phi^{-1}(u).",
+    "Entry: if a pair is flat and CMI > +0.5 (A rich relative to B), short A and long B. If CMI < -0.5, long A and short B. A pair enters at most once per side per trading period, but it may re-enter after an exit if the threshold is crossed again.",
+    "Exit: close the pair when CMI crosses zero (its sign changes relative to the entry sign, or it equals 0). Also close all open pairs on the last session of the month, when new pairs are formed. Close a pair immediately if either stock leaves the index or has no price.",
+    "Weights: each of the 20 pair slots gets +0.05 of NAV on the long leg and -0.05 on the short leg, so each pair is dollar-neutral and gross exposure is at most 2.0. Slots for unselected or flat pairs stay in cash, which earns nothing.",
+    "The strategy is evaluated daily (D). On days with no entry, exit or month-end change, the target weights are unchanged."
+  ],
+  "paper": {
+    "title": "Beyond Linear Cointegration: A Copula-Implied Pseudo Cointegration Framework for Non-linear Pair Selection and Statistical Arbitrage",
+    "authors": [
+      "Subhajit Chattopadhyay"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7700618",
+    "url": "https://doi.org/10.2139/ssrn.7700618",
+    "ssrn_id": "7700618",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only a Gaussian copula is fitted; the paper compares several copula families, including tail-asymmetric ones, and builds copula-family sub-portfolios.",
+      "Candidate pairs are pre-screened by Spearman rank correlation (top 200) for computational feasibility; the paper applies the copula test without linear pre-selection.",
+      "The copula-implied pseudo-spread is defined here as the cumulative Gaussian-copula conditional-probability residual, tested with a lag-free ADF regression at the 5% level; the paper's exact residual definition and tests are unknown.",
+      "Fixed entry/exit thresholds (+/-0.5 entry, 0 exit) replace the paper's Bayesian Normal-Inverse-Gamma walk-forward threshold calibration.",
+      "Equal-weight pair slots replace the regime-aware Markowitz allocation driven by two Gaussian hidden Markov models.",
+      "Formation window of 252 sessions, one-month trading period, 20 pairs and a cap of 2 pairs per stock are our choices.",
+      "S&P 500 stocks (one US market) instead of the paper's four stock markets; no sector restriction on pairs because sector data are unavailable."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "pairs trading",
+    "copula",
+    "statistical arbitrage",
+    "cointegration",
+    "mean reversion"
+  ]
+}

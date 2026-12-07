@@ -1,0 +1,81 @@
+{
+  "id": "brent-wti-coint-spread-buccelli-2026",
+  "name": "Brent-WTI Rolling Cointegration Spread Mean Reversion",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "BNO",
+    "USO"
+  ],
+  "instrument_description": "United States Brent Oil Fund (BNO) and United States Oil Fund (USO, WTI), traded as a hedged pair in place of the ICE Brent and NYMEX WTI front-month futures.",
+  "rebalance": "D",
+  "summary": "Trade the Brent-WTI spread market-neutrally: open a hedged pair position when the out-of-sample residual of a rolling Brent-on-WTI regression moves more than two standard deviations from equilibrium, and close it when the residual reverts to zero.",
+  "rationale": "Brent and WTI are two benchmarks for close substitutes. Arbitrage through shipping, storage and refinery switching links them, so their prices share a long-run equilibrium. Temporary shocks such as pipeline bottlenecks, regional supply disruptions or index and ETF flows push the spread away from that equilibrium, and arbitrage forces tend to pull it back.\n\nThe paper finds the edge conditional. It pays when the pair is actually cointegrated and loses when the relationship breaks down, as in 2008-2009 or during infrastructure-driven regime shifts. This rule is the unconditional version of the trade, so it shows whether the reversion survives out of sample without regime detection.",
+  "rules": [
+    "Use the natural logarithms of daily adjusted closes of BNO (y) and USO (x).",
+    "On each session t, estimate an OLS regression y = a + b*x over the 60 sessions ending at t-1, so that session t is not in the estimation window.",
+    "Compute the out-of-sample residual on t: e_t = y_t - a - b*x_t. Also compute the 60 in-window residuals and their standard deviation s.",
+    "Set z_t = (e_t - mean of the in-window residuals) / s.",
+    "Entry, only when flat and b > 0: if z_t > 2, the spread is rich, so short BNO and buy USO. If z_t < -2, buy BNO and short USO.",
+    "Position sizing: the BNO weight is 1/(1+b) and the USO weight is b/(1+b), with the signs given by the entry direction. Gross exposure is 1. Freeze b at its entry value and leave the weights unchanged ('no change') while the trade is open.",
+    "Exit to flat (both weights 0) when z_t crosses zero in the reverting direction: z_t <= 0 for a short-spread trade, or z_t >= 0 for a long-spread trade. z is recomputed each day with the current rolling regression.",
+    "Stop-loss: also exit to flat if |z_t| > 4 on the trade's side. After a stop, do not re-enter in the same direction until |z_t| has first fallen back below 2.",
+    "When no position is open, both weights are 0 and the capital sits in uninvested cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Cross-Commodity Statistical Arbitrage in Crude Oil Futures: A Rolling Cointegration and Mean-Reversion Approach",
+    "authors": [
+      "Cristian Buccelli"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7734860",
+    "url": "https://doi.org/10.2139/ssrn.7734860",
+    "ssrn_id": "7734860",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The oil ETFs BNO and USO replace the continuous front-month futures BZ=F and CL=F. Yahoo's continuous futures series are not roll-adjusted, and the ETFs carry their own roll and contango drag.",
+      "Regression on log prices with a 60-session window, an entry threshold of |z| > 2 and an exit at z = 0 are assumed. The paper re-selects its parameters, and the values are not given in the abstract.",
+      "The paper's margin constraints, daily loss stops and 30% maximum-drawdown circuit breaker are replaced by a simple stop at |z| > 4.",
+      "No Engle-Granger cointegration filter is applied, matching the paper's unconditional base strategy rather than its suggested regime-conditional version.",
+      "Costs are the engine's 5 bps per unit traded instead of the paper's commissions, slippage and roll costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BNO and USO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "cointegration",
+    "crude oil",
+    "Brent-WTI spread",
+    "mean reversion"
+  ]
+}
