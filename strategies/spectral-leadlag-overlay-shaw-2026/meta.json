@@ -1,0 +1,78 @@
+{
+  "id": "spectral-leadlag-overlay-shaw-2026",
+  "name": "Band-Pass Cycle Slope Overlay (Equal-Weight Signal, Cap-Weight Exposure)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "RSP"
+  ],
+  "instrument_description": "SPY (cap-weighted S&P 500) is the traded asset. RSP (equal-weighted S&P 500) is used only as the signal and is never held. They stand in for the paper's EGX30 (traded) and EGX100 Equally Weighted Index (signal).",
+  "rebalance": "D",
+  "summary": "Hold the cap-weighted index fully when the 40-day band-pass cycle of the equal-weighted index's returns is rising, and hold half of it otherwise.",
+  "rationale": "An equal-weighted broad benchmark and a cap-weighted large-cap benchmark on the same exchange share most of their moves, but they can absorb information at different speeds. The paper finds that in a medium-horizon cycle the broad equal-weighted Egyptian index leads the EGX30 by a few days.\n\nIsolating a cycle in the broad index's returns with a causal band-pass filter, and reading the direction of that cycle, gives a short-horizon momentum-like signal. The signal reduces exposure to the large-cap index when the cycle turns down. The authors present this mainly as a risk-reduction overlay: it narrows the spread of outcomes but earns less than buy-and-hold.",
+  "rules": [
+    "Each session t, compute daily simple returns z of RSP from adjusted closes over the whole available history window (up to about 700 sessions).",
+    "Design a 2nd-order Butterworth digital band-pass filter, matching scipy.signal.butter(2, [fL, fH], btype='band') with fs = 1. Here fL = 1/55 and fH = 1/25 cycles per session, which is the paper's selected cycle T = 40 with a band of T ± 15 sessions. The normalized band edges are Wn = [2/55, 2/25]. This gives 5 b and 5 a coefficients.",
+    "Apply the filter causally (direct-form recursion, as scipy lfilter does, with zero initial state) to the RSP return series in chronological order, giving the filtered series c.",
+    "Compute the slope m_t = c_t - c_{t-1} at the latest session.",
+    "If m_t > 0, set the SPY target weight to 1.0. Otherwise set it to 0.5. The rest stays in cash, which earns nothing. RSP always has weight 0.",
+    "Rebalance daily. The target is executed at the next session's close."
+  ],
+  "paper": {
+    "title": "Spectral Lead–Lag and Cost-Aware Allocation in Egyptian Equity Benchmarks",
+    "authors": [
+      "Louise Shaw",
+      "Khalid Saqr"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": "10.66977/xsci.2611.0035",
+    "url": "https://doi.org/10.66977/xsci.2611.0035",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "US proxies replace the Egyptian indices: RSP (equal-weighted S&P 500) stands in for the EGX100 Equally Weighted Index (signal), and SPY stands in for the EGX30 (traded). Yahoo carries no EGX100EWI series and no tradable EGX30, so the test checks the paper's mechanism in a different market.",
+      "The parameters (T = 40, zero extra lag, band of T ± 15) are the paper's in-sample Bayesian-optimization choice and are used fixed. They are not re-optimized.",
+      "The filter runs over the engine's rolling window of about 700 sessions from a zero initial state each day, not over the full sample. Early filter transients differ slightly from the paper.",
+      "The engine executes at the next session's close, so a signal at close t earns from t+1 onward. This is one session later than the paper's zero-lag specification, where the signal at t is applied to the t to t+1 return.",
+      "Costs are the engine's 5 bps per unit traded instead of the paper's 40 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and RSP"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "band-pass filter",
+    "Butterworth",
+    "lead-lag",
+    "equal-weight vs cap-weight",
+    "exposure overlay",
+    "Egypt"
+  ]
+}
