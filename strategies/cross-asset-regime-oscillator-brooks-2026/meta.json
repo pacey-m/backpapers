@@ -1,0 +1,93 @@
+{
+  "id": "cross-asset-regime-oscillator-brooks-2026",
+  "name": "Cross-Asset Regime Oscillator Banded S&P 500 Exposure",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "HYG",
+    "IEF",
+    "XLI",
+    "XLU",
+    "^VIX",
+    "^TNX",
+    "^IRX",
+    "DX-Y.NYB"
+  ],
+  "instrument_description": "SPY is the only traded asset. Five cross-asset regime signals are used as inputs only: credit (HYG/IEF), equity volatility (^VIX), cyclical versus defensive stocks (XLI/XLU), the 10-year minus 3-month Treasury yield slope (^TNX minus ^IRX) and the US dollar index (DX-Y.NYB).",
+  "rebalance": "D",
+  "summary": "Scale S&P 500 exposure between 0% and 100% in five steps according to a 0-100 risk-on/risk-off score that averages clamped 252-day z-scores of five cross-asset signals.",
+  "rationale": "Credit spreads, implied volatility, the relative performance of cyclical and defensive sectors, the slope of the yield curve and the strength of the dollar all reflect how willing investors are to take risk. Averaging them gives a composite reading that is more robust than any single gauge. Cutting equity exposure when the composite signals stress is meant to sidestep the deepest part of crises, which tend to coincide with widening credit spreads, spiking volatility and a flight to the dollar.\n\nThe paper finds that the rule sharply reduces drawdowns. Most of that reduction comes from holding less equity on average, and the risk-adjusted improvement over buy and hold is not statistically established. Out-of-sample tracking therefore tests whether any timing value persists beyond the reduced exposure.",
+  "rules": [
+    "Each session t, build five raw input series from adjusted daily closes, forward-filling any missing values of each series: (1) the credit ratio HYG/IEF; (2) the VIX level ^VIX; (3) the cyclical ratio XLI/XLU; (4) the yield slope ^TNX minus ^IRX, both quoted in percent; (5) the dollar index DX-Y.NYB.",
+    "For each series compute a z-score over the last 252 sessions including today: (today's value minus the 252-session mean) divided by the 252-session standard deviation (sample standard deviation, ddof=1).",
+    "Orient each z-score so that a positive value means risk-on. Keep the sign for the credit ratio, the cyclical ratio and the yield slope. Flip the sign (multiply by -1) for VIX and for the dollar index.",
+    "Clamp each oriented z-score to the range [-2, +2].",
+    "Average the five clamped z-scores with equal weight. If a z-score is unavailable, average the available ones; if none is available, hold 0.",
+    "Map the average z to a score from 0 to 100: score = 50 + 25 * average z.",
+    "Assign the band and the SPY weight from the score: a score of 80 or more gives 100% SPY; 60 to below 80 gives 75%; 40 to below 60 gives 50%; 20 to below 40 gives 25%; below 20 gives 0%.",
+    "The rest of the capital is held as uninvested cash earning nothing. All signal tickers (HYG, IEF, XLI, XLU, ^VIX, ^TNX, ^IRX, DX-Y.NYB) always have weight 0.",
+    "Rebalance every session. Return 'no change' when the band, and hence the target SPY weight, is the same as the current one, so trades happen only on band changes."
+  ],
+  "paper": {
+    "title": "Does a Transparent Cross-Asset Regime Oscillator Time the S&P 500? A Pre-Registered Test of a Public TradingView Indicator",
+    "authors": [
+      "Ryan Brooks"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7700598",
+    "url": "https://doi.org/10.2139/ssrn.7700598",
+    "ssrn_id": "7700598",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The exact high-yield and Treasury ETFs are not stated in the abstract; HYG/IEF is assumed.",
+      "The industrials-versus-utilities ratio is assumed to be XLI/XLU.",
+      "The yield slope uses Yahoo's ^TNX (10-year) minus ^IRX (13-week T-bill) as the 10-year minus 3-month slope.",
+      "The ICE dollar index is taken from Yahoo's DX-Y.NYB.",
+      "Assumed parameters, none of which are stated in the abstract: a clamp of ±2 standard deviations, a linear mapping score = 50 + 25*z, five equal 20-point bands, and z-scores of levels rather than of returns.",
+      "Signal orientation is assumed: VIX and the dollar index are treated as risk-off (sign flipped); the credit ratio, the cyclical ratio and the curve slope are treated as risk-on.",
+      "SPY is traded instead of the S&P 500 index; cash earns no interest in the engine.",
+      "Daily rebalancing with execution at the next session's close is assumed; the paper's execution timing is unknown."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, HYG, IEF, XLI, XLU, ^VIX, ^TNX, ^IRX, DX-Y.NYB"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "regime indicator",
+    "market timing",
+    "credit spread",
+    "VIX",
+    "yield curve",
+    "dollar",
+    "drawdown control",
+    "TradingView"
+  ]
+}

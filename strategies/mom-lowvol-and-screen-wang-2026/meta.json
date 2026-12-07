@@ -1,0 +1,82 @@
+{
+  "id": "mom-lowvol-and-screen-wang-2026",
+  "name": "Momentum AND Low-Volatility Boolean Screen (Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500. Long the stocks that pass both favourable median screens (high 12-1 momentum and low recent volatility); short the stocks that fail both.",
+  "rebalance": "M",
+  "summary": "Each month, buy S&P 500 stocks that are in the top half on 12-1 momentum and the bottom half on one-month daily volatility, and short stocks that are in the bottom half on momentum and the top half on volatility, equal-weighted.",
+  "rationale": "The paper writes portfolio rules as Boolean functions of rank screens such as 'momentum above the median'. An intersection (AND) of two screens loads equally on each signal and on their interaction. It bets that the two signals reinforce each other, and in the paper interaction exposures carried pricing information beyond single-signal sorts. Momentum reflects slow diffusion of information, and low volatility reflects investors' demand for lottery-like, high-risk stocks.\n\nThe same framework warns that intersections trade more than single screens, because a stock leaves as soon as either screen flips. With momentum's monthly persistence around 0.73 and volatility's around 0.48 in the paper, this rule has high turnover, so costs are a real test of whether the interaction premium survives.",
+  "rules": [
+    "Universe: on each month-end decision date (last session of the month), take that day's S&P 500 members. Keep only stocks with at least 253 sessions of non-missing adjusted closes up to and including the decision date.",
+    "Momentum signal (MOM): close 21 sessions before the decision date divided by the close 252 sessions before, minus 1. This is the 12-month return skipping the most recent month.",
+    "Volatility signal (VOL): standard deviation of the last 21 daily simple returns ending on the decision date.",
+    "Rank each signal across the eligible stocks, using average ranks for ties, and divide by the number of eligible stocks N to get u in (0,1].",
+    "Median literals: x_MOM = 1 if u_MOM > 0.5 (high momentum). x_LOWVOL = 1 if the volatility rank u_VOL <= 0.5 (low-volatility half); this orients volatility so the favourable side is low volatility.",
+    "Long leg: stocks with x_MOM = 1 AND x_LOWVOL = 1. Short leg: stocks with x_MOM = 0 AND x_LOWVOL = 0 (low momentum and high volatility).",
+    "Weights: each long-leg stock gets +1/(number of long stocks); each short-leg stock gets -1/(number of short stocks). Net exposure is 0 and gross exposure is 2.",
+    "All other stocks get weight 0. If either leg is empty, hold no positions (all weights 0).",
+    "Hold the weights until the next month-end decision date."
+  ],
+  "paper": {
+    "title": "The Logic of Factor Portfolios: Boolean Rules, Interactions, and Trading Costs",
+    "authors": [
+      "Ziyao Wang",
+      "Svetlozar T. Rachev",
+      "Frank J. Fabozzi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.09834",
+    "ssrn_id": null,
+    "arxiv_id": "2611.09834",
+    "first_public": "2026-11",
+    "sample_start": 1973,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's main return result is an out-of-sample ridge tangency portfolio of 78 first- and second-order character portfolios on twelve signals, seven of which are accounting-based. We test instead one rule the paper uses as its leading example (high momentum AND low volatility), built from price-only signals.",
+      "The universe is the point-in-time S&P 500 instead of NYSE/AMEX/Nasdaq common stocks above the 20th NYSE size percentile, excluding financials.",
+      "Weights are equal within each leg instead of market capitalisations capped at the 80th NYSE percentile (the paper uses equal weights as a robustness check). Legs are scaled to $1 long and $1 short rather than using the paper's zero-investment managed-portfolio scaling.",
+      "Months are approximated as 21 sessions: momentum is the return from session t-252 to t-21, and volatility uses the last 21 daily returns.",
+      "The short leg is defined as the intersection of both unfavourable halves; this choice of leg is our own."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "boolean rule",
+    "double screen",
+    "momentum",
+    "low volatility",
+    "interaction",
+    "long-short",
+    "cross-sectional"
+  ]
+}

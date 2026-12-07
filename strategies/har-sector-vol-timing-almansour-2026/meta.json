@@ -1,0 +1,95 @@
+{
+  "id": "har-sector-vol-timing-almansour-2026",
+  "name": "HAR Volatility Timing of Sector Portfolios",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "Nine Select Sector SPDR ETFs, traded in equal risk-scaled slices, standing in for the STOXX Europe 600 sectors. SPY supplies the market-volatility predictor and ^VIX is a signal only. Neither SPY nor ^VIX is ever held.",
+  "rebalance": "W",
+  "summary": "Each week, forecast every sector's next-week realised volatility with a log-HAR regression that also uses market volatility and the VIX, then size each sector's equal slice inversely to its forecast volatility.",
+  "rationale": "Equity volatility is persistent, and periods of high volatility tend not to be rewarded with proportionally higher returns. Scaling exposure down when volatility is forecast to be high, and up when it is forecast to be low, can therefore improve risk-adjusted returns. The heterogeneous autoregressive (HAR) model captures volatility persistence across weekly, monthly and quarterly horizons. Adding the market's own volatility and the VIX brings in information about the overall risk environment.\n\nThe paper finds that HAR-type forecasts of sector volatility are hard to beat. It also finds that timing strategies built on them lagged buy-and-hold once execution was realistic. This entry tests the benchmark-HAR timing rule out of sample.",
+  "rules": [
+    "Universe: the nine sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV and XLY are traded. SPY and ^VIX are used only as predictors and always have weight 0.",
+    "Rebalance on the last session of each week.",
+    "Build weekly blocks. Starting from the current rebalance date and going backwards, split the available history into consecutive non-overlapping blocks of 5 sessions. The most recent block ends on the current date.",
+    "Weekly realised variance: for each sector ETF and for SPY, RV_w is the sum of squared daily log returns within a block.",
+    "Regressors, all known at the end of week t. (a) Weekly component: log RV_w(t) of the sector. (b) Monthly component: log of the mean RV_w over weeks t-3 to t. (c) Quarterly component: log of the mean RV_w over weeks t-12 to t. (d) Market component: log RV_w(t) of SPY. (e) VIX component: log of ((^VIX close at the end of week t / 100)^2 / 52).",
+    "Target: log RV_w(t+1) of the sector, i.e. next week's log realised variance.",
+    "Estimation: for each sector, fit the regression by OLS with an intercept on the most recent 104 weekly observations whose target week is complete. Record the residual variance s2.",
+    "Forecast: apply the fitted coefficients to the regressors of the current week. Forecast variance = exp(fitted log value + 0.5*s2), using the lognormal retransformation correction. Forecast volatility sigma_f is the square root of the forecast variance.",
+    "Target volatility for each sector, sigma_t: the square root of the mean RV_w over the same 104 estimation weeks. This is the sector's own average volatility, so the average exposure is about 1.",
+    "Weight of each sector = (1/9) * min(sigma_t / sigma_f, 2). Gross exposure therefore lies between 0 and 2. Any capital left uninvested is held in cash that earns nothing.",
+    "If a sector lacks enough history for 104 estimation weeks plus 13 lag weeks, or the regression fails, give it weight 1/9 (unscaled)."
+  ],
+  "paper": {
+    "title": "Climate Transition and Digital Asset Information in Forecasting European Sector Volatility: Signal Versus Noise",
+    "authors": [
+      "Bashar Yaser Almansour",
+      "Seyed Amirhossein Shojaei",
+      "Firas Armosh",
+      "Bernard Ofosu Boateng"
+    ],
+    "year": 2026,
+    "journal": "Risks",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/risks14110264",
+    "url": "https://doi.org/10.3390/risks14110264",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "US Select Sector SPDR ETFs replace the ten STOXX Europe 600 sectors, and SPY replaces the European market index as the market-volatility predictor.",
+      "Only the benchmark HAR model (with market volatility and the VIX) is used. The fossil energy, carbon, green and digital-asset predictor blocks, the penalised regressions and the tree ensembles are left out. Carbon and green data are unavailable, and crypto prices cannot be mixed into an ETF universe.",
+      "The HAR horizons (1, 4 and 13 weeks), the log specification, the 104-week rolling estimation window and the weekly blocks of 5 sessions are our choices.",
+      "The timing rule is our assumption: inverse forecast volatility relative to the sector's own trailing average volatility, capped at 2x per sector, applied to equal sector slices. The paper's exact timing rule is unknown.",
+      "Uninvested cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, SPY and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "HAR",
+    "volatility timing",
+    "realised volatility",
+    "sectors",
+    "VIX",
+    "volatility forecasting"
+  ]
+}
