@@ -1,0 +1,81 @@
+{
+  "id": "ms-volatile-regime-timing-flint-2026",
+  "name": "Markov-Switching Volatile-Regime Timing on South African Equities",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EZA"
+  ],
+  "instrument_description": "iShares MSCI South Africa ETF (EZA), a US-listed proxy for the South African equity market studied in the paper; uninvested capital stays in cash.",
+  "rebalance": "W",
+  "summary": "Each week, fit a two-state Markov-switching AR(1) model to recent daily South African equity returns and hold the market only while the filtered probability of the high-volatility regime is below 50%.",
+  "rationale": "Equity returns alternate between calm periods and turbulent periods with clustered losses and higher volatility. A two-state Markov-switching model captures this clustering, and the filtered probability of being in the volatile state updates in real time as large moves arrive. Deep drawdowns tend to happen inside volatile regimes, which persist once entered. Stepping out of equities while that probability is high may therefore avoid part of the drawdowns. The cost is missing some of the rebounds that also occur in stressed markets.",
+  "rules": [
+    "On the last session of each week, take the last 501 adjusted daily closes of EZA and compute 500 daily log returns r_t.",
+    "Fit a two-state Markov-switching AR(1) model to these returns: r_t = c_s + phi_s * r_{t-1} + sigma_s * e_t, with e_t standard normal and state s in {1,2} following a first-order Markov chain with transition probabilities p11 and p22. The intercept, AR coefficient and volatility all depend on the state. The first return is used only as the lag, so the model is fitted on 499 observations.",
+    "Estimate the model by maximum likelihood with the EM algorithm. The E-step runs the Hamilton filter and the Kim smoother. The M-step uses weighted least squares of r_t on [1, r_{t-1}] for each state, weighted by the smoothed state probabilities, sets each state variance to the weighted mean squared residual, and updates the transition probabilities from the smoothed joint probabilities.",
+    "Initialise every fit deterministically: c_1 = c_2 = sample mean, phi_1 = phi_2 = 0, sigma_1 = 0.75 x sample std, sigma_2 = 1.5 x sample std, p11 = p22 = 0.95, initial state probabilities equal to 0.5 each.",
+    "Run at most 200 EM iterations, stopping early when the log-likelihood improves by less than 1e-8. Clip each transition probability to [0.01, 0.999] and floor each sigma at 1e-6 times the sample std.",
+    "The volatile regime is the state with the larger estimated sigma. Take its filtered probability (from the Hamilton filter, not the smoothed one) on the decision date.",
+    "If that filtered probability is below 0.5, hold 100% of NAV in EZA. Otherwise hold 0% EZA, with the capital in cash earning nothing.",
+    "Trades execute at the next session's close as per the engine; there is no other position sizing or leverage."
+  ],
+  "paper": {
+    "title": "Understanding Drawdowns: Evidence, Models and Decision Rules",
+    "authors": [
+      "Emlyn Flint",
+      "Florence Chikurunhe",
+      "Luke van Schaik"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7685787",
+    "url": "https://doi.org/10.2139/ssrn.7685787",
+    "ssrn_id": "7685787",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract presents the filtered volatile-regime probability as a stress indicator, not as an explicit trading rule. The 0.5 threshold timing rule with weekly rebalancing is our construction.",
+      "EZA (US-listed MSCI South Africa ETF, priced in US dollars) is used instead of a century-long South African equity total-return index in rand, so currency moves are included.",
+      "The model is re-estimated every week on a rolling 500-session window of daily returns, instead of on the paper's full long-history sample, because the engine sees only about 700 sessions.",
+      "Model specification assumed: AR(1) with state-dependent intercept, AR coefficient and variance, Gaussian errors, fitted by EM.",
+      "Cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EZA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "markov switching",
+    "regime switching",
+    "volatility regime",
+    "market timing",
+    "South Africa",
+    "drawdown"
+  ]
+}
