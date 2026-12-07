@@ -1,0 +1,85 @@
+{
+  "id": "ar1-sign-rule-mandal-2026",
+  "name": "AR(1) Next-Day Return Sign Rule on NVDA and JPM",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "NVDA",
+    "JPM"
+  ],
+  "instrument_description": "Two large US stocks studied in the paper: NVIDIA (semiconductors) and JPMorgan Chase (banks). Each gets half of NAV, held long or short.",
+  "rebalance": "I",
+  "summary": "Each day, fit an AR(1) model to each stock's daily returns and hold the stock long or short just before the close according to the sign of the forecast next-day return.",
+  "rationale": "Daily returns of single stocks have small but sometimes persistent autocorrelation. In stressed markets it is often strongly negative, as in March 2020, when large moves partly reversed the next day. A one-lag autoregression fitted on past returns captures both the sign of that autocorrelation and the average drift. Trading the sign of its forecast bets that this structure persists.\n\nThe paper treats this model as a simple benchmark for its sentiment-augmented forecasts. On NVDA, the AR(1) sign rule earned a large return, almost all of it during the 2020 crash. On JPM it lost heavily. The authors do not regard it as evidence of a tradable edge, which makes an out-of-sample test informative.",
+  "rules": [
+    "Universe: NVDA and JPM. Each stock is handled independently and receives a slice of 50% of NAV.",
+    "Decision time: once per trading day at 'close-1' (15:59 US Eastern). Orders fill one minute later, at the 16:00 close.",
+    "Today's price for each stock is the latest available price at the decision time (close of the most recent 1-minute bar). Previous days' prices are their daily closes.",
+    "Daily simple returns: r_d = P_d / P_{d-1} - 1. Today's return uses today's price from the previous step and yesterday's daily close.",
+    "Fit window: the most recent 500 daily returns, ending with today's return. If fewer than 250 returns are available, hold no position in that stock.",
+    "Within the fit window, estimate r_d = a + b * r_{d-1} by ordinary least squares, using each consecutive pair of returns in the window.",
+    "Forecast tomorrow's return as f = a + b * r_today.",
+    "If f > 0, target weight is +0.5 in that stock. If f < 0, target weight is -0.5. If f is exactly 0, target weight is 0.",
+    "Gross exposure is therefore at most 1.0. Any NAV not in a position is uninvested cash and earns nothing.",
+    "Refit the model every day. Change a position only when the forecast sign flips."
+  ],
+  "paper": {
+    "title": "Does News Sentiment Add to Return Forecasts? A Leakage-Controlled Walk-Forward Evaluation with Market-Aligned Labels",
+    "authors": [
+      "Sohom Mandal"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.40394",
+    "ssrn_id": null,
+    "arxiv_id": "2611.40394",
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's main subject, causal VADER headline sentiment, needs news text and is not used. Only the price-only AR(1) benchmark from the trading test is replicated.",
+      "The paper's ridge and LightGBM models are not replicated. Their features include volume, intraday range and open-to-close returns, and the ridge model gave the same trading result with or without sentiment.",
+      "The paper refits the AR(1) on an expanding window twice a year (end of June and end of December). We refit every day on a rolling window of the last 500 daily returns, with a 250-return minimum. Both values are our choice.",
+      "The paper trades each stock separately with a full position. We combine them into one portfolio with 50% of NAV per stock.",
+      "The decision uses the 15:59 price as a stand-in for today's close, so that orders fill at the close. The paper forecasts from the exact close and trades at it.",
+      "The paper's 5 bp one-way cost is applied at the engine default. No borrow cost is charged on shorts, as in the paper.",
+      "Two hand-picked stocks from the paper, not a broad universe. Results depend heavily on these two names.",
+      "The paper's test covers only July 2019 to June 2020. Our test covers 2018 onward."
+    ],
+    "data_needed": [
+      "Daily split- and dividend-adjusted closes for NVDA and JPM",
+      "1-minute intraday prices for NVDA and JPM, to read the price at 15:59"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "autoregression",
+    "AR(1)",
+    "next-day return",
+    "sign rule",
+    "single stocks",
+    "short-term reversal"
+  ]
+}
