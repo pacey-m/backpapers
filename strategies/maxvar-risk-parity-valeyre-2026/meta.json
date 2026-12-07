@@ -1,0 +1,120 @@
+{
+  "id": "maxvar-risk-parity-valeyre-2026",
+  "name": "Cross-Asset Risk Parity with the Maximum Variance Correlation Estimator",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "MDY",
+    "DIA",
+    "EFA",
+    "EEM",
+    "FEZ",
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWQ",
+    "EWI",
+    "EWP",
+    "EWN",
+    "EWH",
+    "EWY",
+    "EWT",
+    "EWS",
+    "EWA",
+    "EWC",
+    "INDA",
+    "SHY",
+    "IEI",
+    "IEF",
+    "TLH",
+    "TLT",
+    "EDV",
+    "BWX",
+    "IGOV",
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXA",
+    "FXC",
+    "FXF",
+    "UUP"
+  ],
+  "instrument_description": "Three asset-class groups. Equities: 22 US, developed and emerging country or index ETFs standing in for the stock-index futures. Bonds: 8 US and international Treasury ETFs standing in for the government-bond futures. Currencies: 7 currency ETFs standing in for the FX futures; they are held only as hedges.",
+  "rebalance": "W",
+  "summary": "A risk-parity-style portfolio, Pi proportional to Sigma^-1 C^-1 e, over equity, bond and currency ETFs, where the correlation matrix C is cleaned by the Maximum Variance estimator using the three asset classes as groups.",
+  "rationale": "Portfolios that invert a correlation matrix amplify the estimation noise in its small eigenvalues and in its eigenvectors. The Maximum Variance estimator uses known asset-class membership to constrain the leading eigenvectors. It keeps one factor per asset class, with asset-specific loadings, and flattens the rest of the spectrum. The result is a parsimonious factor model that is always invertible and much less noisy.\n\nThe portfolio itself follows maximum-diversification logic. It assumes equal Sharpe ratios for every stock index and bond and zero expected return for currencies. Equities and bonds therefore carry the risk premia, and currencies enter only as correlation hedges. Better correlation estimates should give better diversification and so a higher risk-adjusted return.",
+  "rules": [
+    "Groups (K=3, disjoint): equities = SPY, QQQ, IWM, MDY, DIA, EFA, EEM, FEZ, EWJ, EWG, EWU, EWQ, EWI, EWP, EWN, EWH, EWY, EWT, EWS, EWA, EWC, INDA; bonds = SHY, IEI, IEF, TLH, TLT, EDV, BWX, IGOV; currencies = FXE, FXY, FXB, FXA, FXC, FXF, UUP. Vector e is 1 for equities and bonds and 0 for currencies.",
+    "Daily volatility: for each ETF, compute daily simple returns r_t. Run an EMA of squared returns over all available history: v_t^2 = (1 - 1/100) * v_{t-1}^2 + (1/100) * r_t^2. Initialise it with the mean squared return of the first 20 sessions.",
+    "Normalised returns: divide each daily return by the previous session's volatility, z_t = r_t / v_{t-1}.",
+    "Weekly returns: sum z_t over non-overlapping 5-session blocks counted backwards from the decision date. Use the most recent 130 complete blocks (650 sessions).",
+    "Empirical correlation: take a weighted average of the outer products of the weekly normalised-return vectors. Block k weeks ago (k=0 is the most recent) gets weight (1 - 5/750)^k. Weights are normalised to sum to 1, and no demeaning is done. Convert to a correlation matrix C by dividing element (i,j) by sqrt(C_ii * C_jj).",
+    "MaxVar Step 1: for each group g, take the leading eigenvector of the sub-block of C restricted to g. Set its sign so that its components sum positive, give it unit norm, and fill zeros elsewhere. The result is column p_g of the n x 3 matrix P.",
+    "MaxVar Step 2: compute H = P' C P, a 3x3 matrix (G = I because the groups are disjoint). Eigen-decompose H = Omega M Omega', with M = diag(mu_1..mu_3). Set Z = P Omega.",
+    "MaxVar Step 3: delta = (n - sum(mu)) / (n - 3). Then F = Z M Z' + delta * (I_n - Z Z').",
+    "MaxVar Step 4: Fhat_ij = F_ij / sqrt(F_ii * F_jj).",
+    "Raw weights: w = Sigma^-1 Fhat^-1 e, where Sigma is the diagonal matrix of current daily volatilities v_t. Use a linear solve. Currency weights come out non-zero, positive or negative, as hedges.",
+    "Scaling: build the covariance Sigma Fhat Sigma and scale w so that the portfolio's ex-ante annualised volatility (daily vol times sqrt(252)) is 10%. If the sum of absolute weights then exceeds 2, scale all weights down proportionally so that it equals 2. Any remaining capital stays in cash, which earns nothing.",
+    "Rebalance on the last session of each week. All ETFs trade at target weights; long and short positions are allowed."
+  ],
+  "paper": {
+    "title": "Cleaning correlation matrices with external information: a review and the Maximum Variance estimator",
+    "authors": [
+      "Sébastien Valeyre"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.30843",
+    "ssrn_id": null,
+    "arxiv_id": "2611.30843",
+    "first_public": "2026-11",
+    "sample_start": 1993,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Uses 37 ETFs instead of 47 futures. Equity ETFs proxy the stock-index futures, Treasury ETFs proxy the bond futures, and currency ETFs proxy the FX futures. There are no ETF proxies here for Bund, Bobl, Schatz, BTP, Buxl, Gilt, OAT or JGB futures (BWX and IGOV stand in for non-US bonds, unhedged), and none for the MXN and NZD futures. Nifty is proxied by INDA, Topix and Nikkei are merged into EWJ, and the Kospi is proxied by EWY.",
+      "ETFs are fully funded and their returns include the cash rate, unlike futures excess returns. Unused cash earns nothing.",
+      "The paper does not state a leverage or volatility target. We scale to 10% annualised ex-ante volatility and cap gross exposure at 2.",
+      "The correlation EMA (eta' = 1/750 per day on weekly returns) is approximated with 130 non-overlapping weekly blocks, exponentially weighted at (1 - 5/750) per week, because the engine provides only about 700 sessions of history.",
+      "Rebalancing is weekly; the paper's rebalancing frequency is not stated and it probably rebalances daily.",
+      "The paper reports results before transaction costs; our test is net of 5 bps per unit traded.",
+      "The volatility EMA is initialised from the first 20 sessions of the available window."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 37 listed ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "risk parity",
+    "maximum diversification",
+    "correlation cleaning",
+    "random matrix theory",
+    "factor model",
+    "cross-asset"
+  ]
+}

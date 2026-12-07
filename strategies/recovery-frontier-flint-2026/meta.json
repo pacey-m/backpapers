@@ -1,0 +1,79 @@
+{
+  "id": "recovery-frontier-flint-2026",
+  "name": "Recovery Frontier Drawdown Exposure Rule (South African Equities)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EZA"
+  ],
+  "instrument_description": "iShares MSCI South Africa ETF (EZA), a US-listed and USD-denominated proxy for the South African equity market studied in the paper.",
+  "rebalance": "D",
+  "summary": "Hold South African equities while the model probability of recovering to the previous high within one year stays at or above 50%, and move to cash when it falls below.",
+  "rationale": "Drawdowns cluster and recoveries usually take longer than the declines that caused them. Buying at the trough only looks attractive with hindsight, and depth alone does not signal higher future returns. The paper therefore manages a drawdown as it unfolds by asking how likely the portfolio is to regain its previous peak within a horizon the investor cares about.\n\nThe chance of recovery falls as the drawdown deepens, and it is lower when the expected risk-adjusted return is low. Once it drops below the investor's tolerance, the rule cuts exposure, so the investor avoids staying invested through deep, long-lasting losses that are unlikely to recover in time.",
+  "rules": [
+    "Instrument: EZA (adjusted daily closes). Decisions are made every session (daily rebalance).",
+    "On each decision date t, set the running peak M to the highest adjusted close over the trailing 504 sessions, including today; use all available history if there are fewer than 504 sessions. Compute the drawdown depth in log terms: d = ln(M / P_t), where P_t is today's close (d >= 0).",
+    "Estimate annualised volatility sigma as the standard deviation of the last 63 daily log returns times sqrt(252).",
+    "Assume a fixed long-run Sharpe ratio SR = 0.4. Set the annualised log drift mu = SR * sigma - 0.5 * sigma^2.",
+    "Recovery horizon T = 1 year. Compute the recovery probability as the probability that a Brownian motion with drift mu and volatility sigma, starting at 0, reaches level d within T: P = N((mu*T - d) / (sigma*sqrt(T))) + exp(2*mu*d / sigma^2) * N((-d - mu*T) / (sigma*sqrt(T))), where N is the standard normal CDF. If d = 0 (at the peak), P = 1.",
+    "If P >= 0.5 (the investor threshold), the target weight in EZA is 1.0. Otherwise the target weight is 0 and the capital sits in cash, which earns nothing.",
+    "Return 'no change' when the target equals the current position. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Understanding Drawdowns: Evidence, Models and Decision Rules",
+    "authors": [
+      "Emlyn Flint",
+      "Florence Chikurunhe",
+      "Luke van Schaik"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7685787",
+    "url": "https://doi.org/10.2139/ssrn.7685787",
+    "ssrn_id": "7685787",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "EZA (USD-denominated MSCI South Africa ETF) instead of a century of South African equity index returns in rand; currency moves are included.",
+      "The recovery probability uses the closed-form first-passage probability of drifted Brownian motion (GBM), not the paper's Markov-switching model or its exact recovery frontier.",
+      "The Sharpe ratio is fixed at 0.4; volatility is estimated from the trailing 63 sessions; the horizon is 1 year and the threshold is 50%. All of these are our choices.",
+      "The peak is measured over the trailing 504 sessions because of the engine's history window, not from the all-time high.",
+      "The 'reduce or hedge' action is implemented as a full exit to non-interest-bearing cash."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EZA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "drawdown",
+    "recovery probability",
+    "risk overlay",
+    "South Africa",
+    "first passage"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "dm-warning-voltarget-momentum-feng-2026",
+  "name": "Volatility-Targeted Momentum with Daniel-Moskowitz Crash Warnings",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks are traded, long the past winners and short the past losers. SPY is used as the market signal for the crash warning and is never traded.",
+  "rebalance": "M",
+  "summary": "A monthly winners-minus-losers stock momentum portfolio, scaled to a 15% annual volatility target using the prior month's realised volatility, with exposure halved when a Daniel-Moskowitz bear-market, high-variance crash warning is active.",
+  "rationale": "Cross-sectional momentum earns a premium on average but suffers rare, severe crashes. These crashes tend to come after prolonged market declines, when volatility is high and the market rebounds sharply, so the loser stocks that were shorted surge. Daniel and Moskowitz showed that crash risk can be forecast from a bear-market indicator combined with market variance.\n\nScaling the momentum portfolio to a constant risk target removes much of its time-varying volatility. Cutting exposure further in warning states aims to avoid part of the crash months. The paper reports that adding warnings to a 15% volatility target raised the sample Sharpe ratio and reduced the maximum drawdown, although the improvement is statistically uncertain.",
+  "rules": [
+    "Rebalance on the last session of each month. Universe: S&P 500 members on that date that have a valid close on both the session 252 sessions earlier and the session 21 sessions earlier.",
+    "Momentum score for each stock: close 21 sessions ago divided by close 252 sessions ago, minus 1 (12-month return skipping the most recent month).",
+    "Rank the stocks by score. Winners are the top decile (top 10%, rounded down, at least 1 stock); losers are the bottom decile. The base WML portfolio is +1/N_w on each winner and -1/N_l on each loser, so each leg has unit weight and gross exposure is 2.",
+    "Realised volatility from prior-month data: rebuild the base WML portfolio as of the session 21 sessions before today, using the same 12-1 rule with data available up to that session and the members of the current date's universe that had data then. Compute its equal-weighted daily returns (long-leg mean return minus short-leg mean return) over the last 21 sessions. Annualise the standard deviation by multiplying by sqrt(252).",
+    "Volatility scale = 0.15 / realised volatility, capped at 1.0, so the total gross exposure is never above 2.",
+    "Crash warning (Daniel-Moskowitz style): the bear indicator is on when SPY's cumulative return over the past 504 sessions (24 months) is negative. The warning is active when the bear indicator is on AND SPY's annualised daily-return volatility over the past 126 sessions is above 20%.",
+    "If the warning is active, multiply the volatility scale by 0.5.",
+    "Final weights = base WML weights x final scale. SPY weight is always 0. Unused capital stays in cash earning nothing. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Momentum Timing and Leverage: Crash Signals, Exposure Caps, and Portfolio Performance",
+    "authors": [
+      "Xuan Feng",
+      "Linghan Huang",
+      "Zhuohang Li"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7681385",
+    "url": "https://doi.org/10.2139/ssrn.7681385",
+    "ssrn_id": "7681385",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2005,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Momentum is built from S&P 500 members (12-1 month return, decile long-short, equal weight). The paper's momentum factor, probably a broader US-market or Fama-French style series, was not available.",
+      "The DM warning is simplified to a deterministic rule: the 24-month SPY return is negative and the 126-session SPY volatility is above 20%. The original DM approach uses a regression forecast of momentum returns.",
+      "The exposure cut on warning is assumed to be 50%; the paper's cut size is unknown.",
+      "Volatility target is 15% using the prior 21 sessions of daily WML returns. The scale is capped at 1x per leg (gross 2) to respect the engine's leverage limit.",
+      "No financing costs on the short leg and no interest on cash."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum crashes",
+    "volatility targeting",
+    "Daniel-Moskowitz",
+    "winners minus losers",
+    "risk management"
+  ]
+}

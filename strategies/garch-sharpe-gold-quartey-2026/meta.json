@@ -1,0 +1,80 @@
+{
+  "id": "garch-sharpe-gold-quartey-2026",
+  "name": "GARCH Mean-to-Volatility Threshold Rule on Gold",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GLD"
+  ],
+  "instrument_description": "SPDR Gold Shares (GLD), a USD gold ETF, as a proxy for the Ghana-cedi gold price used in the paper.",
+  "rebalance": "D",
+  "summary": "Each day, fit a GARCH(1,1) model to recent gold returns and hold gold long, short or flat depending on whether the estimated mean return divided by the one-day-ahead GARCH volatility forecast is above 0.05, below -0.05 or in between.",
+  "rationale": "Gold returns show clear volatility clustering, so a GARCH model gives a timely estimate of tomorrow's risk. Dividing the estimated drift by this risk forecast gives a forecast Sharpe ratio for the next day. Exposure is taken only when the expected reward per unit of risk is large enough, and the position is closed when volatility rises enough to make the drift look small.\n\nThe paper's own trading test is tiny (21 out-of-sample days, no costs) and is meant to judge forecast models rather than to propose a robust strategy. Testing the rule over many years is therefore a check of whether a vol-scaled drift signal on gold has any lasting value.",
+  "rules": [
+    "On each session close, take the last 501 adjusted GLD closes and compute 500 daily percentage log returns r_t = 100*ln(P_t/P_{t-1}). If fewer than 500 returns are available, hold no position.",
+    "Mean: delta = the arithmetic mean of these 500 returns. Residuals: e_t = r_t - delta. Sample variance: s2 = the mean of e_t^2.",
+    "Fit a Gaussian GARCH(1,1) with variance targeting, h_t = omega + alpha*e_{t-1}^2 + beta*h_{t-1} with omega = s2*(1-alpha-beta), by grid search: alpha in {0.02, 0.04, ..., 0.20}, beta in {0.70, 0.72, ..., 0.98}, keeping only pairs with alpha+beta < 0.999. Start the recursion at h_1 = s2.",
+    "For each pair, compute the Gaussian log-likelihood sum of -0.5*(ln h_t + e_t^2/h_t) over the 500 returns, and pick the pair with the highest value.",
+    "Using the chosen pair, compute the one-day-ahead variance forecast h_{T+1} = omega + alpha*e_T^2 + beta*h_T, where T is the latest return.",
+    "Signal: ratio = delta / sqrt(h_{T+1}).",
+    "If ratio >= 0.05, target weight GLD = +1.0. If ratio <= -0.05, target weight GLD = -1.0. Otherwise target weight GLD = 0 (all cash).",
+    "Re-estimate and re-evaluate every session. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Volatility dynamics and regime switching in Ghanaian gold returns: Evidence from GARCH, GJR-GARCH and time-varying-transition-probability models",
+    "authors": [
+      "Joyce Ama Quartey",
+      "Reindolph Osei- Anim",
+      "Stephen Banahene"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Business, Economics and Management",
+    "volume": "13(1)",
+    "pages": "1-30",
+    "doi": "10.18488/62.v13i1.5370",
+    "url": "https://doi.org/10.18488/62.v13i1.5370",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2022,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Trades GLD (gold in US dollars) instead of the gold price in Ghanaian cedis, so the cedi exchange-rate component is absent.",
+      "Uses a Gaussian GARCH(1,1) with variance targeting fitted by grid search, instead of the paper's full maximum-likelihood fits. The paper's best trading model, a time-varying-transition Markov-switching GJR-GARCH with Student-t errors, is not implemented.",
+      "Uses a rolling 500-session estimation window re-fitted daily. The paper uses one 787-day in-sample fit with recursive forecasts.",
+      "Uses a full-NAV long or short position instead of the paper's fixed 100-ounce notional position.",
+      "Includes transaction costs, which the paper omits.",
+      "The paper's trading test covers only 21 days, so the rule's long-run behaviour is our own extrapolation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GLD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "GARCH",
+    "volatility forecast",
+    "gold",
+    "forecast Sharpe threshold",
+    "long-short"
+  ]
+}

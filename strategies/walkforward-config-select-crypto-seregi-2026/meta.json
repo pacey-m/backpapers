@@ -1,0 +1,84 @@
+{
+  "id": "walkforward-config-select-crypto-seregi-2026",
+  "name": "Weekly Walk-Forward Selection of BTC/ETH Trend Configurations",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether spot prices against the US dollar (Yahoo daily closes, 24/7 UTC calendar).",
+  "rebalance": "D",
+  "summary": "Each week, rank 24 simple BTC/ETH trend and momentum rule configurations by their net return over the past 30 days, then run the best three (if profitable) in equal weight for the following week.",
+  "rationale": "Crypto markets move between trending and choppy phases, and no single rule or lookback works in all of them. A walk-forward selector that keeps only the configurations that have recently paid off, net of costs, tries to adapt to the current regime. This relies on short-horizon persistence in which rule is working.\n\nCombining up to three selected configurations spreads the bet across rules, and staying in cash when no configuration has earned money recently limits exposure in hostile regimes. The paper itself presents the evidence as fragile and subject to selection effects, which makes an out-of-sample test useful.",
+  "rules": [
+    "Universe: BTC-USD and ETH-USD daily closes on the crypto calendar (every UTC day is a session). The strategy is evaluated every session (rebalance D), but the set of selected configurations changes only once a week.",
+    "Define 24 configurations as the product of 2 assets (BTC-USD, ETH-USD), 4 lookbacks N in {10, 20, 50, 100} days and 3 rule types.",
+    "Rule type A, momentum long/flat: position +1 if close_t / close_{t-N} - 1 > 0, else 0.",
+    "Rule type B, moving-average long/flat: position +1 if close_t is above the simple average of the last N closes (including t), else 0.",
+    "Rule type C, momentum long/short: position +1 if close_t / close_{t-N} - 1 > 0, else -1.",
+    "Simulate each configuration's daily net return. On day t its return is pos_{t-1} * (close_t / close_{t-1} - 1) - 0.0025 * |pos_{t-1} - pos_{t-2}|, where pos_{t-1} is the signal computed at the close of day t-1. The 0.0025 term charges 25 bps per unit of position change.",
+    "Selection runs on the last session of each week (Sunday on the crypto calendar), using data up to and including that day. Compute each configuration's trailing 30-day performance as the compounded product of (1 + daily net return) over the last 30 days, minus 1.",
+    "Rank the 24 configurations by trailing 30-day performance, highest first. Select the top 3 among those with strictly positive performance. The result may be fewer than 3, or none. Break ties by lower list index, in the order asset (BTC first), rule type (A, B, C), then lookback (ascending).",
+    "Keep the selected set fixed until the next weekly selection. The first selection happens on the first weekly decision date at which all 24 configurations have 30 days of simulated returns. Before that, hold nothing.",
+    "Every session, set each asset's target weight to the sum, over the selected configurations trading that asset, of (1/3) * that configuration's current position, computed from today's close.",
+    "Each configuration therefore controls a fixed one-third slice of NAV. Gross exposure is at most 1, and any unused slice stays in cash, which earns nothing. Return 'no change' when the target weights equal the current weights."
+  ],
+  "paper": {
+    "title": "Alpha Sentient: Walk-Forward Cryptocurrency Backtesting and Negative Strategy Results (2024-2026)",
+    "authors": [
+      "Tomi Seregi"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7747878",
+    "url": "https://doi.org/10.2139/ssrn.7747878",
+    "ssrn_id": "7747878",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2024,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper withholds its 24 configurations and exact parameters. We use our own grid: 2 assets x 4 lookbacks (10, 20, 50, 100 days) x 3 rule types (momentum long/flat, moving-average long/flat, momentum long/short).",
+      "The paper appears to trade derivatives with timestamped funding. We trade spot pairs and use the engine's crypto costs (25 bps per unit traded, 10% a year on short positions) instead of modelled funding.",
+      "The paper's selection filter is unstated. We require strictly positive trailing 30-day net performance, which allows fewer than three configurations to be selected.",
+      "Selected configurations get equal one-third slices of NAV. The paper's combination weights are unknown.",
+      "Selection happens at the last session of each week (Sunday UTC), and each configuration's positions follow its own daily signal within the week."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "walk-forward",
+    "strategy selection",
+    "crypto",
+    "bitcoin",
+    "ethereum",
+    "trend following",
+    "momentum"
+  ]
+}
