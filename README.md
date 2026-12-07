@@ -55,11 +55,12 @@ npm run dev                              # http://localhost:4321
    If your account still shows the older *Pages* form instead: preset **Astro**, root directory `site`, build command `npm run build`, output directory `dist`, same variable.
 
    Every push, including the daily bot commit, rebuilds the site.
-4. **AI paper ingestion** runs on your computer on a schedule: `powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1` sets it up once (Task Scheduler, every 4 hours, every new paper; see [pipeline/README.md](pipeline/README.md#running-on-your-computer-the-schedule)). A private repo's free GitHub Actions minutes are too few for it. The GitHub workflow below stays available for runs by hand:
+4. **AI paper ingestion** runs on GitHub Actions every hour (`.github/workflows/pipeline.yml`: every new paper, then the backlog; see [pipeline/README.md](pipeline/README.md#the-schedule-github-actions)). The repo is public, so the minutes are free. It needs one secret:
    - On your computer, in PowerShell from the repo folder, run `.\.venv\Scripts\python -m pipeline setup-token` and log in when the browser opens. It prints a long token. (This runs `claude setup-token` with whichever `claude` program it finds, including the one bundled with the VS Code extension.)
    - In the GitHub repo: *Settings → Secrets and variables → Actions → New repository secret*, name `CLAUDE_CODE_OAUTH_TOKEN`, paste the token. Treat it like a password.
    - Optional: a free OpenAlex key from https://openalex.org/settings/api as the secret `OPENALEX_API_KEY` (more search budget).
-   - *Actions* tab → "pipeline" → *Run workflow* (start with limit 1). It takes only newly published papers unless "backlog" is ticked. Don't run it while your computer's pipeline is running. `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
+   - Optional: the repository *variable* `BACKLOG_PER_RUN` (default 100; `0` = new papers only).
+   - *Actions* tab → "pipeline" → *Run workflow* starts a run now. `pipeline/queue/papers.csv` lists every paper processed, with authors and outcome; a paper is never processed twice.
 
 5. **Alpaca data (free)**, needed for intraday stock and ETF strategies (`rebalance` "I") and for stock strategies on the S&P 500 universe (`"SP500"`, whose daily prices, delisted stocks included, come from Alpaca; crypto and forex need no keys, see below):
    - Log in at https://app.alpaca.markets, switch to the **Paper** account, and on its home page generate API keys (*API Keys → Generate New Keys*). Paper keys are enough for market data and can't touch real money.

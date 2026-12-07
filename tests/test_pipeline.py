@@ -753,8 +753,13 @@ def test_pending_order_and_filters(paths, monkeypatch):
         cand("arxiv:4", title="Errored too often title", priority=50.0),
     ])
     append_jsonl(paths.runs, [{"key": "arxiv:4", "outcome": "error"}] * settings.MAX_ERRORS_PER_CANDIDATE)
+    # the usage limit hit arxiv:2 in many runs: not the paper's fault, so it never counts
+    limit = {"key": "arxiv:2", "outcome": "error", "stage": "llm",
+             "reason": "claude reported an error (error): You've hit your limit"}
+    append_jsonl(paths.runs, [limit] * (settings.MAX_ERRORS_PER_CANDIDATE + 2))
     # likely_not_free papers are processed too, after the free-data ones
     assert [c["key"] for c in process.pending(paths)] == ["arxiv:2", "arxiv:1", "arxiv:3"]
+    assert process.counts_as_error(dict(limit, reason="claude did not answer within 900 s"))
     assert [c["key"] for c in process.pending(paths, ["arxiv:3"])] == ["arxiv:3"]   # explicit key wins
 
 

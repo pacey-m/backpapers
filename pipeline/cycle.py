@@ -1,8 +1,8 @@
-"""The scheduled pipeline run on the owner's computer: ``python -m pipeline cycle``.
+"""The scheduled pipeline run: ``python -m pipeline cycle``.
 
-Windows Task Scheduler starts it every few hours in a separate clone of the repo, outside
-OneDrive (``pipeline/local_setup.ps1`` sets that up; see pipeline/README.md, "Running on your
-computer"). One cycle:
+GitHub Actions starts it every hour (.github/workflows/pipeline.yml, with ``--max-minutes``
+because a job ends after 6 hours). It also runs on a computer or server in its own clone
+(``pipeline/local_setup.ps1``, ``pipeline/server_setup.sh``; see pipeline/README.md). One cycle:
 
 1. tidies up after an interrupted run (commits finished work, drops a strategy folder that never
    passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
@@ -174,15 +174,20 @@ def _stopped(recs: list[dict]) -> bool:
 
 
 def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch: Batch,
-                publish: Callable[[], None], model: str | None) -> tuple[int, bool]:
+                publish: Callable[[], None], model: str | None,
+                minutes_left: Callable[[], float | None] = lambda: None) -> tuple[int, bool]:
     """Process pending papers in batches of settings.DAILY_LIMIT, publishing after each batch.
 
-    Returns (papers sent to Claude, stopped at the usage limit).
+    ``minutes_left()`` is the time budget still left (None: no budget); no paper is started
+    once it is used up. Returns (papers sent to Claude, stopped at the usage limit).
     """
     done = 0
     while limit is None or done < limit:
+        left = minutes_left()
+        if left is not None and left <= 0:
+            break
         n = settings.DAILY_LIMIT if limit is None else min(settings.DAILY_LIMIT, limit - done)
-        recs = batch(paths, limit=n, commit=True, backlog=backlog, max_minutes=None, log=log, model=model)
+        recs = batch(paths, limit=n, commit=True, backlog=backlog, max_minutes=left, log=log, model=model)
         counted = [r for r in recs if r.get("outcome") != "no_text"]
         done += len(counted)
         if recs:
@@ -196,10 +201,22 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
 
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
-        batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None) -> int:
-    """One cycle (see the module docstring). Returns a process exit code (0 = fine)."""
+        batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
+        max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic) -> int:
+    """One cycle (see the module docstring). Returns a process exit code (0 = fine).
+
+    ``max_minutes``: start no paper after this many minutes (GitHub Actions jobs end at 6 hours).
+    """
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
+    t_start = clock()
+
+    def minutes_left() -> float | None:
+        return None if max_minutes is None else max_minutes - (clock() - t_start) / 60
+
+    def out_of_time() -> bool:
+        left = minutes_left()
+        return left is not None and left <= 0
 
     def publish() -> None:
         if do_push:
@@ -213,35 +230,37 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
 
     try:
         with lock(paths.root / "logs" / "cycle.lock"):
-            started = time.monotonic()
+            started = clock()
             finish_interrupted(paths, log, run_git)
             if do_push and not update(paths, log, run_git):
                 return 1
             look()
-            n_new, stopped = process_all(paths, log, False, limit, batch, publish, model)
+            n_new, stopped = process_all(paths, log, False, limit, batch, publish, model, minutes_left)
             log(f"new papers processed: {n_new}")
             n_old = 0
-            last_look = time.monotonic()
-            while backlog and not stopped and n_old < backlog:
-                if time.monotonic() - last_look >= DISCOVER_EVERY_HOURS * 3600:
+            last_look = clock()
+            while backlog and not stopped and n_old < backlog and not out_of_time():
+                if clock() - last_look >= DISCOVER_EVERY_HOURS * 3600:
                     look()
-                    last_look = time.monotonic()
-                    _, stopped = process_all(paths, log, False, None, batch, publish, model)
+                    last_look = clock()
+                    _, stopped = process_all(paths, log, False, None, batch, publish, model, minutes_left)
                     if stopped:
                         break
                 k = min(settings.DAILY_LIMIT, backlog - n_old)
-                got, stopped = process_all(paths, log, True, k, batch, publish, model)
+                got, stopped = process_all(paths, log, True, k, batch, publish, model, minutes_left)
                 n_old += got
-                if got < k and not stopped:
+                if got < k and not stopped and not out_of_time():
                     break                 # nothing left in the backlog
             if backlog:
                 log(f"backlog papers processed: {n_old}")
             if stopped:
                 log("stopped at the Claude usage limit (or a login problem); the rest waits for the next run")
+            elif out_of_time():
+                log(f"time budget of {max_minutes:g} minutes used; the rest waits for the next run")
             if run_git(paths.root, "status", "--porcelain", "--", "pipeline/queue").stdout.strip():
                 process.git_commit(paths, [], log)
             publish()
-            log(f"cycle finished in {(time.monotonic() - started) / 60:.0f} min")
+            log(f"cycle finished in {(clock() - started) / 60:.0f} min")
             return 0
     except Busy as exc:
         log(f"{exc}: nothing to do")
@@ -265,7 +284,8 @@ class _Tee:
             st.flush()
 
 
-def main(limit: int | None, backlog: int, do_push: bool, model: str | None) -> int:
+def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
+         max_minutes: float | None = None) -> int:
     """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run."""
     paths = Paths.default()
     logs = paths.root / "logs"
@@ -279,7 +299,8 @@ def main(limit: int | None, backlog: int, do_push: bool, model: str | None) -> i
 
             log(f"=== cycle start: new papers{'' if limit is None else f' (up to {limit})'}"
                 f"{f', then up to {backlog} backlog papers' if backlog else ''}")
-            code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log)
+            code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log,
+                       max_minutes=max_minutes)
             print(metrics.report(paths))
             return code
         finally:

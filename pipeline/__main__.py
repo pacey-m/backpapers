@@ -5,7 +5,7 @@ From the repo root::
     python -m pipeline discover [--backfill] [--dry-run]   # find papers (no AI)
     python -m pipeline add <arXiv id | DOI>                # queue one specific paper
     python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M]
-    python -m pipeline cycle [--backlog N] [--limit N]     # the scheduled run: pull, discover, all new papers, push
+    python -m pipeline cycle [--backlog N] [--limit N] [--max-minutes M]   # the scheduled run: pull, discover, all new papers, push
     python -m pipeline status                              # funnel metrics and queue size
     python -m pipeline doctor [--live]                     # check the setup (--live: one tiny Claude call)
     python -m pipeline setup-token                         # make the CLAUDE_CODE_OAUTH_TOKEN for GitHub
@@ -170,12 +170,14 @@ def main(argv: list[str] | None = None) -> int:
                         "they were found (bulk scan)")
     p.add_argument("--max-minutes", type=float, default=settings.MAX_RUN_MINUTES,
                    help="start no new paper after this many minutes")
-    c = sub.add_parser("cycle", help="the scheduled run on your computer: pull, discover, every new paper, "
-                                     "commit and push (pipeline/README.md, 'Running on your computer')")
+    c = sub.add_parser("cycle", help="the scheduled run: pull, discover, every new paper, then the backlog, "
+                                     "commit and push (pipeline/README.md)")
     c.add_argument("--limit", type=int, default=None, help="at most this many new papers (default: all of them)")
     c.add_argument("--backlog", type=int, default=0, metavar="N",
                    help="then up to N older papers from the backlog (default 0)")
     c.add_argument("--no-push", action="store_true", help="no git pull or push (commits stay in this folder)")
+    c.add_argument("--max-minutes", type=float, default=None,
+                   help="start no paper after this many minutes (default: no limit)")
     c.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
     sub.add_parser("status", help="funnel metrics")
     dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, npm, queue)")
@@ -210,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "cycle":
         from pipeline import cycle
         return cycle.main(limit=args.limit, backlog=args.backlog, do_push=not args.no_push,
-                          model=args.model or None)
+                          model=args.model or None, max_minutes=args.max_minutes)
     if args.cmd == "status":
         print(metrics.report(paths))
         return 0
