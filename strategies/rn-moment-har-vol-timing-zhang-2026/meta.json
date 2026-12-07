@@ -1,0 +1,88 @@
+{
+  "id": "rn-moment-har-vol-timing-zhang-2026",
+  "name": "HAR Variance Timing with Option-Implied Variance and Skew (SPY proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX",
+    "^SKEW"
+  ],
+  "instrument_description": "SPY is the only traded asset. Two signal-only Cboe indices are used: ^VIX as the option-implied (risk-neutral) variance and ^SKEW as the option-implied skewness of the S&P 500.",
+  "rebalance": "M",
+  "summary": "Each month-end, forecast SPY's next-month variance with a HAR model that also uses option-implied variance (VIX) and skewness (SKEW), then size a mean-variance SPY position inversely to the forecast and hold the rest in cash.",
+  "rationale": "Option prices summarise what traders expect about future risk, including tail risk, beyond what past returns show. Adding implied variance and skewness to a standard HAR model of daily, weekly and monthly realised variance should give sharper variance forecasts. In particular, it should avoid badly underestimating variance just before turbulent periods.\n\nA mean-variance investor who holds a roughly constant expected return scales equity exposure inversely to forecast variance. Better variance forecasts therefore cut exposure before volatile periods and add exposure in calm ones. The paper reports that this raises the investor's certainty-equivalent return.",
+  "rules": [
+    "Data: daily adjusted closes of SPY and daily closes of ^VIX and ^SKEW on NYSE sessions. Align all three series on common dates and forward-fill a missing ^VIX or ^SKEW value by at most 5 sessions.",
+    "Daily SPY log return r_t = ln(P_t / P_{t-1}). Daily variance proxy v_t = 252 * r_t^2 (annualised).",
+    "HAR components at session t: RV_d(t) = v_t; RV_w(t) = mean of v over sessions t-4..t (5 sessions); RV_m(t) = mean of v over sessions t-21..t (22 sessions).",
+    "Risk-neutral regressors at session t: IV2(t) = (VIX_t / 100)^2, the annualised implied variance. RNS(t) = (100 - SKEW_t) / 10, the Cboe mapping of the SKEW index to risk-neutral skewness.",
+    "Target at session t: FRV(t) = mean of v over the next 22 sessions t+1..t+22. This value is known only for sessions t that end at least 22 sessions before the decision date.",
+    "At each month-end decision date T, build the training sample from all sessions t in the available history (up to about 700 sessions) for which every regressor and FRV(t) are defined and t + 22 <= T. Fit by ordinary least squares FRV(t) = b0 + b1*RV_d(t) + b2*RV_w(t) + b3*RV_m(t) + b4*IV2(t) + b5*RNS(t). Overlapping daily observations are used.",
+    "Forecast: F(T) = b0 + b1*RV_d(T) + b2*RV_w(T) + b3*RV_m(T) + b4*IV2(T) + b5*RNS(T). Floor F(T) at 0.0025, i.e. 5% annual volatility.",
+    "Weight: w_SPY = mu / (gamma * F(T)), with constant expected excess return mu = 0.06 per year and risk aversion gamma = 3. Clip w_SPY to the range [0, 1.5]. The remaining 1 - w_SPY is held in cash, which earns nothing. When w_SPY > 1, the position is leveraged.",
+    "^VIX and ^SKEW always have weight 0.",
+    "If fewer than 250 valid training observations exist at a decision date, set w_SPY = 1 (buy-and-hold) for that month."
+  ],
+  "paper": {
+    "title": "The Role of Risk‐Neutral Moments in Forecasting Future Realised Variance: An International Perspective",
+    "authors": [
+      "Junyu Zhang",
+      "Xinfeng Ruan",
+      "Jin E. Zhang"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Finance & Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/ijfe.70328",
+    "url": "https://doi.org/10.1002/ijfe.70328",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies eight stock markets through US-listed proxy ETFs. We test only the US market (SPY), because free option-implied moment series are available only for the S&P 500.",
+      "The paper computes risk-neutral variance, skewness and excess kurtosis from ETF option prices. We use ^VIX for variance and ^SKEW for skewness, and leave out excess kurtosis because no free series exists for it.",
+      "The paper's aggregated moments across market proxies are not used.",
+      "Realised variance is computed from daily squared close-to-close returns, not intraday data.",
+      "The forecast horizon (22 sessions), the HAR lag structure (1/5/22), the rolling OLS window (up to about 700 sessions) and the monthly rebalancing are assumed.",
+      "The allocation rule is assumed: a mean-variance weight with mu = 6%, gamma = 3 and weights clipped to [0, 1.5]. Cash earns no interest, whereas the paper's certainty-equivalent analysis presumably uses a risk-free asset."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes for ^VIX and ^SKEW (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "HAR-RV",
+    "variance forecasting",
+    "risk-neutral moments",
+    "VIX",
+    "SKEW",
+    "volatility timing",
+    "mean-variance"
+  ]
+}
