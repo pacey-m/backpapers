@@ -33,14 +33,19 @@ class FakeGit:
 class FakeBatch:
     """A queue of ``new`` new and ``old`` backlog papers; Claude refuses after ``stop_after`` papers."""
 
-    def __init__(self, new=0, old=0, stop_after=None):
+    def __init__(self, new=0, old=0, stop_after=None, clock=None):
         self.new, self.old, self.stop_after = new, old, stop_after
         self.calls: list[tuple[int, bool]] = []
+        self.budgets: list[float | None] = []
         self.sent = 0
+        self.clock = clock                  # a FakeClock: each batch takes an hour
 
     def __call__(self, paths, limit, commit, backlog, max_minutes, log, model):
-        assert commit and max_minutes is None
+        assert commit
         self.calls.append((limit, backlog))
+        self.budgets.append(max_minutes)
+        if self.clock:
+            self.clock.t += 3600
         recs = []
         while len(recs) < limit:
             pool = "new" if self.new else ("old" if backlog and self.old else None)
@@ -91,6 +96,25 @@ def test_cycle_stops_at_the_usage_limit(paths):
     batch = FakeBatch(new=10, old=10, stop_after=4)
     code, _ = run(paths, batch, backlog=5)
     assert code == 0 and batch.calls == [(3, False), (3, False)]   # no backlog after Claude refused
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def test_cycle_starts_no_paper_once_its_time_budget_is_used(paths):
+    clock = FakeClock()
+    batch = FakeBatch(new=10, old=50, clock=clock)
+    code, _ = run(paths, batch, backlog=50, max_minutes=150, clock=clock)
+    assert code == 0 and batch.calls == [(3, False)] * 3       # 9 of 10 new papers, then no time left
+    assert batch.budgets == [150, 90, 30] and batch.old == 50  # each batch gets what is left
+    no_budget = FakeBatch(new=2)
+    run(paths, no_budget)
+    assert no_budget.budgets == [None]
 
 
 def test_cycle_stops_when_it_cannot_pull(paths):

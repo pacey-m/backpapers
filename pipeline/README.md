@@ -20,19 +20,34 @@ python -m pipeline discover --dry-run     # fetch and filter, write nothing
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
 python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
-python -m pipeline process --backlog --limit 30   # bulk scan: older papers too (scheduled runs take new papers only)
-python -m pipeline cycle [--backlog N]    # the scheduled run: pull, discover, every new paper (+ N backlog), push
+python -m pipeline process --backlog --limit 30   # bulk scan: older papers too
+python -m pipeline cycle [--backlog N] [--max-minutes M]   # the scheduled run: pull, discover, every new paper (+ N backlog), push
 python -m pipeline review <id> --match yes|no [--note "..."]   # record your check of an AI strategy
 python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN secret for GitHub Actions
 ```
 
 `process` uses the [Claude Code](https://code.claude.com/docs/en/setup) command-line program, logged in with your Claude subscription. It finds `claude` on the PATH or, if that fails, the copy bundled with the Claude Code extension for VS Code. Run `claude` once to log in if `doctor --live` says you are not logged in.
 
-## Running on your computer (the schedule)
+## The schedule (GitHub Actions)
 
-The repo is private, and GitHub Free gives a private repo 2,000 Actions minutes a month. About 15 new papers a day at several minutes each, plus the daily ledger job, needs more than that, and the backlog far more. So the scheduled pipeline runs on the owner's Windows computer. GitHub keeps the daily ledger job (`daily.yml`, a few hundred minutes a month); the `pipeline` workflow can still be started by hand as a fallback (never while the computer's pipeline is running).
+The repo is public, so GitHub Actions minutes are unlimited and the scheduled pipeline runs there: `.github/workflows/pipeline.yml` starts `python -m pipeline cycle --max-minutes 280 --backlog <BACKLOG_PER_RUN>` every hour (at :23). No computer needs to stay on. GitHub runs one at a time; a run lasts until the queue is empty, Claude's usage limit is hit, or the 280-minute budget is used (a job may last at most 6 hours), and the next hourly run carries on.
 
-Set it up once, from the repo root:
+Each cycle (`pipeline/cycle.py`):
+1. `git pull` (on a computer it first tidies up after an interrupted run);
+2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
+3. processes every new paper (see point 5 below) in batches of 10, committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
+4. then up to `--backlog N` older papers, still taking newly found papers first.
+
+- **Backlog per run:** repository variable `BACKLOG_PER_RUN` (Settings → Secrets and variables → Actions → Variables), default 100, which means as many as fit. `0` = new papers only.
+- **Run now:** Actions → pipeline → Run workflow (the boxes override the backlog and limit for that run).
+- **Pause:** Actions → pipeline → "..." → Disable workflow.
+- **Logs:** each run's "Cycle" step. Each paper's time is in `runs.jsonl` (`seconds`).
+- The runs use the `CLAUDE_CODE_OAUTH_TOKEN` secret, so the same Claude subscription and usage limit as your own chats. With the backlog on, the pipeline uses whatever is left in each usage window; set `BACKLOG_PER_RUN` lower (or 0) to keep more for yourself.
+- A Claude error that is not the paper's fault (usage limit, login) never counts toward a paper's 3 allowed errors (`process.counts_as_error`), so hourly runs during a usage-limit window drop nothing.
+
+## Running on your computer (fallback)
+
+Not in use: the Windows task is disabled since the schedule moved to GitHub. Never run it while the GitHub schedule is on. Set it up once, from the repo root:
 
 ```
 powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1               # new papers only
@@ -41,13 +56,7 @@ powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1 -Backlog 10   
 
 It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env` and `data\cache`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`.
 
-Each cycle (`pipeline/cycle.py`):
-1. tidies up after an interrupted run (a shutdown mid-run), then `git pull`;
-2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
-3. processes every new paper (see point 5 below) in batches of 10, committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
-4. then up to `--backlog N` older papers, still taking newly found papers first.
-
-It stops cleanly at the Claude usage limit; the rest waits for the next run. Only one cycle runs at a time. Each paper's time is recorded in `runs.jsonl` (`seconds`). Logs: `%USERPROFILE%\backpapers-pipeline\logs\pipeline-<date>.log`.
+The cycle is the same as above. Only one cycle runs at a time on the computer. Logs: `%USERPROFILE%\backpapers-pipeline\logs\pipeline-<date>.log`.
 
 ```
 Start-ScheduledTask "Backpapers pipeline"            # run now
@@ -58,9 +67,9 @@ cd ~\backpapers-pipeline; .\.venv\Scripts\python -m pipeline cycle --backlog 50 
 
 The runs use this computer's Claude Code login: the same subscription, and the same usage limit, as your own chats with Claude. Bulk backlog runs are best left to the night.
 
-## Running on a server (Oracle Cloud Always Free)
+## Running on a server (Oracle Cloud Always Free, fallback)
 
-So the computer doesn't have to stay on. `pipeline/server_setup.sh` sets up an Ubuntu server (an Oracle Cloud *Always Free* `VM.Standard.A1.Flex` instance is enough: free forever, 4 ARM cores, 24 GB):
+Not in use (the schedule runs on GitHub). For a private repo, where GitHub's free minutes are too few. `pipeline/server_setup.sh` sets up an Ubuntu server (an Oracle Cloud *Always Free* `VM.Standard.A1.Flex` instance is enough: free forever, 4 ARM cores, 24 GB):
 
 ```
 scp pipeline/server_setup.sh ubuntu@<server>:~      # from the repo folder on your computer
@@ -73,7 +82,7 @@ bash server_setup.sh --schedule [--backlog N]   # cron: `python -m pipeline cycl
 bash server_setup.sh --unschedule
 ```
 
-The Claude token (`python -m pipeline setup-token` on your computer) is kept in `~/.config/backpapers/secrets.env`, the Alpaca keys in `~/backpapers/.env`, both readable only by the server's user. Logs: `~/backpapers/logs/`. Runs are hourly because a run ends when the queue is empty or Claude's usage limit is hit; the next run starts within the hour. **Only one machine may run the pipeline**: `Disable-ScheduledTask "Backpapers pipeline"` on the Windows computer (and let its current run finish) before `--schedule` on the server.
+The Claude token (`python -m pipeline setup-token` on your computer) is kept in `~/.config/backpapers/secrets.env`, the Alpaca keys in `~/backpapers/.env`, both readable only by the server's user. Logs: `~/backpapers/logs/`. Runs are hourly because a run ends when the queue is empty or Claude's usage limit is hit; the next run starts within the hour. **Only one place may run the pipeline**: disable the GitHub workflow (and the Windows task) before `--schedule` on the server.
 
 ## Flow
 
@@ -172,7 +181,7 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 - Locally: the Claude Code CLI logged in with your Pro subscription. `pipeline/llm.py` runs `claude -p --output-format json --no-session-persistence --disallowedTools "*" --strict-mcp-config --max-turns 3 --system-prompt-file <file> --model <model>` with the prompt on stdin, in an empty temporary folder. No API key is needed.
 - In CI: `.github/workflows/pipeline.yml` installs the CLI with npm and authenticates with the `CLAUDE_CODE_OAUTH_TOKEN` repo secret (generate it on your computer with `claude setup-token`). This uses your Pro subscription, which suits personal use. Switch to an API key if the site becomes a product.
 - Model: `settings.MODEL` (`claude-opus-5-5`), or `--model` / the `BACKPAPERS_MODEL` environment variable.
-- Throughput is capped by Pro usage limits: expect a few papers a day. A paper takes 1 to 3 extract calls and 1 to 4 code calls. When Claude reports an error (for example a usage limit), the batch stops and the paper stays queued (`errors (will be retried)` in `status`); after 3 errors a paper is skipped.
+- Throughput is capped by Pro usage limits: expect a few papers a day. A paper takes 1 to 3 extract calls and 1 to 4 code calls. When Claude reports an error (for example a usage limit), the batch stops and the paper stays queued (`errors (will be retried)` in `status`); after 3 errors that are the paper's own fault (a crash, or Claude timing out on it) a paper is skipped.
 
 ## Safety
 

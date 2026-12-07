@@ -93,6 +93,18 @@ def finished_keys(runs: list[dict], today: date) -> set[str]:
     return done
 
 
+def counts_as_error(rec: dict) -> bool:
+    """True for an error that is the paper's own fault and counts toward
+    settings.MAX_ERRORS_PER_CANDIDATE: a pipeline crash, or Claude timing out on it.
+
+    Other Claude errors (usage limit, login, CLI missing) hit whichever paper is first in the
+    queue; counting them would drop a paper after a few runs during one usage-limit window.
+    """
+    if rec.get("outcome") != "error":
+        return False
+    return rec.get("stage") != "llm" or "did not answer within" in str(rec.get("reason") or "")
+
+
 def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
             today: date | None = None) -> list[dict]:
     """Candidates still to process, best first (or exactly ``keys``, in that order).
@@ -108,7 +120,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
         done |= {k for k, o in latest.items() if o == "deferred"}
     errors: dict[str, int] = {}
     for r in runs:
-        if r.get("outcome") == "error":
+        if counts_as_error(r):
             errors[r["key"]] = errors.get(r["key"], 0) + 1
     cands = read_jsonl(paths.candidates)
     if keys:
