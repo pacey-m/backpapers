@@ -1,0 +1,116 @@
+{
+  "id": "market-kernel-tsmom-butler-2026",
+  "name": "Market-Level Nonlinear (Kernel Regression) Time Series Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "IEI",
+    "IEF",
+    "TLT",
+    "BWX",
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXA",
+    "FXC",
+    "FXF",
+    "UUP",
+    "SPY",
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWQ",
+    "EWH",
+    "EWC",
+    "EWA",
+    "USO",
+    "BNO",
+    "UNG",
+    "UGA",
+    "GLD",
+    "SLV",
+    "CPER",
+    "PPLT",
+    "PALL",
+    "CORN",
+    "WEAT",
+    "SOYB",
+    "CANE"
+  ],
+  "instrument_description": "32 US-listed ETFs standing in for the paper's 50 futures markets, across seven groups. Bonds: US 3-7y, 7-10y and 20y+ Treasuries, international Treasuries. Currencies: euro, yen, pound, Australian dollar, Canadian dollar, Swiss franc, US dollar index. Equity indices: US, Japan, Germany, UK, France, Hong Kong, Canada, Australia. Energy: WTI, Brent, natural gas, gasoline. Metals: gold, silver, copper, platinum, palladium. Grains: corn, wheat, soybeans. Softs: sugar.",
+  "rebalance": "D",
+  "summary": "For each market separately, fit a Gaussian kernel regression that maps 1-, 6- and 12-month volatility-adjusted momentum to forward volatility-adjusted returns; trade each market in proportion to its own predicted return divided by its volatility, scaled to a 20% portfolio volatility target.",
+  "rationale": "Time series momentum is usually modelled as a single linear rule shared by all markets: past volatility-adjusted returns predict future ones one for one. The authors argue that the relation is nonlinear and differs across markets. Commodity markets tend to keep trending even at extreme readings. Financial markets such as bonds, currencies and equity indices tend to flatten or mean-revert once momentum becomes extreme, possibly because of rebalancing flows and differences between hedgers and speculators.\n\nA nonparametric kernel regression fitted to each market lets the data decide the shape of each market's response curve. In the normal range the curves behave like ordinary trend following. At extremes they cut or reverse the position, which the paper finds to be where the market-level models add value.",
+  "rules": [
+    "Universe: the 32 ETFs listed in instruments. Use daily simple returns r_t = P_t / P_{t-1} - 1 from adjusted closes. Rebalance every session (D) at the close; the engine executes at the next session's close.",
+    "Volatility estimate: sigma_hat_t is the exponentially weighted standard deviation of daily returns with span 40 sessions (pandas ewm(span=40).std() of daily returns), in daily units.",
+    "Features: for n in {21, 126, 252} sessions, x_n,t = sum of the last n daily returns (r_{t-n+1} .. r_t), divided by sqrt(n) times the sample standard deviation of those same n returns. Winsorize x at -10 and +10. Then bin it into 256 equal-width bins spanning [-10, 10] and replace the value with its bin centre.",
+    "Responses: for m in {1, 5, 21}, y_m,s = (1/sqrt(m)) * sum over i = 0..m-1 of r_{s+i+2} / sigma_hat_{s+i}. This is the forward volatility-adjusted return from the close after the signal day, so it reflects next-close execution.",
+    "Training set at decision date t, per market, feature n and horizon m: all past dates s in the available price window where x_n,s and sigma_hat are defined and the response is fully realised, i.e. s + m + 1 <= t. Rows with missing prices are dropped.",
+    "Augment each training set with its mirror image: add (-x, -y) for every (x, y). This makes the fitted curve odd-symmetric, with zero prediction at x = 0.",
+    "Model: Nadaraya-Watson kernel regression with a Gaussian kernel and bandwidth 0.30. The prediction at a point x0 is the kernel-weighted average of the training y values, with weights exp(-0.5 * ((x_j - x0)/0.30)^2). A separate model is fitted for each market, feature and horizon (32 x 3 x 3 models), refitted at every decision date.",
+    "Predictions at date t, for each market and feature n: (a) daily-horizon model evaluated at x_n,t; (b) weekly-horizon model evaluated at each of x_n,t-4 .. x_n,t and averaged (5-day moving average of predictions); (c) monthly-horizon model evaluated at each of x_n,t-20 .. x_n,t and averaged (21-day moving average). The market's signal is the simple average of these 9 numbers (3 features x 3 horizons).",
+    "Raw position per market = signal / sigma_hat_t. A market whose model for any feature or horizon has fewer than 250 non-augmented training rows gets a raw position of 0.",
+    "Portfolio scaling: compute the hypothetical daily return series of the raw position vector over the last 252 sessions (each day's ETF returns times today's raw positions, summed). Annualise its standard deviation with sqrt(252). Multiply all raw positions by 0.20 divided by that annualised volatility.",
+    "Cap: if the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2. Positions can be long or short; any capital not used stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Idiosyncratic Market Effects in Global Time Series Momentum",
+    "authors": [
+      "Andrew Butler",
+      "Maciej Zawadzki",
+      "Adam Butler"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.15646",
+    "ssrn_id": null,
+    "arxiv_id": "2611.15646",
+    "first_public": "2026-11",
+    "sample_start": 1950,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "ETF proxies (32 ETFs) instead of 50 continuous futures contracts. Several commodities (heating oil, gasoil, soybean oil, soymeal, palm oil, canola, KC wheat, cocoa, coffee, cotton, robusta, UK sugar/cocoa) and some equity and bond markets (Nikkei futures, Bobl, Bund, Gilts, JGB, Canadian 10y) have no clean liquid US ETF and are omitted or replaced by broad proxies (BWX for international bonds, country ETFs for equity indices).",
+      "Each per-market model is trained on a rolling window of at most about 700 sessions (roughly 420 usable rows after the 252-day feature warm-up), refitted daily. The paper uses an expanding window back to 1950 with annual refits, so the fitted curves here are far noisier, especially at extreme feature values.",
+      "No bootstrap aggregation: the paper averages 100 models each fitted on 10% of the data. We fit one kernel regression on the full training window to keep the code deterministic.",
+      "The paper's 22-day embargo between training and prediction is replaced by using only rows whose forward response is fully realised before the decision date.",
+      "The paper does not specify how the 20% volatility target is applied; we scale using the trailing 252-session volatility of today's raw positions and cap gross exposure at 2, which may keep realised volatility below 20%.",
+      "Costs are the engine's flat 5 bps per unit traded instead of the paper's per-contract slippage and commission schedule."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 32 ETFs listed in instruments"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "time series momentum",
+    "kernel regression",
+    "nonlinear",
+    "trend following",
+    "machine learning",
+    "volatility targeting",
+    "multi-asset"
+  ]
+}

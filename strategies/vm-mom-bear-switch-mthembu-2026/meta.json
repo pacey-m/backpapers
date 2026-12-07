@@ -1,0 +1,81 @@
+{
+  "id": "vm-mom-bear-switch-mthembu-2026",
+  "name": "Volatility-Managed Momentum with a Two-Year Bear-Market Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short on 12-1 momentum. SPY is used only as the bear-market signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Hold a winners-minus-losers stock momentum portfolio scaled to a constant 12% volatility, and move to cash whenever the market's trailing two-year return is negative.",
+  "rationale": "Stock momentum earns a sizeable premium but suffers rare, violent crashes. These crashes cluster in high-volatility periods and in rebounds after long bear markets, when the loser leg is full of beaten-down high-beta stocks that snap back. Scaling the factor down when its recent volatility is high removes much of that crash risk while keeping the premium. Switching the factor off entirely after the market has fallen over two years sidesteps the post-bear rebound episodes where momentum crashes are worst.\n\nIn the paper's pre-registered tournament, most of the improvement came from volatility scaling. The bear-market switch mainly added protection in the worst crash months.",
+  "rules": [
+    "Rebalance on the last session of each month; signals use closes up to and including that date.",
+    "Bear-market switch: compute SPY's return over the last 504 sessions (close today divided by close 504 sessions ago, minus 1). If it is negative, set all weights to zero (all cash) and stop.",
+    "Momentum signal: for each current S&P 500 member with a valid close 252 sessions ago and 21 sessions ago, momentum = close 21 sessions ago / close 252 sessions ago - 1 (12-month return skipping the latest month). Drop members missing either price.",
+    "Rank the members by momentum. The long leg is the top decile (10% of eligible stocks, rounded down, at least 1); the short leg is the bottom decile, of the same size.",
+    "Unscaled portfolio: each long stock gets +1/N_long and each short stock gets -1/N_short, so the long leg sums to +1 and the short leg to -1.",
+    "Volatility estimate: compute this unscaled portfolio's hypothetical daily returns over the last 126 sessions, using the current weights and each stock's daily simple returns. Treat missing returns as 0. Annualised volatility sigma = standard deviation of these daily returns times sqrt(252).",
+    "Scaling: k = min(0.12 / sigma, 1). The final weights are k times the unscaled weights, so gross exposure is at most 2. If sigma is zero or not finite, hold cash.",
+    "SPY's weight is always 0. Any capital not used by the scaled long-short book stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Six Remixed Anomalies, One Frozen Test: Volatility-Managed Momentum with a Bear-Market Switch Survives; the Turn of the Month Does Not",
+    "authors": [
+      "Sihlangu Mthembu"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24629009",
+    "url": "https://doi.org/10.5281/zenodo.24629009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The momentum factor is built from point-in-time S&P 500 members (top vs bottom decile of 12-1 momentum, equal weight), not the paper's momentum factor, which is probably a broad-market Fama-French-style UMD series.",
+      "Volatility target of 12% a year, with a 126-session estimation window using the current holdings' returns (Barroso & Santa-Clara style); the paper's exact target and window are unknown.",
+      "Leverage is capped at scale 1 (gross exposure at most 2) because of the engine limit.",
+      "'Two-year market return' is measured as SPY's 504-session price return at each month-end.",
+      "Uninvested capital earns no interest, and the short leg pays no borrowing costs beyond trading costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum",
+    "volatility scaling",
+    "momentum crashes",
+    "bear market filter",
+    "pre-registration",
+    "long-short"
+  ]
+}
