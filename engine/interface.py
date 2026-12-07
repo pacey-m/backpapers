@@ -99,6 +99,33 @@ Forex (a universe of currency pairs such as "EUR_USD", "USD_JPY")
   "close" or "close-N". A "close" decision fills one minute into the next
   session (Friday's on Sunday at 17:01, after the weekend gap).
 
+Futures (a universe of futures such as "ES=F", "CL=F", "ZN=F")
+----------------------------------------------------------------
+* A futures ticker is a CME market's root plus "=F" (config.FUTURES_ROOTS: equity
+  indices ES NQ RTY YM; rates ZT ZF ZN ZB UB SR3; energy CL BZ NG RB HO; metals GC SI
+  HG PL PA; grains ZC ZS ZW KE ZM ZL; livestock LE HE GF; softs KT YO CJ TT; currencies
+  6E 6J 6B 6A 6C 6S 6M 6N). "ES=F" holds the front contract, "ES2=F" the contract
+  after it, "ES3=F" the one after that. Daily rebalancing only (D, W or M).
+* Each is a continuous series: it holds the contract with the most open interest and
+  rolls to the next one before expiry. ``prices`` are CME's daily settlement prices,
+  back-adjusted so every return is a real return of the contract held (no jump at a
+  roll); the last price is a real price, earlier levels are scaled. Use returns,
+  ratios and moving averages, not fixed price levels.
+* A weight is notional exposure as a fraction of NAV: +1.0 on "ES=F" is long S&P 500
+  futures worth 100% of NAV. Positions need no cash and pay no borrow rate (futures
+  returns are excess returns), so gross exposure is the leverage. Mixed signs are fine
+  (long CL=F, short ZN=F).
+* Futures sessions are NYSE sessions (252 a year); compared with the S&P 500.
+* Carry: ``ctx.carry[ticker]`` is the annualised roll yield of the contract held
+  against the next listed month, ``(ln F_held - ln F_next) / years between them``
+  (+0.05 = backwardation of 5% a year, which a long position earns as the contract
+  converges; negative = contango). It is a signal: prices already include it. A
+  ticker is missing from ``ctx.carry`` when no later month is priced.
+* A universe is either all futures or none. Trades cost config.FUTURES_COST_BPS per
+  unit traded, and each roll pays it twice on the position (sell old, buy new).
+* Contracts are large (one E-mini S&P is about $300k): note the capital a strategy
+  needs. Prices come from the owner's private data vault and start in 2012.
+
 Index universes ("SP500": stocks without survivorship bias)
 -----------------------------------------------------------
 * Put an index name from config.UNIVERSES in ``universe`` (and meta.instruments)
@@ -174,7 +201,8 @@ class Context:
     entry_price: Mapping[str, float] = field(default_factory=dict)         # {ticker: adjusted price then}
     time: pd.Timestamp | None = None   # intraday: the decision time (US Eastern / New York; crypto UTC); else None
     is_close: bool = True              # intraday: True at the "close" decision; daily: always True
-    carry: Mapping[str, float] = field(default_factory=dict)  # forex: {pair: r(base) - r(quote) a year}; else {}
+    # forex: {pair: r(base) - r(quote) a year}; futures: {ticker: annual roll yield}; else {}
+    carry: Mapping[str, float] = field(default_factory=dict)
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
         """Rows of ``prices`` since ``ticker`` was entered (0 on entry; 0 if not held).

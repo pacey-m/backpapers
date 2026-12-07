@@ -10,6 +10,7 @@ General rules
 - Sharpe and Sortino are annualised (Ã—âˆš252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
 - **Crypto strategies** (every instrument a crypto pair such as `BTC-USD`) run on the 24/7 calendar: their series have one row per UTC day (weekends included, first day 2018-01-01), they are annualised with âˆš365 and compared with bitcoin buy and hold (`config.crypto.benchmark_id`). `backtest.calendar` / `backtest.periods_per_year` say which applies. Where all strategies share one date axis (`returns.json`, `correlation.json`, `factors`), crypto returns are compounded into NYSE sessions first (Saturday and Sunday count toward Monday).
 - **Forex strategies** (every instrument a currency pair such as `EUR_USD`) run on the 24/5 calendar: one row per weekday (holidays included, first day 2018-01-01), annualised with âˆš260 and compared with the dollar basket (`config.forex.benchmark_id`). Their returns include the daily rollover (interest-rate difference) minus the broker markup. They are put on NYSE sessions the same way as crypto (an NYSE holiday counts toward the next session).
+- **Futures strategies** (every instrument a futures ticker such as `ES=F`) run on the futures calendar: NYSE sessions, annualised with √252 and compared with `spy-buy-hold`. Prices are CME settlements of the contract held (rolled on open interest, back-adjusted); each roll costs twice the trading cost on the position. Their series sit on NYSE sessions directly. The data comes from the owner's private vault and is never written to this repo; only strategy results are.
 - **Index universes**: a strategy whose `instruments` contain `"SP500"` trades that index's point-in-time members. Its `current_weights` and ledger `weights` name individual stocks (Alpaca tickers such as `BRK.B`).
 - **In sample / out of sample** is split at the paper's publication: out of sample starts on 1 January of the year after `meta.paper.year` (`engine/metrics.py: publication_cutoff`). Benchmarks have no paper, so all of their data counts as out of sample. `OOS_START` is only the start of the reported backtest.
 
@@ -36,6 +37,10 @@ General rules
               "days_per_year": 260, "benchmark_id": "fx-dollar-basket",
               "currencies": ["USD", "EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "NOK", "SEK"],
               "rate_series": {"USD": "DFF", "EUR": "ECBDFR", "...": "..."}},   // FRED series of each currency's short rate
+    "futures": {"cost_bps": 3.0, "roll_cost": "2 x cost_bps on the position",   // futures: cost per unit traded; each roll pays it twice
+                "days_per_year": 252, "benchmark_id": "spy-buy-hold", "max_rank": 3,
+                "roll": "most open interest (previous session's) among the nearest 4 listed months, never back",
+                "markets": {"ES=F": "E-mini S&P 500", "...": "..."}},   // the 41 futures markets (ROOT=F; ROOT2=F = 2nd contract)
     "universes": {"SP500": {"name": "S&P 500", "data_start": "2016-01-04",   // index universes; prices start data_start
                             "members_today": 503, "stocks": 771}}            // null counts: not loaded this run
   },
@@ -52,7 +57,7 @@ General rules
       "asset_class": ["multi-asset"],
       "instruments": ["SPY", "EFA"],
       "rebalance": "M",                   // D, W, M, or I (intraday: decides at times of day on minute data)
-      "calendar": "nyse",                 // "nyse" (exchange-listed), "crypto" (24/7, every UTC day) or "forex" (24/5, every weekday); from meta.instruments
+      "calendar": "nyse",                 // "nyse" (exchange-listed), "crypto" (24/7, every UTC day), "forex" (24/5, every weekday) or "futures" (NYSE sessions); from meta.instruments
       "summary": "One sentence.",
       "paper": {"title": "...", "authors": ["..."], "year": 2012, "journal": "...", "url": "..."},  // null for benchmarks
       "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6,

@@ -147,7 +147,8 @@ def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | No
 def on_sessions(run: StrategyRun, sessions: pd.DatetimeIndex) -> pd.Series:
     """The run's net returns on NYSE ``sessions`` (crypto days compounded into them)."""
     r = run.result.returns
-    return metrics.to_sessions(r, sessions) if run.result.calendar != cal.NYSE else r.reindex(sessions)
+    same = run.result.calendar in (cal.NYSE, cal.FUTURES)    # futures sessions are NYSE sessions
+    return r.reindex(sessions) if same else metrics.to_sessions(r, sessions)
 
 
 # --------------------------------------------------------------------------- #
@@ -361,7 +362,8 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                                     run.result.periods_per_year if run.ok else config.TRADING_DAYS)
         factor_ret = None
         if run.ok:   # the factors are on NYSE sessions: put crypto days on them first
-            factor_ret = on_sessions(run, sessions).dropna() if run.result.calendar != cal.NYSE else run.result.returns
+            factor_ret = (run.result.returns if run.result.calendar in (cal.NYSE, cal.FUTURES)
+                          else on_sessions(run, sessions).dropna())
         stub = run.status == "not_replicable"
         detail = {
             "id": run.id,
@@ -434,6 +436,12 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                       "days_per_year": config.FOREX_DAYS_PER_YEAR, "benchmark_id": config.FOREX_BENCHMARK_ID,
                       "currencies": list(config.FOREX_CURRENCIES),
                       "rate_series": {c: s for c, (s, _) in config.FOREX_RATE_SERIES.items()}},
+            "futures": {"cost_bps": config.FUTURES_COST_BPS, "roll_cost": "2 x cost_bps on the position",
+                        "days_per_year": config.TRADING_DAYS, "benchmark_id": config.FUTURES_BENCHMARK_ID,
+                        "max_rank": config.FUTURES_MAX_RANK,
+                        "roll": (f"most open interest (previous session's) among the nearest "
+                                 f"{config.FUTURES_ROLL_CANDIDATES} listed months, never back"),
+                        "markets": {f"{r}=F": name for r, (name, _) in config.FUTURES_ROOTS.items()}},
             "universes": {name: {"name": u["name"], "data_start": config.UNIVERSE_DATA_START,
                                  "members_today": (int(market.universes[name].members.iloc[-1].sum())
                                                    if name in market.universes else None),

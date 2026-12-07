@@ -38,6 +38,12 @@ reference rates and carrying the rollover rates (``carry``, engine/forex.py).
 ``market.for_universe(universe)`` returns the one a strategy runs on. Yahoo's daily
 crypto bars are UTC days, so the close of day D is the price at 24:00 UTC.
 
+Futures ("ES=F", calendar.is_future) get a market on the futures calendar (NYSE
+sessions), ``market.futures``: continuous contracts from the private data vault
+(engine/futures.py), the roll yield as ``carry`` (a signal, not credited) and the
+roll dates as ``rolls`` (each costs 2 x cost_bps). They are never cached in
+``data/cache/``: the vault's files are read directly.
+
 Index universes
 ---------------
 An index name in a universe ("SP500", config.UNIVERSES) loads that index's
@@ -90,11 +96,16 @@ class MarketData:
         factors:  daily Fama-French factors (fractions) or None if unavailable.
         intraday: minute data for intraday strategies (engine.intraday.IntradayData)
                   or None when no intraday strategy needs it or it could not be loaded.
-        calendar: "nyse", "crypto" or "forex" (config.CALENDARS).
+        calendar: "nyse", "crypto", "forex" or "futures" (config.CALENDARS).
         crypto:   the crypto-calendar MarketData loaded alongside an NYSE one (or None).
         forex:    the forex-calendar MarketData loaded alongside an NYSE one (or None).
-        carry:    forex only: annual rollover rate r(base) - r(quote) per session and
-                  pair, known at that session's close (engine/forex.py); else None.
+        futures:  the futures-calendar MarketData loaded alongside an NYSE one (or None).
+        carry:    forex: annual rollover rate r(base) - r(quote) per session and pair,
+                  known at that session's close (engine/forex.py), credited to returns.
+                  futures: annual roll yield per ticker (engine/futures.py), a signal
+                  only (config.CALENDARS "credit_carry"). Else None.
+        rolls:    futures: True where a ticker rolls to its next contract at that
+                  session's close (charged 2 x cost_bps on the position); else None.
         universes: index universes loaded alongside an NYSE market ({"SP500": UniverseData}).
         members:  on a market made by for_universe for an index universe: True where a
                   ticker was an index member that session (columns = member tickers); else None.
@@ -109,11 +120,14 @@ class MarketData:
     calendar: str = "nyse"
     crypto: "MarketData | None" = None
     forex: "MarketData | None" = None
+    futures: "MarketData | None" = None
     carry: pd.DataFrame | None = None
+    rolls: pd.DataFrame | None = None
     universes: dict = field(default_factory=dict)
     members: pd.DataFrame | None = None
     universe_key: tuple | None = None
     carry_error: str | None = None   # forex: why the rollover rates are missing (fails data_coverage)
+    data_error: str | None = None    # futures: why the vault's data is missing (fails data_coverage)
     _derived: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -140,7 +154,7 @@ class MarketData:
             return self._index_market(names, plain, name)
         if name == self.calendar:
             return self
-        companion = {cal.CRYPTO: self.crypto, cal.FOREX: self.forex}.get(name)
+        companion = {cal.CRYPTO: self.crypto, cal.FOREX: self.forex, cal.FUTURES: self.futures}.get(name)
         if companion is not None:
             return companion
         raise MarketError(f"no {name} market data was loaded for {list(universe)}")
@@ -178,11 +192,13 @@ class MarketData:
 def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.DataFrame | None = None,
                 intraday=None, calendar: str = cal.NYSE, crypto: MarketData | None = None,
                 carry: pd.DataFrame | None = None, forex: MarketData | None = None,
-                universes: dict | None = None) -> MarketData:
+                universes: dict | None = None, rolls: pd.DataFrame | None = None,
+                futures: MarketData | None = None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
     ``prices`` must be indexed by sessions of ``calendar``. ``rf`` may be a scalar daily rate.
-    A forex market without ``carry`` gets zero carry (engine/forex.py: zero_carry).
+    A forex market without ``carry`` gets zero carry (engine/forex.py: zero_carry). A
+    futures market may have ``carry`` (roll yield, a signal) and ``rolls`` (roll dates).
     """
     prices = prices.sort_index()
     idx = pd.DatetimeIndex(prices.index)
@@ -196,11 +212,15 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
     if calendar == cal.FOREX and carry is None:
         from engine import forex as fx
         carry = fx.zero_carry(list(prices.columns), idx)
-    if carry is not None:
+    if carry is not None and calendar == cal.FOREX:
         carry = carry.reindex(idx).ffill().fillna(0.0)
+    elif carry is not None:    # futures roll yield: NaN where unknown (no next contract priced)
+        carry = carry.reindex(idx).ffill()
+    if rolls is not None:
+        rolls = rolls.reindex(idx).fillna(False).astype(bool)
     return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
-                      intraday=intraday, calendar=calendar, crypto=crypto, forex=forex, carry=carry,
-                      universes=dict(universes or {}))
+                      intraday=intraday, calendar=calendar, crypto=crypto, forex=forex, futures=futures,
+                      carry=carry, rolls=rolls, universes=dict(universes or {}))
 
 
 # --------------------------------------------------------------------------- #
@@ -354,16 +374,21 @@ def load_factors(refresh: bool = False) -> pd.DataFrame | None:
 # Everything at once
 # --------------------------------------------------------------------------- #
 def _price_frame(tickers: list[str], idx: pd.DatetimeIndex, provider: PriceProvider,
-                 refresh: bool) -> tuple[pd.DataFrame, list[str]]:
+                 refresh: bool, cache: bool = True) -> tuple[pd.DataFrame, list[str]]:
     """Closes for ``tickers`` aligned on ``idx`` (one calendar's sessions). Returns (prices, failed tickers).
 
     The rules of :func:`load_market` (gap filling, stale tickers, common end) apply.
+    ``cache=False`` calls the provider directly and stores nothing in data/cache/ (futures).
     """
     end = idx[-1]
     cols, last_dates, failed = {}, {}, []
     for t in sorted(set(tickers)):
         try:
-            s = load_close(t, end, provider, refresh)
+            if cache:
+                s = load_close(t, end, provider, refresh)
+            else:
+                s = provider(t, pd.Timestamp(config.DATA_START))
+                s = s[s.index <= end]
         except Exception as exc:
             log.warning("no price data for %s, leaving it out: %s", t, exc)
             failed.append(t)
@@ -394,7 +419,10 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     completed UTC day), returned as ``.crypto`` (None if there are none); currency
     pairs (calendar.is_forex) into one on the forex calendar (weekdays), ``.forex``,
     priced from the ECB with FRED rollover rates (with a test ``provider``: that
-    provider and zero carry).
+    provider and zero carry); futures (calendar.is_future) into one on the futures
+    calendar, ``.futures``, from the private data vault (engine/futures.py; with a
+    test ``provider``: that provider, no carry and no rolls). If the vault is not on
+    this machine, ``data_error`` says so and the futures strategies fail data_coverage.
 
     Index names (config.UNIVERSES, e.g. "SP500") load the index's members and prices
     into ``.universes`` with ``universe_loader`` (default engine/universe.py: load,
@@ -422,7 +450,7 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     use it fail (data_coverage: "no price data was downloaded"). Only the
     risk-free ticker, or every ticker failing, raises.
     """
-    groups: dict[str, list[str]] = {cal.NYSE: [], cal.CRYPTO: [], cal.FOREX: []}
+    groups: dict[str, list[str]] = {cal.NYSE: [], cal.CRYPTO: [], cal.FOREX: [], cal.FUTURES: []}
     index_names: set[str] = set()
     for t in sorted(set(tickers) | set(intraday_tickers or [])):
         if uni.is_universe(t):
@@ -433,41 +461,55 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     factors = load_factors(refresh) if with_factors else None
     markets: dict[str, MarketData] = {}
     failed_all: list[str] = []
-    for name in (cal.NYSE, cal.CRYPTO, cal.FOREX):
+    for name in (cal.NYSE, cal.CRYPTO, cal.FOREX, cal.FUTURES):
         if name != cal.NYSE and not groups[name]:
             continue
         end = cal.last_completed_session(now_utc, name)
         idx = cal.sessions(config.DATA_START, end, name)
-        prov = provider
+        prov, cache, data_error = provider, True, None
         if name == cal.FOREX and real:
             from engine import forex as fx
             prov = fx.ecb_close
-        prices, failed = _price_frame(groups[name], idx, prov, refresh)
-        failed_all += failed
+        if name == cal.FUTURES and real:
+            from engine import futures as fut
+            prov, cache = fut.vault_close, False
+            if not fut.available():
+                data_error = (f"futures data not found in {fut.data_dir()}: futures prices come from the owner's "
+                              "private data vault (repo backpapers-data); set BACKPAPERS_FUTURES_DIR to its "
+                              "data/futures folder")
+                log.warning("%s", data_error)
+        prices, failed = _price_frame(groups[name], idx, prov, refresh, cache)
+        if data_error is None:   # without the vault, only the futures strategies fail (data_coverage)
+            failed_all += failed
         periods = int(config.CALENDARS[name]["periods_per_year"])
         rf = load_risk_free(prices.index, provider, refresh, periods)
-        carry, carry_error = None, None
+        carry, carry_error, rolls = None, None, None
         if name == cal.FOREX and real and prices.shape[1]:
             try:
                 carry = fx.carry_frame(list(prices.columns), prices.index, refresh=refresh)
             except Exception as exc:   # forex strategies then fail data_coverage
                 log.warning("forex interest rates unavailable: %s", exc)
                 carry_error = f"interest rates for the rollover could not be loaded: {exc}"
+        if name == cal.FUTURES and real and prices.shape[1]:
+            carry = fut.carry_frame(list(prices.columns), prices.index)
+            rolls = fut.roll_frame(list(prices.columns), prices.index)
         intraday = None
         wanted = [t for t in (intraday_tickers or []) if not uni.is_universe(t) and cal.calendar_of_ticker(t) == name]
-        if wanted:
+        if wanted and name != cal.FUTURES:   # futures have daily settlements only
             from engine import intraday as intra   # only intraday strategies need it
             try:
                 intraday = intra.load(sorted(set(wanted)), prices.index[-1], calendar=name)
             except Exception as exc:
                 log.warning("intraday data unavailable (%s): %s", name, exc)
-        markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry)
+        markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry, rolls=rolls)
         markets[name].carry_error = carry_error
+        markets[name].data_error = data_error
     if failed_all and all(m.prices.shape[1] == 0 for m in markets.values()) and not index_names:
         raise RuntimeError(f"no price data could be loaded for any ticker ({', '.join(failed_all)})")
     nyse = markets[cal.NYSE]
     nyse.crypto = markets.get(cal.CRYPTO)
     nyse.forex = markets.get(cal.FOREX)
+    nyse.futures = markets.get(cal.FUTURES)
     loader = universe_loader or (uni.load if real else None)
     for n in sorted(index_names):
         if loader is None:

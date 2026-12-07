@@ -1,6 +1,6 @@
 """Trading calendars: sessions, completed-session cutoff and Context flags.
 
-Three calendars (config.CALENDARS):
+Four calendars (config.CALENDARS):
 
 * ``"nyse"``: NYSE trading days, from ``pandas_market_calendars`` (works offline).
   Used for everything listed on a US exchange (and index universes such as "SP500").
@@ -12,6 +12,10 @@ Three calendars (config.CALENDARS):
   session's price is the ECB reference rate (about 14:15 Frankfurt time), complete
   once the ECB has published it (config.ECB_PUBLISHED, Frankfurt time). Intraday
   forex sessions run from 17:00 to 17:00 New York time (engine/dukascopy.py).
+* ``"futures"``: the NYSE sessions, for strategies whose tickers are all futures
+  such as ``"ES=F"`` (:func:`is_future`). CME's holidays match NYSE's; a session
+  without a settlement (rare) repeats the previous price. Futures have their own
+  calendar for their settings (costs, no borrow rate) and data (the private vault).
 
 Key ideas
 ---------
@@ -38,7 +42,7 @@ import pandas_market_calendars as mcal
 from engine import config
 from engine.interface import Context
 
-NYSE, CRYPTO, FOREX = "nyse", "crypto", "forex"
+NYSE, CRYPTO, FOREX, FUTURES = "nyse", "crypto", "forex", "futures"
 _FOREX_RE = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
 
 
@@ -61,16 +65,30 @@ def is_forex(ticker: str) -> bool:
     return isinstance(ticker, str) and bool(_FOREX_RE.match(ticker))
 
 
+def is_future(ticker: str) -> bool:
+    """True for a futures ticker written like Yahoo's continuous ones: ``"ES=F"``, ``"ES2=F"``.
+
+    Only the form is checked here; engine/futures.py says which markets have data
+    (config.FUTURES_ROOTS).
+    """
+    suffix = config.FUTURES_SUFFIX
+    return isinstance(ticker, str) and ticker.endswith(suffix) and len(ticker) > len(suffix)
+
+
 def calendar_of_ticker(ticker: str) -> str:
-    """The calendar one ticker trades on ("crypto", "forex" or "nyse")."""
-    return CRYPTO if is_crypto(ticker) else FOREX if is_forex(ticker) else NYSE
+    """The calendar one ticker trades on ("crypto", "forex", "futures" or "nyse")."""
+    if is_crypto(ticker):
+        return CRYPTO
+    if is_forex(ticker):
+        return FOREX
+    return FUTURES if is_future(ticker) else NYSE
 
 
-_CAL_WORDS = {NYSE: "exchange-listed tickers", CRYPTO: "crypto pairs", FOREX: "currency pairs"}
+_CAL_WORDS = {NYSE: "exchange-listed tickers", CRYPTO: "crypto pairs", FOREX: "currency pairs", FUTURES: "futures"}
 
 
 def calendar_of(tickers) -> str:
-    """The calendar every ticker shares: "crypto", "forex" or "nyse" (also for an empty list).
+    """The calendar every ticker shares: "crypto", "forex", "futures" or "nyse" ("nyse" for an empty list).
 
     Raises ValueError for a universe that mixes calendars (a strategy runs on one).
     """
@@ -81,7 +99,7 @@ def calendar_of(tickers) -> str:
         return next(iter(groups), NYSE)
     parts = " with ".join(f"{_CAL_WORDS[k]} {v}" for k, v in groups.items())
     raise ValueError(f"universe mixes {parts}; a strategy runs on one calendar "
-                     "(NYSE, 24/7 crypto or 24/5 forex)")
+                     "(NYSE, 24/7 crypto, 24/5 forex or futures)")
 
 
 def schedule(start, end) -> pd.DataFrame:
@@ -117,6 +135,8 @@ def last_completed_session(now_utc: pd.Timestamp | None = None, calendar: str = 
     ``now_utc`` defaults to the current time. A naive timestamp is treated as UTC.
     A crypto day D closes at 24:00 UTC (00:00 of D + 1). A forex weekday closes when
     the ECB publishes its reference rates (config.ECB_PUBLISHED, Frankfurt time).
+    Futures sessions are NYSE sessions and close with them (their settlement data
+    arrives later, through the data vault; engine/data.py waits for it).
     """
     now = _utc_now(now_utc)
     settle = pd.Timedelta(minutes=config.SESSION_SETTLE_MINUTES)

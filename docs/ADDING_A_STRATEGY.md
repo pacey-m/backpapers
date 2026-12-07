@@ -150,6 +150,27 @@ class Strategy(BaseStrategy):              # long the higher-rate currency of a 
         return {"AUD_USD": 1.0 if ctx.carry.get("AUD_USD", 0.0) > 0 else -1.0}
 ```
 
+### Futures strategies
+
+A strategy whose tickers are all futures, written like Yahoo's continuous tickers (`ES=F`, `CL=F`, `ZN=F`, ...), runs on the **futures calendar**: NYSE sessions with futures settings. The markets are the 41 in `config.FUTURES_ROOTS` (equity indices, Treasuries and SOFR, energy, metals, grains, livestock, the CME softs look-alikes and currencies). Prices come from the owner's **private data vault** (repo `backpapers-data`, folder `config.FUTURES_DATA_DIR`): CME's daily settlement prices from Databento, from 2012. Without that folder (`BACKPAPERS_FUTURES_DIR`), futures strategies fail `data_coverage`.
+- `"ES=F"` holds the front contract, `"ES2=F"` the next one, `"ES3=F"` the one after (`engine/futures.py`). The front is the contract with the most open interest among the nearest four listed months, using the open interest published for the previous session (no look-ahead), and it never rolls back.
+- `prices` are back-adjusted: every daily return is the return of the contract actually held, and the last price is a real settlement price. Earlier levels are scaled, and a new roll rescales them, so use returns, ratios and moving averages, not fixed levels. Never compare `ES=F` with `ES2=F` price levels; use `ctx.carry`.
+- `ctx.carry[ticker]` is the annualised roll yield of the contract held against the next listed month (+ = backwardation). It is a signal only: the prices already include it. Missing when unknown.
+- Weights are notional exposure. Positions need no cash and pay no borrow rate (futures returns are excess returns), so gross exposure is the leverage.
+- Trades cost `config.FUTURES_COST_BPS` (3 bps), and every roll pays it twice on the position (sell the old contract, buy the new one). Daily only (`D`, `W`, `M`). The benchmark is `spy-buy-hold` (same sessions).
+- Contracts are large: note the capital needed in the deviations.
+
+```python
+class Strategy(BaseStrategy):              # long gold when its 12-month return is positive, else short
+    universe = ["GC=F"]
+    rebalance = "M"
+    lookback = 253
+
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        past = prices["GC=F"].iloc[-1] / prices["GC=F"].iloc[0] - 1.0
+        return {"GC=F": 1.0 if past > 0 else -1.0}
+```
+
 ### Stock strategies on the S&P 500 (no survivorship bias)
 
 To pick stocks, put the index name in the universe instead of tickers: `universe = ["SP500"]` (and `"instruments": ["SP500"]`), optionally with tickers outside the index such as `["SP500", "SPY"]`.
@@ -179,7 +200,7 @@ Intraday strategies (`"I"`) do not start late; their minute data must cover 2018
 | `forbidden_calls` | No `open`, `eval`, `exec`, `compile`, `__import__`, `input`, `getattr`/`setattr`, `print` or `globals`. No `os`, `sys`, `subprocess`, `requests`, `socket`, or introspection modules (`inspect`, `gc`, `types`, `traceback`, `weakref`, `operator`). No `np.random`, `pd.read_*`, `.to_csv`/`.to_string`/`dump`-style I/O, no `.now()`/`.today()`/`.utcnow()` and no `"now"`/`"today"` strings, no `pd.eval`/`.eval`/`.query`/`.format`, no frame, generator or traceback attributes (`f_back`, `gi_frame`, `tb_frame`, ...), no dunder attributes other than `__init__`, and no `global`. The same rules apply to names pulled in with `from numpy/pandas import ...`; `import *` is rejected |
 | `interface` | `class Strategy(BaseStrategy)`; `universe` is a non-empty list of unique strings on one calendar (all crypto pairs, all supported currency pairs, or exchange-listed tickers with at most one index name, daily only); `rebalance` is D/W/M/I and equals meta; `lookback` is a positive int; intraday settings are valid for the calendar |
 | `universe_matches_instruments` | `set(universe) == set(meta.instruments)` |
-| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. A ticker that launched too late for 2018 moves the start later (see "Late start"); it fails here only if fewer than `MIN_BACKTEST_YEARS` (3) years would remain. Forex: the rollover rates loaded. Index universe: loaded, lookback within its price history, and at least 97% of members priced on every session |
+| `data_coverage` | Every ticker has prices from the first warm-up row onward, with no gaps. A ticker that launched too late for 2018 moves the start later (see "Late start"); it fails here only if fewer than `MIN_BACKTEST_YEARS` (3) years would remain. Forex: the rollover rates loaded. Futures: the data vault found. Index universe: loaded, lookback within its price history, and at least 97% of members priced on every session |
 | `weights_sane` | On 24 real decision dates: a dict of finite floats, keys in `universe`, gross ≤ `MAX_GROSS_LEVERAGE` (2.0) |
 | `deterministic` | Repeated calls with the same input return the same weights. No counters and no randomness |
 | `no_input_mutation` | `prices` is unchanged after the call |

@@ -11,7 +11,7 @@ The code must implement `meta.rules` **exactly**: a reviewer will check it again
 # What the engine guarantees
 
 - `prices` holds adjusted closes for `universe` only, one column per ticker, rows ending at and including the decision date, at most `lookback` rows. It is a copy. (With an index universe, the columns are that day's members; see below.)
-- `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`, plus the positions held at the decision date's close: `ctx.holdings` ({ticker: weight}, held tickers only), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`. Forex strategies also get `ctx.carry`.
+- `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`, plus the positions held at the decision date's close: `ctx.holdings` ({ticker: weight}, held tickers only), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`. Forex and futures strategies also get `ctx.carry`.
 - Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash, which earns nothing; negative cash (leverage) pays a borrow rate. Gross exposure (sum of absolute weights, kept positions included) must be at most {{MAX_GROSS}}.
 - Returning `None` means "no change": nothing is traded. A ticker whose value is `None` keeps its current position untouched.
 - Orders execute at the next session's close. Holdings drift between rebalances.
@@ -42,6 +42,10 @@ Read the "Crypto" part of the contract above. In short: every UTC calendar day i
 # Forex strategies (`meta.instruments` are pairs such as "EUR_USD")
 
 Read the "Forex" part of the contract above. In short: every weekday is a session, `lookback` counts weekdays, `ctx.is_week_end` is Friday and anything annualised uses 260. A pair's price is QUOTE per BASE; a positive weight is long the base currency against the quote. To hold a currency X against the dollar, use +w on X_USD when the dollar is the quote (EUR_USD, GBP_USD, AUD_USD, NZD_USD) and -w on USD_X when it is the base (USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK). Interest rates come as `ctx.carry[pair]` = r(base) - r(quote), a yearly fraction known on the decision date; a currency's rate relative to the dollar is `ctx.carry["X_USD"]` or `-ctx.carry["USD_X"]`. Prices are spot rates, so a momentum or trend signal on `prices` ignores carry unless the rules say to add it. If `ctx.carry` lacks a pair the rules need, hold nothing. Intraday forex decides at New York clock times (`"HH:MM"`, any minute except 17:00, which is `"close"`).
+
+# Futures strategies (`meta.instruments` are futures such as "ES=F")
+
+Read the "Futures" part of the contract above. In short: NYSE sessions (annualise with 252), daily rebalancing only. "ES=F" holds the front contract, "ES2=F" the next one, "ES3=F" the one after. `prices` are back-adjusted CME settlement prices: every return is a real return of the contract held and there is no jump at a roll, but price levels before the last roll are scaled, so compute signals from returns, ratios and moving averages, never from fixed price levels or from differences between two tickers' price levels. Weights are notional exposure; positions need no cash. `ctx.carry[ticker]` is the annualised roll yield (front vs next contract, + = backwardation), known on the decision date and missing when unknown: for a carry rule, skip markets without it. Never compare `prices["ES=F"]` with `prices["ES2=F"]` to measure the term structure (their back-adjustments differ): use `ctx.carry`.
 
 # Index universes (`meta.instruments` contains "SP500")
 

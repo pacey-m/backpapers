@@ -1,4 +1,5 @@
 """Global engine settings. Change these here, never inside individual strategies."""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -209,18 +210,77 @@ UNIVERSE_EXIT_SESSIONS = 30
 # data_coverage fails if fewer index members than this have a price on some session.
 UNIVERSE_MIN_COVERAGE = 0.97
 
+# ---------------------------------------------------------------------------
+# Futures (engine/futures.py). A strategy whose tickers are all futures, written like
+# Yahoo's continuous tickers ("ES=F": the E-mini S&P 500's front contract; "ES2=F": the
+# contract after it), runs on the futures calendar: NYSE sessions with futures settings.
+# Prices are CME's daily settlement prices from Databento (bought 2026-12-07), kept in the
+# owner's PRIVATE data vault (the backpapers-data repo), never in this repo: the engine
+# reads them from FUTURES_DATA_DIR. Without that folder futures strategies cannot run.
+# ---------------------------------------------------------------------------
+FUTURES_SUFFIX = "=F"
+# Root symbol -> (name, sector): the 41 CME Globex markets whose history was bought.
+FUTURES_ROOTS: dict[str, tuple[str, str]] = {
+    "ES": ("E-mini S&P 500", "equity"), "NQ": ("E-mini Nasdaq-100", "equity"),
+    "RTY": ("E-mini Russell 2000", "equity"), "YM": ("E-mini Dow", "equity"),
+    "ZT": ("2-year T-note", "rates"), "ZF": ("5-year T-note", "rates"), "ZN": ("10-year T-note", "rates"),
+    "ZB": ("30-year T-bond", "rates"), "UB": ("Ultra T-bond", "rates"), "SR3": ("3-month SOFR", "rates"),
+    "CL": ("WTI crude oil", "energy"), "BZ": ("Brent crude oil", "energy"),
+    "NG": ("Henry Hub natural gas", "energy"), "RB": ("RBOB gasoline", "energy"),
+    "HO": ("NY Harbor ULSD (heating oil)", "energy"),
+    "GC": ("Gold", "metals"), "SI": ("Silver", "metals"), "HG": ("Copper", "metals"),
+    "PL": ("Platinum", "metals"), "PA": ("Palladium", "metals"),
+    "ZC": ("Corn", "grains"), "ZS": ("Soybeans", "grains"), "ZW": ("Chicago SRW wheat", "grains"),
+    "KE": ("KC HRW wheat", "grains"), "ZM": ("Soybean meal", "grains"), "ZL": ("Soybean oil", "grains"),
+    "LE": ("Live cattle", "livestock"), "HE": ("Lean hogs", "livestock"), "GF": ("Feeder cattle", "livestock"),
+    "KT": ("Coffee (CME look-alike)", "softs"), "YO": ("Sugar No. 11 (CME look-alike)", "softs"),
+    "CJ": ("Cocoa (CME look-alike)", "softs"), "TT": ("Cotton (CME look-alike)", "softs"),
+    "6E": ("Euro", "currencies"), "6J": ("Japanese yen", "currencies"), "6B": ("British pound", "currencies"),
+    "6A": ("Australian dollar", "currencies"), "6C": ("Canadian dollar", "currencies"),
+    "6S": ("Swiss franc", "currencies"), "6M": ("Mexican peso", "currencies"),
+    "6N": ("New Zealand dollar", "currencies"),
+}
+# "ES=F" is contract 1 (the front), "ES2=F" contract 2, up to this many.
+FUTURES_MAX_RANK = 3
+# Contract 1 is the one with the most open interest among this many nearest listed months
+# (so short-rate futures, whose open interest peaks a year or more out, stay near the front).
+FUTURES_ROLL_CANDIDATES = 4
+# Where the vault's futures files are (data/futures in the backpapers-data repo). The
+# environment variable wins (GitHub Actions checks the vault out inside the workspace);
+# by default the vault folder next to this repo.
+FUTURES_DATA_DIR = Path(os.environ.get("BACKPAPERS_FUTURES_DIR")
+                        or ROOT.parent / "backpapers-data" / "data" / "futures")
+# Half the bid-ask spread plus commission and slippage of a small account, per unit traded
+# (one way). Liquid markets cost less (E-mini S&P under 1 bp), grains, livestock and the
+# thin CME softs look-alikes more. Rolling to the next contract trades twice (sell the old
+# one, buy the new one), so a roll costs 2 x this on the position (engine/backtest.py).
+FUTURES_COST_BPS = 3.0
+# A futures position needs no cash (only margin, which stays in the account and earns
+# nothing, like all idle cash here), so futures returns are excess returns, weights are
+# notional exposure and leverage or shorts pay no borrow rate. Compared with the S&P 500
+# (same sessions).
+FUTURES_BENCHMARK_ID = BENCHMARK_ID
+
 # Per-calendar settings. "nyse" is everything listed on a US exchange (stocks, ETFs,
-# indices, Yahoo FX rates used as signals); "crypto" and "forex" are the calendars above.
-# financing_spread_bps is paid on gross exposure (forex rollover markup).
+# indices, Yahoo FX rates used as signals); "crypto", "forex" and "futures" are the
+# calendars above. financing_spread_bps is paid on gross exposure (forex rollover markup).
+# credit_carry: the market's carry (forex rollover) is credited to returns each session;
+# futures carry (roll yield) is already in the futures prices, so it is a signal only.
+# roll_cost: rolling a futures position to the next contract pays 2 x cost_bps on it.
 CALENDARS = {
     "nyse": {"periods_per_year": TRADING_DAYS, "cost_bps": DEFAULT_COST_BPS,
              "borrow_spread_bps": BORROW_SPREAD_BPS, "short_borrow_bps": 0.0, "financing_spread_bps": 0.0,
-             "benchmark_id": BENCHMARK_ID},
+             "benchmark_id": BENCHMARK_ID, "credit_carry": False, "roll_cost": False},
     "crypto": {"periods_per_year": CRYPTO_DAYS_PER_YEAR, "cost_bps": CRYPTO_COST_BPS,
                "borrow_spread_bps": CRYPTO_BORROW_SPREAD_BPS, "short_borrow_bps": CRYPTO_BORROW_SPREAD_BPS,
-               "financing_spread_bps": 0.0, "benchmark_id": CRYPTO_BENCHMARK_ID},
+               "financing_spread_bps": 0.0, "benchmark_id": CRYPTO_BENCHMARK_ID,
+               "credit_carry": False, "roll_cost": False},
     # Forex positions are financed by the rollover, so leverage and shorts pay no borrow rate.
     "forex": {"periods_per_year": FOREX_DAYS_PER_YEAR, "cost_bps": FOREX_COST_BPS,
               "borrow_spread_bps": 0.0, "short_borrow_bps": 0.0,
-              "financing_spread_bps": FOREX_FINANCING_SPREAD_BPS, "benchmark_id": FOREX_BENCHMARK_ID},
+              "financing_spread_bps": FOREX_FINANCING_SPREAD_BPS, "benchmark_id": FOREX_BENCHMARK_ID,
+              "credit_carry": True, "roll_cost": False},
+    "futures": {"periods_per_year": TRADING_DAYS, "cost_bps": FUTURES_COST_BPS,
+                "borrow_spread_bps": 0.0, "short_borrow_bps": 0.0, "financing_spread_bps": 0.0,
+                "benchmark_id": FUTURES_BENCHMARK_ID, "credit_carry": False, "roll_cost": True},
 }

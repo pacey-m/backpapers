@@ -22,18 +22,24 @@ Daily accounting on session d (holdings h are weights of NAV at the previous clo
                 + sum(h_i * carry_i,d-1) / P - financing / P * sum(|h_i|)
     h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
     net_d     = gross_d - cost_d                       (cost_d from step 2, if a trade executes at d's close)
-with the calendar's settings (config.CALENDARS): P = sessions a year (252 NYSE, 365
-crypto, 260 forex), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS, in
-bps; 0 for forex), short_borrow (0 on NYSE; on crypto, shorts pay the crypto borrow
-rate too) and financing (forex: the broker's rollover markup, on gross exposure).
-carry_i,d-1 is the forex rollover rate r(base) - r(quote) known at the previous close
-(engine/forex.py; zero elsewhere).
+with the calendar's settings (config.CALENDARS): P = sessions a year (252 NYSE and
+futures, 365 crypto, 260 forex), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS,
+in bps; 0 for forex and futures), short_borrow (0 on NYSE; on crypto, shorts pay the
+crypto borrow rate too) and financing (forex: the broker's rollover markup, on gross
+exposure). carry_i,d-1 is the forex rollover rate r(base) - r(quote) known at the
+previous close (engine/forex.py; zero elsewhere: futures carry is a signal only).
+
+Futures rolls: when a futures ticker's continuous series moves to its next contract
+at the close of d (market.rolls, engine/futures.py), cost_d also includes
+``cost_bps / 1e4 * 2 * |h_i|`` on the position held after that close (the old
+contract is sold and the new one bought), and the trade counts in turnover.
 
 Calendars
 ---------
 A strategy runs on the calendar of its universe (calendar.calendar_of): NYSE
-sessions, every UTC day for crypto pairs, or every weekday for currency pairs
-(``market.for_universe``). A "session" below is a row of that calendar.
+sessions, every UTC day for crypto pairs, every weekday for currency pairs, or
+NYSE sessions with futures settings for futures (``market.for_universe``). A
+"session" below is a row of that calendar.
 
 Index universes
 ---------------
@@ -257,11 +263,13 @@ def universe_rows(market: MarketData, universe: list[str], columns: list[str]):
 
 
 def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> Context:
-    """Calendar flags for ``date`` plus, on forex, the carry of ``tickers`` known at that close."""
+    """Calendar flags for ``date`` plus the carry of ``tickers`` known at that close
+    (forex: rollover rate; futures: roll yield, left out where unknown)."""
     ctx = cal.context_at(market.cal, date)
     if market.carry is not None:
         row = market.carry.loc[pd.Timestamp(date)]
-        ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in tickers if t in row.index})
+        ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in tickers
+                                              if t in row.index and pd.notna(row[t])})
     return ctx
 
 
@@ -373,7 +381,9 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     short_rate = market.spec["short_borrow_bps"] / 1e4 / per
     financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
     carry = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
-             if market.carry is not None else None)
+             if market.carry is not None and market.spec.get("credit_carry", False) else None)
+    rolls = (market.rolls.reindex(index=index, columns=columns).fillna(False).to_numpy(bool)
+             if market.rolls is not None and market.spec.get("roll_cost", False) else None)
     dyn = (np.isin(np.asarray(columns, dtype=object), np.asarray(list(market.members.columns), dtype=object))
            if market.members is not None else np.zeros(m, dtype=bool))
     rows_at = universe_rows(market, universe, columns) if strategy is not None else None
@@ -419,6 +429,11 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 new, old = np.sign(target), np.sign(h)
                 entry = np.where(new == 0, -1, np.where(new != old, i, entry))
                 h = target.copy()
+            if rolls is not None and rolls[i].any():
+                # futures roll at this close: sell the old contract and buy the next one
+                rolled = 2.0 * float(np.abs(h[rolls[i]]).sum())
+                out.trade[i] += rolled
+                out.cost[i] += cost_bps / 1e4 * rolled
             out.gross[i], out.holdings[i] = g, h
         # 3) decide at today's close
         if i in decide:
