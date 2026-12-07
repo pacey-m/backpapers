@@ -1,0 +1,83 @@
+{
+  "id": "trended-momentum-cai-2026",
+  "name": "Trended Momentum: Momentum Among Stocks with Clear Price Trends",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500. The strategy holds a long-short portfolio of individual stocks.",
+  "rebalance": "M",
+  "summary": "Buy past 11-month winners and short past losers, but only among stocks whose price path over the formation window followed a smooth linear trend (high R² of price on time), holding each monthly cohort for six months.",
+  "rationale": "Investors judge past performance partly by how it looks on a chart. A stock that reached its gain along a smooth, steady path is easier to read as 'trending' than one that got there through jagged swings, so it draws more trend-chasing flow and its move tends to continue. Momentum built on noisy paths attracts less follow-on trading and is more prone to short-term reversal.\n\nIn the paper's US sample, momentum profits rise steadily with trend clarity. Momentum is close to zero among the least clear trends and roughly double the unconditional figure among the clearest trends. The clear-trend portfolio also loses less in momentum crashes.",
+  "rules": [
+    "Decisions are taken on the last session of each month (formation date t). Universe: the S&P 500 members on that date that have a price on every one of the last 253 sessions up to t, with at least 200 non-missing prices in the formation window described next.",
+    "Formation window: the 11 months ending one month before t. Use month-end closes. Let P_a be the close on the last session of the month 12 months before t, and P_b the close on the last session of the month 1 month before t. Month t itself (the most recent month) is skipped.",
+    "PRET = P_b / P_a - 1 (cumulative 11-month return, skipping the latest month).",
+    "Trend clarity TC = R² of an OLS regression of the daily adjusted close on a time index 0,1,2,... over all sessions strictly after the P_a date up to and including the P_b date. Require at least 200 valid daily prices, otherwise exclude the stock.",
+    "Sequential double sort: rank eligible stocks into PRET quintiles. Within each PRET quintile, rank stocks into TC quintiles.",
+    "Cohort formed at t: long, equal-weighted, the stocks in the top PRET quintile AND top TC quintile within it (clear-trend winners), with weights summing to +1. Short, equal-weighted, the stocks in the bottom PRET quintile AND top TC quintile within it (clear-trend losers), with weights summing to -1.",
+    "Holding: each cohort is held for 6 months (Jegadeesh-Titman overlapping portfolios). At each month-end the target portfolio is the average of the weights of the 6 most recent cohorts (formed at t, t-1, ..., t-5), each scaled by 1/6. Sum of absolute weights is therefore at most 2, and weights are reset to these targets each month-end (no drift).",
+    "Older cohorts are re-formed at each decision from the price window, using only data up to their own formation month-end and only the stocks currently available in the data. If fewer than 6 cohorts can be formed (start of history), average over those available, each still scaled by 1/6, and leave the remainder in cash.",
+    "No market hedge; unused capital is cash earning nothing."
+  ],
+  "paper": {
+    "title": "Trended Momentum",
+    "authors": [
+      "Charlie Xiaowu Cai",
+      "Lin Peng",
+      "Kevin Keasey"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103275",
+    "url": "https://doi.org/10.1017/s0022109026103275",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1926,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Universe is point-in-time S&P 500 members instead of all CRSP NYSE/AMEX/Nasdaq common stocks; the paper finds the effect stronger in small stocks, so large-cap results may be weaker.",
+      "About 20 stocks per leg per cohort instead of hundreds, because a 5x5 sort on ~500 stocks gives small cells.",
+      "Older cohorts are rebuilt from the current decision's price window, so stocks that left the index since a cohort was formed drop out of it early.",
+      "Equal-weighted legs (paper's Panel A); the value-weighted variant is not implemented because market caps are unavailable.",
+      "Weights reset monthly to equal weights within each cohort instead of buy-and-hold drift within the 6-month holding period.",
+      "Trading costs of 5 bps per unit traded are applied; the paper reports gross returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members (about 260 sessions of history per decision, plus 5 extra months to rebuild older cohorts)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum",
+    "trend clarity",
+    "R-squared",
+    "path dependence",
+    "cross-sectional",
+    "long-short",
+    "behavioral"
+  ]
+}

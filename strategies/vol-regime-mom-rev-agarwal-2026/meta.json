@@ -1,0 +1,80 @@
+{
+  "id": "vol-regime-mom-rev-agarwal-2026",
+  "name": "Volatility-Regime Switch Between Momentum and Short-Term Reversal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short as a proxy for the paper's Nifty 50 stocks. SPY is used only to measure the market volatility state and is never traded.",
+  "rebalance": "W",
+  "summary": "Each week, hold a long-short 12-1 month momentum portfolio of large-cap stocks when market volatility is low, and a long-short 1-week reversal portfolio when it is high.",
+  "rationale": "Cross-sectional momentum tends to do well in calm, trending markets and to crash in turbulent ones, when past losers rebound sharply. Short-term reversal is a reward for supplying liquidity, and that reward is largest when markets are volatile and liquidity is scarce. Switching between the two by volatility state should keep momentum's calm-period gains while avoiding its high-volatility crashes.\n\nThe paper finds that the Sharpe ratio gap between momentum and reversal differs significantly between high- and low-volatility states in Indian large caps from 2010 to 2019. The effect keeps the same sign but is not significant from 2020 to 2025, so the evidence is suggestive rather than firm.",
+  "rules": [
+    "Universe: on each weekly decision date (last session of the week), the S&P 500 members on that date that have a valid close today and 253 sessions ago, and no missing closes over the last 6 sessions.",
+    "Volatility state: compute SPY daily close-to-close returns and the 21-session realised volatility (standard deviation of the last 21 daily returns) on each session. The state is 'high' if today's 21-session volatility is above the median of that series over the last 252 sessions, today included. Otherwise it is 'low'. Only data up to the decision date is used.",
+    "Low-volatility state (momentum): for each stock, compute the return from the close 252 sessions ago to the close 21 sessions ago (12-1 month momentum). Rank the stocks, go long the top decile and short the bottom decile.",
+    "High-volatility state (reversal): for each stock, compute the return over the last 5 sessions (close 5 sessions ago to today's close). Go long the bottom decile (biggest losers) and short the top decile (biggest winners).",
+    "Weights: the long leg is equally weighted to a total of +50% of NAV and the short leg is equally weighted to a total of -50% of NAV, for a gross exposure of 100%. SPY always has weight 0. The remaining cash earns nothing.",
+    "The whole book is rebuilt every week. Stocks that leave the index are dropped at the next rebalance."
+  ],
+  "paper": {
+    "title": "Momentum vs Mean-Reversion Across Volatility Regimes: Evidence from Nifty 50 Stocks, 2010-2025",
+    "authors": [
+      "Yashvasin Agarwal"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7704338",
+    "url": "https://doi.org/10.2139/ssrn.7704338",
+    "ssrn_id": "7704338",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Uses point-in-time S&P 500 members instead of Nifty 50 stocks (Indian data is not available), and SPY volatility instead of the Nifty index volatility.",
+      "The paper compares the two strategies by volatility state and does not necessarily trade a switching rule; we turn its finding into a switch: momentum in low volatility, reversal in high volatility.",
+      "The volatility state definition is our assumption: 21-session realised volatility above its trailing 252-session median.",
+      "Decile long-short portfolios with equal weights and 50%/50% gross are assumed. With 50 stocks the paper likely used wider buckets.",
+      "Both legs are rebalanced weekly. Momentum in the paper may be rebalanced monthly.",
+      "Costs are the engine's 5 bps per unit traded, not the paper's 20 bps for Indian markets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum",
+    "short-term reversal",
+    "volatility regime",
+    "regime switching",
+    "long-short",
+    "cross-sectional"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "mffdfa-lstm-commodity-nasser-2026",
+  "name": "MFFDFA-Augmented Attention LSTM for Daily Commodity Direction",
+  "status": "not_replicable",
+  "status_reason": "The signal needs an attention-augmented LSTM neural network trained on several years of data. The engine cannot train or run such a model with numpy/pandas inside its roughly 700-session window. The paper also uses Pakistan Mercantile Exchange contract prices, which are not available from free daily data.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [],
+  "instrument_description": "Continuous most-liquid-contract daily close series for USD gold, crude oil and platinum contracts traded on the Pakistan Mercantile Exchange (PMEX).",
+  "rebalance": "D",
+  "summary": "Go long or short each commodity for one day according to the sign of a next-day return forecast from an attention LSTM fed with price features and rolling multifractal (MFFDFA) scaling descriptors.",
+  "rationale": "Commodity returns show multifractal scaling. Their persistence (generalised Hurst exponent) and the width and asymmetry of their singularity spectrum drift over time. The authors argue that these slow-moving regime descriptors tell a sequence model whether the market is currently trending or mean-reverting and how heavy its tails are, so the model's daily directional calls should improve.\n\nIn the paper's own test, both models stay close to a zero-return forecast. The multifractal features help modestly for gold and crude oil and hurt for platinum, which points to a very weak effect at best.",
+  "rules": [
+    "Build continuous daily close series per commodity by picking, on each date, the contract with the highest traded volume within the commodity group.",
+    "Baseline features each day: log return, its 1- and 2-day lags, the 20-day rolling standard deviation of returns, and the 10-day log-price momentum.",
+    "Every 10 trading days, run MFFDFA on the trailing 500 daily log returns and forward-fill the results between recomputations. MFFDFA uses overlapping segments (overlap k=2) and 20 log-spaced scales, and detrends each segment with whichever of quadratic, sin(t^2)+linear or cubic+linear fits best (highest R^2). The extracted features are h(2), spectrum width, spectrum asymmetry, h(-2), h(0.5) and h(4).",
+    "Feed 30-day sequences of the 11 standardised features into a 2-layer LSTM (hidden size 64) with an input projection, a residual connection with layer norm, attention pooling and a small feed-forward head. The model predicts the next-day log return.",
+    "Train with AdamW, a OneCycle learning-rate schedule, MSE loss and early stopping on a chronological 68/12/20 train/validation/test split. Average the forecasts over 3 random seeds.",
+    "Trading rule: each day hold a unit long position if the predicted next-day return is positive and a unit short position if it is negative, rebalanced daily."
+  ],
+  "paper": {
+    "title": "Multifractal Flexibly Detrended Fluctuation Analysis as Feature Engineering for Attention-Augmented LSTM Commodity Price Forecasting",
+    "authors": [
+      "Ahmad Nasser",
+      "Syed M. Abdullah"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.35157",
+    "ssrn_id": null,
+    "arxiv_id": "2611.35157",
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily PMEX contract closes and volumes for gold, crude oil and platinum",
+      "Ability to train an attention-augmented LSTM on several years of history"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "multifractal",
+    "MFDFA",
+    "Hurst exponent",
+    "LSTM",
+    "deep learning",
+    "commodities",
+    "machine learning"
+  ]
+}
