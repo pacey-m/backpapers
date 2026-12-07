@@ -58,32 +58,50 @@ Log = Callable[[str], None]
 # --------------------------------------------------------------------------- #
 # queue
 # --------------------------------------------------------------------------- #
-def new_from(today: date | None = None) -> str:
-    """The oldest publication date (ISO) that still counts as new: today - NEW_PAPERS_DAYS."""
-    return ((today or date.today()) - timedelta(days=settings.NEW_PAPERS_DAYS)).isoformat()
+def is_new(cand: dict) -> bool:
+    """A new paper: published at most settings.NEW_PAPERS_DAYS days before discovery found it,
+    or queued by hand (``pipeline add``).
 
-
-def is_new(cand: dict, today: date | None = None) -> bool:
-    """Published in the last settings.NEW_PAPERS_DAYS days, or queued by hand (``pipeline add``).
-
-    A candidate without a full publication date counts as old.
+    Decided by the discovery date, not today, so a new paper stays new until it is processed.
+    A candidate without a full publication or discovery date counts as old.
     """
     if cand.get("added_by_hand"):
         return True
-    pub = str(cand.get("published") or "")[:10]
-    return len(pub) == 10 and pub >= new_from(today)
+    pub, found = str(cand.get("published") or "")[:10], str(cand.get("discovered") or "")[:10]
+    try:
+        return date.fromisoformat(pub) >= date.fromisoformat(found) - timedelta(days=settings.NEW_PAPERS_DAYS)
+    except ValueError:
+        return False
+
+
+def finished_keys(runs: list[dict], today: date) -> set[str]:
+    """Keys that are done: a final outcome, except a failure that is due its one retry
+    (settings.FAILED_RETRY_DAYS after it, at most settings.MAX_FAILED_ATTEMPTS failures)."""
+    # "no_text" only counts as done while papers without open full text are being skipped.
+    final = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
+    done, failures, last_fail = set(), {}, {}
+    for r in runs:
+        if r.get("outcome") == "failed":
+            failures[r["key"]] = failures.get(r["key"], 0) + 1
+            last_fail[r["key"]] = str(r.get("date") or "")
+        elif r.get("outcome") in final:
+            done.add(r["key"])
+    retry_before = (today - timedelta(days=settings.FAILED_RETRY_DAYS)).isoformat()
+    for k, n in failures.items():
+        if n >= settings.MAX_FAILED_ATTEMPTS or last_fail[k] > retry_before:
+            done.add(k)
+    return done
 
 
 def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
             today: date | None = None) -> list[dict]:
     """Candidates still to process, best first (or exactly ``keys``, in that order).
 
-    ``backlog=False`` keeps only new papers (:func:`is_new` on ``today``).
+    ``backlog=False`` keeps only new papers (:func:`is_new`). A failed paper comes back once
+    (:func:`finished_keys`, judged on ``today``).
     """
     runs = read_jsonl(paths.runs)
-    # "no_text" only counts as done while papers without open full text are being skipped.
-    finished = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
-    done = {r["key"] for r in runs if r.get("outcome") in finished}
+    done = finished_keys(runs, today or date.today())
     # Intraday and index-universe papers wait (outcome "deferred") until the Alpaca keys are set.
     if alpaca.api_keys() is None:
         latest = {r["key"]: r.get("outcome") for r in runs}
@@ -103,7 +121,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
            # a variant shares its paper's identity with the parent entry already in the library
            and (c.get("variant") or not (record_identities(c) & lib))
-           and (backlog or is_new(c, today))]
+           and (backlog or is_new(c))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
     return sorted(out, key=lambda c: (-discover.priority(c), c.get("discovered") or ""))
 
@@ -450,9 +468,9 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
         if backlog or keys:
             log("queue is empty: run `python -m pipeline discover` first")
         else:
-            older = len(pending(paths, backlog=True))
-            log(f"no new papers (published from {new_from(today)}) waiting; {older} older paper(s) "
-                f"in the backlog are processed only with `--backlog`")
+            older = len(pending(paths, backlog=True, today=today))
+            log(f"no new papers waiting; {older} older paper(s) in the backlog are processed only "
+                f"with `--backlog`")
     records = []
     used = skipped = 0
     started = time.monotonic()
