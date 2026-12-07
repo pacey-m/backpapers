@@ -166,6 +166,13 @@ def test_validation_passes_and_checks_the_schedule(tmp_path):
     folder = write_strategy(tmp_path, "intra-x-2020", code, valid_meta("intra-x-2020", ["A", "B"], "I"))
     report = validate_folder(folder, m)
     assert report["passed"], report
+    # several fields: (field, ticker) columns, weights still keyed by ticker
+    multi = strategy_code(["A", "B"], "return {'A': 0.5} if prices['high']['A'].iloc[-1] > prices['low']['A'].iloc[-1] else {}",
+                          rebalance="I", lookback=13)
+    multi = multi.replace("    lookback = 13\n", "    lookback = 13\n" + extra + '    fields = ["high", "low", "close"]\n')
+    folder = write_strategy(tmp_path, "intra-hl-2020", multi, valid_meta("intra-hl-2020", ["A", "B"], "I"))
+    report = validate_folder(folder, m)
+    assert report["passed"], report
     bad = code.replace('"close-30"', '"17:15"')
     folder = write_strategy(tmp_path, "intra-y-2020", bad, valid_meta("intra-y-2020", ["A", "B"], "I"))
     checks = {c["name"]: c for c in validate_folder(folder, m)["checks"]}
