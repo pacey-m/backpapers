@@ -1,0 +1,76 @@
+{
+  "id": "ar1-csi300-timing-jiang-2026",
+  "name": "Rolling AR(1) Long-or-Cash Timing on the CSI 300",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ASHR"
+  ],
+  "instrument_description": "Xtrackers Harvest CSI 300 China A-Shares ETF (ASHR), a US-listed proxy for the CSI 300 index of large Chinese A-share companies.",
+  "rebalance": "D",
+  "summary": "Each day, fit a first-order autoregression to the last 250 daily log returns and hold the CSI 300 only when the model forecasts a positive return for the next day; otherwise sit in cash.",
+  "rationale": "If daily index returns carry some first-order serial correlation, a small linear model can turn yesterday's return into a forecast for today. A positive coefficient captures short-term continuation and a negative one captures reversal. Chinese A-shares are dominated by retail traders and have often been described as less efficient than developed markets, which could plausibly leave such patterns in place.\n\nThe paper was written as a test of weak-form efficiency, and it found that the rule did not beat buy-and-hold even before costs. This entry tests the same timing rule out of sample, net of costs, on a tradable proxy.",
+  "rules": [
+    "Universe: ASHR only. The strategy decides after every session's close (daily rebalancing).",
+    "Compute daily log returns r_t = ln(P_t / P_{t-1}) from ASHR adjusted closes.",
+    "On each decision date, take the most recent 251 log returns, ending with today's return. Form 250 pairs (r_{s-1}, r_s) and estimate r_s = a + b * r_{s-1} by ordinary least squares with an intercept.",
+    "Forecast tomorrow's return as f = a + b * r_today, where r_today is the latest log return.",
+    "If f > 0, set the target weight of ASHR to 1.0 (100% of NAV, long). If f <= 0, set the weight to 0 and hold the whole portfolio in cash, which earns nothing.",
+    "Re-estimate the regression from scratch every day on the rolling 250-pair window. No leverage and no shorting."
+  ],
+  "paper": {
+    "title": "A Backtesting Experiment of the Workingness of an AR (1) Trading Strategy on the CSI 300",
+    "authors": [
+      "Xuanlin Jiang"
+    ],
+    "year": 2026,
+    "journal": "Advances in Economics Management and Political Sciences",
+    "volume": null,
+    "pages": "148-157",
+    "doi": "10.54254/2754-1169/2026.ab39232",
+    "url": "https://doi.org/10.54254/2754-1169/2026.ab39232",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Uses the US-listed ETF ASHR instead of the CSI 300 price index. ASHR trades during US hours, after the Chinese market has closed, and includes dividends, fees and tracking error.",
+      "The engine fills trades at the next session's close, so each signal starts earning one day later than in the paper. The paper earns the return from the close of day t to the close of day t+1 using the signal from day t.",
+      "Transaction costs of 5 bps per unit traded are included; the paper ignored costs.",
+      "The paper did not say exactly how the 250-day window is defined. We regress on the 250 return pairs formed from the last 251 log returns, with OLS and an intercept."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ASHR"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "autoregression",
+    "AR(1)",
+    "market timing",
+    "China",
+    "CSI 300",
+    "serial correlation",
+    "long-or-cash"
+  ]
+}

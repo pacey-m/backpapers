@@ -1,0 +1,85 @@
+{
+  "id": "sector-riskadj-mom-top3-zarei-2026",
+  "name": "Risk-Adjusted Sector Momentum Top-3 (Select Sector SPDRs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLY",
+    "XLV"
+  ],
+  "instrument_description": "The nine original US Select Sector SPDR ETFs: Materials, Energy, Financials, Industrials, Technology, Consumer Staples, Utilities, Consumer Discretionary and Health Care.",
+  "rebalance": "D",
+  "summary": "Each day, hold in equal weight the three US sector ETFs with the highest 60-day return per unit of 20-day volatility.",
+  "rationale": "Sector returns show relative-strength persistence: industries that have led recently tend to keep leading for a while. This is usually attributed to slow diffusion of industry-wide news and to investors underreacting to it. Dividing trailing return by recent volatility favours sectors whose advance has been steady rather than driven by a few large moves. It also avoids loading up on the most volatile sectors.\n\nIn the paper this rule is a classical benchmark for a reinforcement-learning allocator. Over 2019-2023 it performed poorly: it was concentrated, had high turnover and suffered a deep drawdown in 2020. The out-of-sample test here simply checks whether the short-horizon risk-adjusted sector rotation earns anything after costs.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLY, XLV. Decisions are made every trading session using adjusted closes up to and including that session.",
+    "For each ETF, compute the 60-session return as close(t) / close(t-60) - 1.",
+    "For each ETF, compute the 20-session volatility as the sample standard deviation (ddof=1) of the last 20 simple daily returns, ending at t. Do not annualise it.",
+    "Score = 60-session return divided by 20-session volatility. ETFs with insufficient history or zero/NaN volatility are excluded from the ranking.",
+    "Rank the ETFs by score, highest first, and select the top three. Ties are broken by ticker order.",
+    "Target weights: 1/3 of NAV in each of the three selected ETFs and 0 in the other six. The portfolio is long-only and fully invested, with no cash and no leverage.",
+    "Return the full target weights every day. The engine trades the differences at the next session's close."
+  ],
+  "paper": {
+    "title": "Conformal Risk Certificates for Portfolio Optimization Under Uncertainty: A Gated Reinforcement-Learning Approach",
+    "authors": [
+      "Mohammad Zarei",
+      "Amirhossein MohammadpourAzari",
+      "Moslem Habibi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.14699",
+    "ssrn_id": null,
+    "arxiv_id": "2611.14699",
+    "first_public": "2026-11",
+    "sample_start": 2015,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses this rule only as a benchmark and states it in one sentence. The exact return definition (simple close-to-close over 60 sessions), the volatility estimator (sample standard deviation of 20 daily returns) and daily rebalancing to exact equal weights are our assumptions.",
+      "The paper charges 10 bps per unit traded. The engine charges 5 bps and executes at the next session's close.",
+      "The paper's environment may cap per-asset weights at 0.35 and apply turnover preprocessing. Here the weights are a plain 1/3 each with no turnover limiter.",
+      "The paper's out-of-sample period is 2019-2023 in walk-forward folds. Here the rule is run continuously from 2018."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLY, XLV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "sector rotation",
+    "momentum",
+    "risk-adjusted momentum",
+    "Select Sector SPDR",
+    "top-3"
+  ]
+}

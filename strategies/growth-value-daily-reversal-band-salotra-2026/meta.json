@@ -1,0 +1,80 @@
+{
+  "id": "growth-value-daily-reversal-band-salotra-2026",
+  "name": "Daily Growth-Value Reversal with a No-Trade Band (Russell 1000 Style ETFs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWF",
+    "IWD"
+  ],
+  "instrument_description": "iShares Russell 1000 Growth (IWF) and iShares Russell 1000 Value (IWD), US large-cap style ETFs.",
+  "rebalance": "D",
+  "summary": "Each day, hold all capital in whichever of the large-cap growth and value ETFs lagged the other that day, switching only when the gap between their daily returns is wider than a no-trade band set by trading costs.",
+  "rationale": "If the daily return spread between growth and value has slightly negative autocorrelation, the style that lagged today tends to catch up tomorrow, so rotating into the laggard captures a small reversal. The paper's autoregressive model shows that negative persistence produces frequent switching, so most of the small edge can be lost to costs.\n\nThe no-trade band addresses this. A switch is made only when the day's spread is large enough that the expected rebound is worth the cost of trading; on all other days the current holding is kept. According to the paper, adding the band raised the Sharpe ratio of every daily rule.",
+  "rules": [
+    "Universe: IWF (growth) and IWD (value). The strategy is always 100% invested in exactly one of the two ETFs, long only, with no cash and no leverage.",
+    "On each session t, compute the one-day close-to-close returns r_G = IWF_close(t)/IWF_close(t-1) - 1 and r_V = IWD_close(t)/IWD_close(t-1) - 1, and the spread s = r_G - r_V.",
+    "No-trade band: B = 0.0010 (10 basis points). This equals the round-trip cost of switching the whole portfolio from one ETF to the other at 5 bps per unit traded.",
+    "If s < -B (growth lagged value by more than the band), the target is 100% IWF.",
+    "If s > +B (value lagged growth by more than the band), the target is 100% IWD.",
+    "If |s| <= B, return 'no change' and keep the current holding.",
+    "First decision: if no position is held yet, ignore the band and hold 100% IWF if s < 0, otherwise 100% IWD.",
+    "Trades execute at the next session's close, as the engine provides."
+  ],
+  "paper": {
+    "title": "Inertia or Reversal? Cost-Aware Optimization of Growth–Value Rotation with Exchange-Traded Funds",
+    "authors": [
+      "Gourav Salotra",
+      "Eugene Pinsky"
+    ],
+    "year": 2026,
+    "journal": "Risks",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/risks14110262",
+    "url": "https://doi.org/10.3390/risks14110262",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper derives its no-trade band from a Gaussian AR model and a Bellman calculation. We use a fixed band of 10 bps on the one-day spread, equal to the round-trip switching cost at the engine's 5 bps per unit traded.",
+      "The paper executes at the next open; the engine executes at the next session's close.",
+      "The signal window is assumed to be the latest one-day close-to-close return spread.",
+      "Only the Russell 1000 triplet (IWF/IWD) is used; the paper tests seven ETF triplets, including a broad-market benchmark ETF in each.",
+      "The engine charges 5 bps per unit traded, versus the 2 bps one-way cost in the paper's headline figures."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWF and IWD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "growth vs value",
+    "style rotation",
+    "short-term reversal",
+    "no-trade band",
+    "daily"
+  ]
+}
