@@ -1,0 +1,84 @@
+{
+  "id": "bb-breakout-ema-cross-btc-atchula-2026",
+  "name": "Bitcoin Hourly Bollinger Breakout with EMA 50/200 Trend Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded on 60-minute bars (Coinbase 1-minute data aggregated to hourly).",
+  "rebalance": "I",
+  "summary": "Go long bitcoin when an hourly close breaks above the upper 20-bar Bollinger Band while EMA(50) is above EMA(200), go short on the mirror-image signal, and hold each position until the opposite signal reverses it.",
+  "rationale": "A close outside a volatility-scaled band marks an unusually strong move. Requiring the medium-term trend, measured by the fast EMA relative to the slow EMA, to point the same way keeps only breakouts that agree with the prevailing direction. This removes many short-lived counter-trend entries and their trading costs.\n\nIn the paper's one-year BTC sample, this crossover gate cut trade counts by roughly 82-85% at every timeframe. It was the only filter that improved the unfiltered rule everywhere, and the hourly version had the best profit factor. The evidence is thin, however: one year of data, 30 hourly trades, and no out-of-sample test.",
+  "rules": [
+    "Data: BTC-USD 60-minute bars on the UTC crypto calendar. Decisions are taken at the close of every hourly bar: decision times \"01:00\", \"02:00\", ..., \"23:00\" and \"close\" (24:00 UTC). Each order fills one minute later.",
+    "At each decision, use the series of completed hourly closes up to and including the current bar.",
+    "Bollinger Bands: basis = simple mean of the last 20 hourly closes; sd = population standard deviation (divide by N) of the same 20 closes; upper = basis + 2*sd; lower = basis - 2*sd.",
+    "Trend filter: EMA50 and EMA200 are exponential moving averages of hourly closes with smoothing factor alpha = 2/(N+1), recursive form, computed over all hourly history available in the window.",
+    "Long signal: the current hourly close is strictly above the upper band and EMA50 > EMA200.",
+    "Short signal: the current hourly close is strictly below the lower band and EMA50 < EMA200.",
+    "If a long signal occurs and the strategy is not already long, set the BTC-USD weight to +1.0 (100% of NAV long); this also closes any short.",
+    "If a short signal occurs and the strategy is not already short, set the weight to -1.0 (100% of NAV short); this also closes any long.",
+    "In every other case, including a raw band breakout that the filter blocks, return no change. The position is held until an opposite signal reverses it. There is no stop-loss, profit target or time exit.",
+    "Before the first signal the strategy is flat (all cash). No decision is taken until at least 200 hourly closes are available."
+  ],
+  "paper": {
+    "title": "Evaluating Technical Trend Filters for a Bollinger Band Breakout-and-Reversal Strategy Across Multiple Timeframes Empirical comparison of seven technical trend filters across five BTCUSD timeframes 15 October 2026",
+    "authors": [
+      "Venkata Maheswara Rao Atchula",
+      "Pawan Kumar Pareek"
+    ],
+    "year": 2026,
+    "journal": "Research Square (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.21203/rs.3.rs-11526322/v1",
+    "url": "https://doi.org/10.21203/rs.3.rs-11526322/v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's Pine Script engine is proprietary. Our version follows only the published entry and filter rules, and any undocumented logic in the engine is not reproduced.",
+      "Fixed 1-contract sizing is replaced by a position of 100% of NAV, long or short.",
+      "Coinbase BTC-USD 1-minute bars aggregated to hourly replace the paper's TradingView BTCUSD feed.",
+      "Fills occur one minute after the hourly close instead of at the bar close (process_orders_on_close).",
+      "Engine costs apply (25 bps per unit traded, 10% a year on shorts) instead of the paper's 0.1% commission plus 10 ticks of slippage.",
+      "Pine's EMA seeding is approximated by a recursive EMA over the available history.",
+      "Only the hourly MA-crossover configuration is tested. The other six filters and four shorter timeframes are near-copies of the same signal and are omitted."
+    ],
+    "data_needed": [
+      "Coinbase BTC-USD 1-minute bars aggregated to 60-minute closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "bollinger bands",
+    "breakout",
+    "EMA crossover",
+    "trend filter",
+    "bitcoin",
+    "intraday",
+    "stop and reverse"
+  ]
+}
