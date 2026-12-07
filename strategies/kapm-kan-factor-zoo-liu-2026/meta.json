@@ -1,0 +1,75 @@
+{
+  "id": "kapm-kan-factor-zoo-liu-2026",
+  "name": "Kolmogorov-Arnold Network Stock Return Forecast Long-Short (KAPM)",
+  "status": "not_replicable",
+  "status_reason": "The signal is a machine-learning forecast built from 152 accounting and market characteristics (JKP dataset) and their interactions with macro state variables, re-trained each year on all data since 1957. Free daily price data cannot supply the characteristics, the macro series or the decades of training history.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "US common stocks (CRSP-Compustat universe, excluding micro and nano caps below the NYSE 20th size percentile).",
+  "rebalance": "M",
+  "summary": "Each month, buy the stocks with the highest and short those with the lowest one-month return forecast from a two-layer Kolmogorov-Arnold Network fitted on 152 firm characteristics and their interactions with macro state variables.",
+  "rationale": "Hundreds of published anomalies each carry a small, noisy piece of information about expected returns. A flexible model can combine them into a few synthetic factors. The Kolmogorov-Arnold representation writes any continuous function as sums of univariate transformations. Here, an inner layer bends each characteristic nonlinearly and adds them into a few synthetic factors, and an outer layer maps those factors into expected returns.\n\nThe authors find that this compressed, nonlinear combination ranks stocks far better than any single anomaly or a linear (PCA) combination. Most of the gain comes from nonlinear effects of individual characteristics rather than from interactions between them. The leading factors draw mostly on momentum, short-term reversal and low-risk signals, but no single theme dominates.",
+  "rules": [
+    "Universe: US common stocks in CRSP-Compustat, excluding stocks classified as micro or nano cap (below the NYSE 20th size percentile).",
+    "Inputs: 152 anomaly characteristics from the Jensen-Kelly-Pedersen dataset. Each month, rank-normalise each characteristic across stocks to [-1, 1] and fill missing values with the cross-sectional median.",
+    "Interact each characteristic with a constant and four macro state variables (term spread, stock market volatility, T-bill rate, default spread), giving 760 inputs per stock-month.",
+    "Model: a one-hidden-layer Kolmogorov-Arnold Network with 8 synthetic factors and cubic B-spline edge functions. Fit it by minimising squared one-month-ahead excess-return prediction error with an L1 penalty, using the AdamW optimiser.",
+    "Hyperparameters: choose the grid size and penalty strength on an 80/20 train/validation split of each estimation window.",
+    "Estimation schedule: first estimate on 1957-1986. Then re-estimate at the end of each year on all data up to that year, keeping parameters fixed within the year while monthly inputs update.",
+    "At each month-end, compute every stock's predicted next-month return and sort stocks into deciles on it.",
+    "Go long the top decile and short the bottom decile, value-weighted within each decile (an equal-weighted version is also reported). Hold one month and rebalance monthly."
+  ],
+  "paper": {
+    "title": "The Hidden Structure of the Factor Zoo: When Asset Pricing Meets Kolmogorov-Arnold",
+    "authors": [
+      "Peng Liu",
+      "Mengyu Wang",
+      "Youyou Xu",
+      "Hong Zhang"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.41373",
+    "ssrn_id": null,
+    "arxiv_id": "2611.41373",
+    "first_public": "2026-11",
+    "sample_start": 1957,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Monthly firm characteristics for US stocks (Jensen-Kelly-Pedersen global factor dataset: 152 accounting and market-based anomalies)",
+      "Monthly macro state variables (term spread, market volatility, T-bill rate, default yield spread) from Goyal-Welch-Zafirov",
+      "CRSP monthly returns and market capitalisations from 1957, for training and size screening"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "machine learning",
+    "Kolmogorov-Arnold network",
+    "factor zoo",
+    "anomalies",
+    "long-short",
+    "cross-section"
+  ]
+}
