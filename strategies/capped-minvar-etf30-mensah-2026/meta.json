@@ -1,0 +1,110 @@
+{
+  "id": "capped-minvar-etf30-mensah-2026",
+  "name": "Turnover-Capped Minimum-Variance Portfolio of Multi-Asset ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "VT",
+    "VTI",
+    "ACWI",
+    "ACWX",
+    "SUSA",
+    "ROUS",
+    "IYG",
+    "BND",
+    "FPE",
+    "BYLD",
+    "GAL",
+    "MDIV",
+    "AOM",
+    "AOR",
+    "INKM",
+    "ALTY",
+    "IYLD",
+    "CVY",
+    "PDBC",
+    "QAI",
+    "HDG",
+    "MNA",
+    "RLY",
+    "SRET",
+    "YYY",
+    "GAA",
+    "GMOM"
+  ],
+  "instrument_description": "27 of the paper's 30 US-listed ETFs: global, US, sector and factor equity, bonds, preferreds, multi-asset income and allocation funds, commodities, hedge-fund replication, merger arbitrage, real-return funds and REITs.",
+  "rebalance": "D",
+  "summary": "Each day, move the portfolio a very small step from equal weight toward the long-only minimum-variance mix of 27 multi-asset ETFs estimated on a moving window, and rebalance daily back to that target.",
+  "rationale": "Minimum-variance portfolios use only the covariance matrix. Covariances are estimated far more reliably than expected returns, so the optimizer tends to tilt toward low-volatility, diversifying funds such as bond ETFs while keeping equity-like returns from a broad multi-asset universe. The paper caps how far the target weights may move each day. Positions therefore drift only slowly away from equal weight, which limits estimation-error-driven churn and concentration. In the paper's sample the capped strategies earned returns close to an equal-weight buy-and-hold portfolio, with somewhat lower volatility and drawdowns. Its other main finding is that the trading cap mattered more than how returns were modelled.",
+  "rules": [
+    "Universe: the 27 ETFs listed in instruments. Rebalance on every session (D).",
+    "Let N = 27. Keep a stored target weight vector w_prev, initialised to equal weight 1/N on the first decision date.",
+    "On each decision date, compute one-session arithmetic returns from adjusted closes over the most recent 504 returns (505 closes, ending today). Use only dates where all 27 ETFs have prices.",
+    "Estimate the sample covariance matrix S of these 504 daily returns (unbiased, divide by 503).",
+    "Compute the unconstrained-by-turnover long-only minimum-variance weights w_star: minimise w' S w subject to sum(w) = 1 and 0 <= w_i <= 1. Solve by projected gradient descent onto the probability simplex, starting from w_prev.",
+    "Target-adjustment cap: delta = 1 / (N * 252). Compute tau = 0.5 * sum(|w_star - w_prev|).",
+    "If tau <= delta, the new target is w_star. Otherwise the new target is w_prev + (delta / tau) * (w_star - w_prev), a step of exactly delta along the line toward w_star.",
+    "Return the new target as weights (fully invested, long-only, gross exposure 1; no cash). Store it as w_prev for the next decision.",
+    "Every day the engine trades the drifted holdings back to the new target, so implementation turnover is driven mostly by price drift rather than by target changes."
+  ],
+  "paper": {
+    "title": "Dynamic Scenario-Based Portfolio Optimization for Multi-Asset ETFs",
+    "authors": [
+      "Abigail A. Mensah",
+      "Ali M. Jaffri",
+      "Nicholas Appiah",
+      "W. Brent Lindquist",
+      "Svetlozar T. Rachev",
+      "Frank J. Fabozzi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.16540",
+    "ssrn_id": null,
+    "arxiv_id": "2611.16540",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implements only the historical-input, long-only minimum-variance (LO MV) variant. The ARMA-GARCH / Student-t copula scenario variants, the CVaR objectives, the tangent portfolios and the limited long-short bounds are not implemented.",
+      "Dropped NTSX, HNDL and RAAX (launched in 2018) so the backtest can start in 2018. The universe is 27 ETFs instead of 30, and the cap uses N = 27.",
+      "Estimation window of 504 daily returns instead of the paper's 1,008, because the engine supplies only about 700 sessions of history.",
+      "The paper solves the minimum-variance problem with the L1 turnover cap as a constraint. We first solve without the cap and then take a capped step from the previous target toward that solution. This is feasible but not necessarily the exact constrained optimum.",
+      "The paper charges 10 bps per unit of one-way turnover with close-to-close attribution. Our engine executes at the next session's close and charges 5 bps per unit traded.",
+      "The equal-weight starting point is set at the first decision of our backtest, not on 20 December 2022."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 27 ETFs listed in instruments"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "minimum variance",
+    "portfolio optimization",
+    "turnover constraint",
+    "multi-asset ETFs",
+    "daily rebalancing"
+  ]
+}
