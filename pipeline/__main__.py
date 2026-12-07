@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("discover", help="find new papers on arXiv and OpenAlex (no AI)")
     d.add_argument("--backfill", action="store_true", help="most-cited OpenAlex works since 2010 (run once)")
     d.add_argument("--dry-run", action="store_true", help="fetch and filter, write nothing")
-    d.add_argument("--source", choices=["arxiv", "openalex"], action="append", help="limit to one source")
+    d.add_argument("--source", choices=["arxiv", "openalex", "ssrn"], action="append", help="limit to one source")
     d.add_argument("--requeue-skipped", action="store_true",
                    help="queue papers held back earlier for needing non-free data (fetches them again)")
     a = sub.add_parser("add", help="queue one paper by arXiv id or DOI")
@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.requeue_skipped:
             discover.requeue_skipped(paths)
             return 0
-        sources = tuple(args.source) if args.source else ("arxiv", "openalex")
+        sources = tuple(args.source) if args.source else ("arxiv", "openalex", "ssrn")
         discover.run(paths, backfill=args.backfill, sources=sources, dry_run=args.dry_run)
         return 0
     if args.cmd == "add":

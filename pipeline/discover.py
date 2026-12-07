@@ -14,6 +14,7 @@ Usage (from the repo root)::
 """
 from __future__ import annotations
 
+import html
 import json
 import math
 import re
@@ -21,6 +22,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Callable, Iterable
 
 from pipeline import settings
@@ -72,6 +74,18 @@ NOT_FREE_TERMS = [
     r"\d+-minute", r"minute-level", r"limit order books?", r"\ba-shares?\b", r"\bfirms?\b", r"\besg\b",
     r"convertible bonds?", r"\boptions\b", r"perpetuals?", r"stock[- ]specific",
 ]
+# Sources without subject data (SSRN) need at least settings.SSRN_MIN_STRONG_TERMS of these.
+STRONG_TERMS = [
+    r"trading strateg(y|ies)", r"(long|short)[- /]short", r"sharpe ratio", r"momentum", r"anomal(y|ies)",
+    r"(excess|abnormal|risk-adjusted) returns?", r"\balpha\b", r"factor (model|returns?|premi\w*|investing|timing)",
+    r"return predictab\w*", r"predict\w* (stock|equity|market|asset|bond|currency|index) returns?",
+    r"market timing", r"back-?test\w*", r"out-of-sample", r"risk premi(um|a)",
+    r"(stock|equity|bond|currency|crypto\w*|bitcoin|futures|commodity|index|etf) returns?",
+    r"cross-section of (stock |expected )?returns", r"portfolio (sorts?|returns?|strateg\w*)", r"trading rules?",
+    r"mean[- ]reversion", r"reversals?", r"pairs trading", r"carry trade", r"trend[- ]following",
+    r"volatility (timing|managed|targeting|risk premium)", r"stock market", r"hedge funds?",
+    r"quantitative (investing|trading)", r"technical (analysis|indicators?)",
+]
 # Ranked down (not dropped): models that need training pipelines the engine does not allow
 # (only numpy/pandas, deterministic, prices only), and papers about research tooling.
 HARD_TO_CODE_TERMS = [
@@ -120,12 +134,13 @@ def _hits(patterns: list[str], text: str) -> list[str]:
     return out
 
 
-def assess(title: str, abstract: str) -> dict:
+def assess(title: str, abstract: str, strict: bool = False) -> dict:
     """Cheap filter + replicability guess for one paper.
 
     Returns ``{"kept", "reason", "keep_hits", "theory_hits", "free_hits",
     "not_free_hits", "replicability"}`` where replicability is likely_free,
-    likely_not_free or unknown.
+    likely_not_free or unknown. ``strict`` (sources without subject data, i.e. SSRN)
+    also needs settings.SSRN_MIN_STRONG_TERMS of STRONG_TERMS.
     """
     text = f"{title or ''}\n{abstract or ''}".lower()
     keep = _hits(KEEP_TERMS, text)
@@ -146,12 +161,21 @@ def assess(title: str, abstract: str) -> dict:
         kept, reason = False, f"theory/option-pricing terms: {', '.join(theory[:3])}"
     elif rep == "likely_not_free" and not settings.QUEUE_NOT_FREE:
         kept, reason = False, f"{NOT_FREE_REASON}: {', '.join(not_free[:3])}"
+    elif strict and len(_hits(STRONG_TERMS, text)) < settings.SSRN_MIN_STRONG_TERMS:
+        kept, reason = False, f"fewer than {settings.SSRN_MIN_STRONG_TERMS} strong finance terms"
     else:
         kept, reason = True, "keywords: " + ", ".join(keep[:5])
     return {"kept": kept, "reason": reason, "keep_hits": keep, "theory_hits": theory,
             "free_hits": free, "not_free_hits": not_free, "replicability": rep,
             "hard_hits": _hits(HARD_TO_CODE_TERMS, text),
             "title_hits": _hits(TITLE_TERMS, (title or "").lower())}
+
+
+def is_top_source(rec: dict) -> bool:
+    """SSRN, arXiv or a journal in settings.TOP_JOURNALS (ranking only, never a filter)."""
+    journal = (rec.get("journal") or "").lower()
+    return (rec.get("source") == "ssrn" or bool(rec.get("arxiv_id")) or "ssrn" in journal
+            or any(j in journal for j in settings.TOP_JOURNALS))
 
 
 def priority(rec: dict) -> float:
@@ -168,6 +192,7 @@ def priority(rec: dict) -> float:
         return 100.0
     score = {"likely_free": 10.0, "unknown": 5.0}.get(rec.get("replicability"), 0.0)
     score += 1.5 if (rec.get("arxiv_id") or rec.get("pdf_url")) else 0.0
+    score += 2.5 if is_top_source(rec) else 0.0
     score += 2.0 * min(len(rec.get("title_hits") or []), 2)
     score += min(len(rec.get("keep_hits") or []), 6) * 0.5
     score += min(len(rec.get("free_hits") or []), 3) * 0.5
@@ -345,6 +370,66 @@ def fetch_openalex(backfill: bool, fetch: Fetch = http_get, today: date | None =
 
 
 # --------------------------------------------------------------------------- #
+# SSRN through Crossref (metadata only)
+# --------------------------------------------------------------------------- #
+def crossref_url(from_date: str, cursor: str = "*") -> str:
+    """SSRN works (DOI prefix 10.2139) registered at Crossref since ``from_date``."""
+    params = {"filter": f"from-created-date:{from_date}", "rows": settings.CROSSREF_ROWS, "cursor": cursor,
+              "select": "DOI,title,abstract,author,created,URL"}
+    return f"{settings.CROSSREF_SSRN_API}?{urllib.parse.urlencode(params)}"
+
+
+def _text(s: str | None) -> str:
+    """Crossref text: JATS tags removed, HTML entities decoded (some are encoded twice)."""
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    for _ in range(2):
+        s = html.unescape(s)
+    return _clean(s.replace("\xa0", " "))
+
+
+def parse_crossref(payload: dict) -> list[dict]:
+    """Crossref /works response (SSRN) -> paper records."""
+    out = []
+    for w in (payload.get("message") or {}).get("items") or []:
+        doi = norm_doi(w.get("DOI"))
+        parts = ((w.get("created") or {}).get("date-parts") or [[None]])[0]
+        posted = "-".join(f"{p:02d}" if i else str(p) for i, p in enumerate(parts)) if len(parts) == 3 else None
+        out.append({
+            "source": "ssrn",
+            "title": _text((w.get("title") or [""])[0]),
+            "authors": [_clean(f"{a.get('given', '')} {a.get('family', '')}") for a in w.get("author") or []
+                        if a.get("family")],
+            "year": parts[0] if parts and parts[0] else None,
+            "published": posted,
+            "abstract": _text(w.get("abstract")),
+            "doi": doi,
+            "arxiv_id": None,
+            "openalex_id": None,
+            "url": f"https://doi.org/{doi}" if doi else w.get("URL"),
+            "pdf_url": None,     # SSRN PDFs are never downloaded (CLAUDE.md rule 5)
+            "journal": "SSRN",
+            "cited_by_count": None,
+            "categories": [],
+            "primary_category": None,
+        })
+    return out
+
+
+def fetch_ssrn(from_date: str, fetch: Fetch = http_get, max_pages: int = 20) -> list[dict]:
+    """SSRN papers registered since ``from_date`` (Crossref cursor paging)."""
+    out: list[dict] = []
+    cursor = "*"
+    for _ in range(max_pages):
+        payload = json.loads(fetch(crossref_url(from_date, cursor)))
+        got = parse_crossref(payload)
+        out += got
+        cursor = (payload.get("message") or {}).get("next-cursor")
+        if len(got) < settings.CROSSREF_ROWS or not cursor:
+            break
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # dedupe + filter + write
 # --------------------------------------------------------------------------- #
 def triage(records: Iterable[dict], paths: Paths, today: date | None = None) -> tuple[list[dict], list[dict], int]:
@@ -360,7 +445,7 @@ def triage(records: Iterable[dict], paths: Paths, today: date | None = None) -> 
             dupes += 1
             continue
         known |= ids
-        a = assess(rec.get("title", ""), rec.get("abstract", ""))
+        a = assess(rec.get("title", ""), rec.get("abstract", ""), strict=rec.get("source") == "ssrn")
         key = candidate_key(rec)
         seen.append({"key": key, "doi": rec.get("doi"), "arxiv_id": rec.get("arxiv_id"), "title": rec.get("title"),
                      "source": rec.get("source"), "kept": a["kept"], "reason": a["reason"],
@@ -425,11 +510,34 @@ def requeue_skipped(paths: Paths | None = None, fetch: Fetch = http_get, today: 
     return len(new)
 
 
-def run(paths: Paths | None = None, backfill: bool = False, sources: tuple[str, ...] = ("arxiv", "openalex"),
+def _stamp(paths: Paths, name: str) -> Path:
+    """Gitignored file holding the last day a once-a-day source was searched completely."""
+    return paths.root / "data" / "cache" / f"{name}_daily.txt"
+
+
+def _last_day(paths: Paths, name: str) -> str | None:
+    p = _stamp(paths, name)
+    return p.read_text().strip() if p.exists() else None
+
+
+def _mark_day(paths: Paths, name: str, day: str) -> None:
+    p = _stamp(paths, name)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(day)
+
+
+def run(paths: Paths | None = None, backfill: bool = False,
+        sources: tuple[str, ...] = ("arxiv", "openalex", "ssrn"),
         dry_run: bool = False, fetch: Fetch = http_get, today: date | None = None,
         log: Callable[[str], None] = print) -> dict:
-    """Fetch, triage and append. Returns a summary dict."""
+    """Fetch, triage and append. Returns a summary dict.
+
+    arXiv is searched on every run; OpenAlex and SSRN (Crossref) once a day, since they update
+    daily and OpenAlex's free budget is small.
+    """
     paths = paths or Paths.default()
+    today = today or date.today()
+    day = today.isoformat()
     records: list[dict] = []
     if "arxiv" in sources and not backfill:
         try:
@@ -438,19 +546,29 @@ def run(paths: Paths | None = None, backfill: bool = False, sources: tuple[str, 
             records += got
         except (HttpError, ET.ParseError) as exc:
             log(f"arXiv failed: {exc}")
-    # OpenAlex updates once a day and its free budget is small: the daily search runs once a day
-    # (a stamp in the gitignored cache marks the day it completed).
-    stamp = paths.root / "data" / "cache" / "openalex_daily.txt"
-    day = (today or date.today()).isoformat()
-    if "openalex" in sources and not backfill and stamp.exists() and stamp.read_text().strip() == day:
+    if "openalex" in sources and not backfill and _last_day(paths, "openalex") == day:
         log("OpenAlex: already searched today")
     elif "openalex" in sources:
         got, complete = fetch_openalex(backfill, fetch, today, log)
         log(f"OpenAlex: {len(got)} works{' (backfill)' if backfill else ''}")
         records += got
         if complete and not backfill and not dry_run:
-            stamp.parent.mkdir(parents=True, exist_ok=True)
-            stamp.write_text(day)
+            _mark_day(paths, "openalex", day)
+    last = _last_day(paths, "ssrn")
+    if "ssrn" in sources and not backfill and last == day:
+        log("SSRN: already searched today")
+    elif "ssrn" in sources and not backfill:
+        # from two days before the last complete search (late registrations), at most DISCOVER_DAYS back
+        oldest = today - timedelta(days=settings.DISCOVER_DAYS)
+        start = max(oldest, date.fromisoformat(last) - timedelta(days=2)) if last else oldest
+        try:
+            got = fetch_ssrn(start.isoformat(), fetch)
+            log(f"SSRN (Crossref): {len(got)} papers registered since {start}")
+            records += got
+            if not dry_run:
+                _mark_day(paths, "ssrn", day)
+        except (HttpError, ValueError) as exc:
+            log(f"SSRN (Crossref) failed: {str(exc)[:200]}; next run tries again")
     cands, seen, dupes = triage(records, paths, today)
     by_rep: dict[str, int] = {}
     for c in cands:

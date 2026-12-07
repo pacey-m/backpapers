@@ -37,12 +37,13 @@ site/          Astro static website. Reads ../results at build time.
 tests/         pytest
 pipeline/      Milestone 2: AI paper ingestion (python -m pipeline)
   settings.py    pipeline settings: model, daily limit, repair rounds, sources, timeouts
-  discover.py    arXiv + OpenAlex -> queue/candidates.jsonl (no AI)
+  discover.py    arXiv + OpenAlex + SSRN (Crossref metadata) -> queue/candidates.jsonl (no AI)
   extract.py     paper -> meta.json draft (Claude, prompts/extract.md)
   coder.py       meta.json -> strategy.py, validated in a child process (Claude, prompts/code.md)
   process.py     batch: extract, code, gate (run.py --only + tests), publish, review notes
   cycle.py       the scheduled run on the owner's PC: pull, discover, every new paper in batches, push
-  local_setup.ps1  clone + venv + Task Scheduler task "Backpapers pipeline" for cycle.py
+  local_setup.ps1  clone + venv + Task Scheduler task "Backpapers pipeline" for cycle.py (Windows)
+  server_setup.sh  the same on a Linux server (Oracle Cloud): deploy key, clone, uv venv, Claude Code, hourly cron
   queue/         seen / candidates / runs / human_reviews .jsonl, append-only. Committed.
   review/        <id>.md review notes; failed/<id>/ failed attempts (never in strategies/)
 docs/          RESULTS_FORMAT.md (engine to site contract), ADDING_A_STRATEGY.md
@@ -88,7 +89,8 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 - **Crypto settings** (`config.py`, decided 2026-12-04 when crypto was built): 365 days a year, 25 bps per unit traded, 10% a year borrow on leverage and on shorts, benchmark `btc-buy-hold`. A universe is all crypto pairs or none.
 - **Late start** (owner's request, 2026-12-04): a daily strategy with an instrument that started trading after 2018 (a coin listed in 2020, a young ETF) starts its backtest once every instrument has a full warm-up window, instead of failing (`engine/backtest.py: report_start`). It needs at least `config.MIN_BACKTEST_YEARS` (3) years of backtest, and its benchmark is compared over the same dates. It never reports anything before 2018 (rule 1).
 - **Every new paper, and only new papers, on the schedule** (owner's decision, 2026-12-06): the scheduled runs process every new paper and never old ones. The owner cares about the end result: no new paper with a testable strategy may slip through (2026-12-06). So "new" means published at most 30 days before discovery found it (`pipeline/settings.py NEW_PAPERS_DAYS`; OpenAlex lists journal papers weeks late), fixed at discovery, so a paper stays new until processed even if the computer was off or the usage limit hit; discovery looks back 35 days (`DISCOVER_DAYS`); a failed paper is retried once a week later (`FAILED_RETRY_DAYS`). The backlog (about 2,300 papers, mostly from the one-off backfill) is processed only when the owner asks (`cycle --backlog N`, `local_setup.ps1 -Backlog N`, `process --backlog`, or the workflow's "backlog" box). Don't bulk-process the backlog unless the owner asks.
-- **Pipeline runs on the owner's computer** (owner's decision, 2026-12-06): the repo stays private (the owner doesn't want the site copied), and a private repo's free Actions minutes can't cover every new paper. GitHub Actions keeps the daily ledger job; never re-add a schedule to `pipeline.yml` while the computer runs the pipeline (both would process the same papers).
+- **Pipeline runs on the owner's machine, not GitHub** (owner's decision, 2026-12-06): the repo stays private (the owner doesn't want the site copied), and a private repo's free Actions minutes can't cover every new paper. It ran on the owner's Windows computer first; the owner is moving it to an Oracle Cloud Always Free server (`pipeline/server_setup.sh`, hourly cron in `~/backpapers`) so the computer needn't stay on. Only one machine may run it at a time (the lock is per machine): disable the Windows task before scheduling the server. GitHub Actions keeps the daily ledger job; never re-add a schedule to `pipeline.yml`.
+- **Sources** (owner's request, 2026-12-06): arXiv q-fin, OpenAlex (Finance subfield, strategy queries) and SSRN, whose titles and abstracts come from Crossref (SSRN registers every paper there; OpenAlex lists ~10% of them). SSRN is never scraped and its PDFs never downloaded (rule 5), so SSRN papers are processed from the abstract. SSRN, arXiv and top journals (`settings.TOP_JOURNALS`) are ranked first.
 - **Entry/exit strategies are supported:** `weights()` may return `None` ("no change") overall or per ticker, and `ctx` carries `holdings`, `entry_date`, `entry_price` and `sessions_held()`. Stops are close-based for daily strategies and checked at each decision time for intraday ones.
 - **Intraday papers wait for keys:** without Alpaca keys an intraday paper is recorded as `deferred` (not failed) and is queued again once keys exist.
 - **Small capital:** the owner trades with about $2k now, possibly $10k+ later. Prefer strategies and data that work at that size (ETFs and stocks with fractional shares); note capital needs when relevant.
