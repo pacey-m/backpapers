@@ -71,7 +71,36 @@ def system_prompt(today: date) -> str:
                 CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
                 FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
                 FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",
-                FX_INTRADAY_FROM=config.FOREX_INTRADAY_DATA_START)
+                FX_INTRADAY_FROM=config.FOREX_INTRADAY_DATA_START,
+                FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "")
+
+
+def futures_ok() -> bool:
+    """True if futures data is on this machine (the private data vault), so Claude may use futures."""
+    from engine import futures
+    return futures.available()
+
+
+def futures_paragraph() -> str:
+    """The extract prompt's futures bullet, or nothing when there is no futures data here."""
+    if not futures_ok():
+        return ""
+    markets = ", ".join(f"{r}=F {name}" for r, (name, _) in config.FUTURES_ROOTS.items())
+    return (
+        "- **Futures** are supported with CME's daily settlement prices from 2012, on NYSE sessions. Write a market as "
+        f"its CME root plus `=F`: {markets}. `ES=F` holds the front contract (the one with the most open interest, "
+        "rolled before expiry), `ES2=F` the next contract and `ES3=F` the one after. Prices are back-adjusted so every "
+        "return is a real futures return with no jump at a roll, so rules must use returns, ratios and moving averages, "
+        "not price levels. Weights are notional exposure (+1.0 = long futures worth 100% of NAV); positions need no "
+        "cash and pay no borrow rate, so gross exposure is the leverage. The strategy can read each future's annualised "
+        "roll yield (front against next contract; positive = backwardation) on the decision date, so **futures carry "
+        "and term-structure** strategies work directly, as do time-series momentum, trend following and cross-asset "
+        "strategies. **For a paper that trades futures (commodity, bond, equity-index or currency futures), use these "
+        "futures, not ETF proxies**, with the paper's markets that are in this list (name the missing ones in the "
+        "deviations). A universe is either all futures or none, daily rebalancing only (`D`, `W` or `M`, no intraday). "
+        f"Trades cost {config.FUTURES_COST_BPS:g} bps per unit traded, and each roll to the next contract pays that "
+        "twice on the position. Contracts are large (one E-mini S&P 500 is about $300k), so add a deviation saying a "
+        "small account cannot hold the exact weights.\n")
 
 
 def paper_header(cand: dict) -> str:
@@ -242,6 +271,15 @@ def semantic_problems(meta: dict) -> list[str]:
             if bad:
                 out.append(f"unsupported currency pairs {bad}: write pairs as BASE_QUOTE from "
                            f"{', '.join(config.FOREX_CURRENCIES)} in market order (EUR_USD, USD_JPY, EUR_GBP, ...)")
+        if name == cal.FUTURES:
+            from engine import futures
+            for t in ins:
+                try:
+                    futures.parse_ticker(t)
+                except futures.FuturesError as exc:
+                    out.append(str(exc))
+            if meta.get("rebalance") == "I":
+                out.append("futures work with daily rebalancing (D, W or M) only")
         indexes = [t for t in ins if t in config.UNIVERSES]
         if len(indexes) > 1:
             out.append(f"use one index universe, not {indexes}")
@@ -267,7 +305,7 @@ def check_tickers(tickers: list[str]) -> list[str]:
     names ("SP500") are not tickers and are skipped here (engine/universe.py loads them)."""
     import pandas as pd
 
-    from engine import data, forex
+    from engine import data, forex, futures
 
     end = cal.last_completed_session()
     need_from = latest_first_price(end)
@@ -283,6 +321,28 @@ def check_tickers(tickers: list[str]) -> list[str]:
                                 "market order, e.g. EUR_USD, USD_JPY)")
                 continue
             provider, where = forex.ecb_close, "the ECB reference rates"
+        if cal.is_future(t):
+            try:
+                futures.parse_ticker(t)
+            except futures.FuturesError as exc:
+                problems.append(str(exc))
+                continue
+            if not futures.available():
+                problems.append(f"{t}: futures data is not available on this machine; use ETF proxies instead")
+                continue
+            try:   # read straight from the data vault, never cached in data/cache
+                s = futures.vault_close(t, pd.Timestamp(config.DATA_START)).dropna()
+                s = s[s.index <= end]
+            except Exception as exc:
+                problems.append(f"{t}: no futures data ({type(exc).__name__}: {exc})")
+                continue
+            if s.empty or s.index[0] > pd.Timestamp(need_from):
+                problems.append(f"{t}: futures prices start {s.index[0]:%Y-%m-%d}; they are needed from {need_from}"
+                                if len(s) else f"{t}: no futures prices")
+            elif (end - s.index[-1]).days > 15:
+                problems.append(f"{t}: last futures price {s.index[-1]:%Y-%m-%d}; this market is no longer in the "
+                                "data (the CME softs look-alikes stopped trading), use another market")
+            continue
         try:
             s = data.load_close(t, end, provider).dropna()
         except Exception as exc:

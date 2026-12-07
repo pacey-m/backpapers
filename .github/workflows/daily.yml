@@ -24,6 +24,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Futures prices live in the owner's PRIVATE data vault (repo backpapers-data). With the
+      # secret VAULT_TOKEN (a read-only token for that repo) its futures folder is checked out
+      # next to the code for this run only (never committed: .gitignore); without it, futures
+      # strategies fail data_coverage.
+      - name: Is the data vault connected?
+        id: vault
+        env:
+          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+        run: if [ -n "$VAULT_TOKEN" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Futures data (private vault)
+        if: steps.vault.outputs.connected == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/backpapers-data
+          token: ${{ secrets.VAULT_TOKEN }}
+          path: backpapers-data
+          sparse-checkout: data/futures
+          persist-credentials: false
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
@@ -47,6 +67,7 @@ jobs:
           # Optional: Alpaca keys for intraday strategies' minute data (README, "Intraday data").
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
         run: python track.py
 
       - name: Commit

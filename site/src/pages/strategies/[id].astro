@@ -34,6 +34,7 @@ const notReplicable = row.status === 'not_replicable';
 const calendar = bt?.calendar ?? row.calendar ?? 'nyse';
 const isCrypto = calendar === 'crypto';
 const isForex = calendar === 'forex';
+const isFutures = calendar === 'futures';
 const live = d?.live ?? null;
 // live.versions is missing in results written before it existed; render nothing then.
 const versions = Array.isArray(live?.versions) ? live.versions.filter(Boolean) : [];
@@ -223,6 +224,7 @@ const sections = [
             {!isBench && <div><dt>Benchmark</dt><dd>{benchName}</dd></div>}
             {isCrypto && <div><dt>Calendar</dt><dd>24/7, every day (UTC)</dd></div>}
             {isForex && <div><dt>Calendar</dt><dd>24/5, every weekday</dd></div>}
+            {isFutures && <div><dt>Prices</dt><dd>CME settlements, rolled on open interest</dd></div>}
             {indexName && <div><dt>Universe</dt><dd>{indexName} members, point in time</dd></div>}
           </dl>
           {!isBench && isPeriod && (
@@ -450,7 +452,7 @@ const sections = [
           <dt>Confidence</dt><dd>{meta.replication.confidence}</dd>
           <dt>Free data</dt><dd>{meta.replication.free_data ? 'yes' : 'no'}</dd>
           <dt>Instruments</dt><dd>{meta.instruments.length > 0 && <><span class="mono">{meta.instruments.join(', ')}</span><br /></>}{meta.instrument_description ?? (meta.instruments.length ? '' : DASH)}</dd>
-          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? bt?.cost_bps ?? (isCrypto ? cfg?.crypto?.cost_bps : isForex ? cfg?.forex?.cost_bps : cfg?.default_cost_bps))} per unit traded{meta.cost_bps != null ? ' (strategy override)' : isCrypto ? ' (crypto default)' : isForex ? ' (forex default)' : ' (library default)'}</dd></>}
+          {!notReplicable && <><dt>Trading cost</dt><dd>{bps(meta.cost_bps ?? bt?.cost_bps ?? (isCrypto ? cfg?.crypto?.cost_bps : isForex ? cfg?.forex?.cost_bps : isFutures ? cfg?.futures?.cost_bps : cfg?.default_cost_bps))} per unit traded{meta.cost_bps != null ? ' (strategy override)' : isCrypto ? ' (crypto default)' : isForex ? ' (forex default)' : isFutures ? ' (futures default; each roll to the next contract pays it twice)' : ' (library default)'}</dd></>}
           {paper && <><dt>Paper sample</dt><dd>{sampleText}</dd></>}
           {paper && <><dt>Citation checked</dt><dd>{paper.citation_verified ? 'yes' : 'not yet'}</dd></>}
           <dt>Added to library</dt><dd>{meta.added}</dd>

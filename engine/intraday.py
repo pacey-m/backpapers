@@ -372,7 +372,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     short_rate = market.spec["short_borrow_bps"] / 1e4 / per
     financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
     carry_rates = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
-                   if market.carry is not None else None)
+                   if market.carry is not None and market.spec.get("credit_carry", False) else None)
 
     h = np.asarray(h0, dtype=float).copy()
     if entry0 is None:

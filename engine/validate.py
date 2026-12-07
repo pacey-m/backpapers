@@ -20,7 +20,8 @@ reported as failed with a "skipped: ..." detail):
                      rules apply to names brought in by ``from numpy/pandas import ...``.
 4. interface        module defines ``class Strategy(BaseStrategy)``; universe is a
                      non-empty list of unique strings on one calendar (all crypto pairs,
-                     all currency pairs from config.FOREX_PAIRS, or exchange-listed
+                     all currency pairs from config.FOREX_PAIRS, all futures from
+                     config.FUTURES_ROOTS such as "ES=F" (daily only), or exchange-listed
                      tickers with at most one index name such as "SP500", daily only);
                      rebalance in D/W/M/I and equal to meta.rebalance;
                      lookback a positive int; intraday ("I"): bar, fields and
@@ -33,7 +34,8 @@ reported as failed with a "skipped: ..." detail):
                      data, no session without trades). A daily strategy with a ticker
                      that started trading too late for OOS_START starts late instead
                      (backtest.report_start; at least config.MIN_BACKTEST_YEARS left).
-                     Forex: the rollover rates loaded. An index universe: loaded, and
+                     Forex: the rollover rates loaded. Futures: the private data vault
+                     found (config.FUTURES_DATA_DIR). An index universe: loaded, and
                      at least config.UNIVERSE_MIN_COVERAGE of its members priced on
                      every session
 7. weights_sane      on ~24 real decision dates (incl. first and last): returns a dict
@@ -255,6 +257,16 @@ def check_interface(cls, meta: dict) -> dict:
             if bad:
                 problems.append(f"unsupported currency pairs {bad}: use two of {', '.join(config.FOREX_CURRENCIES)} "
                                 "in market order, base first (e.g. EUR_USD, USD_JPY, EUR_GBP; config.FOREX_PAIRS)")
+        if name == cal.FUTURES:
+            from engine import futures
+            for t in uni:
+                try:
+                    futures.parse_ticker(t)
+                except futures.FuturesError as exc:
+                    problems.append(str(exc))
+                    break
+            if cls.rebalance == "I":
+                problems.append("futures are daily only (rebalance D, W or M): the data is daily settlement prices")
     if cls.rebalance not in ("D", "W", "M", "I"):
         problems.append(f"rebalance must be 'D', 'W', 'M' or 'I', got {cls.rebalance!r}")
     elif meta and cls.rebalance != meta.get("rebalance"):
@@ -264,7 +276,7 @@ def check_interface(cls, meta: dict) -> dict:
         problems.append(f"lookback must be a positive int, got {lb!r}")
     if cls.weights is BaseStrategy.weights:
         problems.append("weights(prices, ctx) is not implemented")
-    if cls.rebalance == "I":
+    if cls.rebalance == "I" and not any(p.startswith("futures are daily only") for p in problems):
         problems += intraday_interface_problems(cls)
     if problems:
         return _check("interface", False, "; ".join(problems))
@@ -401,10 +413,13 @@ def check_data_coverage(cls, market: MarketData) -> dict:
         return _check("data_coverage", *intraday.coverage(cls, market))
     if market.calendar == cal.FOREX and market.carry_error:
         return _check("data_coverage", False, market.carry_error)
+    if market.data_error:
+        return _check("data_coverage", False, market.data_error)
     idx = market.prices.index
     names = [t for t in cls.universe if t in config.UNIVERSES]
     plain = [t for t in cls.universe if t not in config.UNIVERSES]
-    where = "the ECB reference rates" if market.calendar == cal.FOREX else "Yahoo Finance"
+    where = {cal.FOREX: "the ECB reference rates", cal.FUTURES: "config.FUTURES_ROOTS (the data vault's markets)"
+             }.get(market.calendar, "Yahoo Finance")
     problems = []
     for t in plain:
         if t not in market.prices.columns:
