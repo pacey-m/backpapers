@@ -94,10 +94,23 @@ def test_roll_candidates_stay_near_the_front():
     """A far contract with the most open interest is not picked (only the nearest few compete)."""
     days = cal.sessions("2024-03-01", "2024-03-08")[:5]
     exp = ["2024-03", "2024-06", "2024-09", "2024-12", "2025-03", "2025-06"]
-    oi = [50, 40, 30, 20, 10, 999]
+    oi = [500, 400, 300, 200, 100, 999]
     rows = [(d, e, 100.0, o, 1.0) for d in days for e, o in zip(exp, oi)]
     c = futures.build(pd.DataFrame(rows, columns=["date", "expiry", "price", "oi", "volume"]), "XX", ranks=1)
     assert set(c.held[1]) == {"2024-03"}
+
+
+def test_thin_serial_months_neither_compete_nor_cause_a_roll_back():
+    """Thin monthly contracts (no real open interest) between the active months are skipped,
+    and the contract held is kept while it trades, even when serial months crowd in."""
+    days = cal.sessions("2024-03-01", "2024-03-14")[:6]
+    exp = ["2024-03", "2024-04", "2024-05", "2024-06", "2024-07"]
+    oi_by_day = [[100, 2, 1, 1, 90], [80, 2, 1, 1, 95], [60, 2, 1, 1, 99],    # Jul passes Mar on day 1
+                 [50, 2, 1, 1, 99], [40, 2, 1, 1, 99], [30, 2, 1, 1, 99]]
+    rows = [(d, e, 100.0, o, 1.0) for d, ois in zip(days, oi_by_day) for e, o in zip(exp, ois)]
+    c = futures.build(pd.DataFrame(rows, columns=["date", "expiry", "price", "oi", "volume"]), "XX", ranks=1)
+    assert c.held[1].tolist() == ["2024-03", "2024-03", "2024-07", "2024-07", "2024-07", "2024-07"]
+    assert int(c.rolled[1].sum()) == 1
 
 
 # --------------------------------------------------------------------------- #
