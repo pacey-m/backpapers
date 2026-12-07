@@ -1,0 +1,85 @@
+{
+  "id": "mdp-semivol-cesarone-2026",
+  "name": "Most-Diversified Portfolio under Downside Semideviation (S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-only, fully invested.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only stock portfolio that maximises the ratio of the weighted sum of individual downside semideviations (below zero) to the semideviation of the portfolio itself, estimated on the past two years of daily returns.",
+  "rationale": "A diversification ratio compares the downside risk the stocks carry on their own with the downside risk of the combined portfolio. Maximising it picks stocks whose losses tend not to happen on the same days. The portfolio is therefore built from diversification rather than from return forecasts, which are notoriously noisy.\n\nThe paper replaces volatility with semideviation below zero because investors care mainly about losses. Semideviation is positively homogeneous of degree one and convex, so the ratio problem becomes a convex program with a unique, well-defined solution. In the authors' Dow Jones backtest this variant had the highest out-of-sample Sharpe ratio of seventeen long-only allocation rules after 50 bp costs. The gap to the volatility version was not statistically significant, however, and the variant lagged on the Nasdaq-100.",
+  "rules": [
+    "Rebalance on the last session of each month.",
+    "Universe: the S&P 500 members on the decision date that have a valid adjusted close on each of the last 501 sessions, up to and including the decision date. Drop any stock with a missing price in that window.",
+    "Compute daily simple returns over the last 500 sessions. This gives a matrix R with T=500 rows (days) and n columns (stocks).",
+    "For each stock i, compute its below-zero semideviation s_i = sqrt( (1/T) * sum_t min(R[t,i], 0)^2 ). Drop stocks with s_i equal to 0.",
+    "For a weight vector y >= 0, define the portfolio semideviation rho(y) = sqrt( (1/T) * sum_t min((R y)[t], 0)^2 ).",
+    "Find the most-diversified portfolio, which maximises the diversification ratio DR(x) = s'x / rho(x) over long-only, fully invested weights x (x >= 0, sum x = 1). There is no expected-return constraint and no cap on individual weights.",
+    "Solve it in its equivalent convex form: minimise rho(y) subject to s'y = 1 and y >= 0. Substitute z_i = s_i * y_i, so that z lies on the unit simplex. Minimise f(z) = rho(z / s) over the simplex by projected gradient descent with backtracking line search, starting from z_i = 1/n (the inverse-semideviation portfolio).",
+    "The gradient is df/dz_i = -(1/T) * sum_t R[t,i] * max(-(R y)[t], 0) / (rho(y) * s_i), with y = z / s. Use the Euclidean (sort-based) projection onto the simplex. Stop when the relative improvement in f is below 1e-10, or after 3000 iterations.",
+    "Final weights: x = y / sum(y). Set weights below 1e-6 to zero and renormalise so they sum to 1.",
+    "If the optimisation fails (non-finite values, or rho = 0), use equal weights across the eligible stocks instead.",
+    "Hold the resulting long-only weights, which sum to 100% of NAV, until the next month-end. No cash, no shorts, no leverage."
+  ],
+  "paper": {
+    "title": "Semivariance and Semivolatility in Portfolio Selection: A Unified Framework for Downside-Risk Portfolio Models",
+    "authors": [
+      "Francesco Cesarone",
+      "Massimiliano Corradini",
+      "Nicolò Giunta"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.32638",
+    "ssrn_id": null,
+    "arxiv_id": "2611.32638",
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Universe is the point-in-time S&P 500 (about 500 stocks) instead of the 30 current Dow Jones constituents (or 84 Nasdaq-100 constituents) used in the paper. This removes the paper's survivorship bias but changes the problem's size and character substantially.",
+      "Estimation window of 500 daily returns instead of 504, because S&P 500 prices in the engine start in 2016.",
+      "Rebalancing on calendar month-ends instead of every 21 trading days.",
+      "Adjusted Yahoo closes instead of FactSet total-return prices.",
+      "Costs of 5 bps per unit traded instead of the paper's 50 bps.",
+      "Solved with a numpy projected-gradient method instead of MATLAB fmincon; the solution should match up to numerical tolerance.",
+      "Stocks without a complete price history over the window are excluded at each rebalance."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "most diversified portfolio",
+    "semivolatility",
+    "downside risk",
+    "diversification ratio",
+    "long-only",
+    "portfolio optimization"
+  ]
+}

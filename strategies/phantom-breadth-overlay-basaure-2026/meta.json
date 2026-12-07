@@ -1,0 +1,97 @@
+{
+  "id": "phantom-breadth-overlay-basaure-2026",
+  "name": "Phantom Diversification Overlay (Tested vs Calm-Only Breadth)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC",
+    "XLE",
+    "XLK",
+    "SHY"
+  ],
+  "instrument_description": "Twelve liquid US-listed ETFs form an equal-weight diversified risky portfolio: US large and small caps, developed and emerging equities, REITs, long Treasuries, investment-grade and high-yield credit, gold, commodities, energy and technology. SHY (short Treasuries) is the defensive asset.",
+  "rebalance": "M",
+  "summary": "Hold an equal-weight multi-asset ETF portfolio, and move most of it into short Treasuries when markets are calm and the portfolio's apparent diversification is mostly breadth that has not been seen in stressed periods.",
+  "rationale": "In calm, low-volatility markets, asset correlations tend to look low, so a portfolio appears to hold many independent bets. Under a common shock, correlations rise and much of that breadth disappears. Breadth measured on past stressed days is a more honest estimate of the diversification that will survive a crisis.\n\nWhen current breadth far exceeds this stress-tested breadth while volatility is low, the portfolio is fragile in a way that volatility-based or VIX-based rules miss. The paper finds that a high phantom share in calm regimes precedes large drawdowns, and that a tested-breadth overlay improves drawdown control.",
+  "rules": [
+    "Universe for breadth and for the risky portfolio: SPY, IWM, EFA, EEM, VNQ, TLT, LQD, HYG, GLD, DBC, XLE, XLK (12 ETFs). SHY is the defensive asset.",
+    "Rebalance on the last session of each month. Use daily simple returns of the 12 risky ETFs over all available history in the window, up to the last 680 sessions.",
+    "Effective breadth of a correlation matrix: take its eigenvalues lambda_i (floor them at 1e-12), set p_i = lambda_i / sum(lambda), N_eff = exp(-sum(p_i * ln p_i)), and define breadth B = N_eff - 1 (diversification beyond a single bet).",
+    "Stress days: for each day in the window, compute SPY's trailing 21-session realized volatility (standard deviation of daily returns). Stress days are the days whose value is in the top 20% of all such values in the window.",
+    "Tested breadth B_tested: breadth of the Pearson correlation matrix of the 12 ETFs' daily returns computed only on the stress days.",
+    "Raw breadth B_raw(t) at a month-end t: breadth of the correlation matrix of the last 63 daily returns ending at t.",
+    "Phantom share PS(t) = clip((B_raw(t) - B_tested) / B_raw(t), 0, 1). If B_raw(t) <= 0, set PS(t) = 0.",
+    "Compute PS for the current month-end and for each of the previous 24 month-ends. Use the same B_tested, and take each raw window from data inside the price window.",
+    "Phantom signal: true when the current PS is strictly above the 80th percentile of the 25 PS values (current plus 24 previous).",
+    "Calm regime: SPY's current 63-session realized volatility is below the median of its rolling 63-session realized volatility over the window.",
+    "Allocation: if the regime is calm AND the phantom signal is true, hold 40% of NAV in the 12 risky ETFs (3.33% each) and 60% in SHY. Otherwise hold 100% in the 12 risky ETFs at 1/12 each and 0% in SHY.",
+    "Long only, fully invested, no leverage. Weights are reset to target at every month-end."
+  ],
+  "paper": {
+    "title": "Phantom Diversification: Tested Breadth and Hidden Fragility in Calm Markets",
+    "authors": [
+      "Tomas Basaure Larrain"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.097",
+    "url": "https://doi.org/10.3905/jpm.2026.097",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2005,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Breadth is measured as the entropy-based effective number of eigenvalue bets minus one; the paper's exact breadth measure is unknown.",
+      "Tested breadth is estimated on stress days (top 20% of SPY 21-day volatility) within a rolling window of at most 680 sessions, not on an expanding window from 2005, because of the engine's history limit.",
+      "The paper's phantom-share threshold of about 92% is replaced by a relative trigger (the current value above the 80th percentile of the last 25 month-end values), because absolute levels depend on the unknown breadth definition.",
+      "The calm regime is defined by SPY 63-day volatility below its window median, rather than the paper's own regime definition.",
+      "The ETF universe, base equal-weight portfolio, 40/60 defensive split and use of SHY as the defensive asset are our choices.",
+      "Absorption-ratio controls and the matched static and VIX-based comparison portfolios are not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, EFA, EEM, VNQ, TLT, LQD, HYG, GLD, DBC, XLE, XLK, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "diversification",
+    "correlation",
+    "eigenvalues",
+    "regime",
+    "drawdown control",
+    "overlay",
+    "stress testing"
+  ]
+}
