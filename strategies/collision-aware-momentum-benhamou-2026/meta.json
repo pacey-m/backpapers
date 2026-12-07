@@ -1,0 +1,91 @@
+{
+  "id": "collision-aware-momentum-benhamou-2026",
+  "name": "Collision-Aware Cross-Asset ETF Momentum (Common-Mode Penalty)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "IEF",
+    "TLT",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "Ten liquid cross-asset ETFs: US large-cap, Nasdaq-100 and small-cap equities, developed ex-US and emerging equities, US REITs, 7-10 and 20+ year Treasuries, gold and a broad commodity basket.",
+  "rebalance": "W",
+  "summary": "Each week, hold in equal weight the three ETFs with the best 52-week momentum score after subtracting a penalty for how strongly each ETF loads on the dominant common return factor of the last two years.",
+  "rationale": "Momentum portfolios tend to pile into whatever the market's dominant shared direction is. When many investors hold the same trade, a reversal forces correlated selling and deepens losses. The authors model this as an externality: each allocator ignores the price impact its common exposure imposes on others, so a toll on overlapping exposure improves the outcome.\n\nIn practice the shared direction is proxied by the leading eigenvector of the recent return covariance. Assets that load heavily on it are discounted before ranking. The aim is to keep most of momentum's return while cutting exposure to crowded, crash-prone directions. In the paper's sample, the main effect was lower volatility and drawdown at roughly unchanged Sharpe.",
+  "rules": [
+    "Universe: SPY, QQQ, IWM, EFA, EEM, VNQ, IEF, TLT, GLD, DBC. The portfolio is long-only and fully invested in three of them.",
+    "On the last session of each week, build a weekly price series from the adjusted close on the last session of each completed week, up to and including the current decision date. Compute simple weekly returns.",
+    "Momentum: for each ETF, compound its last 52 weekly returns, i.e. the product of (1+r) minus 1, which equals price now / price 52 weeks ago - 1.",
+    "Common mode: compute the sample covariance matrix (ddof=1) of the last 104 weekly returns of the ten ETFs. Take the unit eigenvector of its largest eigenvalue. Use the absolute value of each ETF's loading on that eigenvector as the collision proxy.",
+    "Standardize the ten momentum values cross-sectionally: subtract the cross-sectional mean and divide by the cross-sectional standard deviation (ddof=0). Standardize the ten absolute loadings the same way.",
+    "Score each ETF as z_momentum - 0.75 * z_loading.",
+    "Select the three ETFs with the highest scores. Break ties by the fixed universe order listed above, using a stable sort.",
+    "Set the target weight to 1/3 for each selected ETF and 0 for all others. Hold the positions until the next weekly rebalance; holdings drift with prices in between."
+  ],
+  "paper": {
+    "title": "Penalize the Common Trade: A Collision-Aware Layer for Learned Portfolios",
+    "authors": [
+      "Eric Benhamou",
+      "Jean-Jacques Ohana",
+      "Beatrice Guez",
+      "Ethan Setrouk",
+      "Chamyl Saadi",
+      "Thomas Jacquot"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.03453",
+    "ssrn_id": null,
+    "arxiv_id": "2611.03453",
+    "first_public": "2026-11",
+    "sample_start": 2012,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "high",
+    "deviations": [
+      "Trades execute at the next session's close at 5 bps per unit traded, instead of the paper's same-Friday-close, self-financing 10 bp cost model.",
+      "Weeks are sampled at the engine's last session of each week rather than strictly at Friday closes. Weeks ending on a holiday-shortened day can differ slightly.",
+      "The penalty phi = 0.75 was chosen by the authors on their own test path, so it is not a preregistered parameter.",
+      "SHY, which the paper uses only as the cash proxy for excess-return Sharpe, is not part of the traded universe."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, EFA, EEM, VNQ, IEF, TLT, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum",
+    "principal components",
+    "crowding",
+    "cross-asset",
+    "ETF rotation",
+    "drawdown control"
+  ]
+}
