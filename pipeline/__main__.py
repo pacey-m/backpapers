@@ -166,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--allow-abstract", action="store_true",
                    help="also send papers without open full text to Claude (abstract only)")
     p.add_argument("--backlog", action="store_true",
-                   help=f"also process papers published more than {settings.NEW_PAPERS_DAYS} days ago (bulk scan)")
+                   help=f"also process old papers: published more than {settings.NEW_PAPERS_DAYS} days before "
+                        "they were found (bulk scan)")
     p.add_argument("--max-minutes", type=float, default=settings.MAX_RUN_MINUTES,
                    help="start no new paper after this many minutes")
     c = sub.add_parser("cycle", help="the scheduled run on your computer: pull, discover, every new paper, "

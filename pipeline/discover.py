@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
@@ -37,6 +38,8 @@ KEEP_TERMS = [
     r"trading rules?", r"market timing", r"timing", r"trend", r"reversals?", r"allocation",
     r"factors?", r"risk premi(um|a)", r"seasonal\w*", r"back-?test\w*", r"out-of-sample",
     r"sharpe", r"excess returns?", r"abnormal returns?", r"alpha",
+    r"pairs? trading", r"arbitrage", r"overnight", r"next[- ]day", r"technical (analysis|indicators?)",
+    r"(stock|index|market|equity|asset|currency|bitcoin|crypto\w*) returns?",
 ]
 # Pure theory and option-pricing maths. A paper with any of these is dropped unless it
 # has at least THEORY_OVERRIDE keep terms.
@@ -225,9 +228,27 @@ def parse_arxiv(xml_bytes: bytes) -> list[dict]:
     return out
 
 
-def fetch_arxiv(fetch: Fetch = http_get) -> list[dict]:
-    """Newest q-fin papers (one API call)."""
-    return parse_arxiv(fetch(arxiv_url()))
+def fetch_arxiv(fetch: Fetch = http_get, today: date | None = None, pause_s: float = 3.0) -> list[dict]:
+    """Newest q-fin papers, paging back to settings.DISCOVER_DAYS ago (at most ARXIV_MAX_PAGES calls).
+
+    arXiv asks for a few seconds between API calls (``pause_s``).
+    """
+    oldest = ((today or date.today()) - timedelta(days=settings.DISCOVER_DAYS)).isoformat()
+    out: list[dict] = []
+    for page in range(settings.ARXIV_MAX_PAGES):
+        if page:
+            time.sleep(pause_s)
+        try:
+            got = parse_arxiv(fetch(arxiv_url(start=page * settings.ARXIV_MAX_RESULTS)))
+        except (HttpError, ET.ParseError):
+            if not page:
+                raise
+            break   # keep the pages already fetched; the next run looks back again
+        out += got
+        dates = [r["published"] for r in got if r.get("published")]
+        if len(got) < settings.ARXIV_MAX_RESULTS or (dates and min(dates) < oldest):
+            break
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -293,27 +314,34 @@ def parse_openalex(payload: dict) -> list[dict]:
 
 
 def fetch_openalex(backfill: bool, fetch: Fetch = http_get, today: date | None = None,
-                   log: Callable[[str], None] = print) -> list[dict]:
-    """Backfill: most-cited works since BACKFILL_FROM. Daily: works of the last few days."""
+                   log: Callable[[str], None] = print) -> tuple[list[dict], bool]:
+    """Backfill: most-cited works since BACKFILL_FROM. Daily: works of the last DISCOVER_DAYS.
+
+    Returns (works, complete). Out of budget (HTTP 429) stops at once: complete is False.
+    """
     today = today or date.today()
     if backfill:
         from_date, sort, pages = settings.BACKFILL_FROM, "cited_by_count:desc", settings.BACKFILL_PAGES
     else:
-        from_date = (today - timedelta(days=settings.OPENALEX_DAILY_DAYS)).isoformat()
-        sort, pages = "publication_date:desc", 1
-    out = []
+        from_date = (today - timedelta(days=settings.DISCOVER_DAYS)).isoformat()
+        sort, pages = "publication_date:desc", settings.OPENALEX_DAILY_PAGES
+    out, complete = [], True
     for q in settings.OPENALEX_QUERIES:
         for page in range(1, pages + 1):
             try:
                 payload = json.loads(fetch(openalex_url(q, from_date, sort, page)))
             except (HttpError, ValueError) as exc:
-                log(f"  openalex {q!r} page {page}: {exc}")
+                log(f"  openalex {q!r} page {page}: {str(exc)[:200]}")
+                complete = False
+                if "429" in str(exc):
+                    log("  OpenAlex budget used up: stopping (a free OPENALEX_API_KEY raises it); next run tries again")
+                    return out, False
                 break
             recs = parse_openalex(payload)
             out += recs
             if len(recs) < settings.OPENALEX_PER_PAGE:
                 break
-    return out
+    return out, complete
 
 
 # --------------------------------------------------------------------------- #
@@ -405,15 +433,24 @@ def run(paths: Paths | None = None, backfill: bool = False, sources: tuple[str, 
     records: list[dict] = []
     if "arxiv" in sources and not backfill:
         try:
-            got = fetch_arxiv(fetch)
+            got = fetch_arxiv(fetch, today, pause_s=3.0 if fetch is http_get else 0.0)
             log(f"arXiv: {len(got)} papers")
             records += got
         except (HttpError, ET.ParseError) as exc:
             log(f"arXiv failed: {exc}")
-    if "openalex" in sources:
-        got = fetch_openalex(backfill, fetch, today, log)
+    # OpenAlex updates once a day and its free budget is small: the daily search runs once a day
+    # (a stamp in the gitignored cache marks the day it completed).
+    stamp = paths.root / "data" / "cache" / "openalex_daily.txt"
+    day = (today or date.today()).isoformat()
+    if "openalex" in sources and not backfill and stamp.exists() and stamp.read_text().strip() == day:
+        log("OpenAlex: already searched today")
+    elif "openalex" in sources:
+        got, complete = fetch_openalex(backfill, fetch, today, log)
         log(f"OpenAlex: {len(got)} works{' (backfill)' if backfill else ''}")
         records += got
+        if complete and not backfill and not dry_run:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.write_text(day)
     cands, seen, dupes = triage(records, paths, today)
     by_rep: dict[str, int] = {}
     for c in cands:

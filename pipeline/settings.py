@@ -36,13 +36,19 @@ CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minut
 # matters (few strategies survive out of sample), and a run stops cleanly when the subscription's
 # usage limit is hit: the paper in progress stays queued for the next run.
 DAILY_LIMIT = 10
-# New papers only: by default `process` and `cycle` take only papers published in the last
-# NEW_PAPERS_DAYS days (plus papers queued by hand with `python -m pipeline add`). They never dig
-# into older papers. arXiv and OpenAlex list most papers 0-5 days after their publication date,
-# so a week catches nearly all of them; a paper not processed within the window falls into the
-# backlog, which is processed only on request (`cycle --backlog`, `process --backlog`, or the
-# "backlog" box when running the GitHub workflow by hand).
-NEW_PAPERS_DAYS = 7
+# New papers only: by default `process` and `cycle` take only NEW papers: those published at most
+# NEW_PAPERS_DAYS days before discovery first found them (plus papers queued by hand with
+# `python -m pipeline add`). "New" is fixed when a paper is found, so a new paper stays new until it
+# is processed: a computer that was off or a usage limit delays it but never drops it. The window
+# is a month because OpenAlex lists many journal papers 1-4 weeks after their publication date
+# (measured 2026-12-06: half of them more than 7 days late). Papers from the one-off backfill (most
+# cited since 2010) are old, i.e. the backlog, processed only on request (`cycle --backlog`,
+# `process --backlog`, or the "backlog" box when running the GitHub workflow by hand).
+NEW_PAPERS_DAYS = 30
+# A failed paper (the code never passed validation, or an engine limitation) is tried once more,
+# this many days after its failure, so engine fixes made in between can let it through.
+FAILED_RETRY_DAYS = 7
+MAX_FAILED_ATTEMPTS = 2
 # `process` stops starting new papers after this many minutes (`--max-minutes` overrides), so a
 # long run ends cleanly before GitHub's 6-hour job timeout. `cycle` (on a computer) has no budget.
 MAX_RUN_MINUTES = 270
@@ -103,20 +109,31 @@ SECRET_ENV_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHR
 HTTP_TIMEOUT_S = 60
 USER_AGENT = "backpapers-pipeline/1.0 (personal research library)"
 ARXIV_API = "https://export.arxiv.org/api/query"
+# q-fin.RM (risk management) was tried on 2026-12-06: mostly insurance, credit and VaR papers.
 ARXIV_CATEGORIES = ["q-fin.PM", "q-fin.TR", "q-fin.ST", "q-fin.CP", "q-fin.GN"]
-ARXIV_MAX_RESULTS = 200          # newest papers per daily run (one API call)
+ARXIV_MAX_RESULTS = 200          # papers per arXiv API call (one page)
+# Each run pages back until it reaches papers submitted DISCOVER_DAYS ago (or this many pages),
+# so a computer that was off for weeks misses nothing.
+ARXIV_MAX_PAGES = 8
+DISCOVER_DAYS = 35               # how far back each discovery run looks (arXiv and OpenAlex)
 
 OPENALEX_API = "https://api.openalex.org/works"
 OPENALEX_API_KEY = os.environ.get("OPENALEX_API_KEY") or None
 OPENALEX_SUBFIELD = "2003"       # OpenAlex subfield "Finance"
 OPENALEX_TYPES = "article|preprint"
 OPENALEX_PER_PAGE = 100
-OPENALEX_DAILY_DAYS = 14         # daily run: works published in the last N days
-# Each query is one OpenAlex request per page (title-and-abstract search).
+OPENALEX_DAILY_PAGES = 5         # daily run: pages per query (each query has < 100 works a month)
+# Each query is one OpenAlex request per page (title-and-abstract search, all words). Taking every
+# finance work instead (~110 a day) was measured on 2026-12-06: the cheap filter would keep ~34 a
+# day, mostly papers with no trading rule, so the queries cover the strategy families instead.
 OPENALEX_QUERIES = [
     "trading strategy", "anomaly", "momentum", "asset allocation", "market timing",
     "return predictability", "carry trade", "trend following", "volatility timing",
     "factor investing", "seasonality returns", "tactical allocation",
+    "pairs trading", "mean reversion", "statistical arbitrage", "technical analysis", "trading rules",
+    "reversal returns", "calendar anomaly", "day of the week effect", "volatility risk premium",
+    "cryptocurrency returns", "exchange rate predictability", "stock return predictability",
+    "overnight returns", "sentiment returns", "excess returns portfolio", "backtest",
 ]
 BACKFILL_FROM = "2010-01-01"
 BACKFILL_PAGES = 2               # pages per query, most-cited first

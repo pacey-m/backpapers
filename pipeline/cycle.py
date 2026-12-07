@@ -7,7 +7,8 @@ computer"). One cycle:
 1. tidies up after an interrupted run (commits finished work, drops a strategy folder that never
    passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
 2. discovers new papers (no AI);
-3. processes every new paper (published in the last settings.NEW_PAPERS_DAYS days), in batches
+3. processes every new paper (process.is_new: published at most settings.NEW_PAPERS_DAYS
+   days before it was found), in batches
    of settings.DAILY_LIMIT; after each batch it commits (never ledger/) and pushes, so the site
    grows during a long run and an interruption loses at most one batch;
 4. with ``--backlog N``, then up to N older papers, still taking newly found papers first

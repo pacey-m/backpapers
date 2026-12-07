@@ -244,7 +244,10 @@ def test_discover_run_dedupes_and_writes(paths):
     (paths.strategies / "carry-koijen-2018").mkdir()
     (paths.strategies / "carry-koijen-2018" / "meta.json").write_text(json.dumps(lib), encoding="utf-8")
 
+    calls = []
+
     def fetch(url):
+        calls.append(url)
         return ATOM if "arxiv" in url else json.dumps(OPENALEX).encode()
 
     s = discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)
@@ -253,10 +256,48 @@ def test_discover_run_dedupes_and_writes(paths):
     cands = read_jsonl(paths.candidates)
     assert [c["key"] for c in cands] == ["arxiv:2611.00001"] and cands[0]["priority"] > 0
     assert len(read_jsonl(paths.seen)) == 2
+    calls.clear()
     s2 = discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)   # second run: all known
     assert s2["new"] == 0 and len(read_jsonl(paths.candidates)) == 1
+    assert not any("openalex" in u for u in calls)                            # OpenAlex: once a day
     discover.run(paths, fetch=fetch, today=TODAY, dry_run=True, log=lambda m: None)
     assert len(read_jsonl(paths.seen)) == 2
+
+
+def test_arxiv_pages_back_until_the_discovery_window(monkeypatch):
+    monkeypatch.setattr(settings, "ARXIV_MAX_RESULTS", 2)
+    monkeypatch.setattr(settings, "DISCOVER_DAYS", 35)
+
+    def page(day):   # two entries per page, both published on ``day``
+        e = ATOM.decode().replace("2026-11-01T", f"{day}T").replace("2026-11-02T", f"{day}T")
+        return e.replace("2611.0000", f"2611.{day[-2:]}0").encode()
+
+    days = iter(["2026-11-20", "2026-11-01", "2026-10-15", "2026-09-01"])
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return page(next(days))
+
+    got = discover.fetch_arxiv(fetch, today=TODAY, pause_s=0)   # TODAY 2026-11-21: back to 2026-10-17
+    assert len(calls) == 3 and len(got) == 6                     # stops at the page reaching 2026-10-15
+    assert "start=2" in calls[1] and "start=4" in calls[2]
+
+
+def test_openalex_stops_when_its_budget_is_used_up(paths):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "openalex" in url:
+            raise discover.HttpError("HTTP 429 for " + url)
+        return ATOM
+
+    discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)
+    assert sum("openalex" in u for u in calls) == 1                          # no hammering
+    calls.clear()
+    discover.run(paths, fetch=fetch, today=TODAY, log=lambda m: None)
+    assert sum("openalex" in u for u in calls) == 1                          # not marked done: tried again
 
 
 def test_triage_drops_the_same_paper_under_another_id(paths):
@@ -508,7 +549,7 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
 # orchestrator
 # --------------------------------------------------------------------------- #
 def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
-    kw.setdefault("backlog", True)   # cand() papers are older than settings.NEW_PAPERS_DAYS on TODAY
+    kw.setdefault("backlog", True)   # the batch tests are about processing, not about which papers are new
     return process.run_batch(paths, llm, publish=False, today=TODAY, model="test-model", log=lambda m: None,
                              fetch=fetch, tickers=no_tickers,
                              validator=lambda f: validate_folder(f, market), gate=gate, **kw)
@@ -611,10 +652,10 @@ def test_process_stops_on_claude_error_and_retries_later(paths, market):
 
 
 def test_scheduled_runs_take_only_new_papers(paths, market, monkeypatch):
-    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 7)          # TODAY is 2026-11-21: new from 2026-11-14
+    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 7)          # cand() was discovered 2026-11-20
     append_jsonl(paths.candidates, [
-        cand("arxiv:old", title="An older paper title here", published="2026-11-13", priority=99.0),
-        cand("arxiv:new", title="A brand new paper title", published="2026-11-14", priority=1.0),
+        cand("arxiv:old", title="An older paper title here", published="2026-11-12", priority=99.0),
+        cand("arxiv:new", title="A brand new paper title", published="2026-11-13", priority=1.0),
         cand("doi:hand", title="Queued by hand paper title", published="2009-05-01", added_by_hand=True),
         cand("doi:nodate", title="Paper without a date title", published=None),
     ])
@@ -627,12 +668,26 @@ def test_scheduled_runs_take_only_new_papers(paths, market, monkeypatch):
     assert "older backlog 2" in metrics.report(paths)
 
 
-def test_the_new_papers_window_rolls(monkeypatch):
-    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 7)
-    paper = cand(published="2026-11-14")
-    assert process.is_new(paper, date(2026, 11, 21)) and not process.is_new(paper, date(2026, 11, 22))
-    assert process.is_new(cand(published="2026-12-30"), date(2026, 11, 21))   # journals date some issues ahead
-    assert process.new_from(date(2026, 11, 21)) == "2026-11-14"
+def test_a_new_paper_stays_new_until_it_is_processed(paths, monkeypatch):
+    monkeypatch.setattr(settings, "NEW_PAPERS_DAYS", 30)
+    late = cand("doi:late", published="2026-10-25", discovered="2026-11-20")    # listed 26 days late: new
+    old = cand("doi:old", published="2026-10-20", discovered="2026-11-20")      # 31 days: backlog
+    assert process.is_new(late) and not process.is_new(old)
+    assert process.is_new(cand(published="2026-12-30"))                         # journals date some issues ahead
+    append_jsonl(paths.candidates, [late, old])
+    for today in (date(2026, 11, 21), date(2027, 3, 1)):                         # computer off for months
+        assert [c["key"] for c in process.pending(paths, backlog=False, today=today)] == ["doi:late"]
+
+
+def test_a_failed_paper_is_retried_once_a_week_later(paths):
+    append_jsonl(paths.candidates, [cand()])
+    key = cand()["key"]
+    append_jsonl(paths.runs, [{"key": key, "outcome": "failed", "date": "2026-11-21"}])
+    assert process.pending(paths, today=date(2026, 11, 27)) == []
+    assert [c["key"] for c in process.pending(paths, today=date(2026, 11, 28))] == [key]
+    append_jsonl(paths.runs, [{"key": key, "outcome": "failed", "date": "2026-11-28"}])
+    assert process.pending(paths, today=date(2027, 1, 1)) == []                 # two failures: done
+    assert metrics.compute(paths)["outcomes"] == {"failed": 1}                  # counted once
 
 
 def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
