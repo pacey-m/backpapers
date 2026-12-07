@@ -1,0 +1,96 @@
+{
+  "id": "asym-sticky-nco-sectors-supriadi-2026",
+  "name": "Downside-Risk Nested Clustered Sector Allocation with a Sticky Regime Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLK",
+    "XLF",
+    "XLV",
+    "XLE",
+    "XLI",
+    "XLY",
+    "XLP",
+    "XLU",
+    "XLB",
+    "XLRE",
+    "SPY",
+    "^VIX",
+    "^IRX"
+  ],
+  "instrument_description": "Ten Select Sector SPDR ETFs are traded long-only. SPY, ^VIX and ^IRX are signal-only and always have weight 0. XLC is left out (see deviations).",
+  "rebalance": "M",
+  "summary": "Each month, a sticky two-state regime model on S&P 500 returns and VIX decides between a return-seeking and a minimum-downside-risk objective, and that objective is applied in nested clustered optimisation of the sector ETFs using the downside semi-covariance matrix.",
+  "rationale": "Ordinary variance treats sharp rallies in leading sectors as risk, so minimum-variance and clustered portfolios underweight the sectors that drive bull markets. Using downside semi-covariance penalises only joint losses, which lets strong sectors keep their weight. Clustering sectors by how they fall together, then optimising within and across clusters, keeps the optimisation well conditioned.\n\nMarket regimes persist. A hidden Markov model on index returns and VIX levels separates calm uptrends from stressed markets. Making the model 'sticky', and switching only when it is confident, avoids flipping back and forth and the turnover that comes with it. The portfolio chases return in bull regimes and minimises downside risk, which favours defensive sectors, in bear regimes.",
+  "rules": [
+    "Rebalance at the last session of each month. Build monthly series from month-end closes inside the available history window (about 700 sessions, so roughly 33 month-ends): simple monthly returns of the 10 sector ETFs and of SPY, the month-end ^VIX level, and the month-end ^IRX level.",
+    "Monthly target return tau_t = (^IRX close at the end of month t-1) / 100 / 12, i.e. the T-bill yield at the start of the month, converted to a monthly rate.",
+    "Return window: the last 24 monthly returns of the sectors, ending at the current month-end. Expected returns mu are the sample means of these 24 returns.",
+    "Downside semi-covariance: D_it = min(R_it - tau_t, 0). Sigma-_ij = (1/24) * sum over t of D_it * D_jt. Symmetrise the matrix, then add max(0, 1e-6 - smallest eigenvalue) times the identity.",
+    "Clustering: downside correlation rho_ij = Sigma-_ij / sqrt(Sigma-_ii * Sigma-_jj); if a diagonal entry is 0, set that sector's correlations to 0. Distance d_ij = sqrt(0.5 * (1 - rho_ij)). Run agglomerative Ward-linkage clustering on this distance matrix (Lance-Williams update, starting with every sector as its own cluster) and cut the tree at 3 clusters.",
+    "Regime features, one per month-end in the history window: x_t = [SPY monthly return, z-scored VIX month-end level]. The z-score uses the mean and standard deviation of all VIX month-end levels in the window.",
+    "Fit a 2-state Gaussian HMM with full 2x2 emission covariances to these features by Baum-Welch EM: 200 iterations or until the log-likelihood improves by less than 1e-6. Add 1e-6 times the identity to each covariance. Initialise deterministically: state 0 = months with VIX z-score at or below the median, state 1 = the other months; initial means and covariances from those groups; transition matrix [[0.9, 0.1], [0.1, 0.9]]; equal initial probabilities. The Bull state is the state whose SPY-return mean is higher.",
+    "Sticky transition matrix with kappa = 0.30: a~_jj = (a_jj + kappa) / (1 + kappa) and a~_jk = a_jk / (1 + kappa). Run the forward filter with the sticky matrix to get the filtered state probability at the latest month-end. Then p_bull = (filtered probabilities times the sticky matrix) evaluated for the Bull state, i.e. a one-step-ahead prediction.",
+    "Regime update with delta = 0.65: if the previous regime was Bull and 1 - p_bull >= 0.65, switch to Bear; if it was Bear and p_bull >= 0.65, switch to Bull; otherwise keep the previous regime. The regime at the first decision is Bull.",
+    "Intra-cluster weights, solved separately for each cluster on its members. The weights must be non-negative and sum to 1; a cluster with one member gets weight 1 on it. Bull objective: minimise 0.5 * w' Sigma- w - 1.2 * (w' mu - tau_now) + 0.015 * sum |w - w_prev|. Bear objective: minimise w' Sigma- w + 0.015 * sum |w - w_prev|. Here w_prev is the previous month's portfolio weights of the cluster's members, renormalised to sum to 1 within the cluster (equal weights if they sum to 0 or at the first decision), and tau_now is the current month-end ^IRX / 100 / 12.",
+    "Inter-cluster weights: form the 3 cluster return series (24 months x 3) as the sector returns times each cluster's intra weights. Compute their downside semi-covariance (same tau and PSD fix) and their mean returns. Solve the same regime objective over the 3 clusters on the simplex, without the turnover term.",
+    "Final weight of a sector = its intra-cluster weight times its cluster's inter-cluster weight. Renormalise so the weights sum to 1. The portfolio is long-only and fully invested, with no cash. SPY, ^VIX and ^IRX always have weight 0."
+  ],
+  "paper": {
+    "title": "Mitigating Return Drag and Regime Whipsaws in Sector Rotation: An Asymmetric Downside-Aware Nested Clustered Optimization Framework",
+    "authors": [
+      "Supriadi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.05310",
+    "ssrn_id": null,
+    "arxiv_id": "2611.05310",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "XLC (Communication Services, launched June 2018) is dropped. With a 24-month window it would delay the whole backtest to mid-2020. The universe is the other 10 sector ETFs.",
+      "The HMM uses an expanding window capped by the engine's ~700-session history, i.e. about 33 monthly observations at most, rather than the full history since 2018.",
+      "HMM details are not given in the paper and are our choices: full-covariance Gaussian emissions, deterministic initialisation from a VIX-median split, 200 EM iterations, the sticky prior applied to the fitted transition matrix, and p_bull as a one-step-ahead prediction from the filtered probabilities. VIX is z-scored over the window.",
+      "The quadratic programs are solved with a deterministic projected-gradient method. The L1 turnover penalty is smoothed (sqrt(x^2 + 1e-10)), so results may differ slightly from an exact QP solver.",
+      "Ward linkage is applied directly to the angular distance matrix, which matches common NCO implementations; the paper does not say how the linkage was computed.",
+      "Adjusted ETF closes from Yahoo; execution at the next session's close with 5 bps costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLK, XLF, XLV, XLE, XLI, XLY, XLP, XLU, XLB, XLRE, SPY",
+      "Daily ^VIX and ^IRX levels from Yahoo"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "nested clustered optimization",
+    "downside semi-covariance",
+    "hidden markov model",
+    "regime switching",
+    "sector rotation",
+    "hierarchical clustering"
+  ]
+}
