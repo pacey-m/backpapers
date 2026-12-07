@@ -1,0 +1,75 @@
+{
+  "id": "gated-csrc-ppo-zarei-2026",
+  "name": "Gated Conformal Semantic Risk Control for a PPO Sector-ETF Allocator",
+  "status": "not_replicable",
+  "status_reason": "The core signal is a daily risk state that a language model extracts from timestamped financial news (FNSPID dataset), applied as a gate on a trained PPO policy. Free daily price data provides neither the news text nor the LLM extraction, and the engine cannot supply the trained reinforcement-learning policy.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "Nine US Select Sector SPDR ETFs (XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLY, XLV) plus a zero-return cash position, long-only.",
+  "rebalance": "D",
+  "summary": "A PPO policy proposes daily long-only sector-ETF weights, and a convex gate built from news-derived risk states with conformally calibrated radii projects the proposal to a safer portfolio only when its worst-case loss exceeds a budget.",
+  "rationale": "Text such as news and disclosures can signal stress before it shows up in price-based covariance estimates. The approach turns LLM-extracted stress scores into an ellipsoidal set of adverse sector shocks. The size of that set is calibrated on past realised returns within similar text regimes.\n\nThe return-seeking RL policy executes unchanged on calm days. On stressed days, when its proposal breaches the worst-case loss budget, it is moved toward cash and less exposed sectors. The aim is to cap tail exposure at a small cost in return, rather than to generate alpha.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLY, XLV and cash. Weights are long-only and sum to 1. Decisions are daily, with 10 bps cost per unit of turnover.",
+    "Each day, an LLM (Llama-3-8B-Instruct, temperature 0) reads up to 20 news headlines plus snippets published before the decision. It returns severity, uncertainty, macro, liquidity and earnings stress, confidence, a risk regime and affected-sector scores.",
+    "These fields map through fixed weight vectors to three objects: a negative shock centre per sector (scale 0.02, defensive sectors attenuated); diagonal inflation factors applied to the 252-day covariance matrix of sector returns; and a stress-dependent cash floor.",
+    "A conformal radius is set as the 90% quantile of past Mahalanobis distances between realised next-day returns and the centre. It uses a 504-day window within the same text bucket (at least 60 observations; otherwise all dates, needing at least 126) and has a floor of 0.005.",
+    "A PPO actor-critic network ([128,64] tanh layers, trained on a rolling 48-month window, retrained yearly) proposes softmax weights from price features, the text fields and prior weights. Each risky weight is capped at 0.35, and the cash floor and turnover limiter are applied to this proposal.",
+    "Worst-case loss = -w'm + rho*sqrt(w' Sigma_sem w). The budget is the largest of three quantities: 0.02; a stress-contracted reference loss of the equal-weight or defensive portfolio; and 1.03 times the current portfolio's loss.",
+    "If the proposal's loss is within the budget, it executes unchanged. Otherwise a second-order cone program finds the nearest weights satisfying the loss budget, a turnover cap of 0.5 and a 25% annualised volatility cap. If that is infeasible, the limits are relaxed in steps; if it remains infeasible, the portfolio falls back to a defensive mix of cash, XLP, XLU and XLV."
+  ],
+  "paper": {
+    "title": "Conformal Risk Certificates for Portfolio Optimization Under Uncertainty: A Gated Reinforcement-Learning Approach",
+    "authors": [
+      "Mohammad Zarei",
+      "Amirhossein MohammadpourAzari",
+      "Moslem Habibi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.14699",
+    "ssrn_id": null,
+    "arxiv_id": "2611.14699",
+    "first_public": "2026-11",
+    "sample_start": 2015,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily timestamped financial news (FNSPID dataset)",
+      "LLM (Llama-3-8B-Instruct) inference to extract daily risk states",
+      "A trained PPO policy per walk-forward fold",
+      "Daily adjusted closes for the nine Select Sector SPDR ETFs"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "reinforcement learning",
+    "PPO",
+    "LLM",
+    "news text",
+    "conformal prediction",
+    "robust optimization",
+    "sector ETFs"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "pos-basis-momentum-jung-2026",
+  "name": "Long-Only Positive Basis Momentum in Commodities (ETF Curve Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "USO",
+    "USL",
+    "UNG",
+    "UNL",
+    "GSG",
+    "DBC"
+  ],
+  "instrument_description": "Three commodity curve pairs. In each pair a front-month ETF is set against an ETF holding later contracts: crude oil (USO front vs USL 12-month strip), natural gas (UNG front vs UNL 12-month strip) and a broad index (GSG, S&P GSCI front-month rolls, vs DBC, optimum-yield deferred rolls). Only the front-month ETFs are traded. The deferred ETFs are used for the signal only.",
+  "rebalance": "M",
+  "summary": "Each month, hold a commodity's front-month ETF only when its trailing 12-month return beats that of a deferred-contract ETF on the same commodity (positive basis momentum), and stay in cash otherwise, because negative basis momentum does not predict falling prices.",
+  "rationale": "Basis momentum measures whether the front of a commodity futures curve has been outperforming later contracts. Under the theory of storage, a front that is tightening relative to the back signals scarcity and low inventories, and futures returns tend to be high afterwards. The paper finds that this effect is asymmetric. A positive signal predicts higher returns, while a negative signal predicts the front-to-second spread but not lower outright returns. Short positions on negative signals therefore earn no premium, and the value sits on the long side.\n\nThis implementation keeps only the profitable side: it is long when basis momentum is positive and in cash otherwise.",
+  "rules": [
+    "Use three pairs, each made of a traded front ETF and a signal-only deferred ETF: crude oil (USO, USL), natural gas (UNG, UNL) and broad commodities (GSG, DBC). USL, UNL and DBC always have weight 0.",
+    "At each month-end, take adjusted closes on the last session of the current month and on the last session of the month 12 months earlier, that is 12 month-ends back. Compute each ETF's 12-month return as close_now / close_12m_ago - 1.",
+    "Basis momentum of a pair = 12-month return of the front ETF minus 12-month return of the deferred ETF.",
+    "If a pair's basis momentum is strictly positive, give its front ETF (USO, UNG or GSG) a weight of 1/3 of NAV. Otherwise its weight is 0, and the strategy never shorts.",
+    "The unallocated part of the capital stays in cash, which earns nothing. Gross exposure is therefore 0, 1/3, 2/3 or 1.",
+    "Rebalance monthly to these target weights. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "The Asymmetry of Basis Momentum in Commodity Futures",
+    "authors": [
+      "Dennis Jung",
+      "Björn Uhl"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7688304",
+    "url": "https://doi.org/10.2139/ssrn.7688304",
+    "ssrn_id": "7688304",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1960,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses first and second nearby futures contracts in 43 commodity markets. Free data has no second-nearby prices, so basis momentum is proxied by front-month ETFs against deferred or curve-strip ETFs in only three markets: crude oil, natural gas and a broad index.",
+      "USL and UNL hold a 12-month strip and DBC uses optimum-yield rolls, not the second nearby contract, so the signal measures front versus deferred curve performance rather than front versus second.",
+      "USO changed its holdings in 2020 to spread positions across several contract months, so after 2020 it is a weaker front-month proxy.",
+      "Assumed a 12-month lookback (the standard basis-momentum definition), a binary signal (long when positive, flat otherwise) instead of the paper's volatility-scaled slopes, equal weights of 1/3 per market and month-end rebalancing.",
+      "Long-only, reflecting the paper's finding that shorts on negative signals earn no premium. Cash earns nothing, unlike the collateral of fully collateralised futures."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for USO, USL, UNG, UNL, GSG, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "basis momentum",
+    "commodity futures",
+    "term structure",
+    "theory of storage",
+    "asymmetry",
+    "long-only"
+  ]
+}
