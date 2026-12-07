@@ -1,0 +1,93 @@
+{
+  "id": "vix-regime-switch-kim-2026",
+  "name": "VIX Regime Switch Between Sector Trend and RSI Mean Reversion",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "^VIX"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs as tradable proxies for a sector-diversified stock pool. ^VIX is used only as the regime signal and is never traded.",
+  "rebalance": "D",
+  "summary": "Each sector ETF follows a 50/200-day moving-average trend rule while the VIX is below 20, and switches to an RSI(14) oversold-bounce rule while the VIX is 20 or above.",
+  "rationale": "In calm markets, investors underreact to news and herd slowly into trends, so trend-following rules collect steady gains. In stressed, high-volatility markets, loss aversion and forced selling push prices too far, so trend rules suffer momentum crashes while buying oversold assets earns the rebound.\n\nThe paper finds that RSI and Bollinger mean-reversion rules do best when the VIX is at crisis levels, and that moving-average and time-series momentum rules do best when volatility is low. Switching between the two families by VIX regime is the direct trading use of that finding.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Each ETF has a slice of 1/9 of NAV. ^VIX is a signal only, with weight 0.",
+    "Decide on every session's close. Trades execute at the next session's close.",
+    "Regime: if the ^VIX close on the decision date is below 20, the regime is CALM; if it is 20 or above, the regime is STRESS.",
+    "CALM regime (trend rule): for each ETF, compute the 50-session and 200-session simple moving averages of daily adjusted closes. If the 50-day average is above the 200-day average, hold the ETF at weight 1/9; otherwise weight 0.",
+    "STRESS regime (RSI mean-reversion rule): for each ETF, compute the 14-session RSI with Wilder smoothing on daily adjusted closes.",
+    "In the STRESS regime, an ETF not currently held is bought at weight 1/9 when its RSI(14) falls below 30.",
+    "In the STRESS regime, an ETF currently held is sold to 0 when its RSI(14) rises above 50. Otherwise it stays held.",
+    "Regime change from CALM to STRESS: ETFs held under the trend rule are kept only if their RSI(14) is at or below 50; all others go to 0. From then on, the RSI entry and exit rules apply.",
+    "Regime change from STRESS to CALM: all weights are reset immediately to the trend-rule weights.",
+    "The strategy is long-only, with no leverage. Unallocated slices stay in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Behavioral Economics in the Stock Market: The Deviation From Expected Utility Theory",
+    "authors": [
+      "Michael Kim"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7728861",
+    "url": "https://doi.org/10.2139/ssrn.7728861",
+    "ssrn_id": "7728861",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper reports regime-conditional performance of separate strategies. Combining them into one VIX-switched rule is our construction of its practical implication.",
+      "Nine sector ETFs replace the paper's 55-stock pool across 11 sectors. XLRE and XLC are excluded because of their short histories.",
+      "VIX threshold of 20 is our choice. The paper uses three VIX buckets (calm, elevated, crisis) whose cut-offs are not given, and both elevated and crisis map to STRESS here.",
+      "The yield-curve and inflation regime dimensions are ignored; only the VIX regime is used.",
+      "Parameters are standard choices: a 50/200-day moving-average crossover for the momentum family, and RSI(14) with entry below 30 and exit above 50 for the mean-reversion family.",
+      "The strategy is long-only with equal 1/9 slices and uninvested cash; the paper's position sizing and shorting rules are unknown."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY",
+      "Daily ^VIX close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "regime switching",
+    "VIX",
+    "RSI",
+    "mean reversion",
+    "moving average crossover",
+    "sector ETFs",
+    "behavioral finance"
+  ]
+}

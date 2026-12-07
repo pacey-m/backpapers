@@ -1,0 +1,96 @@
+{
+  "id": "trended-commodity-momentum-cai-2026",
+  "name": "Trended Commodity Momentum with Commodity ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GLD",
+    "SLV",
+    "PPLT",
+    "PALL",
+    "USO",
+    "BNO",
+    "UNG",
+    "UGA",
+    "DBA",
+    "CORN",
+    "WEAT",
+    "SOYB",
+    "CANE",
+    "DBB",
+    "CPER"
+  ],
+  "instrument_description": "Fifteen US-listed single-commodity and commodity-sector ETFs: precious metals (gold, silver, platinum, palladium), energy (WTI and Brent crude, natural gas, gasoline), agriculture (broad agriculture, corn, wheat, soybeans, sugar) and industrial metals (base metals, copper).",
+  "rebalance": "M",
+  "summary": "Each month, keep only the commodity ETFs whose last 11 months of prices (skipping the latest month) follow the clearest straight-line trend, then go long the stronger and short the weaker of them, holding each monthly cohort for six months.",
+  "rationale": "Investors extrapolate trends more readily when the past price path is smooth and easy to read than when the same return arrived through a jagged path. A commodity that rose or fell steadily therefore draws more trend-following flow after the formation period, and its move continues. A commodity whose return came from a few erratic jumps tends to see that move fade.\n\nIn the paper's commodity futures sample, winner-minus-loser returns rose with trend clarity and were strongest in the high-clarity group. Restricting commodity momentum to that group should keep the continuation and avoid the noisy cases where momentum is weak or reverses.",
+  "rules": [
+    "Use daily adjusted closes. At each month-end t (the last session of the month), define the formation window as the sessions after the last session of month t-12 up to and including the last session of month t-1. This covers 11 months and skips the most recent month.",
+    "For each ETF, require at least 200 valid daily closes in the formation window; otherwise exclude it for this month.",
+    "Past return (PRET) = close on the last session of month t-1 divided by close on the last session of month t-12, minus 1.",
+    "Trend clarity (TC) = R² of an ordinary least-squares regression of the daily adjusted close level on a time index 0, 1, ..., n-1 over the formation window (squared Pearson correlation between price and time).",
+    "Rank the eligible ETFs by TC. The high-clarity group is the top ceil(N/3) ETFs, where N is the number of eligible ETFs.",
+    "Within the high-clarity group, rank by PRET. Let k = floor(size of group / 2), with a minimum of 1 if the group has at least 2 members. The k highest-PRET ETFs are winners and the k lowest-PRET ETFs are losers. If the group has fewer than 2 members, this month's cohort is empty (all cash).",
+    "The cohort formed at month-end t gives each winner +0.5/k and each loser -0.5/k, so it is dollar-neutral with gross exposure 1.",
+    "Six-month holding period with overlapping cohorts: the target weights at month-end t are the sum of the cohorts formed at month-ends t, t-1, ..., t-5, each multiplied by 1/6. Each cohort's signal uses only data up to its own formation date. Offsetting positions in the same ETF net out.",
+    "Rebalance to these target weights at each month-end. Any unused capital stays in cash, which earns nothing. Gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "Trended Momentum",
+    "authors": [
+      "Charlie Xiaowu Cai",
+      "Lin Peng",
+      "Kevin Keasey"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103275",
+    "url": "https://doi.org/10.1017/s0022109026103275",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1980,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Fifteen US-listed commodity ETFs instead of the paper's 27 Datastream commodity series (after Bianchi et al. 2015). The universe is much smaller, and several ETFs overlap (USO and BNO; DBA and its single-grain components).",
+      "Commodity ETFs carry futures roll costs (contango) and fund fees that the paper's series may not reflect.",
+      "The paper reports results for groups (three TC groups, each split into a loser and a winner half). We trade only the high-clarity tercile, long the top half by past return and short the bottom half; some exact grouping details are our choice.",
+      "The paper's commodity table reports average monthly returns without a stated holding scheme. We follow the paper's equity design: a six-month holding period with overlapping monthly cohorts (Jegadeesh-Titman style), equal weights and gross exposure 1.",
+      "R² is computed on the adjusted ETF close level, which includes reinvested distributions.",
+      "Cash earns no interest, and short positions earn no collateral yield."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GLD, SLV, PPLT, PALL, USO, BNO, UNG, UGA, DBA, CORN, WEAT, SOYB, CANE, DBB, CPER"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "momentum",
+    "trend clarity",
+    "R-squared",
+    "commodities",
+    "long-short",
+    "overlapping portfolios"
+  ]
+}

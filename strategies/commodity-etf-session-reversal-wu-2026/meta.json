@@ -1,0 +1,90 @@
+{
+  "id": "commodity-etf-session-reversal-wu-2026",
+  "name": "Commodity ETF Session Reversal (Overnight vs Daytime)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "DBA",
+    "DBB",
+    "DBC",
+    "DBE",
+    "DBO",
+    "GLD",
+    "SLV",
+    "USO",
+    "UNG"
+  ],
+  "instrument_description": "Nine US-listed commodity ETFs: agriculture (DBA), base metals (DBB), broad commodities (DBC), energy (DBE), oil (DBO, USO), gold (GLD), silver (SLV) and natural gas (UNG). Equal slices of 1/9 of NAV each.",
+  "rebalance": "I",
+  "summary": "For each of nine commodity ETFs, hold the next session (daytime or overnight) in the direction opposite to the previous session's return: long after a down session, short after an up session.",
+  "rationale": "Session returns in commodity ETFs can be pushed away from fair value by order flow that is concentrated at certain times. Examples are overnight price discovery in the underlying futures, and creation, redemption or roll flows around the US close. If part of the move in one session is a temporary price-pressure or liquidity effect, it should partly reverse in the following session.\n\nA contrarian rule that alternates between the overnight and daytime sessions tries to earn this short-lived reversal. The authors find that such session rules rarely beat buy-and-hold once even small trading costs are charged. The library tests the rule out of sample at its default cost, which is well above the costs at which the paper's edge disappears.",
+  "rules": [
+    "Universe: DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO, UNG. Each ETF has its own slice of 1/9 of NAV and is treated independently.",
+    "Data: 1-minute regular-hours bars (09:30-16:00 US Eastern).",
+    "Morning decision at 09:30 (fills at 09:31). For each ETF, compute the overnight return as the open of today's first 1-minute bar (09:30) divided by the previous session's last close (16:00), minus 1.",
+    "If that overnight return is negative, the target weight for the daytime session is +1/9. If it is positive, the target weight is -1/9. If it is exactly zero or a price is missing, the target weight is 0.",
+    "Afternoon decision at close-1 (15:59, fills at the 16:00 close). For each ETF, compute the daytime return as the latest available price at the decision (close of the most recent 1-minute bar) divided by today's 09:30 open, minus 1.",
+    "If that daytime return is negative, the target weight for the overnight session (held from today's close to the next open) is +1/9. If it is positive, the target weight is -1/9. If it is zero or a price is missing, the target weight is 0.",
+    "So each ETF always carries either a long, a short or no position, and the position is re-decided twice per day. Gross exposure is at most 1 (nine slices of 1/9), with no leverage. Capital not in positions stays as cash earning nothing.",
+    "Trades only occur when a slice's target weight changes. Costs are the engine default of 5 bps per unit traded."
+  ],
+  "paper": {
+    "title": "Overnight and Daytime Returns in Commodity ETFs: Do Session Anomalies Survive Trading Costs and Multiple Testing?",
+    "authors": [
+      "Zhefan Wu",
+      "Eugene Pinsky"
+    ],
+    "year": 2026,
+    "journal": "Commodities",
+    "volume": "5(4)",
+    "pages": "26",
+    "doi": "10.3390/commodities5040026",
+    "url": "https://doi.org/10.3390/commodities5040026",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2007,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's nine ETFs are not all named in the abstract; only DBA, DBE and SLV are. The other six (DBB, DBC, DBO, GLD, USO, UNG) are our guess of liquid commodity ETFs trading since 2007.",
+      "The paper evaluates 25 session combinations. We implement only the pure reversal rule in both sessions (fade the previous session's sign, long or short).",
+      "Equal weight of 1/9 of NAV per ETF. The paper uses a per-fund self-financing ledger.",
+      "Orders fill one minute after the open decision (09:31) rather than exactly at the opening print.",
+      "The overnight signal uses the first 1-minute bar's open, not the official opening auction price.",
+      "No borrow fees for shorts beyond the engine's cost model; the paper charges borrow spreads.",
+      "The engine charges 5 bps per unit traded, more than the paper's 1-2 bps cost levels.",
+      "Intraday data starts in 2016, not 2007."
+    ],
+    "data_needed": [
+      "1-minute regular-hours OHLC bars for DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO, UNG"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "overnight returns",
+    "intraday",
+    "session reversal",
+    "commodity ETFs",
+    "contrarian"
+  ]
+}
