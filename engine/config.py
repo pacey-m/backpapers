@@ -242,8 +242,9 @@ FUTURES_ROOTS: dict[str, tuple[str, str]] = {
 }
 # "ES=F" is contract 1 (the front), "ES2=F" contract 2, up to this many.
 FUTURES_MAX_RANK = 3
-# Contract 1 is the one with the most open interest among this many nearest listed months
-# (so short-rate futures, whose open interest peaks a year or more out, stay near the front).
+# Contract 1 is the one with the most open interest among this many nearest months that have
+# real open interest (so short-rate futures, whose open interest peaks a year or more out,
+# stay near the front; engine/futures.py).
 FUTURES_ROLL_CANDIDATES = 4
 # Where the vault's futures files are (data/futures in the backpapers-data repo). The
 # environment variable wins (GitHub Actions checks the vault out inside the workspace);

@@ -440,7 +440,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                         "days_per_year": config.TRADING_DAYS, "benchmark_id": config.FUTURES_BENCHMARK_ID,
                         "max_rank": config.FUTURES_MAX_RANK,
                         "roll": (f"most open interest (previous session's) among the nearest "
-                                 f"{config.FUTURES_ROLL_CANDIDATES} listed months, never back"),
+                                 f"{config.FUTURES_ROLL_CANDIDATES} months with real open interest, never back"),
                         "markets": {f"{r}=F": name for r, (name, _) in config.FUTURES_ROOTS.items()}},
             "universes": {name: {"name": u["name"], "data_start": config.UNIVERSE_DATA_START,
                                  "members_today": (int(market.universes[name].members.iloc[-1].sum())

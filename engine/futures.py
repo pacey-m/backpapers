@@ -21,12 +21,14 @@ statistics have none, the close of its daily bar.
 Which contract is held (the roll)
 ---------------------------------
 Contract 1 is the one with the largest open interest among the nearest
-config.FUTURES_ROLL_CANDIDATES listed months, as CME published it for the previous
-session (open interest is published the next morning, so on session d only d-1's
-figure is known; without open interest, d-1's volume decides). It never rolls back to
-an earlier month: once the next contract has more open interest, the position moves
-there for good. This is the standard open-interest roll, and it rolls before a
-contract's delivery period because traders leave it first.
+config.FUTURES_ROLL_CANDIDATES months that have real open interest (at least
+ROLL_MIN_SHARE of the day's largest, so thin serial months don't count), as CME
+published it for the previous session (open interest is published the next morning,
+so on session d only d-1's figure is known; without open interest, d-1's volume
+decides). It never rolls back to an earlier month while the contract held still
+trades: once the next contract has more open interest, the position moves there for
+good. This is the standard open-interest roll, and it rolls before a contract's
+delivery period because traders leave it first.
 Contract k > 1 is the (k-1)-th listed month after contract 1 that has a price that day.
 The contract chosen at the close of d is held from d's close to the next session's.
 
@@ -68,6 +70,7 @@ log = logging.getLogger(__name__)
 
 _MEMO: dict[tuple, "Continuous"] = {}
 FILL_LIMIT = 3    # trading days a contract's last price is carried over a gap in its data
+ROLL_MIN_SHARE = 0.05   # a month competes for the roll with at least this share of the largest open interest
 
 
 class FuturesError(RuntimeError):
@@ -141,6 +144,9 @@ def contracts(root: str) -> pd.DataFrame:
     df = df[df["date"].dt.day_of_week < 5]
     for c in ("settle", "open_interest", "cleared_volume", "close", "volume"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
+    # CME lists a settlement of exactly 0 for months without one (far, untraded ones): missing.
+    # (Negative settlements are real: WTI's May 2020 contract settled at -37.63.)
+    df["settle"] = df["settle"].where(df["settle"] != 0)
     # Where CME's statistics cover a date, prices are settlements only. Outside their
     # coverage (before the first, after the last: a top-up still on its way) the bars'
     # closes stand in. A weekday inside the coverage without any settlement was not a
@@ -207,20 +213,24 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
         if not priced.any():       # no prices at all today (cannot happen: rows come from prices)
             held[i] = held[i - 1] if i else -1
             continue
-        # Candidates: the nearest ROLL_CANDIDATES priced months, none before the current front.
-        # (A front outside them, after a gap in thin early data, is replaced from them.)
-        window = np.nonzero(priced)[0][:config.FUTURES_ROLL_CANDIDATES]
-        ok = np.zeros(len(exp), dtype=bool)
-        ok[window] = True
-        if front in window:
-            ok &= months >= months[front]
-        score = np.where(ok, np.nan_to_num(oi_known[i], nan=-1.0), -np.inf)
-        if np.nanmax(score) <= 0:  # no open interest known yet: the most traded, else the nearest
-            score = np.where(ok, np.nan_to_num(vol_known[i], nan=-1.0), -np.inf)
-        if np.nanmax(score) <= 0:
-            pick = front if front >= 0 and ok[front] else int(np.argmax(ok))
+        # Open interest known at this close (else volume): what the roll is decided on.
+        size = np.where(priced, np.nan_to_num(oi_known[i], nan=0.0), 0.0)
+        if size.max() <= 0:
+            size = np.where(priced, np.nan_to_num(vol_known[i], nan=0.0), 0.0)
+        front_ok = front >= 0 and priced[front]
+        if size.max() <= 0:        # nothing known yet: keep the contract, else take the nearest
+            pick = front if front_ok else int(np.argmax(priced))
         else:
-            pick = int(np.argmax(score))
+            # Candidates: the nearest ROLL_CANDIDATES months with real open interest (at least
+            # ROLL_MIN_SHARE of the largest; thin serial months don't count), never one before
+            # the contract held while it still trades.
+            liquid = np.nonzero(size >= ROLL_MIN_SHARE * size.max())[0][:config.FUTURES_ROLL_CANDIDATES]
+            ok = np.zeros(len(exp), dtype=bool)
+            ok[liquid] = True
+            if front_ok:
+                ok[front] = True
+                ok &= months >= months[front]
+            pick = int(np.argmax(np.where(ok, size, -1.0)))
         front = pick
         later = [k for k in range(pick, len(exp)) if priced[k]]
         for r in range(ranks):

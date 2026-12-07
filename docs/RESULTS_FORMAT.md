@@ -39,7 +39,7 @@ General rules
               "rate_series": {"USD": "DFF", "EUR": "ECBDFR", "...": "..."}},   // FRED series of each currency's short rate
     "futures": {"cost_bps": 3.0, "roll_cost": "2 x cost_bps on the position",   // futures: cost per unit traded; each roll pays it twice
                 "days_per_year": 252, "benchmark_id": "spy-buy-hold", "max_rank": 3,
-                "roll": "most open interest (previous session's) among the nearest 4 listed months, never back",
+                "roll": "most open interest (previous session's) among the nearest 4 months with real open interest, never back",
                 "markets": {"ES=F": "E-mini S&P 500", "...": "..."}},   // the 41 futures markets (ROOT=F; ROOT2=F = 2nd contract)
     "universes": {"SP500": {"name": "S&P 500", "data_start": "2016-01-04",   // index universes; prices start data_start
                             "members_today": 503, "stocks": 771}}            // null counts: not loaded this run
