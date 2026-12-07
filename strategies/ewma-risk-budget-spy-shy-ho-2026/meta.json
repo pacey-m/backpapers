@@ -1,0 +1,86 @@
+{
+  "id": "ewma-risk-budget-spy-shy-ho-2026",
+  "name": "Margin-Calibrated EWMA Risk-Budget Allocation between SPY and SHY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "SHY"
+  ],
+  "instrument_description": "S&P 500 ETF (SPY) as the risky asset and the 1-3 year Treasury ETF (SHY) as the defensive asset.",
+  "rebalance": "W",
+  "summary": "Each week, hold the largest SPY weight (with the rest in SHY) whose EWMA-forecast portfolio volatility stays within a 12% annual mandate. Before the check, the forecast is scaled up by an uncertainty margin calibrated on the model's recent forecast errors.",
+  "rationale": "A volatility forecast is itself uncertain, so a binding risk mandate is only credibly met if the estimated risk is charged an extra margin that reflects how badly the model has under-predicted recent realised risk. Calibrating that margin on past forecast errors makes the risk budget self-correcting. Equity exposure is cut when forecasts have recently been unreliable or volatility is high, and raised when the model has tracked realised risk well in calm markets.\n\nIn a two-asset SPY/short-Treasury setting, this behaves like volatility targeting with an adaptive safety buffer. That kind of rule tends to sidestep the worst high-volatility equity drawdowns while keeping most of the equity premium in calm regimes.",
+  "rules": [
+    "Use daily log returns of SPY and SHY computed from adjusted closes.",
+    "EWMA covariance: initialise the 2x2 covariance matrix with the sample covariance of the first 60 daily returns in the available window. Then update it recursively with RiskMetrics decay lambda = 0.94 (S_t = 0.94*S_{t-1} + 0.06*r_t r_t'). The forecast at a date uses returns up to and including that date. Annualise by multiplying by 252.",
+    "Calibration scores: starting from the current decision date, split the history into non-overlapping 5-session blocks going backwards. Only matured blocks count, meaning the block's 5 sessions are fully observed before the decision date. Each block must start at least 60 sessions into the window. For each block, take the EWMA forecast of annualised SPY variance at the session before the block starts. Also compute the realised annualised SPY variance over the block as (sum of the 5 squared daily log returns) * 252 / 5. The score is sqrt(realised / forecast).",
+    "Uncertainty margin m: the 90th percentile of the most recent 126 scores, or all available scores if fewer. Use m = max(m, 1). If fewer than 26 scores are available, set m = 1.",
+    "Candidate allocations: SPY weight w on a grid from 0 to 1 in steps of 0.01, with SHY weight 1 - w. The portfolio is fully invested and holds no cash.",
+    "For each candidate, compute the current annualised EWMA portfolio volatility sigma_p(w) = sqrt(w' S w * 252). The candidate is admissible if m * sigma_p(w) <= 0.12.",
+    "Choose the admissible candidate with the largest SPY weight. If no candidate is admissible (the empty-set case), hold 100% SHY.",
+    "Rebalance on the last session of each week to the chosen weights."
+  ],
+  "paper": {
+    "title": "When Does Uncertainty Calibration Exhaust the Risk Budget? Mathematical Feasibility Analysis and a Convergence-Audited Neural–EWMA Comparison",
+    "authors": [
+      "Hien Ho",
+      "Jinho Cha",
+      "Han Sahng Min",
+      "Long K. Pham",
+      "Ho Thi Hoang Luong"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/ijfs14110327",
+    "url": "https://doi.org/10.3390/ijfs14110327",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only the EWMA risk model is implemented. The paper's neural model, shrinkage estimators, DCC-GARCH and HAR benchmarks are not.",
+      "EWMA decay 0.94 (RiskMetrics) and 60-session initialisation are assumed.",
+      "The uncertainty margin is implemented as a multiplicative, risk-scaled 90th-percentile score from the last 126 matured 5-session blocks of SPY variance forecast errors. The paper's exact uniform (additive) margin and its score definition are unknown.",
+      "The objective is assumed to be maximising SPY weight subject to the 12% volatility mandate. The paper's 50%-cash and 15%/no-cash policy variants and its certainty-equivalent objective are not reproduced.",
+      "If the admissible set is empty, the portfolio holds 100% SHY (assumed repair rule).",
+      "Five-session decisions are approximated by weekly rebalancing on the last session of each week."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "volatility targeting",
+    "EWMA",
+    "risk budget",
+    "uncertainty margin",
+    "SPY",
+    "SHY"
+  ]
+}
