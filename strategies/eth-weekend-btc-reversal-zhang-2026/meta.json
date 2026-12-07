@@ -1,0 +1,81 @@
+{
+  "id": "eth-weekend-btc-reversal-zhang-2026",
+  "name": "Weekend Reversal of Friday's Bitcoin Move in Ether",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin is used only as the signal (its 24-hour return into the Friday US stock-market close). Ether against the US dollar is the only traded instrument, held long or short over the weekend.",
+  "rebalance": "I",
+  "summary": "At the Friday US stock-market close, take a position in ether against the sign of bitcoin's past-24-hour return (short after a rise, long after a fall) and close it 48 hours later on Sunday.",
+  "rationale": "Spot bitcoin and ether ETFs stop trading at the Friday close, but the coins keep trading all weekend. Price pressure from Friday's ETF-hours trading can partly unwind once that trading stops. Thinner weekend liquidity also makes short-run overreaction more likely to revert. The paper found that ETH's 48-hour weekend return was negatively related to the sign of Friday's BTC and IBIT moves. These naive baselines produced the lowest p-values in its weekend grid.\n\nThe paper treats this as a baseline and finds it insignificant once 84 tested cells are accounted for. The evidence is weak and in-sample (60 weekends in 2025-2026), so this entry is an exploratory test of a possible weekend reversal effect, not of a documented anomaly.",
+  "rules": [
+    "Use 60-minute bars for BTC-USD and ETH-USD. Decision times are \"20:00\" and \"21:00\" UTC every day; on all days other than Friday and Sunday the strategy returns no change.",
+    "Determine the UTC time of 16:00 New York time with a hard-coded US daylight-saving rule. Daylight time runs from the second Sunday of March to the first Sunday of November. During daylight time the Friday decision time is 20:00 UTC, otherwise 21:00 UTC. Compute this from the calendar date only, without any timezone library.",
+    "Entry, every Friday at the decision time that matches 16:00 New York time: compute BTC-USD's return from the close of the 60-minute bar ending at the same UTC clock time on Thursday (24 hours earlier) to the close of the bar ending at the Friday decision time.",
+    "If that BTC return is positive, set the ETH-USD weight to -1.0 (short 100% of NAV). If it is negative, set the ETH-USD weight to +1.0 (long 100% of NAV). If it is exactly zero or either price is missing, hold nothing that weekend. BTC-USD always has weight 0.",
+    "Exit: on Sunday, at the same UTC decision time as the Friday entry (exactly 48 hours later), set all weights to 0.",
+    "Trade every Friday of the calendar, including Fridays that are US market holidays. The rest of the capital stays in uninvested cash, and the strategy is flat from Sunday's exit until the next Friday's entry."
+  ],
+  "paper": {
+    "title": "Options Flow in Spot Crypto ETFs Does Not Predict the Weekend: A Pre-Specified Null, a Contrarian Lead, and a Frozen Forward Test",
+    "authors": [
+      "Henry Zhang"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.02319",
+    "ssrn_id": null,
+    "arxiv_id": "2612.02319",
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper reports this only as a baseline signal (Spearman correlation and hit rate of the BTC Friday-return sign against the ETH 48-hour return). It does not trade it, so the position sizing (100% of NAV long or short) is our choice.",
+      "The paper does not define \"BTC's Friday return\" precisely; we use BTC-USD's 24-hour return ending at 16:00 New York time on Friday.",
+      "We use the paper's 48-hour target as the holding period rather than its Monday 09:00 ET target.",
+      "The paper's sibling baseline uses IBIT's Friday return sign. We use BTC-USD, which tracks IBIT closely, to keep the universe crypto-only.",
+      "Coinbase 1-minute bars instead of the paper's Alpaca hourly bars; fills one minute after the decision rather than exactly at 16:00 ET.",
+      "The paper skipped Fridays that were US market holidays or half days; we trade every Friday.",
+      "Costs (25 bps per unit traded, about 50 bps per weekend round trip) and a 10% annual financing charge on shorts are applied; the paper applies no costs.",
+      "The paper finds the effect insignificant after multiple-testing correction, on 59 weekends from July 2025 to September 2026. Our test runs over a much longer history, mostly before the spot ETFs existed, when the economic story (ETF trading stops at the Friday close) did not apply."
+    ],
+    "data_needed": [
+      "Intraday 60-minute bars for BTC-USD and ETH-USD (Coinbase 1-minute data)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "weekend effect",
+    "short-term reversal",
+    "ether",
+    "bitcoin",
+    "crypto ETF",
+    "intraday",
+    "lead-lag"
+  ]
+}

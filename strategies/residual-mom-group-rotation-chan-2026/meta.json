@@ -1,0 +1,92 @@
+{
+  "id": "residual-mom-group-rotation-chan-2026",
+  "name": "Residual-Momentum Group Rotation with Regime and Volatility Overlays",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "QQQ",
+    "VGT",
+    "GLD",
+    "TLT",
+    "SPY",
+    "VIG"
+  ],
+  "instrument_description": "Six US-listed ETFs in three pairs: growth equities (QQQ, VGT), gold and long Treasuries (GLD, TLT), and broad and dividend equities (SPY, VIG). QQQ is also the benchmark for the signals.",
+  "rebalance": "W",
+  "summary": "Each week, keep the two of three ETF pairs with the best information ratio against QQQ and weight their members by positive residual momentum against QQQ. Total exposure is scaled down by a Gaussian-mixture volatility regime and a volatility-targeting multiplier.",
+  "rationale": "Residual momentum strips out the part of an asset's past return explained by a common factor. What remains is the asset-specific trend, which tends to persist with less crash risk than raw momentum. Ranking groups by risk-adjusted outperformance of the benchmark tilts the portfolio towards the asset class currently leading, whether growth stocks, defensive duration and gold, or broad and dividend equities.\n\nThe two overlays aim to cut risk when markets are turbulent. A three-state mixture model on QQQ return and volatility tries to spot calm, normal and stressed regimes. A volatility-targeting multiplier shrinks exposure when realised volatility rises above about 20% a year. The paper studies the rule as an audit case and finds it lagged cash after costs, so this entry is mainly a test of whether the combination adds anything out of sample.",
+  "rules": [
+    "Universe and groups: Growth = {QQQ, VGT}, Defensive = {GLD, TLT}, Core = {SPY, VIG}. QQQ is the benchmark for every signal. Daily returns are simple close-to-close returns of adjusted closes.",
+    "Decide at the last session of each week. Require at least 274 sessions of history; before that, hold all cash.",
+    "Group ranking: for each group, the daily group return is the equal-weighted average of its members' daily returns. Over the last 126 sessions, the active return is group return minus QQQ return. The information ratio is mean(active) / sample std(active) * sqrt(252); if std is zero, IR = 0. Keep the two groups with the highest IR, breaking ties alphabetically by group name. Only members of the two kept groups are eligible.",
+    "Residual-momentum score for each eligible asset: let t be the decision session. The estimation window is the 126 sessions from t-272 to t-147; the scoring window is the next 126 sessions, from t-146 to t-21. The 20 most recent sessions (t-20 to t) are not used.",
+    "Estimation step: regress the asset's daily return on QQQ's daily return by OLS with an intercept over the estimation window, giving alpha and beta.",
+    "Scoring step: in the scoring window, the residual is r_asset - alpha - beta * r_QQQ. The score is the sum of the 126 residuals. QQQ's own score is set to exactly 0, following the paper's corrected version. If the regression cannot be estimated (zero QQQ variance), use the asset's simple return over t-146 to t-21 as its score.",
+    "Base weights: assets with a strictly positive score get weights proportional to their scores, summing to 1. Cap each weight at 0.60. Redistribute the excess pro rata to uncapped positive-score assets, repeating until no weight exceeds 0.60. If no asset can absorb the excess, it stays in cash. If no eligible asset has a positive score, hold all cash.",
+    "Regime overlay, feature data: compute features for each of the last 504 sessions (or all sessions where the features exist, if fewer). Feature 1 is QQQ's daily log return. Feature 2 is QQQ's 20-session rolling sample std of daily log returns times sqrt(252). Standardise each feature by its mean and std over the fitting sample.",
+    "Regime overlay, model fit: fit a 3-component Gaussian mixture with full covariance by EM for at most 100 iterations, adding 1e-5 to each covariance diagonal. Initialise deterministically: split observations into terciles of feature 2, then set the initial means, covariances and equal mixing weights from those terciles. Stop early if the log-likelihood changes by less than 1e-6.",
+    "Regime overlay, exposure: classify the latest observation into the component with the highest posterior probability. Order components by their mean of feature 2 (volatility). Lowest-volatility component: regime exposure 1.0; middle: 0.5; highest: 0.0.",
+    "Volatility multiplier: sigma = QQQ's annualised realised volatility over the last 21 sessions, as a percentage (sample std of daily simple returns * sqrt(252) * 100). Multiplier = clip(20 / sigma, 0.3, 1.0). If sigma is zero, the multiplier is 1.0.",
+    "Final target weight for each asset = base weight * regime exposure * volatility multiplier. All weights are long-only and sum to at most 1. The remainder is uninvested cash earning nothing. Weights are recomputed and fully rebalanced every week."
+  ],
+  "paper": {
+    "title": "QuantCortex: Auditing Financial ML Backtests with Evaluation Contracts and Executable Checks",
+    "authors": [
+      "Jimmy Chan",
+      "Kevin Lee"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.39297",
+    "ssrn_id": null,
+    "arxiv_id": "2611.39297",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Decisions are taken at the last session of each week instead of the paper's first session of each week.",
+      "Uninvested cash earns nothing, whereas the paper credits residual cash with SHV (short Treasury ETF) returns and measures Sharpe against SHV.",
+      "Trading costs are the engine's 5 bps per unit traded instead of the paper's 13 bps on purchases plus sales.",
+      "Uses the paper's corrected QQQ score (Appendix B.2: QQQ's residual-momentum score forced to zero) rather than the original version with the rounding defect.",
+      "The residual-momentum window layout (126-session estimation, then 126-session out-of-sample residual sum ending 21 sessions before the decision) is our reading of a brief description, consistent with the paper's 274-session minimum history.",
+      "The group information ratio uses equal-weighted daily group returns minus QQQ over 126 sessions; the paper does not define the group return.",
+      "The 60% cap is applied with pro-rata redistribution of the excess; the paper does not say whether the excess is redistributed or left in cash.",
+      "The Gaussian mixture uses two features (QQQ log return and 20-session volatility) instead of the paper's three, which duplicated the volatility series at two scales. It is fit on the last 504 sessions with standardised features and a deterministic tercile initialisation instead of seed 42. Components are mapped to exposure 1/0.5/0 by ascending mean volatility. The paper does not state the fitting window or the state-to-exposure mapping.",
+      "The paper's fallback to plain momentum is used only when a regression cannot be estimated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ, VGT, GLD, TLT, SPY, VIG"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "residual momentum",
+    "group rotation",
+    "information ratio",
+    "Gaussian mixture regime",
+    "volatility targeting",
+    "multi-asset ETF"
+  ]
+}
