@@ -1,0 +1,85 @@
+{
+  "id": "donchian-4h-btc-eth-kalwar-2026",
+  "name": "4-Hour Donchian Channel Breakout on Bitcoin and Ether",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The failure comes from the validator, not the strategy, and it cannot be fixed without changing the rules. The weights_sane check builds its allowed keys from `prices.columns`, so with `fields = [\"high\", \"low\", \"close\"]` it expects (field, ticker) tuples such as ('high', 'BTC-USD'). The contract requires ticker keys like 'BTC-USD', and no key can satisfy both. Rules 2 and 4 need true hourly highs ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Spot Bitcoin and Ether against the US dollar, each traded in its own half of the capital on 4-hour bars built from Coinbase intraday data.",
+  "rebalance": "I",
+  "summary": "Buy Bitcoin or Ether when a 4-hour close breaks above the highest high of the previous 20 four-hour bars, size the position to risk 1% of equity at an ATR-based stop, and exit on a 10-bar channel low or the stop.",
+  "rationale": "Crypto prices tend to move in persistent bursts driven by momentum traders, leveraged flows and slow-moving news. A breakout above a recent price range often marks the start of such a burst, and a channel-based exit lets winners run while cutting losers early.\n\nSizing each trade so that hitting the stop loses a fixed 1% of equity keeps risk steady across calm and volatile regimes. In the paper this was the only rule family that stayed profitable out of sample on both coins across its whole parameter grid, while shorter 1-hour variants were eaten up by trading costs.",
+  "rules": [
+    "Capital is split into two fixed sleeves of 50% each, one for BTC-USD and one for ETH-USD. Each sleeve is managed independently and is either flat (weight 0) or long; there are no short positions.",
+    "Build 4-hour bars from 60-minute bars aligned to UTC midnight: 00:00-04:00, 04:00-08:00, 08:00-12:00, 12:00-16:00, 16:00-20:00 and 20:00-24:00. Each 4-hour bar's high is the max of its four hourly highs, its low the min of their lows, and its close the last hourly close.",
+    "Decisions are taken at the end of each 4-hour bar, at UTC times 04:00, 08:00, 12:00, 16:00, 20:00 and 'close' (24:00). Each decision uses only completed 4-hour bars, and orders fill one minute later.",
+    "ATR is the simple average of the true range over the last 14 completed 4-hour bars. True range is the max of (high - low), |high - previous close| and |low - previous close|.",
+    "Entry: if a sleeve is flat and the just-completed bar's close is strictly above the highest high of the 20 completed 4-hour bars before it (excluding the just-completed bar), go long that coin.",
+    "Sizing at entry: stop distance = 2 x ATR. Sleeve fraction = min(1, 0.01 / (2 x ATR / close)), so a fall to the stop loses about 1% of the sleeve and the sleeve never uses leverage. The coin's portfolio weight = 0.5 x sleeve fraction; the rest of the sleeve stays in cash. Record the stop price = entry close - 2 x ATR. The position is not resized while it is open.",
+    "Exit: if a sleeve is long and the just-completed bar's close is strictly below the lowest low of the 10 completed 4-hour bars before it, set the coin's weight to 0.",
+    "Stop: if a sleeve is long and the just-completed bar's close is at or below the recorded stop price, set the coin's weight to 0. The stop is checked only at the 4-hour decision times, using the bar close.",
+    "At decision times with no entry, exit or stop, return 'no change'. An exit and a new entry cannot happen at the same decision."
+  ],
+  "paper": {
+    "title": "Simple Rule-Based Trading Strategies on Bitcoin and Ether: A Reproducible Backtest with Out-of-Sample, Walk-Forward and Parameter-Stability Checks, and a Testnet-Only Paper-Trading Bot",
+    "authors": [
+      "Muhammad Afzal Kalwar"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24689182",
+    "url": "https://doi.org/10.5281/zenodo.24689182",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Channel lengths (20-bar entry, 10-bar exit), the 2 x ATR(14) stop and the ATR definition are standard Turtle-style assumptions. The paper chose its parameters from a small grid on 2020-2023 data, and that grid is not stated in the abstract.",
+      "Coinbase BTC-USD and ETH-USD data instead of Binance spot BTC/USDT and ETH/USDT.",
+      "Stops are checked only at the 4-hour decision times on the bar close, not inside each bar as in the paper.",
+      "Orders fill one minute after the bar close rather than exactly at the next bar's open.",
+      "The paper tests each coin separately; here the two coins are combined in fixed 50/50 sleeves.",
+      "Long-only is assumed for spot trading.",
+      "Engine crypto costs (25 bps per unit traded) instead of the paper's 0.1% fee plus 0.05% slippage per fill."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute bars aggregated to 60-minute bars for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "Donchian channel",
+    "breakout",
+    "trend following",
+    "bitcoin",
+    "ether",
+    "intraday",
+    "ATR stop",
+    "risk-based sizing"
+  ]
+}
