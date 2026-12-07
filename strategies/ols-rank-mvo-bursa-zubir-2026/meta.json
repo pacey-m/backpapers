@@ -1,0 +1,92 @@
+{
+  "id": "ols-rank-mvo-bursa-zubir-2026",
+  "name": "OLS Stock Ranking with Long-Only Mean-Variance Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "rebalance": "M",
+  "instrument_description": "Point-in-time S&P 500 member stocks, used as a proxy for the 300 largest Bursa Malaysia stocks in the paper.",
+  "summary": "Each month, fit a pooled cross-sectional OLS forecast of next-month stock returns on price-based characteristics, keep the 50 highest-ranked stocks, and hold them in a long-only, fully invested mean-variance portfolio.",
+  "rationale": "The paper finds that simple linear models cannot forecast the level of individual stock returns, but they do order stocks usefully. Machine-learning models do not manage even that. A ranking signal needs only relative accuracy, so feeding a linear forecast into a portfolio optimiser can still add value after costs.\n\nThe linear model's stability, with few parameters and little overfitting, is the reason it survives in a short, noisy and thinly traded sample where flexible models do not. Characteristics such as momentum, short-term reversal and volatility carry persistent cross-sectional return premia, and a regression is a simple way to combine them.",
+  "rules": [
+    "Universe: on each month-end decision date, the stocks in the S&P 500 on that date that have a complete closing-price history over the last 300 sessions.",
+    "Features, computed for each stock at a month-end date t from daily adjusted closes (a month is approximated as 21 sessions):",
+    "- REV: 21-session return.",
+    "- MOM: return from session t-252 to session t-21.",
+    "- MOM6: return from session t-126 to session t-21.",
+    "- VOL: standard deviation of daily returns over the last 63 sessions.",
+    "Feature cleaning: on each date, winsorise each feature cross-sectionally at the 1st and 99th percentiles, then z-score it (subtract the cross-sectional mean, divide by the cross-sectional standard deviation).",
+    "Training set: the 12 previous month-end dates t-1 ... t-12, using the S&P 500 members at each of those dates. Each row pairs the features at that date with the stock's realised return over the following 21 sessions, which must be complete by the current date. The target is demeaned cross-sectionally at each date.",
+    "Model: pooled OLS with an intercept of the demeaned target on the four z-scored features, estimated with numpy least squares.",
+    "Forecast: apply the estimated coefficients to the current date's z-scored features. Rank all current eligible stocks by the forecast and keep the 50 highest.",
+    "Covariance: daily return covariance of the 50 stocks over the last 126 sessions, shrunk 50% toward its diagonal, multiplied by 21 to give monthly units.",
+    "Expected returns: the 50 stocks' OLS forecasts, shifted so their cross-sectional mean equals 0.01 (a 1% monthly market premium), so that only the ranking matters.",
+    "Optimisation: maximise mu'w - (gamma/2) w'Sigma w with gamma = 5, subject to w >= 0, sum(w) = 1 and w <= 0.10 per stock.",
+    "- Solve by projected gradient ascent: 500 iterations, step size 1 / (gamma * largest eigenvalue of Sigma), starting from equal weights.",
+    "- Project onto the capped simplex by bisection on the shift.",
+    "Holdings: weights of all other stocks are 0. The portfolio is always 100% invested; there is no cash and no shorting.",
+    "Rebalancing: on the last session of each month. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Linear Stock Rankings Survive Execution in a Thin Market: Forecasting, Selection, and Net Performance on Bursa Malaysia*",
+    "authors": [
+      "Ahmad Shauqi Mohamad Zubir",
+      "Wan Nurul Nisrin binti Wan Mohd Zamani"
+    ],
+    "year": 2026,
+    "journal": "Asia-Pacific Journal of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/ajfs.70068",
+    "url": "https://doi.org/10.1111/ajfs.70068",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2022,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Point-in-time S&P 500 members are used instead of the 300 largest Bursa Malaysia stocks, which are not available in the engine.",
+      "The paper's predictor set is unknown. We use four price-only characteristics: 1-month reversal, 12-1 momentum, 6-1 momentum and 63-day volatility. Any fundamental or volume predictors the paper may use are dropped.",
+      "Assumed model setup: pooled OLS on cross-sectionally z-scored features, trained on a rolling 12-month window and refit monthly.",
+      "Assumed portfolio setup: top-50 selection, 126-day covariance shrunk 50% toward its diagonal, risk aversion 5 and a 10% per-stock cap.",
+      "Expected returns are re-centred to a 1% monthly mean so that only the ranking drives the optimiser.",
+      "The paper's predesignated variant without a turnover penalty is implemented. The better-performing variant that charges the optimiser for trading is not.",
+      "Costs follow the engine's flat 5 bps per unit traded, not Bursa Malaysia trading costs.",
+      "Because of the warm-up (about 25 months of prices, with data from 2016), the backtest starts around early 2018."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "OLS forecast",
+    "stock ranking",
+    "mean-variance",
+    "long-only",
+    "emerging markets",
+    "Malaysia"
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "id": "msf-fragility-timing-zhang-2026",
+  "name": "Market-Side Fragility Index Equity Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "HYG",
+    "IEF",
+    "^VIX",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Trades only SPY (S&P 500 ETF). HYG and IEF form a high-yield credit-spread proxy. ^VIX, ^TNX (10-year yield) and ^IRX (13-week T-bill yield) are signal-only Yahoo index series and are never traded.",
+  "rebalance": "M",
+  "summary": "Hold the S&P 500 unless a composite fragility index crosses its warning level; the index combines volatility, the equity drawdown, credit stress and the yield-curve slope. Above the warning level, the strategy moves to cash.",
+  "rationale": "Systemic sell-offs tend to be preceded by joint deterioration across several markets: credit spreads widen, implied volatility rises, equities slip from their highs and the yield curve flattens or inverts. Any one of these readings is noisy. A composite that only fires when several of them are stretched at once should flag fragile regimes and ignore routine corrections.\n\nThe authors build such a Market-Side Fragility index on a 0-100 scale with a warning threshold of 70. They report that in back-tests it fired months ahead of the 2008 equity trough and ahead of the April 2025 credit spike, while staying quiet in ordinary 10-12% corrections. Stepping out of equities while the index is above its threshold turns this warning signal into a tradable timing rule.",
+  "rules": [
+    "Compute the following on every month-end decision date, using daily closes up to and including that date.",
+    "Component 1, volatility: the ^VIX close. Higher means more fragile.",
+    "Component 2, equity drawdown: SPY close divided by its maximum close over the last 252 sessions, minus 1. A more negative value means more fragile, so use its negative.",
+    "Component 3, credit stress: the 63-session log change of the ratio HYG/IEF. Use its negative, so that underperformance of high yield versus Treasuries (spread widening) means more fragile.",
+    "Component 4, term spread: ^TNX close minus ^IRX close (10-year minus 3-month yield, in percentage points). Lower or inverted means more fragile, so use its negative.",
+    "Build a daily history of each component (each sign-adjusted so that higher means more fragile). On the decision date, compute the percentile rank of today's value within that component's trailing 504 sessions, including today, as a number in [0, 1].",
+    "MSF = 100 × the equal-weighted average of the four percentile ranks.",
+    "If MSF is 70 or higher, set SPY weight to 0 and hold cash. Otherwise hold SPY at weight 1.0.",
+    "There is no hysteresis: the state is re-evaluated at every month-end. Weights for ^VIX, ^TNX, ^IRX, HYG and IEF are always 0."
+  ],
+  "paper": {
+    "title": "The Critical Edge of the AI Compute Network: Token Deflation, Circular Financing, and a Daopological Early-Warning Index",
+    "authors": [
+      "Baoyuan Zhang",
+      "Chun Qi",
+      "Yuxi Chen",
+      "Yidong Wang"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24304069",
+    "url": "https://doi.org/10.5281/zenodo.24304069",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper presents MSF as an early-warning index, not a trading strategy. Turning it into a switch between SPY and cash is our construction.",
+      "The concentration of US cross-border bank claims is not available from free daily prices and is omitted, so MSF has four components instead of five.",
+      "High-yield spreads are proxied by the 63-session relative performance of HYG versus IEF.",
+      "Normalisation by percentile ranks over a trailing 504-session window, equal component weights and the 0-100 scaling are our assumptions. The paper's exact aggregation is unknown, so the threshold of 70 may not be comparable.",
+      "Month-end evaluation is assumed. The de-risked state holds cash earning nothing.",
+      "The AI-specific Structural Index (DCRI: capex coverage, token prices, neocloud CDS, vendor financing) and the logistic probability mapping are not replicable and are not used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, HYG, IEF, ^VIX, ^TNX, ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "early warning",
+    "systemic risk",
+    "market timing",
+    "VIX",
+    "credit spreads",
+    "term spread",
+    "drawdown",
+    "composite index"
+  ]
+}

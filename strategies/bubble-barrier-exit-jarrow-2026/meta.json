@@ -1,0 +1,84 @@
+{
+  "id": "bubble-barrier-exit-jarrow-2026",
+  "name": "Riding a Bubble: Exit at a Bubble-Magnitude Barrier",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "XLK",
+    "IWM",
+    "EEM"
+  ],
+  "instrument_description": "Five liquid equity ETFs held in equal 20% sleeves: US large caps, Nasdaq-100, US technology, US small caps and emerging markets. Each sleeve is timed on its own.",
+  "rebalance": "D",
+  "summary": "Hold each equity ETF like buy-and-hold, but when a price-volatility test flags a bubble and the price has run far enough above its 200-day average, sell and wait in cash until the price falls back to that average.",
+  "rationale": "In the local-martingale theory of bubbles, an asset is in a bubble when its volatility in dollar terms grows faster than linearly with its price. Under that condition the price tends to drift back toward its fundamental value, so its expected future price is below today's price. An investor can still profit from the run-up by riding it, then sell once the gap between price and fundamental value reaches a set threshold. This captures most of the bubble's gains and avoids much of the collapse that follows.\n\nThe paper argues, through theory, simulations and historical back-tests, that this kind of barrier exit beats buy-and-hold when a bubble is present. Our version uses an empirical bubble test based on how price-level volatility scales with price, and treats the 200-day moving average as a stand-in for fundamental value.",
+  "rules": [
+    "Portfolio: five sleeves of 20% of NAV each, one per ETF (SPY, QQQ, XLK, IWM, EEM). Each sleeve is either fully long its ETF (weight 0.20) or in cash (weight 0). Cash earns nothing.",
+    "Decisions are made every session at the close, using adjusted daily closes.",
+    "Bubble test for each ETF on day t: (a) compute daily price differences d_s = P_s - P_{s-1}; (b) for every session s in the last 252 sessions ending at t, compute sigma_s as the standard deviation of the 21 differences ending at s, and Pbar_s as the mean of the 21 closes ending at s; (c) run an OLS regression of ln(sigma_s) on ln(Pbar_s) with an intercept over those 252 observations; (d) the slope is alpha. The ETF is flagged as in a bubble when alpha > 1.",
+    "Bubble magnitude for each ETF on day t: M_t = P_t / SMA200_t - 1, where SMA200_t is the simple average of the last 200 closes including today.",
+    "Each sleeve starts in the INVESTED state (weight 0.20).",
+    "Exit rule: if a sleeve is INVESTED, its ETF is flagged as in a bubble (alpha > 1) and M_t >= 0.25, switch the sleeve to OUT (weight 0).",
+    "Re-entry rule: if a sleeve is OUT and M_t <= 0 (the close is at or below its 200-day average), switch it back to INVESTED (weight 0.20).",
+    "On days when no sleeve changes state, return no change and let positions drift. On a day when at least one sleeve changes state, return target weights of 0.20 for every INVESTED sleeve and 0 for every OUT sleeve.",
+    "No leverage and no short positions; the sum of weights is at most 1."
+  ],
+  "paper": {
+    "title": "Riding a bubble: a study of market-timing trading strategies",
+    "authors": [
+      "Robert A. Jarrow",
+      "Simon Sai Man Kwok"
+    ],
+    "year": 2026,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2026.2757149",
+    "url": "https://doi.org/10.1080/14697688.2026.2757149",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Bubble detection uses a simple rolling regression of log price-level volatility on log price (slope above 1 means a bubble). This is a crude version of the paper's local-martingale characterisation, which we could not read.",
+      "Bubble magnitude is proxied by the percentage gap between the price and its 200-day moving average. The paper's model-based bubble estimate is not available.",
+      "The barrier (+25% above the 200-day average), the re-entry rule (price back at or below the 200-day average) and the window lengths (21 and 252 sessions) are our choices.",
+      "Applied to five broad and sector equity ETFs instead of the individual stocks the paper back-tests.",
+      "Outside a barrier-triggered exit, each sleeve simply holds its ETF (buy-and-hold baseline); exited capital sits in cash that earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, XLK, IWM, EEM"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "bubble",
+    "local martingale",
+    "market timing",
+    "barrier exit",
+    "moving average"
+  ]
+}
