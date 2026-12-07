@@ -1,0 +1,75 @@
+{
+  "id": "momentum-crash-timing-china-wu-2026",
+  "name": "China Momentum with a Predicted-Crash Exit Overlay",
+  "status": "not_replicable",
+  "status_reason": "The crash-probability model needs data no free daily price series provides: SSE 50ETF option implied-volatility skew and a crash-index proxy, margin-financing balances, the DR007 interbank repo rate and small-trade net buying of Chinese A-shares. The underlying momentum portfolio also needs the full Chinese A-share cross-section, and the 60-month rolling crash labels and logit training exceed the engine's history window.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "Chinese A-share winner-minus-loser momentum portfolio, switched to cash when a logit model built on funding, retail-flow and option-implied tail-risk predictors signals a high crash probability.",
+  "rebalance": "M",
+  "summary": "Hold a 12-1 month cross-sectional momentum long-short portfolio in Chinese A-shares, but move to cash in any month where a rolling logit model forecasts a momentum-crash probability of 30% or more.",
+  "rationale": "Momentum earns a positive average premium but occasionally suffers sudden, heavily skewed losses, typically when beaten-down stocks rebound sharply and crowded positions unwind. In China these episodes should be easier to anticipate because trading is dominated by retail investors and leverage runs through margin financing. Tight funding forces deleveraging, retail rotation drives the rebounds, and index options price rising left-tail risk ahead of stress.\n\nIf these channels raise the probability of a crash month in a predictable way, stepping out of momentum when that probability is high avoids the worst losses. This keeps most of the premium while cutting drawdowns and negative skewness.",
+  "rules": [
+    "Universe: Chinese A-shares (CSMAR data). At each month-end, compute each stock's cumulative return from month t-12 to month t-2, skipping the most recent month.",
+    "Rank stocks on this return and form winner and loser portfolios (value- or equal-weighted). The momentum return for the next month is winners minus losers (WML), held for one month.",
+    "Crash label: a month is a crash month when its WML return is at or below the 5th percentile of WML returns over the previous 60 months. Only information up to t-1 is used to set the threshold.",
+    "Predictors, all lagged one month: CSI 300 monthly return and realized volatility (controls), margin-financing growth, the DR007 repo rate, small-trade net buying share interacted with the market return, 50ETF option IV skew (OTM put IV minus OTM call IV) and a 50ETF option crash-index proxy.",
+    "Fit a logit of next month's crash label on the predictors in a rolling out-of-sample window to obtain each month's forecast crash probability p.",
+    "Overlay: if p is 0.30 or higher, liquidate the momentum position to cash or a low-risk proxy for the month; otherwise hold the WML portfolio at full exposure.",
+    "The paper's evaluation period for the overlay is 2015-2024. Costs: 0.05% round-trip commission, 0.1% stamp duty, 0.15% price impact and a 7% annual securities-lending fee on shorts."
+  ],
+  "paper": {
+    "title": "Momentum Crashes in China: Predicting Crash States with Financing Constraints, Retail Flows and Option-Implied Tail Risk",
+    "authors": [
+      "Yushan Wu"
+    ],
+    "year": 2026,
+    "journal": "Insights of Economics System",
+    "volume": "2(2)",
+    "pages": "35-49",
+    "doi": "10.63808/ies.v2i2.343",
+    "url": "https://doi.org/10.63808/ies.v2i2.343",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1999,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Chinese A-share monthly returns (CSMAR)",
+      "SSE 50ETF option implied volatilities (IV skew, crash-index proxy)",
+      "Margin-financing outstanding (Wind)",
+      "DR007 interbank repo rate (Wind)",
+      "Small-trade net buying from high-frequency trade data (CSMAR)",
+      "CSI 300 index returns"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "momentum crashes",
+    "China",
+    "crash prediction",
+    "logit",
+    "option-implied tail risk",
+    "margin financing",
+    "risk management overlay"
+  ]
+}

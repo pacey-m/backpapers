@@ -1,0 +1,81 @@
+{
+  "id": "anchored-regime-allocation-allain-2026",
+  "name": "Anchored Macro-Regime All-Weather Allocation",
+  "status": "not_replicable",
+  "status_reason": "The regime scores come from a Student-t hidden Markov model refitted monthly on an expanding window back to 1971, with historical anchor months from 1974 to 2022. The engine supplies only about 700 sessions of price history, so the core signal cannot be estimated, and several indicators (credit OAS, SG Trend Index, the CPI-release proxy) have no free daily price series.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [],
+  "instrument_description": "US equities (S&P 500 total return), US Treasuries (Bloomberg US Treasury total return) and commodities (Bloomberg Commodity total return), weighted by the probabilities of four macro-financial regimes.",
+  "rebalance": "M",
+  "summary": "Each month, estimate the probabilities of four macro regimes (Crisis, Inflation, Expansion, Fragile) with an anchored hidden Markov model and split the portfolio among equities, commodities and Treasuries in proportion to those probabilities.",
+  "rationale": "Equities, government bonds and commodities pay off in different macro environments. Treasuries tend to protect during financial stress, commodities during inflation surprises, and equities in calm expansions. A model that reads cross-asset conditions each month can tilt toward whichever asset suits the current regime.\n\nThe paper's contribution is to keep the regimes economically meaningful as the model is re-estimated. Sign templates describe how each regime should look across indicators, and a handful of dated historical months serve as labelled examples. Without these, a refitted clustering model can quietly change what a state represents, and the allocation would then hold the wrong asset for the conditions it meets.",
+  "rules": [
+    "Data: twelve monthly macro-financial indicators. These are S&P 500 total return, US Treasury total return, first difference of the 10y-3m term spread, US high-yield return, first difference of the US credit option-adjusted spread, percent change of VIX, commodity total return, TIPS return (a CPI-release proxy before 1997), US dollar index return, MSCI Emerging Markets return, SG Trend Index return and the copper-minus-gold log return.",
+    "Standardize each monthly change with its exponentially weighted mean and bias-adjusted standard deviation through the previous month. Use a 60-month span and at least 36 observations, floor the standard deviation at 1e-8 and clip z-scores at +/-4.",
+    "At each month-end from January 1990, fit a 4-state hidden Markov model on all earlier standardized months (expanding window, at least 40 prior months). Emissions are Student-t with 6 degrees of freedom and a diagonal scale matrix. States are fixed as 0 Crisis, 1 Inflation, 2 Expansion, 3 Fragile.",
+    "The fit uses ordered-state, anchored, common-shape EM (OACI-EM):",
+    "- Initialize by matching K-means centroids to regime sign templates.",
+    "- Use 14 dated anchor months: 3 hard Crisis anchors and 11 soft anchors that target 0.90 probability. Each anchor enters training only 12 months after its date.",
+    "- Shrink state means toward template targets with strength 100 (raised for some coordinates).",
+    "- Bound six template means.",
+    "- Give all states a common-shape diagonal scale, with the Crisis scale constrained to be the largest.",
+    "Score the current month with the filtered state probabilities. Tilt them by exp(0.4 x mean signed alignment of the current indicators with each regime's mean-sign template), then renormalize.",
+    "Smooth the tilted scores: blend 0.35 x current score + 0.65 x an exponential moving average of the scores (span 8 months, initialized at the first out-of-sample score).",
+    "All-weather allocation for the next month: equities weight = smoothed Expansion score, commodities weight = smoothed Inflation score, Treasuries weight = smoothed Crisis score + smoothed Fragile score. The portfolio is fully invested and long-only.",
+    "Rebalance monthly at month-end, with 5 bps per dollar traded and zero interest on cash."
+  ],
+  "paper": {
+    "title": "Anchored Identification of Market Regimes for Dynamic Asset Allocation",
+    "authors": [
+      "Antoine Allain",
+      "Florian Kogelbauer"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.41189",
+    "ssrn_id": null,
+    "arxiv_id": "2611.41189",
+    "first_public": "2026-11",
+    "sample_start": 1971,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [
+      "Not implemented: the regime model needs an expanding training window starting in 1971 and anchor months from 1974 to 2022, far beyond the roughly 700-session history window of the engine.",
+      "A template-only proxy (softmax of signed alignment with beta = 0.4) without the fitted HMM would give scores close to uniform, so it would barely differ from equal weighting and would not test the paper's idea."
+    ],
+    "data_needed": [
+      "Monthly Bloomberg series: SPXT, LUATTRUU, LF98TRUU, LUACOAS, BCOMTR, BCIT1T, DXY, MXEF, NEIXCTAT, copper and gold futures, 10y and 3m Treasury yields, VIX",
+      "CPI release calendar and CPI history before 1997",
+      "Monthly history from 1971 for model estimation"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "regime switching",
+    "hidden Markov model",
+    "semi-supervised",
+    "all-weather",
+    "tactical asset allocation",
+    "macro regimes"
+  ]
+}
