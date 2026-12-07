@@ -1,0 +1,100 @@
+{
+  "id": "dollar-basket-btc-bossi-2026",
+  "name": "Bitcoin Timing with a Yen-Yuan-Pound Dollar Trend Signal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto",
+    "currencies"
+  ],
+  "instruments": [
+    "GBTC",
+    "JPY=X",
+    "CNY=X",
+    "GBPUSD=X"
+  ],
+  "instrument_description": "GBTC (Grayscale Bitcoin Trust) is the traded Bitcoin proxy and can be held long or short. The Yahoo FX quotes for USD/JPY, USD/CNY and GBP/USD are signal-only inputs (weight always 0). They build a trade-weighted basket of foreign currencies against the dollar.",
+  "rebalance": "D",
+  "summary": "Go long Bitcoin when a trade-weighted yen-yuan-pound basket has been trending up against the dollar, and short when it has been trending down, with size set by a tanh of a robustly scaled trend z-score between -1 and +1.",
+  "rationale": "A weaker dollar goes with easier global dollar funding and more risk-taking capacity at banks and investors. The author argues that part of this extra risk appetite flows into Bitcoin, whose supply is fixed by protocol. Dollar weakness should therefore come before Bitcoin strength, and dollar strength before Bitcoin weakness.\n\nThe signal smooths a short-horizon trend measure of a foreign-currency basket and compares it with its own past year. This is meant to capture lasting shifts in dollar conditions rather than daily noise. The author admits choosing the currencies and parameters with knowledge of the sample, so live data is a genuine out-of-sample test of a data-mined rule.",
+  "rules": [
+    "Compute the dollar price of each currency on every NYSE session: JPY = 1 / close(JPY=X), CNY = 1 / close(CNY=X), GBP = close(GBPUSD=X). Forward-fill any missing FX value from the previous session.",
+    "Use basket weights that change by calendar year. Weights are listed as JPY, CNY, GBP and sum to 1:",
+    "  2015: 0.2188, 0.6751, 0.1061.",
+    "  2016: 0.2062, 0.6879, 0.1060.",
+    "  2017: 0.1972, 0.6873, 0.1155.",
+    "  2018 and 2019: 0.2059, 0.6806, 0.1135.",
+    "  2020 and 2021: 0.2288, 0.5776, 0.1936.",
+    "  2022: 0.2500, 0.5377, 0.2123.",
+    "  2023: 0.2318, 0.5748, 0.1934.",
+    "  2024 and 2025: 0.2252, 0.5698, 0.2049.",
+    "  2026 and later: 0.2424, 0.5157, 0.2419.",
+    "Build the basket level I. Start at I = 1 on the first session of the price window.",
+    "Within a calendar year, I_t = I_r * sum over currencies c of w_c * S_c,t / S_c,r. Here r is the last session of the previous year (or the window start), S_c is the currency's dollar price and w_c is the current year's weight.",
+    "At each change of year, chain-link the basket so the level is continuous, then switch to the new year's weights.",
+    "Short trend z-score: Z_t = (I_t - mean of I over the last 14 sessions) / (sample standard deviation of I over the same 14 sessions). The window includes t, and all 14 values are required.",
+    "Smoothed trend: T_t = average of Z over the last 83 sessions. The window includes t, and all 83 values are required.",
+    "Feature z-score: z_t = (T_t - mean of T over the last 252 sessions) / (sample standard deviation of T over those 252 sessions). All 252 values are required.",
+    "Robust scale s: the training data are all z values available in the price window up to and including the session 21 sessions before the first session of the current calendar quarter.",
+    "Set s = 1.4826 * median(|z - median(z)|) over the training data. If there are fewer than 30 training values, hold no position (GBTC weight 0).",
+    "If s <= 1e-4, use the sample standard deviation of the training z values instead. If that is also <= 1e-4, set s = 1.",
+    "Scaled signal: x_t = z_t / s, with no further centering.",
+    "Target GBTC weight = tanh(x_t). It lies between -1 (full short) and +1 (full long).",
+    "JPY=X, CNY=X and GBPUSD=X always have weight 0. The rest of the capital stays in cash at zero return.",
+    "Rebalance daily. If the absolute difference between the new target and the current GBTC weight is 0.01 or less, return no change."
+  ],
+  "paper": {
+    "title": "Bitcoin: The Little Rule That Beats the Market",
+    "authors": [
+      "Manuel Amon Bossi"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24092036",
+    "url": "https://doi.org/10.5281/zenodo.24092036",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2014,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "GBTC is traded instead of spot Bitcoin, because a crypto universe cannot include the FX signal tickers. GBTC traded at large premiums and discounts to its net asset value before its 2024 conversion to an ETF, and it trades only on NYSE sessions rather than 24/7.",
+      "The power-law valuation tilt of the main rule is dropped. This implements the paper's 'currency signal only' variant.",
+      "Yahoo FX quotes (JPY=X, CNY=X, GBPUSD=X) stand in for the paper's currency data, sampled on the NYSE calendar and forward-filled.",
+      "Basket weights are fixed per year as listed in the rules, taken from the paper's annual Federal Reserve trade-weight resets.",
+      "The robust scale is estimated only on z values inside the engine's window of about 700 sessions, not on the paper's full expanding history. The 31-calendar-day training gap is approximated by 21 sessions.",
+      "Costs are 5 bps per unit traded instead of the paper's 10 bps. Short positions in GBTC carry no borrow cost, while in practice they were often costly or unavailable.",
+      "The parameters and currencies were chosen by the author with knowledge of the sample, as the paper itself acknowledges."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GBTC, JPY=X, CNY=X and GBPUSD=X from Yahoo Finance"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "bitcoin",
+    "dollar",
+    "FX trend",
+    "global liquidity",
+    "market timing",
+    "long-short"
+  ]
+}
