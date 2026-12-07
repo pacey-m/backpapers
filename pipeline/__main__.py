@@ -115,6 +115,10 @@ def cmd_doctor(paths: Paths, live: bool, model: str | None) -> int:
     print(f"[{' OK ' if alpaca.api_keys() else 'WARN'}] Alpaca keys "
           + ("set (intraday and S&P 500 strategies can be processed)" if alpaca.api_keys() else
              "not set: intraday and S&P 500 papers wait as 'deferred' (README, 'Alpaca data')"))
+    from engine import futures
+    print(f"[{' OK ' if futures.available() else 'WARN'}] futures data "
+          + (f"found in {futures.data_dir()} (Claude may use futures)" if futures.available() else
+             f"not found in {futures.data_dir()}: futures papers get ETF proxies (README, 'Futures')"))
     print(f"[ OK ] queue: {len(read_jsonl(paths.candidates))} candidates, {len(process.pending(paths))} waiting; "
           f"model {model or 'CLI default'}; OpenAlex key {'set' if settings.OPENALEX_API_KEY else 'not set (optional)'}")
     if live and exe:
