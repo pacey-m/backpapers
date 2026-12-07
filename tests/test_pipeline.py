@@ -284,6 +284,41 @@ def test_arxiv_pages_back_until_the_discovery_window(monkeypatch):
     assert "start=2" in calls[1] and "start=4" in calls[2]
 
 
+CROSSREF = {"message": {"next-cursor": "abc", "items": [
+    {"DOI": "10.2139/ssrn.7000001", "title": ["Sector-Neutral Momentum&amp;nbsp;with a Volatility Tilt"],
+     "abstract": "<jats:p>A long-short momentum strategy in stock returns with a Sharpe ratio of 0.9.</jats:p>",
+     "author": [{"given": "Ada", "family": "Lovelace"}], "created": {"date-parts": [[2026, 11, 19]]}},
+    {"DOI": "10.2139/ssrn.7000002", "title": ["Portfolio Choices of Wine Growers"],
+     "abstract": "<jats:p>We study the portfolio of grape varieties and the factors behind it.</jats:p>",
+     "author": [{"given": "Someone", "family": "Else"}], "created": {"date-parts": [[2026, 11, 20]]}},
+]}}
+
+
+def test_ssrn_comes_from_crossref_with_a_strict_filter(paths, monkeypatch):
+    recs = discover.parse_crossref(CROSSREF)
+    assert recs[0]["title"] == "Sector-Neutral Momentum with a Volatility Tilt"
+    assert recs[0]["published"] == "2026-11-19" and recs[0]["pdf_url"] is None       # never SSRN's PDF
+    assert recs[0]["abstract"].startswith("A long-short") and recs[0]["authors"] == ["Ada Lovelace"]
+    assert discover.assess(recs[1]["title"], recs[1]["abstract"])["kept"]            # loose filter: kept
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        if "crossref" in url:
+            return json.dumps(CROSSREF if "cursor=%2A" in url else {"message": {"items": []}}).encode()
+        raise discover.HttpError("offline")
+
+    discover.run(paths, fetch=fetch, today=TODAY, sources=("ssrn",), log=lambda m: None)
+    cands = read_jsonl(paths.candidates)
+    assert [c["key"] for c in cands] == ["doi:10.2139/ssrn.7000001"]                # wine growers dropped
+    assert discover.is_top_source(cands[0]) and "from-created-date%3A2026-10-17" in urls[0]
+    urls.clear()
+    discover.run(paths, fetch=fetch, today=TODAY, sources=("ssrn",), log=lambda m: None)
+    assert urls == []                                                                # once a day
+    discover.run(paths, fetch=fetch, today=date(2026, 11, 25), sources=("ssrn",), log=lambda m: None)
+    assert "from-created-date%3A2026-11-19" in urls[0]                               # resumes from the last day
+
+
 def test_openalex_stops_when_its_budget_is_used_up(paths):
     calls = []
 

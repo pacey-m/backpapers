@@ -135,5 +135,25 @@ OPENALEX_QUERIES = [
     "cryptocurrency returns", "exchange rate predictability", "stock return predictability",
     "overnight returns", "sentiment returns", "excess returns portfolio", "backtest",
 ]
+# SSRN, through Crossref (SSRN registers every paper's DOI, title and abstract there: ~270 papers a
+# day across all subjects, of which OpenAlex lists ~10%). Metadata only; SSRN itself is never
+# scraped and its PDFs are never downloaded (CLAUDE.md rule 5), so SSRN papers go to Claude as
+# abstracts. SSRN has no subject data, so a paper needs at least SSRN_MIN_STRONG_TERMS of
+# discover.STRONG_TERMS (measured 2026-12-06: ~6 papers a day, nearly all finance).
+CROSSREF_SSRN_API = "https://api.crossref.org/prefixes/10.2139/works"
+CROSSREF_ROWS = 1000
+SSRN_MIN_STRONG_TERMS = 2
+# Ranked up (order only, never a filter): papers from these journals, SSRN and arXiv come before
+# papers from smaller journals when the Claude usage limit means not everything is done at once.
+TOP_JOURNALS = [
+    "journal of finance", "journal of financial economics", "review of financial studies",
+    "journal of financial and quantitative analysis", "review of finance", "management science",
+    "financial analysts journal", "journal of portfolio management", "journal of empirical finance",
+    "journal of banking", "journal of financial markets", "critical finance review",
+    "review of asset pricing studies", "journal of financial econometrics", "quantitative finance",
+    "journal of futures markets", "journal of international money and finance", "journal of econometrics",
+    "american economic review", "journal of political economy", "quarterly journal of economics",
+    "national bureau of economic research", "journal of alternative investments",
+]
 BACKFILL_FROM = "2010-01-01"
 BACKFILL_PAGES = 2               # pages per query, most-cited first

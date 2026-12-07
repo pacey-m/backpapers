@@ -43,7 +43,7 @@ It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; t
 
 Each cycle (`pipeline/cycle.py`):
 1. tidies up after an interrupted run (a shutdown mid-run), then `git pull`;
-2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex once a day, because its free budget is small);
+2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
 3. processes every new paper (see point 5 below) in batches of 10, committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
 4. then up to `--backlog N` older papers, still taking newly found papers first.
 
@@ -57,6 +57,23 @@ cd ~\backpapers-pipeline; .\.venv\Scripts\python -m pipeline cycle --backlog 50 
 ```
 
 The runs use this computer's Claude Code login: the same subscription, and the same usage limit, as your own chats with Claude. Bulk backlog runs are best left to the night.
+
+## Running on a server (Oracle Cloud Always Free)
+
+So the computer doesn't have to stay on. `pipeline/server_setup.sh` sets up an Ubuntu server (an Oracle Cloud *Always Free* `VM.Standard.A1.Flex` instance is enough: free forever, 4 ARM cores, 24 GB):
+
+```
+scp pipeline/server_setup.sh ubuntu@<server>:~      # from the repo folder on your computer
+ssh ubuntu@<server>
+bash server_setup.sh            # installs git, Node 24, uv + Python 3.14, Claude Code; makes a deploy key
+                                # first time: add the printed key under GitHub -> Settings -> Deploy keys
+                                # (tick "Allow write access"), then run it again: clone, venv, secrets, check
+~/backpapers-run.sh --limit 1   # one test paper
+bash server_setup.sh --schedule [--backlog N]   # cron: `python -m pipeline cycle` every hour at :17 UTC
+bash server_setup.sh --unschedule
+```
+
+The Claude token (`python -m pipeline setup-token` on your computer) is kept in `~/.config/backpapers/secrets.env`, the Alpaca keys in `~/backpapers/.env`, both readable only by the server's user. Logs: `~/backpapers/logs/`. Runs are hourly because a run ends when the queue is empty or Claude's usage limit is hit; the next run starts within the hour. **Only one machine may run the pipeline**: `Disable-ScheduledTask "Backpapers pipeline"` on the Windows computer (and let its current run finish) before `--schedule` on the server.
 
 ## Flow
 
