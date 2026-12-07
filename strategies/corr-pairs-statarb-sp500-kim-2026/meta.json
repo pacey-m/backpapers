@@ -1,0 +1,79 @@
+{
+  "id": "corr-pairs-statarb-sp500-kim-2026",
+  "name": "Correlation-Selected Pairs Trading on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members. Up to 20 market-neutral pairs of highly correlated stocks are chosen each month.",
+  "rebalance": "D",
+  "summary": "Each month, pick the 20 most correlated S&P 500 stock pairs. Each day, buy the cheap leg and short the rich leg when their log price ratio is more than 2 standard deviations from its formation-period mean, and close the trade when the ratio reverts to the mean.",
+  "rationale": "Stocks with nearly identical return histories, usually firms in the same industry, are exposed to the same fundamental shocks. A large temporary gap between their prices often comes from liquidity-driven trading, overreaction or herding in one name, and it tends to close as prices re-align. A long-short position in the pair removes most market and sector exposure and keeps only this relative mispricing.\n\nThe paper reports that statistical arbitrage was one of the only strategies with a positive Sharpe ratio in all nine of its VIX, yield-curve and inflation regimes. This fits the idea that overshooting caused by loss aversion and herding shows up in relative prices whatever the macro backdrop.",
+  "rules": [
+    "Formation date: the last session of each calendar month. The pairs chosen on that date are traded on every session of the following calendar month, up to and including the next formation date, where positions are re-derived from the new pairs.",
+    "Formation universe: the stocks that are S&P 500 members on the formation date and have a valid adjusted close on every one of the last 253 sessions up to and including the formation date (252 daily returns).",
+    "Pair selection: compute daily log returns over those 252 sessions and the Pearson correlation matrix of all universe stocks. Sort all distinct pairs by correlation, highest first. Greedily take pairs in that order, skipping any pair that shares a stock with a pair already taken, until 20 pairs are chosen.",
+    "Spread: for pair (A, B), with A the ticker that sorts first alphabetically, the spread is s_t = ln(P_A,t) - ln(P_B,t). On the formation date, compute its mean m and standard deviation sd (population, ddof=0) over the same 253 formation sessions. These values stay fixed for the whole trading month. The z-score is z_t = (s_t - m) / sd.",
+    "Signal path: for each pair, replay the sessions from the first session after the formation date up to and including the current decision date, starting flat. While flat: if z > +2, open SHORT-SPREAD (short A, long B); if z < -2, open LONG-SPREAD (long A, short B). While SHORT-SPREAD: close when z <= 0, or when z > +4 (stop-loss). While LONG-SPREAD: close when z >= 0, or when z < -4 (stop-loss). After a stop-loss, the pair cannot be re-opened for the rest of the trading month. After a normal close at the mean, it can be re-opened by a new ±2 signal.",
+    "Forced close: if either leg is no longer an S&P 500 member, or has no valid close on the current date, the pair is closed and cannot be re-opened for the rest of the month.",
+    "Weights: each open pair gets +0.05 of NAV on its long leg and -0.05 on its short leg. The sum of these over all open pairs is the target weight of each stock (a stock appears in at most one pair). Gross exposure is therefore at most 20 x 0.10 = 2.0, and net exposure is zero. Capital not used by open pairs stays in cash, which earns nothing.",
+    "Positions in pairs that are not selected again at a new formation date are closed. Pairs that are selected again restart flat in the replay and re-open only on a fresh ±2 signal in the new month.",
+    "The target weights are returned every session. Trades fill at the next session's close."
+  ],
+  "paper": {
+    "title": "Behavioral Economics in the Stock Market: The Deviation From Expected Utility Theory",
+    "authors": [
+      "Michael Kim"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7728861",
+    "url": "https://doi.org/10.2139/ssrn.7728861",
+    "ssrn_id": "7728861",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a hand-picked pool of 55 stocks across 11 sectors. We use point-in-time S&P 500 members to avoid survivorship bias.",
+      "Sector labels are not available, so pairs are chosen by return correlation over all members rather than within sectors. The most correlated pairs are mostly same-industry stocks anyway.",
+      "Assumed parameters: 252-session formation window, monthly re-formation, 20 non-overlapping pairs, log-price-ratio spread with a hedge ratio of 1, entry at |z| > 2, exit when z crosses the mean, stop-loss at |z| > 4, 0.05 of NAV per leg.",
+      "The paper's regime analysis (VIX, yield curve, inflation) is not used as a filter; the pairs trade in all regimes.",
+      "Stock prices start in 2016, so the first formation needs 253 sessions of history."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "market neutral",
+    "mean reversion",
+    "S&P 500"
+  ]
+}

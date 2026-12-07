@@ -1,0 +1,91 @@
+{
+  "id": "component-ml-market-timing-khmarskyi-2026",
+  "name": "Component-Based Forecast Combination for Market Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "SPY is the only traded asset. Nine original Select Sector SPDR ETFs are used only as the market's sub-portfolios, to build the forecast; their weights are always 0.",
+  "rebalance": "M",
+  "summary": "Forecast next month's return of each sector sub-portfolio with a small ridge regression, average the forecasts into a market forecast, and size a position in SPY by mean-variance timing.",
+  "rationale": "The paper argues that the market's return looks unpredictable mainly because aggregation hides the predictability of its parts. Economically distinct sub-portfolios respond differently to state variables. Their forecast errors partly offset when the forecasts are combined, so the combined forecast predicts the aggregate return better than a direct forecast does.\n\nA timing rule that raises equity exposure when the combined forecast is high relative to recent risk, and cuts it when the forecast is low, turns that predictability into economic value. This is the standard Campbell-Thompson style test of forecast usefulness.",
+  "rules": [
+    "Decisions are made on the last session of each month; the only traded asset is SPY, and the nine sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY always have weight 0.",
+    "Sample month-end closes (last session of each calendar month) from all available history (up to about 700 sessions).",
+    "For each sector ETF i and each month-end t, compute four features: (a) the 1-month return, close(t)/close(t-1 month-end) - 1; (b) the 3-month return, close(t)/close(t-3 month-ends) - 1; (c) the realised volatility, the standard deviation of daily returns over the 21 sessions ending at t; (d) the cross-sectional dispersion, the standard deviation across the nine sectors of their 1-month returns at t (the same value for every sector).",
+    "Training target for sector i at month-end t: its next-month return, close(t+1)/close(t) - 1. Use every past month-end t where all four features and the target are known; the target must be fully realised by the current decision date.",
+    "For each sector separately, fit a ridge regression of the target on the four features. Standardise each feature to zero mean and unit variance using the training sample, and demean the target (the intercept is unpenalised). Use penalty lambda = number of training observations, so the problem minimises sum of squared errors + lambda * sum(b^2) on the standardised features.",
+    "Apply the fitted model to the current month-end features (standardised with the training means and standard deviations) to get sector i's forecast of next month's return.",
+    "Market forecast = equal-weighted average of the nine sector forecasts.",
+    "Risk estimate = variance of SPY's daily returns over the last 252 sessions, multiplied by 21 to get a monthly variance.",
+    "SPY weight = market forecast / (3 * monthly variance), clipped to the range [0, 1.5]. Any capital not invested stays in cash, which earns nothing.",
+    "If fewer than 18 training observations are available, hold SPY at weight 1."
+  ],
+  "paper": {
+    "title": "Component-Based Machine Learning Forecasting of the Market Risk Premium",
+    "authors": [
+      "Valentyn Khmarskyi"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7687839",
+    "url": "https://doi.org/10.2139/ssrn.7687839",
+    "ssrn_id": "7687839",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds sub-portfolios by rolling clustering on firm characteristics. We use nine fixed sector ETFs instead, because firm characteristics are not available.",
+      "The paper's predictors and machine learning models are unknown; they are likely macro and characteristic variables. We use ridge regressions on four price-based features: 1-month return, 3-month return, 21-day volatility and cross-sectional dispersion of sector returns.",
+      "The training window is limited to about 700 sessions (roughly 29 monthly observations), far shorter than a typical academic expanding window.",
+      "Sector forecasts are combined with equal weights. The paper's combination scheme may weight them differently.",
+      "The timing rule is assumed to be mean-variance with risk aversion 3 and SPY weight bounded in [0, 1.5]. Cash earns nothing, whereas the paper likely credited the risk-free rate.",
+      "SPY stands in for the paper's market portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "market timing",
+    "return predictability",
+    "forecast combination",
+    "machine learning",
+    "ridge regression",
+    "sector ETFs"
+  ]
+}
