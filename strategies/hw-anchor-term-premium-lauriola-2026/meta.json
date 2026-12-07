@@ -1,0 +1,81 @@
+{
+  "id": "hw-anchor-term-premium-lauriola-2026",
+  "name": "Macro-Anchored Short-Rate Model Term-Premium Timing of 10-Year Treasuries",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "IEF (iShares 7-10 Year Treasury ETF) is the only traded asset. ^TNX (10-year Treasury yield) and ^IRX (13-week T-bill yield) are used only as signals.",
+  "rebalance": "M",
+  "summary": "Hold 7-10 year Treasuries only when the 10-year yield is unusually high relative to the yield implied by expected short rates mean-reverting toward an anchor, i.e. when a model-implied term premium is above its recent average.",
+  "rationale": "Under the pure-expectations hypothesis, a long yield equals the average expected short rate over the bond's life. If short rates revert toward a slowly moving central tendency, that expected path can be computed from a short-rate model. Whatever part of the observed long yield is left over is compensation for bearing duration risk: a model-implied term premium.\n\nWhen that residual is high, bonds are cheap relative to the expected rate path. Investors then tend to earn higher subsequent excess returns from holding duration, as the premium is either paid out or compressed. The paper finds that the residual predicts 10-year bond excess returns out of sample, while a naive gap between the long yield and the anchor does not.",
+  "rules": [
+    "Data: daily closes of ^TNX and ^IRX (both quoted as annual yields in percent; divide by 100) and the adjusted close of IEF. Decisions are made on the last session of each month.",
+    "Anchor (central tendency) on any day t: theta_t = the mean of ^IRX/100 over the 252 sessions ending on day t.",
+    "Pure-expectations 10-year yield on day t, from a Vasicek/Hull-White-type mean-reverting short rate with speed a = 0.15 per year and horizon T = 10 years. Let B = (1 - exp(-a*T)) / (a*T), which is about 0.518. Then y_exp_t = theta_t + (r_t - theta_t) * B, where r_t = ^IRX/100 on day t. Convexity terms are ignored.",
+    "Term-premium signal on day t: s_t = ^TNX_t/100 - y_exp_t.",
+    "At each month-end, compute s_t for each of the last 252 sessions (each using its own trailing 252-session anchor), and compute their mean m.",
+    "If today's signal s is greater than m, hold IEF at weight 1.0 (100% of NAV). Otherwise hold weight 0 in IEF; that capital stays in uninvested cash, which earns nothing.",
+    "^TNX and ^IRX always have weight 0. Forward-fill missing yield values (at most 5 sessions) before computing anything."
+  ],
+  "paper": {
+    "title": "The Macro Anchor as a Short-Rate Central Tendency: Bond Risk Premia and an Empirical-Design Decomposition",
+    "authors": [
+      "Saverio Lauriola"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7684104",
+    "url": "https://doi.org/10.2139/ssrn.7684104",
+    "ssrn_id": "7684104",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1976,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's macro anchor (neutral real rate plus trend inflation, from macro data and ALFRED vintages) is unavailable; it is replaced by a trailing 252-session mean of the 13-week T-bill yield (^IRX), which is a much more backward-looking central tendency.",
+      "The model's mean-reversion speed (a = 0.15 per year), the absence of convexity and volatility terms, and the use of ^IRX as the short rate are our assumptions; the paper estimates its own Hull-White-type model.",
+      "The paper reports predictive regressions (R2 OOS) for zero-coupon 10-year excess returns, not a trading rule. We convert the signal into a long/flat position in IEF, entered when the signal is above its trailing one-year mean.",
+      "IEF (7-10 year Treasury ETF) proxies the 10-year zero-coupon bond. Cash earns nothing, so returns are not excess of the short rate as in the paper.",
+      "Only the US market is traded; the nine-country panel results are not replicated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IEF",
+      "Daily values of ^TNX and ^IRX from Yahoo Finance"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "term premium",
+    "bond timing",
+    "short-rate model",
+    "Hull-White",
+    "expectations hypothesis",
+    "Treasuries"
+  ]
+}

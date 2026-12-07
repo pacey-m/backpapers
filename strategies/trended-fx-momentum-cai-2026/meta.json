@@ -1,0 +1,91 @@
+{
+  "id": "trended-fx-momentum-cai-2026",
+  "name": "Trended G10 Currency Momentum (High Trend-Clarity Winners minus Losers)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "The nine non-USD G10 currencies, each traded against the US dollar through its standard USD pair.",
+  "rebalance": "M",
+  "summary": "Each month, keep only the third of G10 currencies whose past-year price path against the dollar was the most linear, then go long the strongest and short the weakest of them, holding each bet for six months in overlapping cohorts.",
+  "rationale": "Momentum traders chase past returns, and the paper argues they respond much more strongly when the past path forms a clean, easy-to-read trend than when the same total move came through a jagged path. A clear trend is more salient and easier to extrapolate, so it draws more follow-on trend-chasing and the move continues for longer.\n\nThe authors measure trend clarity as the R² of a regression of daily prices on time over the formation window. In their currency test, winner-minus-loser returns were concentrated in the high-clarity group and were weak in the low-clarity groups. Conditioning currency momentum on clarity should therefore filter out noisy, reversal-prone moves.",
+  "rules": [
+    "Universe: nine G10 currencies against USD (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK).",
+    "Currency value series: for each currency, build its daily value in USD. For EUR_USD, GBP_USD, AUD_USD and NZD_USD this is the pair price. For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK it is 1 / pair price.",
+    "Month-ends: a month-end is the last available session of each calendar month in the price history. The current decision date is month-end t.",
+    "Formation return (PRET): value at month-end t-1 divided by value at month-end t-12, minus 1. This is an 11-month return that skips the most recent month t.",
+    "Trend clarity (TC): take all daily values from the session after month-end t-12 through month-end t-1 inclusive (about 230 weekdays). Regress the value on a time index 0, 1, 2, ... by ordinary least squares with an intercept. TC is the R² of that fit. Require at least 150 valid daily observations; otherwise the currency is excluded that month.",
+    "Cohort formation at month-end t: rank the valid currencies by TC and take the top third (3 currencies when all 9 are valid; in general floor(n/3), and at least 2). Within this high-TC group, the currency with the highest PRET is the winner and the one with the lowest PRET is the loser. Any middle currencies get no position.",
+    "Cohort weights: long the winner currency at +0.5 and short the loser currency at -0.5, both expressed against USD.",
+    "Overlapping holding: the target portfolio at month-end t is the sum of the cohorts formed at month-ends t, t-1, ..., t-5, each multiplied by 1/6. All six cohorts are recomputed deterministically from the price history on each decision date. Before six cohorts are available, use those that exist, each still weighted 1/6, so the gross is below 1.",
+    "Translate currency weights into pair weights: a weight w on a currency maps to +w on its XXX_USD pair, or to -w on its USD_XXX pair. Sum the weights when several cohorts hold the same pair.",
+    "Total gross exposure is at most 1. No leverage beyond that. Unused exposure is simply absent (forex positions need no cash)."
+  ],
+  "paper": {
+    "title": "Trended Momentum",
+    "authors": [
+      "Charlie Xiaowu Cai",
+      "Lin Peng",
+      "Kevin Keasey"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103275",
+    "url": "https://doi.org/10.1017/s0022109026103275",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1980,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper uses 20 currencies (including emerging-market ones such as BRL, INR, KRW and TWD) with monthly Bloomberg spot rates; we use only the 9 non-USD G10 currencies, so each high-TC tercile holds just 3 currencies.",
+      "The paper first forms TC terciles and then splits each into loser and winner halves. With 3 currencies per tercile, we long the single best and short the single worst, leaving the middle one flat.",
+      "The paper excludes interest-rate carry from currency returns. Our positions earn and pay the rollover, so the results include a carry component.",
+      "The paper computes currency returns from monthly spot data. We use daily ECB reference rates, and month-ends are the last available session of each month.",
+      "We measure TC on the currency's value in USD (inverting USD_XXX pairs), using at least 150 daily observations; the paper's exact daily series and minimum count for currencies are not stated.",
+      "The six-month overlapping holding with equal 1/6 cohort weights and a gross exposure of 1 is our implementation choice; the paper reports portfolio averages only."
+    ],
+    "data_needed": [
+      "Daily ECB reference rates for EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK, with rollover rates"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-07",
+  "tags": [
+    "currency momentum",
+    "trend clarity",
+    "R-squared",
+    "G10",
+    "overlapping portfolios",
+    "behavioral"
+  ]
+}
