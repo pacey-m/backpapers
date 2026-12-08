@@ -1,0 +1,90 @@
+{
+  "id": "geomean-transport-sector-mom-rodriguez-2026",
+  "name": "Persistent Subspace Momentum with Geometric-Mean Transport (Sector ETFs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs, a proxy for the paper's 48 Fama-French industry portfolios. The portfolio is an equal-weight anchor plus a zero-sum active momentum overlay.",
+  "rebalance": "M",
+  "summary": "Hold equal-weight US sectors plus a zero-sum 12-1 momentum tilt restricted to the leading principal-component subspace and scaled to 5% active volatility; each month only 25% of the tilt comes from the new signal and 75% from the previous tilt, carried into the new subspace by geometric-mean transport.",
+  "rationale": "Industry momentum tilts are noisy when re-estimated from scratch each month. Part of the noise comes from changes in the estimated risk model and in its eigenvector basis, not from real changes in the investment view.\n\nThe paper carries the previous active target into the newly estimated subspace with a transport rule that is consistent with how the covariance metric changes (the matrix geometric mean of the old and new covariances). It then blends the transported target with the fresh signal, so the tilt changes gradually. The aim is to keep the momentum exposure while cutting turnover roughly in half. The paper's own results suggest that this persistence can also delay useful adjustments.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY (n = 9). The strategy decides at the last session of each month.",
+    "Risk metric Q: take the simple daily returns of the 9 ETFs over the last 504 sessions. Compute the sample covariance S (divide by T). Shrink S toward a scaled identity m*I (m = trace(S)/n) using the Ledoit-Wolf (2004) optimal intensity, clipped to [0, 1]. Add 1e-10*I. The result is Q.",
+    "Subspace: let E be the k = 4 eigenvectors of Q with the largest eigenvalues (an n x 4 matrix). Compute Qi = inverse of Q and M = Qi - (Qi 1 1' Qi)/(1' Qi 1), where 1 is a vector of ones. Compute U = M E (E' M' Q M E)^(-1/2), using the symmetric inverse square root from an eigendecomposition. The columns of U satisfy U' Q U = I and each column sums to zero.",
+    "Signal s: for each ETF, the compounded return from the close 273 sessions ago to the close 21 sessions ago (252 daily returns, skipping the last 21). Clip each value to the cross-sectional median plus or minus 4 times the median absolute deviation. Then subtract the cross-sectional mean.",
+    "New local target coefficients: c_new = U' s. If c_new is all zeros, set the active part to zero. Otherwise rescale c_new so that sqrt(252) * ||c_new|| = 0.05; since U' Q U = I, this gives 5% annualized active volatility.",
+    "Transport the previous target: take the previous stored coefficients c_prev with their frame U_prev and metric Q_prev. Compute the geometric mean G = Q_prev^(1/2) (Q_prev^(-1/2) Q Q_prev^(-1/2))^(1/2) Q_prev^(1/2). Form the overlap O = U' G U_prev (4 x 4) and its polar factor R = W V', where O = W Sigma V' is the SVD. Set c_trans = R c_prev.",
+    "Blend: c = 0.75 * c_trans + 0.25 * c_new. Rescale c to 5% annualized active volatility as above.",
+    "First decision, or an overlap whose smallest singular value is below 1e-10 times its largest: use c = c_new (no transport).",
+    "Weights: w = (1/9) * 1 + lambda * U c, where lambda = 1 unless sum(|w|) > 2. In that case shrink the active part radially, finding by bisection the largest lambda in [0, 1] with sum(|w|) <= 2. Weights sum to 1 (fully invested); short positions in individual ETFs are allowed.",
+    "Store c_prev = lambda * c (the implemented target), together with U_prev = U and Q_prev = Q, for the next decision. Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "A Second Order Transport Scheme for Dynamic Portfolio Subspaces under a Varying Risk Metric",
+    "authors": [
+      "Alejandro Rodriguez Dominguez"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.20911",
+    "ssrn_id": null,
+    "arxiv_id": "2611.20911",
+    "first_public": "2026-11",
+    "sample_start": 1990,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Nine Select Sector SPDR ETFs instead of the 48 Fama-French value-weighted industry portfolios.",
+      "Representation rank 4 instead of 5, because the universe is much smaller.",
+      "Rebalances at month-end instead of every 21 trading days.",
+      "Ledoit-Wolf shrinkage toward a scaled identity is assumed; the paper says only 'Ledoit-Wolf'.",
+      "Positions are taken to target weights at each month-end by the engine (5 bps per unit traded) instead of the paper's 10 bps cost convention.",
+      "Only the geometric-mean transport rule is implemented; the risk-weighted and symmetric Procrustes variants are nearly identical according to the paper.",
+      "The persistent state (previous target, frame and metric) is carried between rebalance calls, so results depend on the backtest start date."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "industry momentum",
+    "principal components",
+    "Ledoit-Wolf",
+    "parallel transport",
+    "turnover reduction",
+    "active risk budget"
+  ]
+}

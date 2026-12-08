@@ -1,0 +1,87 @@
+{
+  "id": "camv-quantile-network-crypto-bunnag-2026",
+  "name": "Connectedness-Adjusted Minimum-Variance Crypto Portfolio (Lower-Tail Quantile Network)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "BNB-USD",
+    "XRP-USD",
+    "ADA-USD"
+  ],
+  "instrument_description": "Five large cryptocurrencies against the US dollar: Bitcoin, Ether, BNB, XRP and Cardano.",
+  "rebalance": "W",
+  "summary": "Hold a long-only minimum-variance portfolio of five large cryptocurrencies, underweighting the coins that a lower-tail (5% quantile) VAR connectedness network identifies as net transmitters of shocks.",
+  "rationale": "Crypto returns are highly interconnected, and in sell-offs some coins lead and spread shocks to the others. A network built from a lower-tail quantile vector autoregression measures how much of each coin's forecast-error variance comes from the others and how much each coin sends out. Cutting exposure to the strongest net transmitters while keeping the variance-minimising structure should reduce contagion risk relative to a plain minimum-variance or equal-weight portfolio.\n\nThe paper reports that this connectedness-adjusted minimum-variance portfolio lost slightly less than plain minimum variance in a bearish 620-day evaluation window. The difference in mean return was statistically inconclusive, so any edge is modest.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, BNB-USD, XRP-USD, ADA-USD (daily crypto calendar, closes at 24:00 UTC).",
+    "Rebalance on the last session of each week. At each rebalance, use the most recent 690 daily log returns of the five coins (the estimation window). If fewer than 690 returns are available for any coin, return no weights (stay in cash).",
+    "Quantile network: estimate a VAR(1) at quantile tau = 0.05 equation by equation. For each coin i, regress its return r_i,t on a constant and the five lagged returns r_j,t-1 by quantile regression at tau = 0.05. Solve it with iteratively reweighted least squares: start from OLS, then for 100 iterations reweight each observation by tau/max(|e|,1e-6) if its residual e >= 0 and (1-tau)/max(|e|,1e-6) if e < 0, and re-solve weighted least squares.",
+    "Let A be the 5x5 lag-coefficient matrix (row i = coefficients of equation i on the lagged returns). Let Sigma be the sample covariance of the five equations' residuals. If the spectral radius of A is 0.99 or more, scale A by 0.99 divided by that radius.",
+    "Generalized FEVD (Diebold-Yilmaz, Pesaran-Shin) at horizon H = 10: the moving-average matrices are Psi_0 = I and Psi_h = A^h. For each pair (i, j), theta_ij = (1/Sigma_jj) * sum over h = 0..9 of (e_i' Psi_h Sigma e_j)^2, divided by sum over h = 0..9 of (e_i' Psi_h Sigma Psi_h' e_i). Normalise each row of theta to sum to 1.",
+    "Directional connectedness: FROM_i = sum over j != i of theta_ij; TO_i = sum over j != i of theta_ji; net transmitter score n_i = TO_i - FROM_i.",
+    "Scale the scores to [0, 1]: s_i = (n_i - min n) / (max n - min n). If max n equals min n, set all s_i = 0.",
+    "Minimum-variance weights: compute the sample covariance C of the last 250 daily simple returns. Set w = C^-1 * 1 normalised to sum to 1, set negative weights to zero and renormalise to sum to 1. If C is singular, add 1e-8 times the identity before inverting.",
+    "Connectedness adjustment: multiply each weight by m_i = 1 - 0.5 * s_i, so the strongest net transmitter's weight is halved and the strongest net receiver's weight is unchanged. Renormalise the result to sum to 1.",
+    "The portfolio is long-only and fully invested (weights sum to 1, no leverage, no cash) between rebalances."
+  ],
+  "paper": {
+    "title": "Joint Adaptive Quantile Network VAR and Connectedness-Adjusted Portfolio Allocation: Evidence from Cryptocurrency Markets",
+    "authors": [
+      "Tanattrin Bunnag"
+    ],
+    "year": 2026,
+    "journal": "Preprints.org",
+    "volume": null,
+    "pages": null,
+    "doi": "10.20944/preprints202611.1482.v1",
+    "url": "https://doi.org/10.20944/preprints202611.1482.v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's joint adaptive quantile network VAR (quadratic B-splines over seven quantiles, adaptive group shrinkage, curvature penalty, soft noncrossing) is replaced by an unpenalised equation-by-equation VAR(1) quantile regression at tau = 0.05 solved by IRLS.",
+      "VAR lag order 1, GFEVD horizon 10, residual covariance from the quantile-regression residuals and a spectral-radius cap of 0.99 are assumed.",
+      "Estimation window of 690 days (the engine's history limit) instead of the paper's 2,479-observation static training sample or its 1,000-observation rolling window.",
+      "The exact CAMV formulation is unknown; we use long-only minimum-variance weights (250-day covariance, negatives clipped) multiplied by 1 - 0.5 x the min-max-scaled net transmitter score.",
+      "Weekly rebalancing (every 7 calendar days on the crypto calendar) instead of every 5 days.",
+      "Today's coin list contains only survivors; the five coins were chosen by the paper.",
+      "BNB, XRP and ADA daily history starts on 2017-11-09, so with the 690-day window the backtest starts around late 2019 rather than 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, BNB-USD, XRP-USD, ADA-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "connectedness",
+    "quantile VAR",
+    "GFEVD",
+    "minimum variance",
+    "network",
+    "crypto"
+  ]
+}

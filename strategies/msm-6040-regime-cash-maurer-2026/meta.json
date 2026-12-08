@@ -1,0 +1,82 @@
+{
+  "id": "msm-6040-regime-cash-maurer-2026",
+  "name": "Markov-Switching Regime Filter on a 60/40 Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT"
+  ],
+  "instrument_description": "A 60/40 mix of US large-cap equities (SPY) and long-term US Treasuries (TLT), switched entirely to cash in the bear regime.",
+  "rebalance": "D",
+  "summary": "Fit a two-state Markov-switching model with switching mean and variance to the daily returns of a 60/40 SPY/TLT portfolio, and hold cash whenever the filtered probability of the high-variance state is at least 0.175; otherwise hold the 60/40 mix.",
+  "rationale": "Stock and bond returns alternate between calm periods and turbulent periods. In turbulent periods volatility clusters and losses are concentrated. A two-state Hamilton filter on the portfolio's own returns detects a shift into the high-variance state within days, and stepping out of the market then avoids much of the depth of long bear markets, including joint stock-bond selloffs such as 2022.\n\nThe overlay works as insurance. It gives up some return in calm markets through frequent switching and missed rebounds, and in exchange it greatly reduces drawdowns. That trade-off matters most for portfolios that suffer heavily from early losses, such as portfolios paying out regular withdrawals.",
+  "rules": [
+    "Portfolio return series: on each session t in the available history, r_t = 0.6 * ln(SPY_t / SPY_{t-1}) + 0.4 * ln(TLT_t / TLT_{t-1}), using adjusted closes. Use the most recent 700 sessions available (at least 500 are required; with fewer, hold the plain 60/40 mix).",
+    "Model: a two-state Gaussian Markov-switching model. In state k the return is r_t = mu_k + e_t with e_t ~ N(0, sigma_k^2). States follow a first-order Markov chain with a 2x2 transition matrix P.",
+    "Estimation: on every decision date, re-estimate (mu_1, mu_2, sigma_1, sigma_2, P, initial state probabilities) by maximum likelihood using the EM (Baum-Welch) algorithm on the window, with a deterministic start: both means equal to the sample mean, variances equal to 0.5x and 2x the sample variance, P diagonal 0.98 and off-diagonal 0.02, initial probabilities 0.5/0.5. Run at most 200 iterations and stop when the log-likelihood improves by less than 1e-8. Floor each variance at 1e-10.",
+    "Bear state: the state with the larger estimated variance.",
+    "Signal: run the Hamilton forward filter (filtered probabilities only, never smoothed) with the estimated parameters through the decision date. p_t is the filtered probability of the bear state on the last session.",
+    "Allocation: if p_t >= 0.175, target weights are SPY 0 and TLT 0 (100% cash, earning nothing). Otherwise target weights are SPY 0.60 and TLT 0.40, reset to exactly 60/40 every session.",
+    "The decision runs daily at the close, and trades execute at the next session's close (the engine's one-day delay matches the paper's one-day signal lag)."
+  ],
+  "paper": {
+    "title": "Mitigating Sequence-of-Returns Risk with Regime-Switching Asset Allocation: A Comparison of Econometric and Deep Learning Models in Portfolio Decumulation",
+    "authors": [
+      "Tom Maurer",
+      "Christian Müller-Kett",
+      "Thomas Zöller"
+    ],
+    "year": 2026,
+    "journal": "Research Square (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.21203/rs.3.rs-11243482/v1",
+    "url": "https://doi.org/10.21203/rs.3.rs-11243482/v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1990,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "SPY instead of the S&P 500 price index ^GSPC (SPY includes dividends) and TLT instead of the Vanguard Long-Term Treasury Fund VUSTX.",
+      "Cash earns nothing in the engine; the paper accrues the 13-week T-bill rate on the cash position.",
+      "Estimation window is the last 700 sessions (about 2.8 years), re-estimated daily, instead of the paper's 10-year rolling window re-estimated once a year.",
+      "The 60/40 mix is held at constant weights rebalanced daily, matching the paper's constant-weight return definition; engine costs are 5 bps per unit traded instead of 10 bps of portfolio value per switch.",
+      "Threshold 0.175 is taken from the paper's tuned configuration (selected on 2000-2016 data) and kept fixed.",
+      "EM initialisation, iteration cap and tolerance are our choices; the paper used a statsmodels-style maximum-likelihood fit."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and TLT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "regime switching",
+    "Markov switching",
+    "hidden Markov model",
+    "60/40",
+    "risk-off",
+    "Hamilton filter"
+  ]
+}
