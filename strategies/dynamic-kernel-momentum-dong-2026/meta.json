@@ -1,0 +1,79 @@
+{
+  "id": "dynamic-kernel-momentum-dong-2026",
+  "name": "Dynamic Geometric-Kernel Momentum on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long the top decile and short the bottom decile of a decay-weighted past-return signal.",
+  "rebalance": "M",
+  "summary": "Each month, rank S&P 500 stocks on past monthly returns weighted by a geometric decay whose speed is re-fitted to recent data, then buy the top decile and short the bottom decile.",
+  "rationale": "Momentum arises because information-bearing shocks are absorbed into prices gradually, so past returns predict future returns for as long as that absorption lasts. A fixed 12-1 window assumes a constant, slow propagation speed. The paper models the weight on each past month as a geometric kernel and finds that the decay has become much faster since 2000, which helps explain why classic momentum has weakened.\n\nIf you re-estimate the decay speed from recent data, the formation window adapts to how quickly continuation currently fades. It puts more weight on recent months when persistence is short-lived and spreads weight further back when it is long-lived.",
+  "rules": [
+    "Universe: on each month-end decision date, the S&P 500 members on that date that have a valid close at every one of the last 24 month-end points used below.",
+    "Month-end prices: take the adjusted close on the last session of each calendar month. The current decision date is the latest month-end. Compute simple monthly returns r_m from consecutive month-end closes, using the most recent 23 monthly returns (24 month-end prices).",
+    "Kernel signal: for a decay parameter lambda and a formation month-end tau, define S_i(tau, lambda) = sum over k = 1..12 of lambda^(k-1) * r_i(tau-k+1). Here r_i(tau) is the return of the month ending at tau, so k = 1 is the most recent month and no month is skipped. Divide the sum by the sum of the weights, sum_k lambda^(k-1).",
+    "Decay estimation: the candidate grid is lambda in {0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.00}. For each of the 11 past formation month-ends tau = t-11 .. t-1 (months counted back from the decision month-end t), compute S_i(tau, lambda) for every stock. Then compute the cross-sectional Spearman rank correlation between S_i(tau, lambda) and the stock's next-month return r_i(tau+1). Average these 11 correlations, and pick the lambda with the highest average. Ties go to the larger lambda.",
+    "Portfolio formation: using the chosen lambda, compute S_i(t, lambda) for every eligible stock from its 12 most recent monthly returns. Rank stocks on this signal.",
+    "Go long the top 10% of stocks, equally weighted with total weight +1.0. Go short the bottom 10%, equally weighted with total weight -1.0 (gross exposure 2.0, net zero).",
+    "Hold the positions until the next month-end, when everything is recomputed and rebalanced. No other cash management applies."
+  ],
+  "paper": {
+    "title": "Revisiting Momentum Through Dynamic Kernel Learning",
+    "authors": [
+      "Feng Dong",
+      "Ningxi Zhang"
+    ],
+    "year": 2026,
+    "journal": "European Financial Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/eufm.70104",
+    "url": "https://doi.org/10.1111/eufm.70104",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper estimates nonnegative and geometric kernels on nearly 60 years of US equity data. We use only the geometric kernel, chosen each month from a grid of decay values by maximising the average rank correlation with next-month returns over the prior 11 months. This short window is forced by the price history limit, and it is not necessarily the paper's estimator.",
+      "Kernel length of 12 monthly lags with no skip month (assumed).",
+      "Universe is point-in-time S&P 500 members instead of the full NYSE/AMEX/Nasdaq cross-section, so small caps are excluded.",
+      "Top-decile minus bottom-decile equal-weighted long-short portfolio, rebalanced monthly (standard choice; the paper's portfolio construction is unknown).",
+      "The paper's machine-learning benchmarks and volatility-timing controls are not replicated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "momentum",
+    "kernel",
+    "geometric decay",
+    "cross-sectional",
+    "long-short",
+    "S&P 500"
+  ]
+}
