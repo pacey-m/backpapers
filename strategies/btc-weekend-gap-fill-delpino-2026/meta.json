@@ -1,0 +1,78 @@
+{
+  "id": "btc-weekend-gap-fill-delpino-2026",
+  "name": "BTC CME Weekend Gap Fill",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar (spot, Coinbase intraday bars), used as a proxy for the Hyperliquid BTC perpetual and the CME bitcoin futures gap.",
+  "rebalance": "I",
+  "summary": "When bitcoin's price at the end of the weekend has moved more than 1% away from its Friday close, bet that it returns to the Friday level, exiting once it gets there or after three days.",
+  "rationale": "CME bitcoin futures stop trading over the weekend while spot crypto keeps trading. The futures therefore often open on Sunday evening at a gap to their Friday close. Many traders believe these gaps tend to be filled, meaning the price comes back to the Friday level within days. If weekend moves happen in thin, retail-dominated trading, part of them may be noise that reverses once institutional and futures liquidity returns.\n\nThe paper tests this popular folklore rule on Hyperliquid perpetuals with realistic costs and finds no reliable net edge. It is kept here as a documented out-of-sample test of a widely promoted retail idea.",
+  "rules": [
+    "Data and calls: intraday mode on BTC-USD with 60-minute bars and the UTC crypto calendar. The strategy is called every day at the decision times 04:00, 08:00, 12:00, 16:00, 20:00 and 'close' (24:00 UTC). Each order fills one minute later; a 'close' decision fills at the next day's open.",
+    "Friday reference: the reference level is the BTC-USD close of the Friday UTC session, meaning the last bar's close at 24:00 UTC Friday.",
+    "Entry decision: only at the 'close' decision of each Sunday UTC session. Compute gap = Sunday close / Friday reference - 1.",
+    "If gap >= +1%, go short BTC-USD at weight -1.0. If gap <= -1%, go long at weight +1.0. Either way the trade bets on a move back toward the Friday reference. If |gap| < 1%, stay flat for that week.",
+    "Gap-fill exit: at every decision time while in a trade, compare the latest 60-minute bar close with the Friday reference. A short is closed (weight 0) when that close is at or below the reference. A long is closed when that close is at or above the reference.",
+    "Time stop: any trade still open at the 'close' decision of the following Wednesday UTC session is closed (weight 0). This is a holding period of about three days.",
+    "No other stop-loss. There is at most one trade per week, and the position is 100% of NAV in one direction or flat. When flat, all capital is in uninvested cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "What Survives? A Pre-registered Evaluation of 30 Crypto Perpetual-Futures Anomalies for a Small Retail Account, with Costs, Multiple Testing and Survivorship Controls",
+    "authors": [
+      "Manuel Marco Del Pino"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7745838",
+    "url": "https://doi.org/10.2139/ssrn.7745838",
+    "ssrn_id": "7745838",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Spot BTC-USD (Coinbase bars) instead of the Hyperliquid BTC perpetual. Hourly funding is replaced by the engine's 10% a year charge on short positions.",
+      "The CME gap is approximated with spot prices on fixed UTC times. The Friday 24:00 UTC close stands in for the CME Friday close (about 21:00-22:00 UTC). The Sunday 24:00 UTC close stands in for the CME Sunday reopen (about 22:00-23:00 UTC). No daylight-saving adjustment is made.",
+      "The 1% minimum gap, the 100%-of-NAV sizing, the four-hourly fill checks and the time stop at Wednesday's close are our choices; the paper's fixed parameters are not stated in the abstract.",
+      "Gap fill is checked only at the six daily decision times, not continuously.",
+      "Engine crypto cost of 25 bps per unit traded instead of the paper's taker fee and size-dependent slippage model."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute BTC-USD bars aggregated to 60 minutes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "bitcoin",
+    "CME gap",
+    "weekend effect",
+    "gap fill",
+    "mean reversion",
+    "crypto"
+  ]
+}
