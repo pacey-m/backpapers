@@ -1,0 +1,87 @@
+{
+  "id": "trend-orb-lrl-qqq-syed-2026",
+  "name": "Trend-Filtered Opening-Range Breakout with Liquidity-Path Filter (QQQ)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "Invesco QQQ (Nasdaq-100 ETF), traded intraday on 30-minute bars as a proxy for the NAS100 index CFD.",
+  "rebalance": "I",
+  "summary": "Trade the first close outside the first half-hour range of QQQ before noon, but only in the direction of the 20-day trend and only when at most one prior-day key level lies between entry and a 2R target; the stop is the middle of the range and any open trade is closed at the end of the day.",
+  "rationale": "Opening-range breakouts try to capture intraday momentum: a decisive move out of the early-session range often reflects order imbalance that continues through the day. Trading only breakouts that agree with the recent daily trend keeps the trade on the side of the prevailing flow.\n\nThe author adds a liquidity-path filter. Prices tend to stall or reverse at well-watched levels where resting orders gather, such as the previous day's high and low and the prior session's point of control and value area. A trade that must cross two or more of these levels to reach its target is less likely to get there, so the filter skips it. In the paper's sample, the filtered-out trades lost money on average and the trend breakout setup carried most of the profit.",
+  "rules": [
+    "Data: QQQ regular-session 30-minute bars (09:30-16:00 New York time; the bars open at 09:30, 10:00, ..., 15:30) with open, high, low and close. The daily close of a session is the close of its 15:30 bar.",
+    "Daily trend: compute the 20-session simple moving average of daily closes ending yesterday (the last 20 completed sessions). The trend is +1 if yesterday's close is above that average and -1 otherwise. A session needs at least 20 completed prior sessions to trade.",
+    "Opening range: ORH and ORL are the high and low of the 09:30-10:00 bar. Range middle M = (ORH + ORL) / 2.",
+    "Breakout detection: decisions are made at 10:30, 11:00, 11:30 and 12:00, each using the bar that has just closed (the bars opening at 10:00, 10:30, 11:00 and 11:30). The first of these bars whose close is above ORH (direction +1) or below ORL (direction -1) is the day's only breakout. Later breakouts that day are ignored. If no bar closes outside the range by the 12:00 decision, the day is not traded.",
+    "If the breakout direction differs from the daily trend, no trade is taken that day.",
+    "If the direction agrees with the trend: entry reference E = the breakout bar's close, stop S = M, risk rho = |E - S|, and target T = E + 2 * direction * rho.",
+    "Key levels for the liquidity-path filter: the previous session's regular-hours high and low, plus the previous session's point of control (POC), value-area high (VAH) and value-area low (VAL) from a time-at-price profile.",
+    "Profile construction: use rows of 0.10 USD. Each of the previous session's 13 30-minute bars adds one count to every row between floor(low/0.10) and floor(high/0.10) inclusive. The POC row is the row with the most counts; on a tie, take the row closest to the middle of the previous day's range. The POC level is that row's midpoint. Starting from the POC row, grow the value area one row at a time by adding whichever adjacent row (just above or just below the current area) has more counts, choosing the upper row on a tie, until the area holds at least 70% of all counts. VAH is the top edge of the highest included row and VAL is the bottom edge of the lowest included row.",
+    "Liquidity-path filter: count the key levels lying strictly between min(E, T) and max(E, T). If the count is 2 or more, skip the signal, and no other trade is taken that day.",
+    "Entry: if the signal passes the filter, set the QQQ weight to +1.0 for a long or -1.0 for a short (100% of NAV). The order fills one minute after the decision time.",
+    "Trade management: at every later half-hour decision time (from the next bar close through 15:30), look at the bar that has just closed. For a long, exit (weight 0) if its low is at or below S; otherwise exit if its high is at or above T. For a short, exit if its high is at or above S; otherwise exit if its low is at or below T. The stop is checked before the target. Exits fill one minute after the decision time.",
+    "End of day: any position still open is closed at the 'close-1' decision (15:59), so the strategy is flat overnight. At most one trade per day. Otherwise the capital stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Tested Combo v2: Trend Opening-Range Breakout and Noise-Band Momentum with Liquidity-Path and Displacement Filters - Signal Rules, Mathematics and Trade-by-Trade Validation on NAS100",
+    "authors": [
+      "Abdul Rasheed Syed"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24501219",
+    "url": "https://doi.org/10.5281/zenodo.24501219",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2026,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "QQQ ETF regular-hours bars instead of the Capital.com NAS100 index CFD.",
+      "Only the Trend ORB setup is implemented. The noise-band breakout setup, which broke even in the paper, is omitted.",
+      "The optional A+ (displacement fair value gap) grade is not used. This matches the paper's 'LRL filter only' configuration.",
+      "The overnight (18:00-09:30) and London (02:00-05:00) highs and lows cannot be built from regular-hours data, so the liquidity-path filter uses only the prior-day high and low, POC, VAH and VAL.",
+      "Profile row size is set to 0.10 USD on QQQ, roughly proportional to the paper's 5 index points on NAS100.",
+      "Stops and targets are detected on 30-minute bar highs and lows but fill at market one minute after the bar closes, not at the stop or target price.",
+      "Position size is a fixed 100% of NAV long or short, not the paper's fixed-risk sizing (1% of equity per trade).",
+      "Costs come from the engine's default model, not the paper's 1.25 index points per trade.",
+      "The paper tests only January to November 2026 on one market, and the rules were not confirmed on the S&P 500."
+    ],
+    "data_needed": [
+      "QQQ 1-minute regular-hours bars aggregated to 30-minute bars (open, high, low, close)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "opening range breakout",
+    "intraday momentum",
+    "trend filter",
+    "volume profile",
+    "key levels",
+    "Nasdaq-100",
+    "intraday"
+  ]
+}
