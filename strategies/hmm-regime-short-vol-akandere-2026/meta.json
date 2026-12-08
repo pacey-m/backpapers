@@ -1,0 +1,78 @@
+{
+  "id": "hmm-regime-short-vol-akandere-2026",
+  "name": "HMM Regime-Filtered Short Volatility",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SVXY",
+    "^GSPC"
+  ],
+  "instrument_description": "SVXY (short VIX short-term futures ETF) as a proxy for a short variance-swap position. The S&P 500 index (^GSPC) is used only to estimate the volatility regime and is never traded.",
+  "rebalance": "D",
+  "summary": "Hold a short-volatility ETF only while a two-state hidden Markov model fitted to S&P 500 returns says the market is not in its turbulent high-variance regime, and hold cash otherwise.",
+  "rationale": "Implied volatility usually sits above the volatility that is later realised, so selling variance earns a premium for bearing crash risk. The paper finds that this premium depends on the regime. In calm regimes implied volatility is about 1.4 times realised volatility. In turbulent regimes the ratio falls to about 1.0, so the premium almost disappears while the risk of losses peaks.\n\nVolatility regimes are persistent, so the filtered probability of being in the turbulent state can be inferred from recent returns. Selling variance only outside the turbulent regime keeps most of the premium and avoids the periods when selling volatility is worst rewarded.",
+  "rules": [
+    "On each trading day, take the last 501 daily closes of ^GSPC (500 daily log returns). If fewer are available, use all available returns, with a minimum of 250. Before that, hold SVXY at weight 0.",
+    "Fit a two-state hidden Markov model with Gaussian emissions (each state has its own mean and variance) to these returns using the Baum-Welch (EM) algorithm. Use scaled forward-backward recursions.",
+    "Initialise the model deterministically. Both state means equal the sample mean of the window. State 1 variance is 0.5 times the sample variance and state 2 variance is 2 times the sample variance. Both self-transition probabilities are 0.98. Initial state probabilities are 0.5 and 0.5.",
+    "Iterate EM until the log-likelihood improves by less than 1e-6 or 200 iterations are reached. Floor each state variance at 1e-8.",
+    "Label the state with the larger fitted variance as the turbulent regime.",
+    "Compute the filtered probability of the turbulent state on the decision date with the forward recursion only (the filter, not the smoother).",
+    "If the filtered turbulent probability is above 0.5, set the SVXY weight to 0 (all cash). Otherwise set the SVXY weight to 1.0.",
+    "The ^GSPC weight is always 0. Cash earns nothing. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Hidden Markov Volatility Regimes: Baum-Welch Learning, Forward-Looking Wasserstein Filters, Q-Learning, and When Signatures Matter",
+    "authors": [
+      "Akin Kaan Akandere"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7754138",
+    "url": "https://doi.org/10.2139/ssrn.7754138",
+    "ssrn_id": "7754138",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1990,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper sells a laddered book of S&P 500 variance swaps. We use SVXY, a short VIX-futures ETF, as the short-variance proxy. SVXY carries roll yield and different crash exposure, and in February 2018 it was cut from -1x to -0.5x leverage after a near-total loss.",
+      "The paper's regime model may use option-implied information (VIX) and other emission specifications. We use a plain two-state Gaussian HMM on daily S&P 500 log returns, refitted every day on a rolling window of 500 returns.",
+      "The paper's exact turbulence classification threshold is unknown. We use a filtered turbulent probability above 0.5.",
+      "Position sizing is fully invested in SVXY (weight 1) outside the turbulent regime, rather than the paper's variance-notional sizing."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SVXY and ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "hidden Markov model",
+    "regime switching",
+    "Baum-Welch",
+    "variance risk premium",
+    "short volatility"
+  ]
+}

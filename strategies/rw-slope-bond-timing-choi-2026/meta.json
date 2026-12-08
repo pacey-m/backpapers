@@ -1,0 +1,85 @@
+{
+  "id": "rw-slope-bond-timing-choi-2026",
+  "name": "Random-Walk Yield-Slope Timing of Treasuries",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "^IRX",
+    "^FVX",
+    "^TNX"
+  ],
+  "instrument_description": "IEF (7-10 year Treasury ETF) is the only traded asset. The Yahoo yield tickers ^IRX (13-week bill), ^FVX (5-year note) and ^TNX (10-year note) are used as signals only.",
+  "rebalance": "M",
+  "summary": "Each month-end, estimate the expected excess return of intermediate Treasuries as carry plus roll-down from the current yield curve (the forecast that holds if yields follow a random walk), divide it by a recent variance estimate, and hold IEF at the resulting weight, constrained to between -1 and 2.",
+  "rationale": "If investors expect yields to stay where they are, the expected excess return on a bond can be read straight off today's curve. It is the yield pickup over the short rate (carry) plus the price gain from rolling down a sloped curve. The paper argues this random-walk benchmark predicts bond excess returns out of sample better than the expectations hypothesis, which implies the expected excess return is zero. It also argues the forecast has economic value.\n\nA steep curve therefore signals high expected bond premia and a flat or inverted curve signals low or negative premia. Scaling the position by a separate variance forecast and capping the weight acts as a regulariser. It turns the noisy return forecast into a stable allocation.",
+  "rules": [
+    "Rebalance at the last NYSE session of each month, using closes on that date.",
+    "Read yields in percent from ^IRX (y_s), ^FVX (y5) and ^TNX (y10) and convert them to decimals by dividing by 100. If any yield is missing on the date, use its most recent available value.",
+    "Carry = y10 - y_s.",
+    "Roll-down = D * (y10 - y5) / 5, with D = 7.5 (approximate duration of IEF). The term (y10 - y5) / 5 is the curve slope per year of maturity between the 5- and 10-year points.",
+    "Expected annual excess return of IEF: E = carry + roll-down.",
+    "Variance forecast: V = variance of IEF's last 63 daily simple returns, multiplied by 252.",
+    "Target weight: w = E / (5 * V), with risk aversion gamma = 5.",
+    "Clip w to the interval [-1, 2] (Campbell-Thompson style portfolio constraint).",
+    "Hold w of NAV in IEF and leave the remainder (1 - w, possibly negative when levered) in uninvested cash, which earns nothing.",
+    "The signal-only tickers ^IRX, ^FVX and ^TNX always have weight 0."
+  ],
+  "paper": {
+    "title": "A Tale of Two Agents: Rethinking the Benchmark for Bond Return Predictability",
+    "authors": [
+      "Hoyong Choi"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7682408",
+    "url": "https://doi.org/10.2139/ssrn.7682408",
+    "ssrn_id": "7682408",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's slope measure is presumably built from zero-coupon (Fama-Bliss or Gürkaynak-Sack-Wright) yields for several maturities. We approximate it with Yahoo par yields (13-week, 5-year and 10-year) as carry plus linear roll-down for a single 7.5-duration bond.",
+      "A single traded Treasury ETF (IEF) stands in for the paper's set of maturities.",
+      "Investor preferences and constraints are our choices: mean-variance weight with gamma = 5, 63-day realised variance as the variance forecast, weights constrained to [-1, 2], monthly rebalancing.",
+      "Cash earns nothing in the engine, while the paper's excess returns are measured over the risk-free rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IEF",
+      "Daily closes of Yahoo yield indices ^IRX, ^FVX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "bond return predictability",
+    "yield curve slope",
+    "carry",
+    "roll-down",
+    "random walk",
+    "mean-variance timing",
+    "Treasuries"
+  ]
+}
