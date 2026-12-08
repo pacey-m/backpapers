@@ -1,0 +1,88 @@
+{
+  "id": "cvar-minrisk-sp500-mishra-2026",
+  "name": "Minimum-CVaR Long-Only Portfolio of S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks. Each month a fully invested, long-only portfolio is built that minimises the 95% Conditional Value-at-Risk of daily losses over the past year.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only, fully invested mix of S&P 500 stocks that would have had the smallest average loss on its worst 5% of days over the past 250 sessions.",
+  "rationale": "CVaR optimisation targets the left tail of the return distribution directly instead of variance. It pushes the portfolio toward stocks and combinations that held up on the worst days, which should cut realised tail losses and drawdowns compared with equal weighting. The paper finds lower realised tail risk and drawdown than an equal-weight portfolio, with a similar Sharpe ratio.\n\nIn the paper, the loss scenarios come from a diffusion model conditioned on a cross-market autoencoder. The authors report no consistent gain from those generated scenarios over plain historical ones, so the empirical tail of past returns carries the core idea.",
+  "rules": [
+    "Universe: on each month-end decision date, take the S&P 500 members of that date that have a valid adjusted close on every one of the last 251 sessions (250 daily returns). Drop all other members for that month.",
+    "Scenarios: build the matrix R of simple daily returns over the last 250 sessions, one row per day and one column per eligible stock. Each row is one equally weighted scenario.",
+    "Optimisation: choose weights w to minimise the 95% CVaR of the daily portfolio loss L_t = -R_t·w, using the Rockafellar-Uryasev form F(w, a) = a + (1/(0.05*250)) * sum_t max(L_t - a, 0).",
+    "Constraints: w_i >= 0, sum of w_i = 1 (fully invested), and w_i <= 0.05 for every stock.",
+    "Solver (deterministic): start from equal weights over the eligible stocks.",
+    "At each iteration, set a to the empirical 95% VaR of L under the current w: the 13th largest loss, where 13 = ceil(0.05*250).",
+    "Compute the subgradient g = -(1/(0.05*250)) * sum over days with L_t > a of R_t.",
+    "Take the step w <- w - eta_k * g / ||g||_2 with eta_k = 0.05 / sqrt(k+1), then project w onto the capped simplex {0 <= w_i <= 0.05, sum w_i = 1}. Find the projection by bisection on the shift tau in w_i = clip(v_i - tau, 0, 0.05).",
+    "Run 500 iterations and keep the iterate with the lowest CVaR seen.",
+    "Before returning the weights, set any weight below 1e-4 to zero and renormalise the rest to sum to 1.",
+    "Hold the resulting weights until the next month-end. No leverage, no shorts, no cash, except that the first decision without enough history returns zero weights."
+  ],
+  "paper": {
+    "title": "Domain-adversarial conditional autoencoders for cross-market factor pricing and CVaR tail-risk allocation: an exploratory study of the NIFTY-50 and S&P 500",
+    "authors": [
+      "Binod Kumar Mishra",
+      "Edeh Michael Onyema",
+      "Jasneet Singh Chawla",
+      "Hashmat Fida",
+      "H. Varun Chand",
+      "Kabir Oluwatobi Idowu",
+      "Chinyere Francisca Okafor"
+    ],
+    "year": 2026,
+    "journal": "The International journal of networked and distributed computing",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1007/s44227-026-00140-0",
+    "url": "https://doi.org/10.1007/s44227-026-00140-0",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Historical return scenarios (last 250 sessions) replace the paper's diffusion-generated tail scenarios conditioned on a domain-adversarial conditional autoencoder. Those models need deep-learning training that the engine cannot run. The abstract reports that generated scenarios gave no consistent benefit.",
+      "Only the S&P 500 leg is tested. The NIFTY-50 market and the joint cross-market model are omitted.",
+      "Point-in-time S&P 500 members are used instead of the paper's fixed list of 476 stocks.",
+      "Assumed choices: 95% CVaR, 250-day window, long-only and fully invested, 5% cap per stock, month-end rebalancing, pure minimum-CVaR with no return target.",
+      "The LP is solved approximately by a projected subgradient method instead of an exact linear-programming solver.",
+      "The paper's test window is only about one year (Dec 2024 to Jan 2026). Our backtest covers 2018 onward."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "CVaR",
+    "tail risk",
+    "portfolio optimisation",
+    "minimum risk",
+    "S&P 500"
+  ]
+}
