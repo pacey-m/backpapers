@@ -1,0 +1,82 @@
+{
+  "id": "dji-52wk-high-timing-lyu-2026",
+  "name": "Equity Market Timing with the Dow's Distance to Its 52-Week High",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^DJI"
+  ],
+  "instrument_description": "SPY (S&P 500 ETF) is the traded US equity market proxy. The Dow Jones Industrial Average index (^DJI) is used only to compute the signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, a rolling predictive regression of next-month US stock returns on the Dow's ratio to its 52-week high decides whether to hold SPY or cash.",
+  "rationale": "Investors anchor on the 52-week high, which is a highly visible reference point. When the market index is close to that high, investors are reluctant to bid prices higher even when good news arrives, so the news is absorbed slowly. Nearness to the high can therefore signal underreaction and predict future aggregate returns.\n\nThe ratio is bounded (it can never exceed 1) and highly persistent, so standard tests can mis-state its predictive power. The paper's bound-aware inference with a wild bootstrap finds significant predictive content in this ratio that the IVX test misses. This strategy turns that predictive relation into a simple in-or-out rule for the equity market.",
+  "rules": [
+    "Define the nearness signal on each session t as x_t = ^DJI close on t divided by the maximum ^DJI close over the 252 sessions ending at t (t included). x_t lies between 0 and 1.",
+    "On the last session of each month, build an estimation sample from the available history window (up to about 700 sessions). Include every session t that has 251 prior sessions (so x_t is defined) and at least 21 later sessions up to and including today.",
+    "For each such t, compute the dependent variable y_t = SPY close at t+21 sessions divided by SPY close at t, minus 1. Overlapping daily observations are used.",
+    "Run an ordinary least squares regression of y_t on a constant and x_t: y = a + b*x.",
+    "Compute the forecast f = a + b*x_today, using today's nearness value.",
+    "If f > 0, hold 100% of NAV in SPY. Otherwise hold 0% (all cash, earning nothing). ^DJI always has weight 0.",
+    "If fewer than 250 regression observations are available, hold 100% SPY.",
+    "Rebalance at each month-end. Positions are held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Return predictability subject to predictor bounds",
+    "authors": [
+      "Junliang Lyu",
+      "Yundong Tu"
+    ],
+    "year": 2026,
+    "journal": "Econometric Reviews",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07474938.2026.2754391",
+    "url": "https://doi.org/10.1080/07474938.2026.2754391",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an inference paper and states no trading rule. The in/out timing rule based on the sign of a regression forecast is our construction.",
+      "The 252-session lookback for the 52-week high and the 21-session forecast horizon are standard choices, not taken from the paper.",
+      "The regression uses a rolling window of about 700 sessions, with overlapping daily observations and plain OLS. The paper uses a long historical sample with bound-aware t/Wald tests and a wild bootstrap.",
+      "The dependent variable is the SPY total return, not the equity premium over the T-bill rate. The engine's cash earns nothing, so a zero threshold on the total return is the relevant comparison.",
+      "SPY proxies the US equity market return; the paper likely uses a broad CRSP or S&P index.",
+      "The joint dividend-price ratio and T-bill rate predictor set is not tested, because dividend-price data is unavailable."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes for ^DJI (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "52-week high",
+    "anchoring",
+    "predictive regression",
+    "market timing",
+    "equity premium"
+  ]
+}
