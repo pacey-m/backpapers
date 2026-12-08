@@ -166,15 +166,20 @@ def _tail(text: str, n: int = 1500) -> str:
 
 
 def default_gate(paths: Paths, sid: str, has_code: bool) -> tuple[bool, str]:
-    """``run.py --only <id>`` must exit 0, then the meta (and strategy) tests must pass."""
+    """``run.py --only <id>`` must exit 0, then the meta tests and this strategy's tests must pass.
+
+    Only the new strategy's synthetic-data tests run (BACKPAPERS_TEST_ONLY): the whole
+    library's would take longer with every strategy published.
+    """
     py = sys.executable
     steps = [[py, "run.py", "--only", sid],
              [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_meta.py"]
              + (["tests/test_strategies.py"] if has_code else [])]
+    env = safe_env() | {"BACKPAPERS_TEST_ONLY": sid}
     for cmd in steps:
         try:
             proc = subprocess.run(cmd, cwd=str(paths.root), capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=settings.GATE_TIMEOUT_S, env=safe_env())
+                                  errors="replace", timeout=settings.GATE_TIMEOUT_S, env=env)
         except subprocess.TimeoutExpired:
             return False, f"{' '.join(cmd[1:])} did not finish within {settings.GATE_TIMEOUT_S} s"
         if proc.returncode != 0:
@@ -379,9 +384,20 @@ def prefetch_library(paths: Paths, log: Log = print) -> None:
 
 
 def rebuild_results(paths: Paths, log: Log = print) -> bool:
-    """``run.py`` (rewrites results/) and ``npm run fixtures`` (site/fixtures). Returns True if both ran."""
-    proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=settings.GATE_TIMEOUT_S, env=safe_env())
+    """``run.py`` (rewrites results/) and ``npm run fixtures`` (site/fixtures). Returns True if both ran.
+
+    run.py reuses the backtests of unchanged strategies (engine/report.py: run_library), so
+    after the first batch of a run only the new strategies are backtested. If it still takes
+    longer than settings.RESULTS_TIMEOUT_S, results/ stays as it was and the next rebuild
+    (next batch, or the daily run) brings it up to date.
+    """
+    try:
+        proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=settings.RESULTS_TIMEOUT_S, env=safe_env())
+    except subprocess.TimeoutExpired:
+        log(f"run.py did not finish within {settings.RESULTS_TIMEOUT_S} s; results/ is rebuilt next time")
+        subprocess.run(["git", "checkout", "--", "results"], cwd=str(paths.root), capture_output=True)
+        return False
     log(f"run.py exited {proc.returncode}")
     if proc.returncode != 0:
         log(_tail(proc.stdout + proc.stderr, 800))

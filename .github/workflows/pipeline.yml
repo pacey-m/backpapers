@@ -1,7 +1,10 @@
-# AI paper ingestion (Milestone 2): the scheduled run, `python -m pipeline cycle`, every hour.
+# AI paper ingestion (Milestone 2): the scheduled run, `python -m pipeline cycle`, every hour
+# (GitHub starts scheduled runs late or skips some, so in practice a few runs a day).
 # Each run: discover new papers, process every new one (in batches, pushing after each batch),
 # then backlog papers with whatever time and Claude usage is left. It stops cleanly at the Claude
-# usage limit; the next hourly run carries on. Only one run at a time (concurrency below).
+# usage limit; the next run carries on. Only one run at a time (concurrency below).
+# A run fails (and GitHub emails the owner) only when something needs a person: e.g. Claude
+# refusing every call for a reason other than the usage limit, i.e. an expired login.
 # Commits strategies/, results/, site/fixtures/ and pipeline/queue|review/ (never ledger/);
 # the next daily.yml run registers new strategies for live tracking.
 #
@@ -43,34 +46,34 @@ jobs:
     # cycle starts no paper after --max-minutes 280, leaving time to finish, publish and push.
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Futures prices live in the owner's PRIVATE data vault (repo backpapers-data). With the
-      # secret VAULT_TOKEN (a read-only token for that repo) its futures folder is checked out
-      # for this run only (never committed: .gitignore), and Claude may then use futures;
-      # without it, futures papers get ETF proxies as before.
+      # secret VAULT_SSH_KEY (the private half of a read-only deploy key of that repo) its
+      # futures folder is checked out for this run only (never committed: .gitignore), and
+      # Claude may then use futures; without it, futures papers get ETF proxies.
       - name: Is the data vault connected?
         id: vault
         env:
-          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
-        run: if [ -n "$VAULT_TOKEN" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
+          VAULT_SSH_KEY: ${{ secrets.VAULT_SSH_KEY }}
+        run: if [ -n "$VAULT_SSH_KEY" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Futures data (private vault)
         if: steps.vault.outputs.connected == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/backpapers-data
-          token: ${{ secrets.VAULT_TOKEN }}
+          ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           sparse-checkout: data/futures
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
 
@@ -81,13 +84,17 @@ jobs:
           claude --version
 
       - name: Restore market-data cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/cache
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
 
+      # The engine's tests. The per-strategy tests are skipped ("-"): the publish gate runs
+      # each new strategy's own tests before it is published.
       - name: Tests
+        env:
+          BACKPAPERS_TEST_ONLY: "-"
         run: python -m pytest -q
 
       - name: Git identity

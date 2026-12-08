@@ -4,8 +4,14 @@
   sane weights (meta.json is not checked here; run.py does that on real data).
 * Turn-of-the-month earns exactly the last session of each month and the first
   three of the next.
+
+The library grows by hundreds of strategies, so ``BACKPAPERS_TEST_ONLY`` (comma-separated
+ids) limits the per-strategy tests to those strategies: the pipeline's publish gate tests
+just the new one, CI just the ones a push adds or changes, and "-" tests none (the
+scheduled runs, which change no code). Unset: every strategy.
 """
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -16,7 +22,8 @@ from engine import config
 from engine.loader import discover, load_strategy_class
 from helpers import synth_market
 
-ENTRIES = [e for e in discover() if e.code is not None]
+ONLY = {s.strip() for s in os.environ.get("BACKPAPERS_TEST_ONLY", "").split(",") if s.strip()}
+ENTRIES = [e for e in discover() if e.code is not None and (not ONLY or e.id in ONLY)]
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e.id)
@@ -43,7 +50,9 @@ def test_universe_and_rebalance_match_meta(entry):
 
 
 def test_turn_of_month_window():
-    entry = next(e for e in ENTRIES if e.id == "turn-of-month-mcconnell-2008")
+    entry = next((e for e in ENTRIES if e.id == "turn-of-month-mcconnell-2008"), None)
+    if entry is None:
+        pytest.skip("not selected by BACKPAPERS_TEST_ONLY")
     cls = load_strategy_class(entry)
     mkt = synth_market(tickers=("SPY",), start="2017-06-01", end="2019-12-31", seed=2, rf=0.0)
     res = bt.run_backtest(cls(), mkt, cost_bps=0.0)

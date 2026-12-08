@@ -7,6 +7,9 @@ STRATEGIES_DIR = ROOT / "strategies"
 RESULTS_DIR = ROOT / "results"
 LEDGER_DIR = ROOT / "ledger"
 CACHE_DIR = ROOT / "data" / "cache"
+# run.py's finished backtests (gitignored), reused while a strategy's code, meta.json, the
+# engine and the market data it sees are all unchanged (engine/report.py: run_library).
+RUNS_CACHE_DIR = ROOT / "data" / "runs-cache"
 SCHEMA_DIR = ROOT / "schemas"
 
 # Performance is only ever measured from this date onward. Warm-up data before

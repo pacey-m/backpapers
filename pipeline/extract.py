@@ -339,7 +339,7 @@ def check_tickers(tickers: list[str]) -> list[str]:
             if s.empty or s.index[0] > pd.Timestamp(need_from):
                 problems.append(f"{t}: futures prices start {s.index[0]:%Y-%m-%d}; they are needed from {need_from}"
                                 if len(s) else f"{t}: no futures prices")
-            elif (end - s.index[-1]).days > 15:
+            elif (min(end, futures.last_date() or end) - s.index[-1]).days > 15:   # the vault may lag (top-up off)
                 problems.append(f"{t}: last futures price {s.index[-1]:%Y-%m-%d}; this market is no longer in the "
                                 "data (the CME softs look-alikes stopped trading), use another market")
             continue

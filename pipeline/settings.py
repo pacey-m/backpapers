@@ -97,11 +97,15 @@ LATE_START_WARMUP_YEARS = 1
 # --------------------------------------------------------------------------- #
 VALIDATE_TIMEOUT_S = 900
 GATE_TIMEOUT_S = 1800
+# run.py after a batch: the first one of a run backtests the whole library (later ones reuse
+# unchanged backtests), which takes longer as the library grows.
+RESULTS_TIMEOUT_S = 5400
 # Never passed to child processes that run generated code.
 SECRET_ENV_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
                    "ANTHROPIC_AUTH_TOKEN", "OPENALEX_API_KEY", "ACTIONS_RUNTIME_TOKEN",
                    "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "CLOUDFLARE_API_TOKEN",
-                   "APCA_API_KEY_ID", "APCA_API_SECRET_KEY", "VAULT_TOKEN", "DATABENTO_API_KEY")
+                   "APCA_API_KEY_ID", "APCA_API_SECRET_KEY", "VAULT_TOKEN", "VAULT_SSH_KEY",
+                   "DATABENTO_API_KEY")
 
 # --------------------------------------------------------------------------- #
 # discovery (no AI)

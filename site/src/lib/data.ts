@@ -234,6 +234,21 @@ export function loadReturns(): Returns {
   return readJson<Returns>('returns.json', false) ?? { dates: [], rf: [], series: {} };
 }
 
+/**
+ * Strategies per file of /data/returns/<k>.json. returns.json grows with every strategy
+ * and every day; split like this, no served file comes near Cloudflare's 25 MiB limit
+ * per file (100 strategies over ten years of daily returns is about 5 MB).
+ */
+export const RETURNS_PER_SHARD = 100;
+
+/** The ids of returns.json's series, in chunks of RETURNS_PER_SHARD (one per /data/returns/<k>.json). */
+export function returnShards(): string[][] {
+  const ids = Object.keys(loadReturns().series);
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += RETURNS_PER_SHARD) out.push(ids.slice(i, i + RETURNS_PER_SHARD));
+  return out;
+}
+
 /** results/correlation.json, or null if missing. */
 export function loadCorrelation(): Correlation | null {
   return readJson<Correlation>('correlation.json', false);

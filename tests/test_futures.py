@@ -186,6 +186,49 @@ def test_missing_vault_fails_data_coverage(tmp_path, monkeypatch):
     futures.clear_cache()
 
 
+def test_a_lagging_vault_ends_the_futures_market_and_the_ledger_waits(tmp_path, monkeypatch):
+    """The vault's top-up is off: futures run through its last date, and a strategy registered
+    meanwhile is credited only with sessions after its real registration date, once data arrives."""
+    from engine import ledger
+
+    vault_dir, ledger_dir = tmp_path / "vault", tmp_path / "ledger"
+    monkeypatch.setattr(config, "FUTURES_DATA_DIR", vault_dir)
+    _write_vault(vault_dir, cal.sessions("2014-10-01", "2019-06-28"))
+    futures.clear_cache()
+
+    class Long(BaseStrategy):
+        universe = ["ES=F"]
+        rebalance = "M"
+        lookback = 5
+
+        def weights(self, prices, ctx):
+            return {"ES=F": 1.0}
+
+    def market(now: str):
+        futures.clear_cache()
+        return load_market(["ES=F"], now_utc=pd.Timestamp(now, tz="UTC"), with_factors=False).futures
+
+    m = market("2019-08-15 23:00")                     # six weeks later, still no new data
+    assert m.end == pd.Timestamp("2019-06-28") and m.clock_end == pd.Timestamp("2019-08-15")
+    assert check_data_coverage(Long, m)["passed"]      # not a dead market
+    registry = {}
+    n, note = ledger.track_strategy(registry, "fut-x", "h1", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    assert n == 0 and registry["fut-x"]["live_start"] == "2019-08-15" and "2019-06-28" in note
+    m = market("2019-08-20 23:00")                     # the code changes while the data still lags
+    ledger.track_strategy(registry, "fut-x", "h2", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    assert registry["fut-x"]["versions"][1]["from"] == "2019-08-21"
+
+    _write_vault(vault_dir, cal.sessions("2014-10-01", "2019-09-30"))   # the top-up fills the gap
+    m = market("2019-10-01 23:00")
+    assert m.end == pd.Timestamp("2019-09-30")
+    n, _ = ledger.track_strategy(registry, "fut-x", "h2", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    rows = ledger.read_rows(ledger_dir, "fut-x")
+    assert n == len(rows) > 0
+    assert rows.index.min() == pd.Timestamp("2019-08-16") and rows.index.max() == pd.Timestamp("2019-09-30")
+    assert set(rows.loc[:"2019-08-20", "version"]) == {1} and set(rows.loc["2019-08-21":, "version"]) == {2}
+    futures.clear_cache()
+
+
 # --------------------------------------------------------------------------- #
 # backtest accounting
 # --------------------------------------------------------------------------- #

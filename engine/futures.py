@@ -18,6 +18,11 @@ from it but strategy results is written into this repo.
 A contract's price on a session is its official settlement price, or, where the
 statistics have none, the close of its daily bar.
 
+The vault grows only while its daily top-up (Databento, costs money) is switched on.
+Until then the futures market ends on the vault's last date (:func:`last_date`):
+backtests run through it, and new strategies' ledgers start on the real date they
+were registered and wait for the top-up to fill in the sessions after it.
+
 Which contract is held (the roll)
 ---------------------------------
 Contract 1 is the one with the largest open interest among the nearest
@@ -69,6 +74,7 @@ from engine import config
 log = logging.getLogger(__name__)
 
 _MEMO: dict[tuple, "Continuous"] = {}
+_LAST: dict[tuple, "pd.Timestamp | None"] = {}
 FILL_LIMIT = 3    # trading days a contract's last price is carried over a gap in its data
 ROLL_MIN_SHARE = 0.05   # a month competes for the roll with at least this share of the largest open interest
 
@@ -110,6 +116,31 @@ def available() -> bool:
     """True if the vault's futures data is on this machine (config.FUTURES_DATA_DIR)."""
     d = data_dir()
     return (d / "statistics").is_dir() or (d / "ohlcv-1d").is_dir()
+
+
+def last_date() -> pd.Timestamp | None:
+    """The latest weekday with data in the vault over all markets (None without data).
+
+    The vault grows only while its daily top-up runs (repo backpapers-data). When the
+    top-up is off or late, the futures market ends here (engine/data.py: load_market):
+    futures strategies are backtested through this date, and their ledgers wait until
+    newer data arrives (engine/ledger.py).
+    """
+    key = (str(data_dir()), "<last date>")
+    if key not in _LAST:
+        best = None
+        if available():
+            for schema in ("statistics", "ohlcv-1d"):
+                for root in config.FUTURES_ROOTS:
+                    files = sorted((data_dir() / schema / root).glob("*.csv"))
+                    if not files:
+                        continue
+                    d = pd.to_datetime(pd.read_csv(files[-1], usecols=["date"], dtype={"date": str})["date"])
+                    d = d[d.dt.day_of_week < 5]
+                    if len(d) and (best is None or d.max() > best):
+                        best = d.max()
+        _LAST[key] = best
+    return _LAST[key]
 
 
 # --------------------------------------------------------------------------- #
@@ -285,8 +316,9 @@ def continuous(root: str) -> Continuous:
 
 
 def clear_cache() -> None:
-    """Forget memoised series (tests, or after the vault was updated)."""
+    """Forget memoised series and the vault's last date (tests, or after the vault was updated)."""
     _MEMO.clear()
+    _LAST.clear()
 
 
 # --------------------------------------------------------------------------- #

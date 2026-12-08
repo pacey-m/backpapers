@@ -33,8 +33,8 @@ class FakeGit:
 class FakeBatch:
     """A queue of ``new`` new and ``old`` backlog papers; Claude refuses after ``stop_after`` papers."""
 
-    def __init__(self, new=0, old=0, stop_after=None, clock=None):
-        self.new, self.old, self.stop_after = new, old, stop_after
+    def __init__(self, new=0, old=0, stop_after=None, clock=None, reason="Claude AI usage limit reached"):
+        self.new, self.old, self.stop_after, self.reason = new, old, stop_after, reason
         self.calls: list[tuple[int, bool]] = []
         self.budgets: list[float | None] = []
         self.sent = 0
@@ -52,7 +52,7 @@ class FakeBatch:
             if pool is None:
                 break
             if self.stop_after is not None and self.sent >= self.stop_after:
-                recs.append({"outcome": "error", "stage": "llm"})
+                recs.append({"outcome": "error", "stage": "llm", "reason": self.reason})
                 break
             setattr(self, pool, getattr(self, pool) - 1)
             self.sent += 1
@@ -96,6 +96,18 @@ def test_cycle_stops_at_the_usage_limit(paths):
     batch = FakeBatch(new=10, old=10, stop_after=4)
     code, _ = run(paths, batch, backlog=5)
     assert code == 0 and batch.calls == [(3, False), (3, False)]   # no backlog after Claude refused
+
+
+def test_cycle_fails_loudly_when_the_login_no_longer_works(paths):
+    # The usage limit right at the start is normal: the next run carries on.
+    code, _ = run(paths, FakeBatch(new=5, stop_after=0))
+    assert code == 0
+    # Every call refused for another reason (an expired token): the run fails, so GitHub emails the owner.
+    code, _ = run(paths, FakeBatch(new=5, stop_after=0, reason="OAuth token has expired. Please run /login"))
+    assert code == 1
+    # Some papers got through before a refusal: not a login problem.
+    code, _ = run(paths, FakeBatch(new=5, stop_after=2, reason="API Error: 500"))
+    assert code == 0
 
 
 class FakeClock:
