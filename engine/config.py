@@ -10,6 +10,9 @@ CACHE_DIR = ROOT / "data" / "cache"
 # run.py's finished backtests (gitignored), reused while a strategy's code, meta.json, the
 # engine and the market data it sees are all unchanged (engine/report.py: run_library).
 RUNS_CACHE_DIR = ROOT / "data" / "runs-cache"
+# Processes that backtest the library side by side (report.run_library; GitHub's runners
+# have 4 cores). Environment variable BACKPAPERS_WORKERS overrides it (1 = one at a time).
+RUN_WORKERS = int(os.environ.get("BACKPAPERS_WORKERS") or min(4, os.cpu_count() or 1))
 SCHEMA_DIR = ROOT / "schemas"
 
 # Performance is only ever measured from this date onward. Warm-up data before

@@ -74,7 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"last completed session: {market.end:%Y-%m-%d}"
           + (f"; crypto day: {market.crypto.end:%Y-%m-%d}" if market.crypto is not None else "")
           + (f"; forex day: {market.forex.end:%Y-%m-%d}" if market.forex is not None else ""))
-    runs = report.run_library(entries, market)
+    # Kept in config.RUNS_CACHE_DIR: the pipeline's runs later the same day, on the same data,
+    # reuse these backtests (the GitHub workflows carry that folder over in their cache).
+    runs = report.run_library(entries, market, cache_dir=config.RUNS_CACHE_DIR)
     notes = track_runs(runs, market)
     print("\nledger:")
     for sid, note in notes.items():
