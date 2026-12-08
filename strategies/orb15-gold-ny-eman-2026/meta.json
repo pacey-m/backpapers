@@ -1,0 +1,88 @@
+{
+  "id": "orb15-gold-ny-eman-2026",
+  "name": "15-Minute Opening Range Breakout on Gold (New York Session)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GLD"
+  ],
+  "instrument_description": "SPDR Gold Shares (GLD), traded intraday during US regular hours as a proxy for spot XAU/USD.",
+  "rebalance": "I",
+  "summary": "Each day, take a long or short position in gold when a 15-minute bar closes outside the 9:30-9:45 New York opening range. The stop is the opposite edge of the range and the profit target is 2.3 times the initial risk.",
+  "rationale": "Opening-range breakout rules assume that the first minutes of the New York session gather new information and order flow. A decisive close outside that early range is taken as the start of an intraday directional move worth joining. The asymmetric 2.3R target means the rule can make money with a low win rate, provided breakouts follow through often enough. The paper finds that for gold over 2016-2025 the rule had a slightly negative average result that was not statistically different from zero. The library therefore tests it as an idea that is likely to fail.",
+  "rules": [
+    "Trade GLD intraday, using 15-minute bars of regular-hours data (09:30-16:00 US Eastern).",
+    "Opening range: the high and low of the 09:30-09:45 bar each day (OR_high, OR_low).",
+    "Decision times are every 15 minutes from 10:00 to 15:45 (10:00, 10:15, ..., 15:45), plus close-1 (15:59). At each 15-minute decision time, the bar just completed is the one ending at that time.",
+    "Entry: while flat and no trade has yet been taken that day, at a 15-minute decision time:",
+    "- Go long 100% of NAV if the completed bar's close is above OR_high.",
+    "- Go short 100% of NAV if the completed bar's close is below OR_low.",
+    "- Otherwise do nothing.",
+    "- The order fills one minute later.",
+    "- At most one trade per day: after a trade is closed, no new entry that day.",
+    "Risk and target for a long trade: the reference entry price E is the close of the signal bar. The stop S is OR_low, the risk R is E - S, and the target T is E + 2.3*R.",
+    "Risk and target for a short trade: the reference entry price E is the close of the signal bar. The stop S is OR_high, the risk R is S - E, and the target T is E - 2.3*R.",
+    "Exit check, at each later 15-minute decision time while a position is open, using the bar just completed:",
+    "- For a long, exit to flat if the bar's low is at or below S (stop) or its high is at or above T (target).",
+    "- For a short, exit to flat if the bar's high is at or above S or its low is at or below T.",
+    "- If both levels were touched in the same bar, treat it as a stop.",
+    "- The exit fills one minute later.",
+    "End of day: any position still open at the close-1 decision (15:59) is closed, so nothing is held overnight. A position entered at 15:45 is therefore held only until the close.",
+    "When flat, the capital sits in cash."
+  ],
+  "paper": {
+    "title": "Historical Performance Evaluation of a Mechanical 15-Minute Opening Range Breakout Strategy in the XAU/USD Market During the New York Session (2016-2025)",
+    "authors": [
+      "Ali Eman"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7705242",
+    "url": "https://doi.org/10.2139/ssrn.7705242",
+    "ssrn_id": "7705242",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "GLD, an ETF traded only in US regular hours, replaces spot XAU/USD from Dukascopy bid/ask data. Spreads are replaced by the engine's flat cost per trade.",
+      "Stops and targets are detected only at 15-minute decision times, using the high and low of the completed bar. Exits fill one minute after detection instead of at the exact stop or target level. If both levels are touched in the same bar, the trade is treated as a stop.",
+      "The paper enters at the next one-minute open after the signal bar. Here the fill is one minute after the decision, and the stop and target levels are anchored on the signal bar's close.",
+      "Fixed position size of 100% of NAV instead of results measured in R-multiples or a fixed-risk sizing.",
+      "Assumptions not stated in the abstract: at most one trade per day, no overnight holding, and forced exit at 15:59."
+    ],
+    "data_needed": [
+      "Intraday 15-minute OHLC bars for GLD (US regular hours)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "opening range breakout",
+    "ORB",
+    "intraday",
+    "gold",
+    "breakout"
+  ]
+}
