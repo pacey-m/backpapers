@@ -1,0 +1,88 @@
+{
+  "id": "critical-slowing-khoong-2026",
+  "name": "Critical Slowing: Trend-Gated Return Persistence on 30-Minute Bars",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AAPL",
+    "AMZN",
+    "META",
+    "NFLX",
+    "NVDA",
+    "TSLA"
+  ],
+  "instrument_description": "Six large US stocks from the paper's ticker list, each run as an independent long/flat sleeve with one sixth of capital, on 30-minute regular-session bars. The paper's leveraged ETFs NVDL and TSLL are excluded.",
+  "rebalance": "I",
+  "summary": "On 30-minute bars, go long a stock when lag-one return autocorrelation is non-negative and rising, short-term volatility is at least its longer-run level, and a volatility-scaled trend is positive on an up bar; exit on a flat or down bar, a fading trend, falling persistence or volatility, a 10% stop, or after 120 bars.",
+  "rationale": "The rule borrows its idea from early-warning research on dynamical systems. Near a transition, a system recovers from shocks more slowly, so successive observations become more autocorrelated. In markets, rising return persistence together with rising short-term volatility may mark a phase where moves feed on themselves.\n\nThe rule trades this only in the direction of an existing volatility-scaled uptrend and only on an up bar, so it acts as a persistence-filtered intraday trend follower. It is a statistical heuristic, not a physical model. The paper's evidence comes from one year of tuned, cost-free backtests, so it is exploratory.",
+  "rules": [
+    "Data: 30-minute regular-session bars (09:30-16:00 ET, 13 bars per day) for each of AAPL, AMZN, META, NFLX, NVDA and TSLA. Each stock is an independent sleeve with a fixed weight of 1/6 of NAV when long and 0 when flat. The remaining capital is held in cash.",
+    "Decision times: at the end of every 30-minute bar, i.e. 10:00, 10:30, ..., 15:30 and 'close' (16:00). Orders fill one minute later; a decision at the close fills at the next day's open.",
+    "Let C_t be the close of the most recent completed bar, x_t = ln(C_t) and r_t = x_t - x_{t-1} (consecutive bars, including the overnight step from the last bar of one day to the first bar of the next). Set N = 40 and q = max(2, floor(N/4)) = 10.",
+    "Persistence A_t: over the N pairs (r_u, r_{u-1}) for u = t-N+1..t, A_t = sample covariance(r_u, r_{u-1}) / sample variance(r_{u-1}), using ddof=1 for both. Its change is dA_t = A_t - A_{t-q}.",
+    "Volatility ratio R_t: the sample variance of the N returns r_{t-N+1..t} (including the current return), divided by the sample variance of the 3N = 120 returns r_{t-120..t-1} (ending at the previous bar).",
+    "Trend m_t = (x_t - x_{t-N}) / (sd(r_{t-N}, ..., r_{t-1}) * sqrt(N)), using the sample standard deviation.",
+    "Up bar: U_t = 1 if C_t > C_{t-1}, else 0.",
+    "Entry (when flat): go long the sleeve (weight 1/6) if A_t >= 0, dA_t > 0, R_t >= 1, m_t >= 0.25 and U_t = 1. If any feature is undefined (insufficient history or zero variance), do not enter.",
+    "Exit (when long): set the weight to 0 if any of these holds: m_t <= 0; A_t < -0.05; R_t < 0.8; U_t = 0; the position has been held 120 bars (3N) or more since its entry fill; or the stop-loss is hit, i.e. C_t / entry price - 1 <= -0.10.",
+    "After an exit the sleeve is flat and may re-enter at a later decision when the entry conditions hold again. Otherwise the existing state is left unchanged (no change)."
+  ],
+  "paper": {
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
+    "authors": [
+      "Wei Hao Khoong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Parameters are fixed at the paper's baseline (N=40, a_min=0, m_min=0.25, position fraction 1.0, stop loss 10%). The paper instead re-tunes the signal, position size, stop and retuning cadence in each walk-forward fold to maximise total return.",
+      "30-minute bars were chosen from the paper's four intervals (15 min, 30 min, 1 h, 4 h); Critical Slowing had its best median equity return at 15 and 30 minutes.",
+      "The paper simulates each ticker separately with its own capital. Here the six tickers are equal-weight 1/6 sleeves of one portfolio.",
+      "The leveraged ETFs NVDL and TSLL from the paper's ticker list are dropped (they are too young and are leveraged duplicates of NVDA and TSLA).",
+      "The ticker list is the paper's own hand-picked set of today's large-cap winners, so the long backtest from 2018 carries selection and survivorship bias.",
+      "The paper used Alpaca IEX-feed bars with zero fees and slippage. Here the engine's consolidated 1-minute data are aggregated to 30-minute bars, with the engine's costs.",
+      "Fills occur one minute after each bar close rather than exactly at the next bar's open. The stop is checked on bar closes only, as in the paper.",
+      "The paper's sample covers November 2025 to October 2026 only; the backtest here starts in 2018."
+    ],
+    "data_needed": [
+      "30-minute regular-session OHLCV bars (from 1-minute data) for AAPL, AMZN, META, NFLX, NVDA, TSLA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "critical slowing",
+    "autocorrelation",
+    "intraday",
+    "trend filter",
+    "physics-inspired",
+    "technical trading"
+  ]
+}

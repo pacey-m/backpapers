@@ -1,0 +1,94 @@
+{
+  "id": "graph-downside-nco-supriadi-2026",
+  "name": "Graph-Embedded Downside Nested Clustered Optimization (12 Multi-Asset ETFs)",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only graph-downside-nco-supriadi-2026 did not finish within 1800 s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "EEM",
+    "IEF",
+    "TLT",
+    "HYG",
+    "LQD",
+    "GLD",
+    "DBC",
+    "VNQ",
+    "UUP",
+    "SHV"
+  ],
+  "instrument_description": "Twelve liquid US-listed ETFs covering US and emerging-market equities, Treasuries, corporate credit, gold, commodities, REITs, the US dollar and T-bills (the paper's 13-asset universe without Bitcoin).",
+  "rebalance": "M",
+  "summary": "Each month, cluster 12 multi-asset ETFs by the similarity of their correlation profiles on a sparse correlation graph. Minimise downside semi-variance inside each cluster, then split capital across clusters with a downside mean-variance step, and blend the result 65/35 with last month's weights to damp turnover.",
+  "rationale": "Optimising a full covariance matrix across heterogeneous assets is fragile, because small estimation errors produce extreme weights. Nested clustered optimisation first groups assets that behave alike and solves small, well-conditioned problems inside each group. A coarse allocation across groups follows, which limits how far noise spreads between unrelated asset blocks.\n\nThe paper argues that clusters should come from how assets are linked through the wider market network rather than from raw pairwise correlation. It also argues that risk should be measured on the downside only (semi-covariance), since investors care about joint losses rather than joint gains. A partial-adjustment rule toward the new target keeps trading costs and whipsaws in check. In the paper's 2020-2026 test, the approach gave a higher Sharpe ratio and smaller drawdowns than minimum variance, HRP and plain NCO.",
+  "rules": [
+    "Decide at each month-end. Take month-end closing prices (the last session of each month) for the 12 ETFs and compute simple monthly returns over the last L = 24 months (25 month-end prices).",
+    "Correlation graph: compute the 12x12 Pearson correlation matrix C of the 24 monthly returns. Set the adjacency A_ij = 1 if |C_ij| >= 0.30 or i = j, otherwise 0. Row-normalise A so that each row sums to 1 (call it P).",
+    "Embedding (deterministic stand-in for the paper's graph attention network): compute Z = P @ C, so each asset's embedding is the average correlation profile of its graph neighbours. Normalise each row of Z to unit length. Define the angular distance D_ij = sqrt(0.5 * (1 - z_i . z_j)), clipping the inner term at 0.",
+    "Clustering: run agglomerative hierarchical clustering with Ward linkage on D. For M = 2, 3 and 4, cut the tree into M clusters and compute the mean silhouette score using D as the precomputed distance. Keep the M with the highest score; on a tie, take the smallest M.",
+    "Downside semi-covariance: S_ij = (1/24) * sum over the 24 months of min(r_i, 0) * min(r_j, 0). Add 1e-8 to the diagonal for numerical stability.",
+    "Stage 1 (within clusters): for each cluster, find long-only weights u (summing to 1 over the cluster's members) that minimise u' S_m u, where S_m is the cluster's sub-block of S. A single-asset cluster gets u = 1.",
+    "Stage 2 (across clusters): build the N x M matrix W_intra holding each cluster's u in its column. Compute the cluster semi-covariance S_cl = W_intra' S W_intra and the cluster expected returns mu_cl = W_intra' mu, where mu is each asset's mean monthly return over the 24 months. Find cluster weights v that minimise 0.5 * v' S_cl v - gamma * v' mu_cl with gamma = 0.1, subject to sum(v) = 1 and 0.10 <= v_m <= 0.60.",
+    "Composite weights: raw weight w_raw_i = v_c(i) * u_i, where c(i) is asset i's cluster. Cap each asset at 0.25: clip any weight above 0.25 and spread the excess pro rata over the assets still below the cap, repeating until no weight exceeds 0.25.",
+    "Turnover smoothing: final target w_t = 0.65 * w_raw + 0.35 * w_{t-1}, where w_{t-1} is the previous month's final target. At the first decision, w_t = w_raw.",
+    "The portfolio is long-only and fully invested: weights sum to 1, with no leverage and no cash."
+  ],
+  "paper": {
+    "title": "Dynamic Spatio-Temporal Graph Attention Networks with Nested Clustered Optimization for Multi-Asset Portfolios",
+    "authors": [
+      "Supriadi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.19903",
+    "ssrn_id": null,
+    "arxiv_id": "2611.19903",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's trained spatio-temporal graph attention network (dilated temporal convolutions plus multi-head attention, fed with return, volatility, semi-deviation, momentum and beta features) is replaced by a deterministic embedding: the correlation matrix propagated one hop over the thresholded correlation graph. The test therefore covers the graph-clustered downside NCO framework, not the learned embeddings.",
+      "BTC-USD is dropped because the engine cannot mix crypto with ETFs, so the 8% alternative-asset cap no longer applies.",
+      "The return-aversion parameter gamma in the inter-cluster step is not stated in the paper; we use gamma = 0.1 with monthly returns.",
+      "The paper does not say how expected returns are estimated; we use the 24-month mean monthly return.",
+      "The paper does not say how the 25% single-asset cap is enforced inside NCO; we clip and redistribute after combining the two stages.",
+      "The paper does not specify the optimisation solver; we use projected-gradient quadratic programming on the simplex or box.",
+      "Uninvested cash earns nothing in the engine, but the strategy is always fully invested (SHV stands in for cash).",
+      "Costs are the engine's 5 bps per unit traded rather than the paper's 10 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, EEM, IEF, TLT, HYG, LQD, GLD, DBC, VNQ, UUP, SHV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "nested clustered optimization",
+    "hierarchical clustering",
+    "downside risk",
+    "semi-covariance",
+    "graph",
+    "multi-asset"
+  ]
+}
