@@ -1,0 +1,92 @@
+{
+  "id": "rama-tfaa-canary-minvar-lee-2026",
+  "name": "Risk-Aware Momentum Allocation (TIP Canary + Capped Minimum Variance)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "VGK",
+    "EWJ",
+    "EEM",
+    "VNQ",
+    "DBC",
+    "GLD",
+    "TLT",
+    "TIP",
+    "IEF",
+    "BIL"
+  ],
+  "instrument_description": "Ten offensive ETFs: US large caps, Nasdaq-100, US small caps, Europe, Japan, emerging markets, US REITs, commodities, gold and long Treasuries. TIP (inflation-protected Treasuries) is the canary signal. IEF (7-10 year Treasuries) and BIL (T-bills) are the defensive assets.",
+  "rebalance": "M",
+  "summary": "Each month, if TIP momentum is positive, hold the six strongest-momentum ETFs out of ten with capped minimum-variance weights; otherwise hold whichever of IEF and BIL has the stronger momentum.",
+  "rationale": "Momentum in inflation-protected Treasuries works as a canary for financial conditions. When it turns negative, risk assets have tended to struggle, so the strategy steps out of the market and into safe bonds or bills.\n\nWhile risk is on, cross-sectional momentum picks the assets most likely to keep trending. A minimum-variance step with covariance shrinkage and position caps then spreads risk across the six selected assets, rather than letting the most volatile ones dominate as equal weights would. The paper reports a lower drawdown and a higher Sharpe ratio than equal weighting.",
+  "rules": [
+    "Decisions are taken on the last session of each month, using adjusted daily closes sampled at month-ends: the current month-end close and earlier month-end closes.",
+    "Momentum score of an ETF: the average of its total returns over the last 1, 3, 6 and 12 months, each measured from month-end close to month-end close: (r1 + r3 + r6 + r12) / 4.",
+    "Canary: compute the momentum score of TIP. TIP is a signal only and is never held.",
+    "Risk-on (TIP score > 0): rank the ten offensive ETFs (SPY, QQQ, IWM, VGK, EWJ, EEM, VNQ, DBC, GLD, TLT) by momentum score and select the top 6.",
+    "Covariance for the six selected ETFs: the sample covariance of their monthly simple returns over the last 32 months (33 month-end closes). Shrink it with a fixed intensity of 0.5 toward its own diagonal: Sigma = 0.5*S + 0.5*diag(S).",
+    "Weights: solve the long-only minimum-variance problem min w'Sigma w subject to sum(w) = 1 and 0 <= w_i <= 0.25. The portfolio is 100% invested in the six ETFs. All other ETFs get weight 0.",
+    "Risk-off (TIP score <= 0): compute the momentum scores of IEF and BIL and hold 100% in the one with the higher score. All other ETFs get weight 0.",
+    "Hold the weights until the next month-end decision. There is no cash beyond the case where BIL is chosen."
+  ],
+  "paper": {
+    "title": "Risk-Aware Momentum Allocation (RAMA): Combining Canary Momentum and Minimum-Variance Portfolio Construction",
+    "authors": [
+      "Sungkyu Lee"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7757240",
+    "url": "https://doi.org/10.2139/ssrn.7757240",
+    "ssrn_id": "7757240",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The ten offensive ETFs are not named in the abstract; we assume SPY, QQQ, IWM, VGK, EWJ, EEM, VNQ, DBC, GLD and TLT.",
+      "The momentum formula is not given; we assume the average of 1-, 3-, 6- and 12-month returns.",
+      "Defensive assets are taken to be IEF (intermediate Treasuries) and BIL (T-bills); the canary is TIP.",
+      "The covariance window uses 32 monthly returns instead of 36, because the engine supplies only about 700 sessions of history.",
+      "The shrinkage target and intensity are not given; we assume a fixed 50% shrinkage toward the diagonal of the sample covariance.",
+      "Costs are the engine's 5 bps per unit traded, not the paper's 25 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, VGK, EWJ, EEM, VNQ, DBC, GLD, TLT, TIP, IEF, BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "canary momentum",
+    "minimum variance",
+    "tactical asset allocation",
+    "TIP",
+    "dual momentum",
+    "ETF"
+  ]
+}
