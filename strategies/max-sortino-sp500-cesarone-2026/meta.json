@@ -1,0 +1,81 @@
+{
+  "id": "max-sortino-sp500-cesarone-2026",
+  "name": "Maximum Sortino Ratio Portfolio of S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members. Each month a long-only optimiser picks a small set of stocks from the 50 best in-sample Sortino ratios.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only S&P 500 stock portfolio that had the highest ratio of mean daily return to below-zero downside deviation over the past two years.",
+  "rationale": "Maximising a reward-to-downside-risk ratio on two years of history favours stocks with strong past returns and shallow losses, so the result behaves like a concentrated momentum and quality-of-trend portfolio. If medium-term winners keep outperforming and their downside stays contained, the portfolio should earn a high risk-adjusted return.\n\nThe paper reports that this optimiser gives high raw returns but high volatility, high turnover and only a handful of holdings, because it chases estimated means. Testing it out of sample shows whether that return chasing pays after costs.",
+  "rules": [
+    "On the last session of each month, take the stocks that are S&P 500 members on that date and have a complete adjusted close history for the last 501 sessions. Compute 500 simple daily returns for each.",
+    "For each such stock i, compute the mean daily return mu_i and the below-zero semideviation s_i = sqrt(mean(min(r_it, 0)^2)) over the 500 returns. The stock's ratio is mu_i / s_i. Drop stocks with s_i = 0.",
+    "Candidate set: the 50 stocks with the highest ratio mu_i / s_i. If fewer than 50 stocks have mu_i > 0, the set still contains 50 stocks.",
+    "Portfolio semideviation for weights y: rho(y) = sqrt(mean over the 500 days of min(sum_i y_i r_it, 0)^2), the downside below zero of the portfolio's daily in-sample returns.",
+    "Solve the convex program: minimise rho(y)^2 over the candidate stocks, subject to y_i >= 0 and sum_i mu_i y_i = 1 (Schaible reformulation of maximising (mu'x)/rho(x) over the long-only simplex).",
+    "Set the portfolio weights to x = y / sum(y). Set weights below 1e-6 to zero and renormalise so the weights sum to 1 (fully invested, long-only, no cap on individual weights).",
+    "Hold these target weights until the next month-end rebalance. All other S&P 500 members get weight 0.",
+    "Fallback: if no candidate has mu_i > 0, or the solver fails, hold the 50 candidates in equal weight."
+  ],
+  "paper": {
+    "title": "Semivariance and Semivolatility in Portfolio Selection: A Unified Framework for Downside-Risk Portfolio Models",
+    "authors": [
+      "Francesco Cesarone",
+      "Massimiliano Corradini",
+      "Nicolò Giunta"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.32638",
+    "ssrn_id": null,
+    "arxiv_id": "2611.32638",
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Universe is point-in-time S&P 500 members instead of the current Dow Jones (30) or Nasdaq-100 (84) constituents; this removes the paper's survivorship bias but changes the market.",
+      "The optimisation runs over a pre-screened set of the 50 stocks with the highest individual in-sample Sortino ratios instead of the full universe, to keep the problem tractable with numpy only.",
+      "Learning window of 500 daily returns instead of 504, because the engine's price history starts in 2016.",
+      "Rebalanced on calendar month-ends instead of every 21 trading days; weights drift between rebalances as in the paper.",
+      "Yahoo adjusted closes instead of FactSet total-return prices; costs are 5 bps per unit traded instead of the paper's 50 bps.",
+      "Solved by projected gradient instead of MATLAB fmincon, so solutions may differ slightly within tolerance."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members (engine-provided)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "Sortino ratio",
+    "semideviation",
+    "downside risk",
+    "portfolio optimisation",
+    "concentrated",
+    "S&P 500"
+  ]
+}

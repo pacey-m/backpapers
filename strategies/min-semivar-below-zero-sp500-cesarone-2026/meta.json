@@ -1,0 +1,77 @@
+{
+  "id": "min-semivar-below-zero-sp500-cesarone-2026",
+  "name": "Minimum Below-Zero Semivariance Portfolio of S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-only and fully invested, with weights chosen by an optimiser.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only, fully invested mix of S&P 500 stocks that would have had the smallest average squared daily loss (semivariance below zero) over the past two years.",
+  "rationale": "Investors care mostly about losses rather than total swings, so a portfolio built to minimise the downside part of return dispersion targets the risk that matters to them. Like minimum-variance portfolios, it ends up concentrated in defensive, low-beta stocks. These stocks have historically earned returns close to the market's with much less risk: the low-risk anomaly, which is attributed to leverage constraints and to a preference for lottery-like stocks that leaves defensive names underpriced.\n\nIn the paper, the below-zero minimum-semivariance portfolio had the lowest volatility and tail losses of the strategies tested, along with the minimum-variance portfolio. Its Sharpe ratio was similar to that of minimum variance and lower than that of equal weighting.",
+  "rules": [
+    "At the last session of each month, take the stocks that are S&P 500 members on that date and have a complete adjusted close for each of the last 505 sessions, which gives 504 daily simple returns. Drop all other stocks for this rebalance.",
+    "Build the return matrix R with 504 rows (days) and n columns (eligible stocks), using simple daily returns r = P_t / P_{t-1} - 1.",
+    "Find long-only weights x (x_i >= 0, sum x_i = 1) that minimise the below-zero semivariance f(x) = (1/504) * sum_t (min(R_t·x, 0))^2. There is no expected-return constraint and no cap on individual weights.",
+    "Solve with projected gradient descent on the simplex. Start from equal weights 1/n. The gradient is g = -(2/504) * R^T * max(-R x, 0). Each step sets x <- ProjectSimplex(x - step * g), with step = 1/Lc and Lc = (2/504) * (largest singular value of R)^2. Run 3000 iterations, or stop early when the largest absolute weight change in an iteration is below 1e-9.",
+    "Set weights below 1e-6 to zero and renormalise the rest to sum to 1. These are the target weights, held until the next month-end rebalance. Stocks not selected get weight 0.",
+    "The portfolio is always 100% invested long; there is no cash and no short position."
+  ],
+  "paper": {
+    "title": "Semivariance and Semivolatility in Portfolio Selection: A Unified Framework for Downside-Risk Portfolio Models",
+    "authors": [
+      "Francesco Cesarone",
+      "Massimiliano Corradini",
+      "Nicolò Giunta"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.32638",
+    "ssrn_id": null,
+    "arxiv_id": "2611.32638",
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Universe is the point-in-time S&P 500 (about 500 stocks) instead of the current Dow Jones (30) or Nasdaq-100 (84) constituents. This removes the paper's survivorship bias but gives a much larger and different universe.",
+      "Rebalances at each calendar month-end instead of every 21 trading days from the start of the sample.",
+      "Uses Yahoo adjusted closes instead of FactSet total-return prices.",
+      "Solved with a fixed-iteration projected-gradient method instead of MATLAB fmincon, so the weights may differ slightly from the exact optimum.",
+      "Costs are 5 bps per unit traded instead of the paper's 50 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "minimum semivariance",
+    "downside risk",
+    "low volatility",
+    "defensive equity",
+    "portfolio optimisation"
+  ]
+}

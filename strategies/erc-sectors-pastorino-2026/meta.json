@@ -1,0 +1,84 @@
+{
+  "id": "erc-sectors-pastorino-2026",
+  "name": "Equal Risk Contribution Portfolio of US Sector ETFs (240-day window)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs covering the main GICS sectors of the S&P 500.",
+  "rebalance": "D",
+  "summary": "Each day, hold the long-only, fully invested sector portfolio in which every sector contributes the same share of total portfolio volatility, estimated over the last 240 trading days.",
+  "rationale": "Risk budgeting spreads risk rather than capital. Calmer sectors therefore get larger weights and volatile sectors smaller ones, which avoids the concentration and estimation-error problems of mean-variance optimisation. The weights depend only on risk estimates, not on expected returns, so they move slowly and turnover stays low.\n\nThe paper shows that the choice of risk measure has little effect on the result. Standard deviation, VaR, expected shortfall and expectiles mostly rank assets in the same order of riskiness. The portfolios they produce are therefore very similar, and the return differences between them are statistically indistinguishable from noise. The simplest measure, volatility, is thus a fair representative of the whole family.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY.",
+    "On every session, take the last 241 adjusted closes of each ETF (the current close included) and compute 240 daily simple returns. Then compute the 9x9 sample covariance matrix V of these returns.",
+    "Target risk budgets are equal: b_i = 1/9 for every ETF.",
+    "Solve for the equal-risk-contribution weights with cyclical coordinate descent on y (minimise 0.5*y'Vy - sum_i b_i*ln(y_i), y > 0). Start from y_i = 1/sqrt(V_ii).",
+    "In each sweep, for i = 1..9, set c = (V y)_i - V_ii*y_i, then update y_i = (-c + sqrt(c^2 + 4*V_ii*b_i)) / (2*V_ii).",
+    "Repeat the sweeps until the maximum absolute change in the normalised weights is below 1e-10, or for at most 500 sweeps.",
+    "Final weights are x_i = y_i / sum(y). Each sector's risk contribution x_i*(V x)_i / sqrt(x'Vx) is then the same share (1/9) of portfolio volatility.",
+    "Hold these weights; they are long-only, sum to 1 and use no cash or leverage. Rebalance to the new target every session."
+  ],
+  "paper": {
+    "title": "Risk Budget Allocation: Does the Risk Metric Matter?",
+    "authors": [
+      "Caterina Pastorino",
+      "Pierpaolo Uberti"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08778",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08778",
+    "first_public": "2026-12",
+    "sample_start": 2005,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's S&P dataset has 10 sector portfolios; we use the 9 original Select Sector SPDR ETFs, because XLRE and XLC are younger or did not exist for the paper's sample.",
+      "Only the standard-deviation risk measure is implemented. The paper's kernel-smoothed VaR, ES and expectile versions are omitted because the paper finds them statistically indistinguishable out of sample.",
+      "Uses the 240-day estimation window, one of the paper's two settings (120 and 240).",
+      "The paper does not report standalone performance of the risk-parity portfolio; it only tests long-short spreads between risk measures. We trade the long-only ERC portfolio itself, net of 5 bps costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "risk parity",
+    "equal risk contribution",
+    "risk budgeting",
+    "sector ETFs"
+  ]
+}
