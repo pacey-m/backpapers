@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import sys
 import traceback
@@ -135,19 +136,25 @@ BENCHMARK_IDS = (config.BENCHMARK_ID, config.CRYPTO_BENCHMARK_ID, config.FOREX_B
 
 
 def run_library(entries: list[StrategyEntry], market: MarketData | None,
-                cache_dir: Path | None = None) -> list[StrategyRun]:
+                cache_dir: Path | None = None, workers: int | None = None) -> list[StrategyRun]:
     """run_one for every entry, benchmarks first (order otherwise preserved).
 
-    With ``cache_dir`` (run.py: config.RUNS_CACHE_DIR), a strategy's finished run is kept
-    there and reused while nothing it depends on has changed: its strategy.py and
-    meta.json, the engine's code, the Python packages and every piece of market data
+    With ``cache_dir`` (config.RUNS_CACHE_DIR in run.py and track.py), a strategy's finished
+    run is kept there and reused while nothing it depends on has changed: its strategy.py
+    and meta.json, the engine's code, the Python packages and every piece of market data
     (:func:`market_fingerprint`). Validation checks that strategies are deterministic, so
     a reused run is exactly the run that would be computed. The pipeline rebuilds results/
     after each batch of papers on the same data: only the new strategies run again.
+
+    The runs still to compute are spread over ``workers`` processes (default: up to
+    config.RUN_WORKERS for a library of 20 or more), so the daily run keeps up as the
+    library grows.
     """
     ordered = sorted(entries, key=lambda e: e.id not in BENCHMARK_IDS)
+    if workers is None:
+        workers = config.RUN_WORKERS if len(ordered) >= 20 else 1
     if cache_dir is None:
-        return [run_one(e, market) for e in ordered]
+        return _run_many(ordered, market, workers)
     import pickle
 
     from engine.loader import load_strategy_class
@@ -155,35 +162,76 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
     base = _engine_fingerprint() + market_fingerprint(market)
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    out = []
+    keys, out = {}, {}
     for e in ordered:
-        key = hashlib.sha256("|".join([base, e.id, str(e.code_hash), json.dumps(e.meta, sort_keys=True, default=str),
-                                       str(e.meta_error)]).encode()).hexdigest()
-        path = cache_dir / f"{e.id}.pkl"
-        run = None
+        keys[e.id] = hashlib.sha256("|".join([base, e.id, str(e.code_hash), json.dumps(e.meta, sort_keys=True, default=str),
+                                              str(e.meta_error)]).encode()).hexdigest()
         try:
-            with open(path, "rb") as fh:
+            with open(cache_dir / f"{e.id}.pkl", "rb") as fh:
                 stored = pickle.load(fh)
-            if stored.get("key") == key:
+            if stored.get("key") == keys[e.id]:
                 run = StrategyRun(e, **stored["run"])
                 if run.result is not None:
                     run.strategy_cls = load_strategy_class(e)
+                out[e.id] = run
         except Exception:      # missing, stale or unreadable: run it again
-            run = None
-        if run is None:
-            run = run_one(e, market)
-            keep = {"status": run.status, "error": run.error, "validation": run.validation,
-                    "result": run.result, "cost_bps": run.cost_bps}
-            try:
-                with open(path, "wb") as fh:
-                    pickle.dump({"key": key, "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
-            except Exception:
-                path.unlink(missing_ok=True)
-        out.append(run)
+            pass
+    todo = [e for e in ordered if e.id not in out]
+    for run in _run_many(todo, market, workers):
+        out[run.id] = run
+        path = cache_dir / f"{run.id}.pkl"
+        keep = {"status": run.status, "error": run.error, "validation": run.validation,
+                "result": run.result, "cost_bps": run.cost_bps}
+        try:
+            with open(path, "wb") as fh:
+                pickle.dump({"key": keys[run.id], "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
+        except Exception:
+            path.unlink(missing_ok=True)
     for p in cache_dir.glob("*.pkl"):          # strategies that no longer exist
-        if p.stem not in {e.id for e in entries}:
+        if p.stem not in keys:
             p.unlink(missing_ok=True)
-    return out
+    return [out[e.id] for e in ordered]
+
+
+# Worker processes of _run_many: the market and entries, set once per process.
+_WORKER: dict = {}
+
+
+def _worker_init(market: MarketData | None, entries: list[StrategyEntry]) -> None:
+    _WORKER["market"], _WORKER["entries"] = market, entries
+
+
+def _worker_run(i: int) -> tuple:
+    run = run_one(_WORKER["entries"][i], _WORKER["market"])
+    return run.status, run.error, run.validation, run.result, run.cost_bps
+
+
+def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: int) -> list[StrategyRun]:
+    """run_one for each entry, in ``workers`` processes when that is more than 1.
+
+    A worker that dies (or anything else going wrong with the processes) leaves the
+    remaining strategies to be run here, one by one: never a lost or wrong result.
+    """
+    if workers <= 1 or len(entries) <= 1:
+        return [run_one(e, market) for e in entries]
+    from concurrent.futures import ProcessPoolExecutor
+
+    from engine.loader import load_strategy_class
+
+    done: list[StrategyRun | None] = [None] * len(entries)
+    try:
+        with ProcessPoolExecutor(max_workers=min(workers, len(entries)), initializer=_worker_init,
+                                 initargs=(market, entries)) as pool:
+            for i, fields in enumerate(pool.map(_worker_run, range(len(entries)))):
+                run = StrategyRun(entries[i], *fields)
+                if run.result is not None:
+                    run.strategy_cls = load_strategy_class(entries[i])
+                done[i] = run
+    except Exception as exc:
+        left = sum(r is None for r in done)
+        logging.getLogger(__name__).warning("parallel backtests stopped (%s: %s); running the %d left one by one",
+                                            type(exc).__name__, exc, left)
+    return [r if r is not None else run_one(e, market) for r, e in zip(done, entries)]
 
 
 def _engine_fingerprint() -> str:

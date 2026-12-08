@@ -63,11 +63,11 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     """run.py's cache: the same library on the same data is not backtested again, and gives the same results."""
     cache = tmp_path / "runs-cache"
     mkt = market_until("2019-03-29")
-    first = report.run_library(library, mkt, cache_dir=cache)
+    first = report.run_library(library, mkt, cache_dir=cache, workers=1)
     calls = []
     real = report.run_one
     monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
-    again = report.run_library(library, mkt, cache_dir=cache)
+    again = report.run_library(library, mkt, cache_dir=cache, workers=1)
     assert calls == []
     assert [(r.id, r.status, r.error) for r in again] == [(r.id, r.status, r.error) for r in first]
     for a, b in zip(first, again):
@@ -80,8 +80,22 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     for name in ("returns.json", "correlation.json"):
         assert (out1 / name).read_text() == (out2 / name).read_text()
     # One more day of data: everything runs again.
-    report.run_library(library, market_until("2019-04-01"), cache_dir=cache)
+    report.run_library(library, market_until("2019-04-01"), cache_dir=cache, workers=1)
     assert len(calls) == len(library)
+
+
+def test_run_library_in_parallel_gives_the_same_runs(library, caplog):
+    mkt = market_until("2019-03-29")
+    one = report.run_library(library, mkt, workers=1)
+    two = report.run_library(library, mkt, workers=2)
+    assert "parallel backtests stopped" not in caplog.text      # really ran in the worker processes
+    assert [(r.id, r.status, r.error) for r in two] == [(r.id, r.status, r.error) for r in one]
+    for a, b in zip(one, two):
+        assert a.validation == b.validation
+        if a.ok:
+            pd.testing.assert_series_equal(a.result.returns, b.result.returns)
+            pd.testing.assert_frame_equal(a.result.holdings, b.result.holdings)
+            assert b.strategy_cls is not None and b.strategy_cls.universe == a.strategy_cls.universe
 
 
 def test_results_files_are_strict_json_with_required_keys(tmp_path, library):
