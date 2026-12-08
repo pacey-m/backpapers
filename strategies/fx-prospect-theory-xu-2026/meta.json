@@ -1,0 +1,89 @@
+{
+  "id": "fx-prospect-theory-xu-2026",
+  "name": "Currency Prospect-Theory Value Long-Short (G10)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, traded as spot currency pairs with rollover interest: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK.",
+  "rebalance": "M",
+  "summary": "Each month, buy the G10 currencies whose recent return history looks least appealing to a prospect-theory investor and sell those that look most appealing.",
+  "rationale": "Some currency traders judge a currency by its recent price chart. They weigh losses more heavily than gains, give extra weight to extreme outcomes and treat gains and losses with diminishing sensitivity, as cumulative prospect theory describes. Their demand pushes up currencies whose past return distribution looks attractive under these preferences and pushes down those that look unattractive.\n\nWhen arbitrage capital is limited, this mispricing is only corrected slowly. Currencies with high prospect-theory value then earn lower future returns, and currencies with low value earn higher ones. In the paper, this spread is mostly a spot-rate effect rather than an interest-rate effect, and it is only loosely correlated with carry, momentum and value.",
+  "rules": [
+    "Universe: nine foreign currencies against USD: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK. For EUR_USD, GBP_USD, AUD_USD and NZD_USD, the dollar value of one unit of foreign currency is the pair price. For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK, it is 1 / pair price.",
+    "Month-end prices: on each rebalance date (last forex session of the month), take each currency's dollar value at the last session of each calendar month. The current rebalance date counts as the latest month-end.",
+    "Monthly spot returns: compute the simple returns r = S_t / S_{t-1} - 1 between consecutive month-ends. Use the most recent K = 30 monthly returns (31 month-end prices) for each currency.",
+    "Value function: v(x) = x^0.88 if x >= 0, and v(x) = -2.25 * (-x)^0.88 if x < 0. Returns are in decimals.",
+    "Probability weighting: w+(p) = p^0.61 / (p^0.61 + (1-p)^0.61)^(1/0.61) for gains, and w-(p) = p^0.69 / (p^0.69 + (1-p)^0.69)^(1/0.69) for losses, with w(0) = 0.",
+    "Decision weights: each of the K returns has probability 1/K. Split the returns into m losses (r < 0) and n gains (r >= 0), with K = m + n. Sort the losses from most negative to least negative. The i-th most negative loss (i = 1..m) gets weight w-(i/K) - w-((i-1)/K). Sort the gains from largest to smallest. The i-th largest gain (i = 1..n) gets weight w+(i/K) - w+((i-1)/K).",
+    "Prospect-theory value TK of a currency = sum over all K returns of decision weight times v(return).",
+    "Sort: rank the nine currencies by TK. Go long (buy the foreign currency against USD) the 3 currencies with the lowest TK. Go short (sell the foreign currency against USD) the 3 currencies with the highest TK. The middle 3 get zero weight.",
+    "Sizing: each long currency gets +1/6 of NAV and each short currency -1/6 of NAV, for a gross exposure of 1.0. For an X_USD pair, the pair weight equals the currency weight. For a USD_X pair, the pair weight is the negative of the currency weight; for example, long JPY means USD_JPY weight -1/6.",
+    "Hold the positions until the next month-end, then recompute TK and rebalance. Positions earn or pay the engine's rollover, so the backtest return is the currency excess return."
+  ],
+  "paper": {
+    "title": "Prospect Theory and Currency Returns: Empirical Evidence",
+    "authors": [
+      "Qi Lei Xu",
+      "Roman Kozhan",
+      "Mark Taylor"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103469",
+    "url": "https://doi.org/10.1017/s0022109026103469",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1990,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Window of 30 monthly returns instead of the paper's 60 (5 years), because the engine provides only about 700 sessions of history. The paper reports that results are robust to different K.",
+      "Nine G10 currencies after the euro instead of the paper's 15 developed-market currencies (which include the legacy euro-area currencies and DKK).",
+      "Long the bottom 3 and short the top 3 of 9 currencies (terciles) instead of quintile portfolios P1 minus P5; equal weights of 1/6 of NAV per currency, so gross exposure is 1.0.",
+      "Spot pairs with engine rollover interest instead of 1-month forward contracts; ECB reference rates instead of Barclays/Reuters month-end mid quotes."
+    ],
+    "data_needed": [
+      "Daily ECB reference rates and rollover interest-rate differentials for EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "prospect theory",
+    "behavioral",
+    "currency cross-section",
+    "G10",
+    "loss aversion",
+    "probability weighting"
+  ]
+}
