@@ -1,0 +1,90 @@
+{
+  "id": "sector-neutral-mom-voltilt-rivet-2026",
+  "name": "Sector-Neutral Momentum with a Volatility Tilt (Top 25, S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. Nine original Select Sector SPDR ETFs are used only to assign each stock to a sector and are never traded.",
+  "rebalance": "D",
+  "summary": "Every ten sessions, hold in equal weight the 25 S&P 500 stocks with the highest 12-1 month momentum after removing the sector average and penalising the most volatile names.",
+  "rationale": "Stock momentum reflects slow reaction to news, but part of a raw momentum ranking is a bet on whole industries that have trended. Subtracting the industry average isolates stock-specific winners. Those winners have historically been more persistent and less exposed to sector reversals.\n\nMomentum crashes are concentrated in high-volatility names that rebound sharply after market sell-offs. A score penalty on the most volatile stocks tilts the book away from these crash-prone names, aiming to keep the return while lowering the risk.",
+  "rules": [
+    "Universe: on each decision date, the S&P 500 members of that date that have a valid close on that date and a full 253 sessions of prior closes.",
+    "Sector assignment (proxy for two-digit SIC industries): for each stock, compute the correlation of its daily returns with the daily returns of each of XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY over the last 252 sessions. Assign the stock to the ETF with the highest correlation.",
+    "Momentum: close 21 sessions ago divided by close 252 sessions ago, minus 1 (twelve-month return skipping the most recent month).",
+    "Sector neutralisation: subtract from each stock's momentum the mean momentum of all universe stocks in the same sector. If a sector has fewer than 3 stocks, subtract the cross-sectional mean of the whole universe instead.",
+    "Standardise the demeaned momentum into a cross-sectional z-score (subtract the mean, divide by the standard deviation across the universe).",
+    "Volatility: standard deviation of each stock's daily returns over the last 252 sessions. Stocks in the top quintile of this volatility (at or above the 80th cross-sectional percentile) have 0.5 subtracted from their z-score.",
+    "Select the 25 stocks with the highest final score and give each a weight of 1/25 (4%). All other stocks and the sector ETFs get weight 0. The portfolio is long-only and fully invested.",
+    "Rebalancing: form the portfolio on the first decision date, then rebuild it every 10 sessions counted from the last rebalance. On all other sessions return 'no change'.",
+    "If a held stock stops having prices (for example it is delisted), its weight is dropped at the next decision date, and the freed capital stays in cash until the next 10-session rebalance."
+  ],
+  "paper": {
+    "title": "Sector-Neutral Momentum with a Volatility Tilt",
+    "authors": [
+      "Alexander Rivet"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7714378",
+    "url": "https://doi.org/10.2139/ssrn.7714378",
+    "ssrn_id": "7714378",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1974,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Universe is the point-in-time S&P 500 instead of the 1,000 largest US stocks.",
+      "Two-digit SIC industries are unavailable. Each stock is instead assigned to the sector ETF (nine original Select Sector SPDRs) with which its daily returns correlate most over the last 252 sessions, which is coarser than SIC two-digit groups.",
+      "The 'half a cross-sectional standard deviation' penalty is interpreted as subtracting 0.5 from the standardised score of stocks in the top volatility quintile, using 252-session daily return volatility; the paper's exact volatility measure and cutoff are unknown.",
+      "Momentum is measured over 252 sessions skipping the most recent 21, as an approximation of the 12-1 month return.",
+      "Rebalance every 10 trading sessions; the engine's cost of 5 bps per unit traded is used instead of the paper's 10 bps a side."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "momentum",
+    "sector neutral",
+    "industry-adjusted momentum",
+    "low volatility tilt",
+    "long-only",
+    "S&P 500"
+  ]
+}
