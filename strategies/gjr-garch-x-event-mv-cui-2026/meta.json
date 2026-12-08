@@ -1,0 +1,78 @@
+{
+  "id": "gjr-garch-x-event-mv-cui-2026",
+  "name": "Event-Augmented GJR-GARCH-X Volatility Forecasts in a Mean-Variance Portfolio",
+  "status": "not_replicable",
+  "status_reason": "The strategy relies on an Event Impact Score built from qualitative descriptions of corporate and market events (occurrence, intensity, breadth, decay, duration). That requires event and news data no free daily price series supplies. Without it, only the event-free GJR-GARCH benchmark could be tested.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "Individual Chinese A-share stocks, benchmarked against the CSI 300 Index (exact stock list not given in the abstract).",
+  "rebalance": "D",
+  "summary": "Turn coded corporate and market events into a daily impact score, add it to a GJR-GARCH volatility model, and use the resulting forecasts in a cost-aware mean-variance portfolio with a CVaR limit and a dynamic stop-loss.",
+  "rationale": "Discrete events such as announcements, policy news and shocks drive bursts of volatility that a pure GARCH model only picks up after the fact. Scoring each event's likely size, reach and persistence beforehand gives the variance model forward-looking information beyond volatility clustering and the leverage effect. Sharper volatility forecasts should produce better-calibrated mean-variance weights and fewer losses in turbulent periods.\n\nTail-risk controls are layered on top: a CVaR budget before trading and a stop-loss after entry limit drawdowns when the forecasts miss.",
+  "rules": [
+    "Stage 1: for each stock, identify events and estimate abnormal returns against a Fama-French three-factor model fitted on a pre-event window. Compute CAR and CAAR to measure each event's intensity and breadth.",
+    "Model how often events occur with a Poisson process and how their effect fades with an exponential decay, giving five features per event: occurrence probability, intensity, breadth, decay and duration.",
+    "Combine the features into a daily Event Impact Score (EIS) series per stock.",
+    "Stage 2: estimate a GJR-GARCH(1,1)-X model by maximum likelihood, with the EIS entering the conditional variance equation as an exogenous regressor next to the asymmetric (leverage) term. Produce one-step-ahead volatility forecasts.",
+    "Stage 3: build the covariance matrix from these forecasts and solve a mean-variance optimisation for portfolio weights, with transaction costs and position limits.",
+    "Before trading, reject or shrink any portfolio whose estimated CVaR exceeds a preset limit.",
+    "After entry, close positions through a dynamic stop-loss rule.",
+    "Rebalance as forecasts update (assumed daily) and compare against the CSI 300 Index and the same framework without event features."
+  ],
+  "paper": {
+    "title": "Statistical Empowerment Based on the GJR-GARCH Three-Stage Model: An Empirical Investigation",
+    "authors": [
+      "Xuanming Cui",
+      "Enxu Liu",
+      "Shunzhe Chen",
+      "Zhengqi Li"
+    ],
+    "year": 2026,
+    "journal": "ITM Web of Conferences",
+    "volume": "93",
+    "pages": "01034",
+    "doi": "10.1051/itmconf/20269301034/pdf",
+    "url": "https://doi.org/10.1051/itmconf/20269301034/pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [
+      "Not implemented: the Event Impact Score requires event and news data not available from free daily prices.",
+      "Described from the abstract only; the rebalancing frequency, CVaR limit and stop-loss details are assumptions."
+    ],
+    "data_needed": [
+      "Event database with dates and qualitative descriptions for each stock",
+      "Fama-French three-factor returns for the Chinese market",
+      "Daily prices of Chinese A-share stocks and the CSI 300 Index"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "GJR-GARCH",
+    "event study",
+    "volatility forecasting",
+    "mean-variance",
+    "CVaR",
+    "China A-shares"
+  ]
+}
