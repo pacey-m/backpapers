@@ -14,6 +14,16 @@ import { pct, num, DASH } from '../lib/format';
 import { BLUE, INK } from '../lib/colors';
 
 interface Returns { dates: string[]; rf: (number | null)[]; series: Record<string, (number | null)[]> }
+interface ReturnsIndex { dates: string[]; rf: (number | null)[]; shards: string[][] }
+
+/** results/returns.json, served in pieces: /data/returns/index.json plus /data/returns/<k>.json. */
+async function loadReturns(base: string): Promise<Returns> {
+  const head: ReturnsIndex = await fetch(`${base}/data/returns/index.json`).then((r) => r.json());
+  const parts: { series: Returns['series'] }[] = await Promise.all(
+    head.shards.map((_, k) => fetch(`${base}/data/returns/${k}.json`).then((r) => r.json())),
+  );
+  return { dates: head.dates, rf: head.rf, series: Object.assign({}, ...parts.map((p) => p.series)) };
+}
 interface IndexFile { benchmark_id: string; strategies: { id: string; name: string; is_benchmark: boolean; status: string }[] }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -62,7 +72,7 @@ export async function initPortfolio(base: string) {
   let ret: Returns, idx: IndexFile;
   try {
     [ret, idx] = await Promise.all([
-      fetch(`${base}/data/returns.json`).then((r) => r.json()),
+      loadReturns(base),
       fetch(`${base}/data/index.json`).then((r) => r.json()),
     ]);
   } catch {

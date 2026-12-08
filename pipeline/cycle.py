@@ -21,6 +21,7 @@ is logged to logs/pipeline-<date>.log.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -173,6 +174,11 @@ def _stopped(recs: list[dict]) -> bool:
     return any(r.get("stage") == "llm" for r in recs)
 
 
+def _is_usage_limit(reason: str) -> bool:
+    """True if a Claude refusal is the subscription's usage limit (normal: the next run carries on)."""
+    return bool(re.search(r"limit|quota|rate.?limit|too many requests|\b429\b|overloaded", reason, re.I))
+
+
 def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch: Batch,
                 publish: Callable[[], None], model: str | None,
                 minutes_left: Callable[[], float | None] = lambda: None) -> tuple[int, bool]:
@@ -210,6 +216,16 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
     t_start = clock()
+    answered, refusals = [0], []        # papers Claude answered; why Claude refused
+
+    def noted_batch(*args, **kwargs) -> list[dict]:
+        recs = batch(*args, **kwargs)
+        for r in recs:
+            if r.get("stage") == "llm" and r.get("outcome") == "error":
+                refusals.append(str(r.get("reason") or ""))
+            elif r.get("outcome") != "no_text":
+                answered[0] += 1
+        return recs
 
     def minutes_left() -> float | None:
         return None if max_minutes is None else max_minutes - (clock() - t_start) / 60
@@ -235,7 +251,7 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
             if do_push and not update(paths, log, run_git):
                 return 1
             look()
-            n_new, stopped = process_all(paths, log, False, limit, batch, publish, model, minutes_left)
+            n_new, stopped = process_all(paths, log, False, limit, noted_batch, publish, model, minutes_left)
             log(f"new papers processed: {n_new}")
             n_old = 0
             last_look = clock()
@@ -243,11 +259,11 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
                 if clock() - last_look >= DISCOVER_EVERY_HOURS * 3600:
                     look()
                     last_look = clock()
-                    _, stopped = process_all(paths, log, False, None, batch, publish, model, minutes_left)
+                    _, stopped = process_all(paths, log, False, None, noted_batch, publish, model, minutes_left)
                     if stopped:
                         break
                 k = min(settings.DAILY_LIMIT, backlog - n_old)
-                got, stopped = process_all(paths, log, True, k, batch, publish, model, minutes_left)
+                got, stopped = process_all(paths, log, True, k, noted_batch, publish, model, minutes_left)
                 n_old += got
                 if got < k and not stopped and not out_of_time():
                     break                 # nothing left in the backlog
@@ -261,6 +277,13 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
                 process.git_commit(paths, [], log)
             publish()
             log(f"cycle finished in {(clock() - started) / 60:.0f} min")
+            if stopped and not answered[0] and refusals and not any(_is_usage_limit(r) for r in refusals):
+                # Not the usage limit, and nothing got through: most likely the login (the
+                # CLAUDE_CODE_OAUTH_TOKEN secret lasts a year). Fail the run so GitHub emails the owner.
+                log("Claude refused every call, and not because of the usage limit: renew the login "
+                    "(`python -m pipeline setup-token`, then the CLAUDE_CODE_OAUTH_TOKEN secret). "
+                    f"Claude said: {refusals[-1][:300]}")
+                return 1
             return 0
     except Busy as exc:
         log(f"{exc}: nothing to do")

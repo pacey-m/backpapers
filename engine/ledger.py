@@ -19,7 +19,9 @@ Files (format in docs/RESULTS_FORMAT.md, "ledger/" section)
 How tracking works (see :func:`track_strategy`, called by track.py after the close)
 -----------------------------------------------------------------------------------
 1. First time a strategy is seen: register it with ``live_start`` = the last
-   completed session, version 1, and create its CSV with only a header. No row
+   completed session by the clock (``market.clock_end``; later than the data's end
+   when the data lags, e.g. the futures vault while its top-up is off: rows then
+   follow once newer data arrives), version 1, and create its CSV with only a header. No row
    is written for live_start itself; NAV is 1.0 at its close, holding the
    portfolio the backtest holds at that close.
 2. Same version as last time: rows are simulated forward **from the last
@@ -32,7 +34,7 @@ How tracking works (see :func:`track_strategy`, called by track.py after the clo
      appended under the OLD version, holding the last recorded portfolio
      with no trades (its code is gone, so its own trades cannot be replayed);
    * the new version starts at the NEXT session (``from`` = first session after
-     today). Like the backtest, it makes a forced initial decision at today's
+     today by the clock, even when the data is older). Like the backtest, it makes a forced initial decision at today's
      close, executed at the close of ``from``, and pays the cost of moving from
      the recorded holdings to its target.
 
@@ -168,13 +170,19 @@ def _append(ledger_dir: Path, sid: str, rows: list[list[str]]) -> None:
 
 
 def _rows(path: bt.SimPath, index: pd.DatetimeIndex, start: int, version: int, nav: float,
-          last: int | None = None) -> list[list[str]]:
-    """CSV rows for every simulated session after ``start`` (through ``last``), NAV chained from ``nav``."""
+          last: int | None = None, entry: dict | None = None) -> list[list[str]]:
+    """CSV rows for every simulated session after ``start`` (through ``last``), NAV chained from ``nav``.
+
+    With the registry ``entry``, each row carries the version in force on its date
+    (:func:`version_on`): when data arrives late, the sessions before a new version's
+    ``from`` belong to the old one (held, no trades).
+    """
     out = []
     for i in range(start + 1, (len(index) - 1 if last is None else last) + 1):
         r = path.gross[i] - path.cost[i]
         nav *= 1.0 + r
-        out.append([f"{index[i]:%Y-%m-%d}", str(version), _fmt(r), _fmt(path.cost[i]), _fmt(nav),
+        v = version_on(entry, index[i]) if entry is not None else version
+        out.append([f"{index[i]:%Y-%m-%d}", str(v), _fmt(r), _fmt(path.cost[i]), _fmt(nav),
                     _weights_json(path.columns, path.holdings[i])])
     return out
 
@@ -228,13 +236,18 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     except MarketError as exc:
         raise bt.StrategyError(str(exc)) from exc
     end = pd.Timestamp(market.end)
+    # The last session that has closed by now. Later than `end` when the data lags (the
+    # futures vault while its top-up is off): a new strategy or version starts after it, so
+    # it is never credited with a session that closed before it existed.
+    now_end = max(end, pd.Timestamp(market.clock_end)) if market.clock_end is not None else end
     settings = version_settings(cost_bps, strategy.rebalance == "I", market.calendar)
     if sid not in registry:
-        start = f"{end:%Y-%m-%d}"
+        start = f"{now_end:%Y-%m-%d}"
         registry[sid] = {"live_start": start,
                          "versions": [{"version": 1, "code_hash": code_hash, "from": start, "settings": settings}]}
         _append(ledger_dir, sid, [])
-        return 0, f"registered, live from {start} (first row after that session)"
+        lag = f"; its data so far ends {end:%Y-%m-%d}, rows follow once it is newer" if now_end > end else ""
+        return 0, f"registered, live from {start} (first row after that session){lag}"
 
     entry = registry[sid]
     rows = read_rows(ledger_dir, sid)
@@ -256,7 +269,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
             cols = sorted(held)
             path = bt.simulate(market, cols, start, [held[t] for t in cols], cost_bps)
             out = _rows(path, index, start, version, nav)
-        new_from = next_session(max(last_date, end), market.calendar)
+        new_from = next_session(max(last_date, now_end), market.calendar)
         entry["versions"].append({"version": version + 1, "code_hash": code_hash,
                                   "from": f"{new_from:%Y-%m-%d}", "settings": settings})
         if out:
@@ -285,7 +298,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         state = intraday.replay_entries(market, cols, history, start, h0, cost_bps, strategy)
         run = intraday.simulate(market, cols, start, h0, cost_bps, strategy, decide_from=max(start, forced),
                                 entry0=state)
-        out = _rows(run.path, index, start, version, nav, last=run.last_row)
+        out = _rows(run.path, index, start, version, nav, last=run.last_row, entry=entry)
         _append(ledger_dir, sid, out)
         return len(out), f"appended {len(out)} row(s)"
     entry0 = bt.entry_rows(history, cols, index)
@@ -297,6 +310,6 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     if forced >= first:
         decide.add(forced)
     path = bt.simulate(market, cols, start, h0, cost_bps, decide, strategy, entry0=entry0)
-    out = _rows(path, index, start, version, nav)
+    out = _rows(path, index, start, version, nav, entry=entry)
     _append(ledger_dir, sid, out)
     return len(out), f"appended {len(out)} row(s)"

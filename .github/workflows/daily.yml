@@ -1,6 +1,7 @@
 # Daily live tracking: append ledger rows and rebuild results after the US close.
-# Runs Mon-Fri at 22:30 UTC (17:30 New York in winter, 18:30 in summer).
-# Commits ledger/ and results/; Cloudflare Pages rebuilds the site on push.
+# Runs Mon-Fri at 22:30 UTC (17:30 New York in winter, 18:30 in summer); GitHub often starts
+# scheduled runs hours late, which is harmless (a run catches up every missed session).
+# Commits ledger/ and results/; Cloudflare rebuilds the site on push.
 name: daily
 
 on:
@@ -20,31 +21,31 @@ jobs:
     runs-on: ubuntu-latest
     # The first minute-data download for a new intraday ticker takes a few minutes (Alpaca)
     # or about 35 minutes (a Coinbase crypto pair); after that the cache below has it.
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Futures prices live in the owner's PRIVATE data vault (repo backpapers-data). With the
-      # secret VAULT_TOKEN (a read-only token for that repo) its futures folder is checked out
-      # next to the code for this run only (never committed: .gitignore); without it, futures
-      # strategies fail data_coverage.
+      # secret VAULT_SSH_KEY (the private half of a read-only deploy key of that repo) its
+      # futures folder is checked out next to the code for this run only (never committed:
+      # .gitignore); without it, futures strategies fail data_coverage.
       - name: Is the data vault connected?
         id: vault
         env:
-          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
-        run: if [ -n "$VAULT_TOKEN" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
+          VAULT_SSH_KEY: ${{ secrets.VAULT_SSH_KEY }}
+        run: if [ -n "$VAULT_SSH_KEY" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Futures data (private vault)
         if: steps.vault.outputs.connected == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/backpapers-data
-          token: ${{ secrets.VAULT_TOKEN }}
+          ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           sparse-checkout: data/futures
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
@@ -53,13 +54,17 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Restore market-data cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/cache
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
 
+      # The engine's tests. The per-strategy tests are skipped ("-"): no strategy code changes
+      # here, and track.py validates every strategy on real data anyway.
       - name: Tests
+        env:
+          BACKPAPERS_TEST_ONLY: "-"
         run: python -m pytest -q
 
       - name: Track and rebuild results
@@ -77,7 +82,15 @@ jobs:
           git add ledger results
           if git diff --cached --quiet; then
             echo "No changes"
-          else
-            git commit -m "daily: ledger + results $(date -u +%Y-%m-%d)"
-            git push
+            exit 0
           fi
+          git commit -m "daily: ledger + results $(date -u +%Y-%m-%d)"
+          # The AI pipeline may push while this runs: rebase onto it (this commit wins a results/
+          # conflict, since it has today's ledger rows) and try again.
+          for attempt in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            sleep $((attempt * 20))
+            git pull --rebase -X theirs || git rebase --abort
+          done
+          echo "could not push; the next run appends the same rows again"
+          exit 1

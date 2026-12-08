@@ -44,10 +44,11 @@ Each cycle (`pipeline/cycle.py`):
 - **Logs:** each run's "Cycle" step. Each paper's time is in `runs.jsonl` (`seconds`).
 - The runs use the `CLAUDE_CODE_OAUTH_TOKEN` secret, so the same Claude subscription and usage limit as your own chats. With the backlog on, the pipeline uses whatever is left in each usage window; set `BACKLOG_PER_RUN` lower (or 0) to keep more for yourself.
 - A Claude error that is not the paper's fault (usage limit, login) never counts toward a paper's 3 allowed errors (`process.counts_as_error`), so hourly runs during a usage-limit window drop nothing.
+- **When a run fails** (GitHub emails you): if Claude refused every call for a reason other than the usage limit, the login has most likely expired (the token from `setup-token` lasts a year). Run `python -m pipeline setup-token` on your computer and paste the new token into the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 
 ## Running on your computer (fallback)
 
-Not in use: the Windows task is disabled since the schedule moved to GitHub. Never run it while the GitHub schedule is on. Set it up once, from the repo root:
+Not in use: the Windows task was removed on 2026-12-08 (everything runs on GitHub). Never run it while the GitHub schedule is on. Set it up once, from the repo root:
 
 ```
 powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1               # new papers only
@@ -152,7 +153,7 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - Output: `strategy.py` implementing `meta.rules` exactly, or `IMPOSSIBLE: <reason>`.
    - Validation: `python -m engine.validate pipeline/staging/<id> --json` in a child process with a timeout and without secrets in its environment. On failure, the failing check `detail` strings (not the `skipped` ones) go back to Claude for up to 3 repair rounds; after that the attempt is marked `failed`.
 4. **Publish**
-   - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass. On failure the folder is moved to `pipeline/review/failed/<id>/`.
+   - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass (the strategy tests for the new strategy only, `BACKPAPERS_TEST_ONLY=<id>`, so the gate stays fast as the library grows). On failure the folder is moved to `pipeline/review/failed/<id>/`.
    - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
    - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
 5. **New papers vs backlog**: `process` and `cycle` take only new papers by default: published at most `settings.NEW_PAPERS_DAYS` (30) days before discovery first found it, or queued by hand with `add`. "New" is fixed when the paper is found, so it stays new until processed: a computer that was off, or a usage limit, delays a paper but never drops it (the window is a month because OpenAlex lists many journal papers weeks after their date). A paper that `failed` is tried once more `FAILED_RETRY_DAYS` (7) days later, so engine fixes made in between can let it through. Since discovery looks back 35 days, the computer can be off for about three weeks without missing a paper. The backlog (also the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only on request: `cycle --backlog N`, `process --backlog`, or the workflow run by hand with "backlog" ticked. Every run stops cleanly at the subscription's usage limit; `process` also starts no new paper after `--max-minutes` (default 270, so a GitHub run ends before the job timeout).

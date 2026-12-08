@@ -21,8 +21,10 @@ returns are compounded into NYSE sessions first (metrics.to_sessions).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
@@ -132,10 +134,114 @@ def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
 BENCHMARK_IDS = (config.BENCHMARK_ID, config.CRYPTO_BENCHMARK_ID, config.FOREX_BENCHMARK_ID)
 
 
-def run_library(entries: list[StrategyEntry], market: MarketData | None) -> list[StrategyRun]:
-    """run_one for every entry, benchmarks first (order otherwise preserved)."""
+def run_library(entries: list[StrategyEntry], market: MarketData | None,
+                cache_dir: Path | None = None) -> list[StrategyRun]:
+    """run_one for every entry, benchmarks first (order otherwise preserved).
+
+    With ``cache_dir`` (run.py: config.RUNS_CACHE_DIR), a strategy's finished run is kept
+    there and reused while nothing it depends on has changed: its strategy.py and
+    meta.json, the engine's code, the Python packages and every piece of market data
+    (:func:`market_fingerprint`). Validation checks that strategies are deterministic, so
+    a reused run is exactly the run that would be computed. The pipeline rebuilds results/
+    after each batch of papers on the same data: only the new strategies run again.
+    """
     ordered = sorted(entries, key=lambda e: e.id not in BENCHMARK_IDS)
-    return [run_one(e, market) for e in ordered]
+    if cache_dir is None:
+        return [run_one(e, market) for e in ordered]
+    import pickle
+
+    from engine.loader import load_strategy_class
+
+    base = _engine_fingerprint() + market_fingerprint(market)
+    cache_dir = Path(cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out = []
+    for e in ordered:
+        key = hashlib.sha256("|".join([base, e.id, str(e.code_hash), json.dumps(e.meta, sort_keys=True, default=str),
+                                       str(e.meta_error)]).encode()).hexdigest()
+        path = cache_dir / f"{e.id}.pkl"
+        run = None
+        try:
+            with open(path, "rb") as fh:
+                stored = pickle.load(fh)
+            if stored.get("key") == key:
+                run = StrategyRun(e, **stored["run"])
+                if run.result is not None:
+                    run.strategy_cls = load_strategy_class(e)
+        except Exception:      # missing, stale or unreadable: run it again
+            run = None
+        if run is None:
+            run = run_one(e, market)
+            keep = {"status": run.status, "error": run.error, "validation": run.validation,
+                    "result": run.result, "cost_bps": run.cost_bps}
+            try:
+                with open(path, "wb") as fh:
+                    pickle.dump({"key": key, "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
+            except Exception:
+                path.unlink(missing_ok=True)
+        out.append(run)
+    for p in cache_dir.glob("*.pkl"):          # strategies that no longer exist
+        if p.stem not in {e.id for e in entries}:
+            p.unlink(missing_ok=True)
+    return out
+
+
+def _engine_fingerprint() -> str:
+    """Hash of the engine's code, the meta.json schema and the versions of Python and the numeric packages."""
+    h = hashlib.sha256(f"{sys.version}|{pd.__version__}|{np.__version__}".encode())
+    files = sorted(Path(__file__).resolve().parent.glob("*.py")) + sorted(Path(config.SCHEMA_DIR).glob("*.json"))
+    for p in files:
+        h.update(p.name.encode())
+        h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def market_fingerprint(market: MarketData | None) -> str:
+    """Hash of everything a validation or backtest can read from ``market`` and its companions:
+    prices, cash rate, carry, rolls, factors, index members and prices, minute data, errors."""
+    h = hashlib.sha256()
+    seen: set[int] = set()
+
+    def add(obj) -> None:
+        if obj is None:
+            h.update(b"<none>")
+        elif isinstance(obj, pd.DataFrame):
+            h.update(repr(list(obj.columns)).encode())
+            h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
+        elif isinstance(obj, pd.Series):
+            h.update(repr(obj.name).encode())
+            h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
+        elif isinstance(obj, np.ndarray):
+            h.update(np.ascontiguousarray(obj).tobytes())
+        else:
+            h.update(repr(obj).encode())
+
+    def add_market(m: MarketData | None) -> None:
+        if m is None or id(m) in seen:
+            add(None)
+            return
+        seen.add(id(m))
+        for x in (m.calendar, m.end, m.prices, m.rf, m.carry, m.rolls, m.factors, m.carry_error, m.data_error):
+            add(x)
+        for name in sorted(m.universes):
+            u = m.universes[name]
+            for x in (name, u.prices, u.members, u.missing, u.counts):
+                add(x)
+        if m.intraday is not None:
+            add(m.intraday.sessions)
+            add(m.intraday.continuous)
+            for t in sorted(m.intraday.raw):
+                add(t)
+                add(m.intraday.raw[t])
+                for f in m.intraday.factors.get(t, ()):
+                    add(np.asarray(f))
+        else:
+            add(None)
+        for companion in (m.crypto, m.forex, m.futures):
+            add_market(companion)
+
+    add_market(market)
+    return h.hexdigest()
 
 
 def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | None:

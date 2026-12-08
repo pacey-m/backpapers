@@ -59,6 +59,31 @@ def market_until(end):
     return make_market(px, 0.00005, factors)
 
 
+def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
+    """run.py's cache: the same library on the same data is not backtested again, and gives the same results."""
+    cache = tmp_path / "runs-cache"
+    mkt = market_until("2019-03-29")
+    first = report.run_library(library, mkt, cache_dir=cache)
+    calls = []
+    real = report.run_one
+    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    again = report.run_library(library, mkt, cache_dir=cache)
+    assert calls == []
+    assert [(r.id, r.status, r.error) for r in again] == [(r.id, r.status, r.error) for r in first]
+    for a, b in zip(first, again):
+        if a.ok:
+            pd.testing.assert_series_equal(a.result.returns, b.result.returns)
+            assert b.strategy_cls is not None and b.strategy_cls.universe == a.strategy_cls.universe
+    out1, out2 = tmp_path / "r1", tmp_path / "r2"
+    report.write_results(first, mkt, out_dir=out1, ledger_dir=tmp_path / "ledger")
+    report.write_results(again, mkt, out_dir=out2, ledger_dir=tmp_path / "ledger")
+    for name in ("returns.json", "correlation.json"):
+        assert (out1 / name).read_text() == (out2 / name).read_text()
+    # One more day of data: everything runs again.
+    report.run_library(library, market_until("2019-04-01"), cache_dir=cache)
+    assert len(calls) == len(library)
+
+
 def test_results_files_are_strict_json_with_required_keys(tmp_path, library):
     mkt = market_until("2019-03-29")
     runs = report.run_library(library, mkt)

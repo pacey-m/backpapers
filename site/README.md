@@ -33,9 +33,9 @@ src/pages/
   index.astro              library table: filter + sort in the browser via data-* attributes
   strategies/[id].astro    one page per row of index.json
   correlations.astro       heatmap table + clusters
-  portfolio.astro          builder; fetches /data/returns.json and /data/index.json
+  portfolio.astro          builder; fetches /data/returns/ (index.json + one file per 100 strategies) and /data/index.json
   methodology.astro        prose; numeric settings come from index.json "config"
-  data/*.json.ts           static copies of returns.json and index.json for client pages
+  data/*.json.ts           static copies of index.json and returns.json (split: data/returns/) for client pages
   404.astro
 scripts/make-fixtures.mjs  deterministic synthetic results (2018-2019) from the real meta.json files
 scripts/with-fixtures.mjs  runs astro with RESULTS_DIR=fixtures/results (cross-platform)

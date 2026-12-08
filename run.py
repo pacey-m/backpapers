@@ -51,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     for name, u in market.universes.items():
         print(f"{name}: {u.members.shape[1]} stocks priced, {int(u.members.iloc[-1].sum())} members today; "
               f"{len(u.missing)} former members without prices")
-    runs = report.run_library(entries, market)
+    # A full run reuses unchanged backtests (same code, engine and data); a dry run computes afresh.
+    runs = report.run_library(entries, market, cache_dir=None if args.only else config.RUNS_CACHE_DIR)
 
     if args.only:
         target = next(r for r in runs if r.id == args.only)

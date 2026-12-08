@@ -128,6 +128,11 @@ class MarketData:
     universe_key: tuple | None = None
     carry_error: str | None = None   # forex: why the rollover rates are missing (fails data_coverage)
     data_error: str | None = None    # futures: why the vault's data is missing (fails data_coverage)
+    # The last completed session by the clock (None: same as ``end``). Later than ``end``
+    # when the data lags, e.g. the futures vault while its top-up is off: the ledger starts
+    # new strategies and new versions after this session, never after ``end``, so they are
+    # never credited with a session that closed before they existed (engine/ledger.py).
+    clock_end: pd.Timestamp | None = None
     _derived: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -184,7 +189,8 @@ class MarketData:
         prices = pd.concat([own, data.prices.reindex(self.prices.index)], axis=1)
         members = data.members.reindex(self.prices.index, fill_value=False)
         market = MarketData(prices=prices, rf=self.rf, cal=self.cal, end=self.end, factors=self.factors,
-                            calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key)
+                            calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key,
+                            clock_end=self.clock_end)
         self._derived[key] = market
         return market
 
@@ -423,6 +429,9 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     calendar, ``.futures``, from the private data vault (engine/futures.py; with a
     test ``provider``: that provider, no carry and no rolls). If the vault is not on
     this machine, ``data_error`` says so and the futures strategies fail data_coverage.
+    The futures market ends on the vault's last date (futures.last_date) when that is
+    earlier than the last completed session: the vault grows only while its daily
+    top-up runs. Every market's ``clock_end`` is the last completed session by the clock.
 
     Index names (config.UNIVERSES, e.g. "SP500") load the index's members and prices
     into ``.universes`` with ``universe_loader`` (default engine/universe.py: load,
@@ -464,8 +473,7 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
     for name in (cal.NYSE, cal.CRYPTO, cal.FOREX, cal.FUTURES):
         if name != cal.NYSE and not groups[name]:
             continue
-        end = cal.last_completed_session(now_utc, name)
-        idx = cal.sessions(config.DATA_START, end, name)
+        clock_end = end = cal.last_completed_session(now_utc, name)
         prov, cache, data_error = provider, True, None
         if name == cal.FOREX and real:
             from engine import forex as fx
@@ -478,6 +486,15 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
                               "private data vault (repo backpapers-data); set BACKPAPERS_FUTURES_DIR to its "
                               "data/futures folder")
                 log.warning("%s", data_error)
+            else:
+                # The vault grows only while its daily top-up runs: the futures market ends where
+                # its data ends, so its markets are not "dead" while the top-up is off.
+                vault_end = fut.last_date()
+                if vault_end is not None and vault_end < end:
+                    log.warning("futures data ends %s (the vault's daily top-up is off or late); "
+                                "futures run through that date", f"{vault_end:%Y-%m-%d}")
+                    end = vault_end
+        idx = cal.sessions(config.DATA_START, end, name)
         prices, failed = _price_frame(groups[name], idx, prov, refresh, cache)
         if data_error is None:   # without the vault, only the futures strategies fail (data_coverage)
             failed_all += failed
@@ -504,6 +521,7 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None,
         markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry, rolls=rolls)
         markets[name].carry_error = carry_error
         markets[name].data_error = data_error
+        markets[name].clock_end = clock_end
     if failed_all and all(m.prices.shape[1] == 0 for m in markets.values()) and not index_names:
         raise RuntimeError(f"no price data could be loaded for any ticker ({', '.join(failed_all)})")
     nyse = markets[cal.NYSE]
