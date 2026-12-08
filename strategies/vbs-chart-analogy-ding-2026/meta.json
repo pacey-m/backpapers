@@ -1,0 +1,82 @@
+{
+  "id": "vbs-chart-analogy-ding-2026",
+  "name": "Visual Belief Score: Chart-Analogy Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-short with equal weights.",
+  "rebalance": "W",
+  "summary": "Each week, score every S&P 500 stock by the average next-week relative return of the 50 most similar normalised 20-day price charts in the recent past. Buy the top decile and short the bottom decile.",
+  "rationale": "Investors and algorithms read stock charts by analogy: a chart that resembles past charts invites the same expectations and the same trading. If similar-looking charts have been followed by similar returns, through information slowly entering prices or through predictable trading demand, then the history of look-alike charts carries a forecast.\n\nThe paper builds this 'visual belief score' from learned chart representations and finds that it predicts US stock returns out of sample, most strongly over weekly horizons and in equal-weighted portfolios. Part of the effect reverses later, which is consistent with demand pressure from chart-driven traders.",
+  "rules": [
+    "Rebalance on the last session of each week, using the adjusted daily closes of the stocks that are S&P 500 members on that date.",
+    "Chart vector: for a stock and an end session e, take the 20 closes from e-19 to e and min-max scale them to [0,1]: (P - min) / (max - min). Skip the stock if max equals min or if any of the 20 closes is missing.",
+    "Query: for each current member, build the chart vector ending on the decision date t.",
+    "Analog library: the end sessions are e = t-5, t-10, t-15, ..., stepping back every 5 sessions, and every end session needs at least 19 earlier sessions of history. For each such e and each current member with complete data over e-19..e+5, store the chart vector ending at e. Store also the stock's 5-session forward log return from close e to close e+5, minus the cross-sectional mean of those forward returns over all library stocks with the same e (the market-relative outcome).",
+    "Similarity: Euclidean distance between the 20-element vectors. For each query, find the 50 nearest library vectors and exclude analogs from the same stock whose end session is within 20 sessions of t. Since all library end dates are at most t-5, no future data is used.",
+    "VBS of the stock is the simple average of the market-relative forward returns of its 50 nearest analogs.",
+    "Rank the members with a valid VBS. Go long the top 10% in equal weights summing to +0.5 and short the bottom 10% in equal weights summing to -0.5, for a gross exposure of 1.0. All other stocks get weight 0.",
+    "Hold the positions until the next weekly rebalance. If fewer than 20 stocks have a valid VBS, hold no positions."
+  ],
+  "paper": {
+    "title": "Human-Like and Machine Learning from Stock Charts: Complementary or Redundant?",
+    "authors": [
+      "Jing Ding",
+      "Tao Shen",
+      "Lin Tan"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7730201",
+    "url": "https://doi.org/10.2139/ssrn.7730201",
+    "ssrn_id": "7730201",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2001,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Chart similarity uses min-max scaled raw 20-day price paths, not the paper's learned (neural network) representations of chart images.",
+      "Volume is not available, so the charts contain prices only.",
+      "The direct machine-learning signal (return-direction probabilities) and its combination with VBS are not implemented; only the analogy-based VBS is tested.",
+      "The analog library covers only the recent price window of current S&P 500 members (about 500 sessions, analogs every 5 sessions), not the paper's long history of the full US cross-section.",
+      "Universe is S&P 500 members rather than all US stocks, which weakens the small-stock effects the paper highlights.",
+      "Assumed choices: 50 nearest neighbours, 5-session forward horizon, market-relative outcomes, weekly rebalancing, top and bottom decile equal-weighted long-short."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "chart patterns",
+    "nearest neighbours",
+    "analogy",
+    "visual belief score",
+    "long-short",
+    "weekly"
+  ]
+}

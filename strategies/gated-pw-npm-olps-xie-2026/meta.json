@@ -1,0 +1,103 @@
+{
+  "id": "gated-pw-npm-olps-xie-2026",
+  "name": "Gated Payoff-Weighted Net Profit Maximization (G-PWNPM) on Developed-Country ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "EWA",
+    "EWO",
+    "EWK",
+    "EWC",
+    "EDEN",
+    "EFNL",
+    "EWQ",
+    "EWG",
+    "EWH",
+    "EIRL",
+    "EIS",
+    "EWI",
+    "EWJ",
+    "EWN",
+    "ENZL",
+    "ENOR",
+    "EWS",
+    "EWP",
+    "EWD",
+    "EWL",
+    "EWU"
+  ],
+  "instrument_description": "22 iShares MSCI developed-country ETFs plus SPY for the US, standing in for the paper's MSCI World constituent-index dataset. Long-only and fully invested.",
+  "rebalance": "D",
+  "summary": "Each day, a wealth-weighted fund of 19 moving-average mean-reversion experts with fixed decay factors moves capital into the asset with the highest forecast. Each expert shrinks its forecasts by an asset-specific reliability gate and only trades when the shrunk forecast gap exceeds the transaction cost.",
+  "rationale": "Short-horizon reversal rules forecast that an asset trading below its recent exponential average will bounce back. Raw forecasts of this kind overstate the gains that are later realised, so a rule that trades whenever the forecast gap beats the cost ends up paying for trades that do not earn back their cost.\n\nThe gate learns online, for each asset, how much of the reversal forecast has actually come true. It does this by comparing the predictive likelihood of the forecast with that of a no-change forecast. Shrinking forecasts by this learned share raises the effective trading threshold and re-ranks assets towards those whose reversal signals have been reliable. Weighting experts with different memory lengths by their realised wealth removes the need to tune the decay parameter.",
+  "rules": [
+    "Universe: the 22 ETFs listed. Each day, take the closes of the last L = min(available sessions, 700) sessions, forward-filling isolated gaps. Compute price relatives r_t,i = P_t,i / P_t-1,i for t = 1..T, with T = L - 1. The whole algorithm below is replayed from scratch over this window on every decision date.",
+    "Constants: cost rate c = 0.001. Expert grid A = {0.05, 0.10, ..., 0.95} (19 decay factors). rho_v = rho_M = 0.98. Gate calibration starts with the return of period t0 = 21. Gate weights are used for trading from period tg = 102.",
+    "Variance proxy (shared by all experts): set v after period 6 to the mean of (log r)^2 over periods 1-6, with a floor of 1e-12. After each later period t, update v_i <- 0.98 * v_i + 0.02 * (log r_t,i)^2, floor 1e-12.",
+    "Background forecast of expert alpha for period t: f_t,i = 1 for t <= 6. For t >= 7, compute y_t,i = f_t-1,i / r_t-1,i and then f_t,i = alpha + (1 - alpha) * y_t,i. A value f > 1 means the price is below its exponential moving average, so a rise is forecast.",
+    "Gate weight of expert alpha for period t: w_t,i = M1_i / (M1_i + M0_i) if t >= 102, else w = 1. Shrunk forecast: fhat_t,i = 1 + w_t,i * (f_t,i - 1). Soft counts start at M1 = M0 = 1 for every expert and asset.",
+    "Expert portfolio for period t (NPM rule): for t <= 6, use equal weights 1/n. Otherwise, let j* be the asset with the largest fhat (lowest index on ties) and S = {i != j*: fhat_j* - fhat_i > c}. Set b_i = 0 for i in S, b_i = h_i for the other assets except j*, and b_j* = h_j* + sum of h_i over S. Here h is the expert's pre-trade (drifted) weight vector, initialised to 1/n.",
+    "After observing r_t, update each expert: its wealth S_alpha <- S_alpha * (b . r_t - (c/2) * sum|b - h|), starting from S_alpha = 1. Its pre-trade weights become h <- b * r_t / (b . r_t).",
+    "Gate update for each expert, done after observing r_t when t >= 21 and before updating v: x = log r_t,i and d = log f_t,i (the unshrunk background forecast). Compute u = (d * (x + v_i/2) - d^2/2) / v_i, with pi = M1/(M1+M0) and z = pi * e^u / (pi * e^u + 1 - pi). Then M1 <- 0.98 * M1 + z and M0 <- 0.98 * M0 + (1 - z).",
+    "Fund: the target for the next period T+1 is b = sum over alpha of lambda_alpha * b_alpha. Here lambda_alpha = S_alpha / sum S, using expert wealth after period T. Each b_alpha is computed by the NPM rule from the expert's forecasts for period T+1, its gate weights and its current h.",
+    "Return these long-only weights, which sum to 1, as the target, every trading day. There is no cash, leverage or short position."
+  ],
+  "paper": {
+    "title": "Gated Payoff-Weighted Net Profit Maximization For Online Portfolio Selection With Transaction Costs",
+    "authors": [
+      "Grace Chengrong Xie",
+      "Alvey Qianli Lin",
+      "Wai Ki Ching"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.29552",
+    "ssrn_id": null,
+    "arxiv_id": "2611.29552",
+    "first_public": "2026-11",
+    "sample_start": 1962,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests stock datasets (TSE, NYSE, DJIA, S&P 500 subsets, SSE 50) and MSCI World country indices. We use 22 developed-country ETFs, which are closest to the MSCI dataset; Portugal is omitted for lack of a liquid long-history ETF.",
+      "The algorithm is replayed from scratch over a rolling window of at most 700 sessions on every decision date, instead of being run once over the full history. Expert wealth, gate counts and drifted weights therefore reflect only the window.",
+      "The engine fills trades at the next session's close, one day later than the paper's timing, where the portfolio chosen from returns up to t-1 earns the return of period t.",
+      "The internal NPM threshold uses the paper's c = 0.1% (0.05% per side). The engine charges its own 5 bps per unit traded on the fund's actual trades.",
+      "The paper does not state exactly how the variance proxy is initialised from the first six observations. We use their mean squared log return."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 22 country ETFs listed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "online portfolio selection",
+    "mean reversion",
+    "moving average reversion",
+    "transaction costs",
+    "expert aggregation",
+    "country ETFs"
+  ]
+}
