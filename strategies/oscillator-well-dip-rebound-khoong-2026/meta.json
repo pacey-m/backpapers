@@ -1,0 +1,84 @@
+{
+  "id": "oscillator-well-dip-rebound-khoong-2026",
+  "name": "Oscillator Well: Intraday Volatility-Scaled Dip Rebound on Large-Cap Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AAPL",
+    "AMZN",
+    "META",
+    "NFLX",
+    "NVDA",
+    "TSLA"
+  ],
+  "instrument_description": "Six large US tech and consumer stocks from the paper's ticker list, traded on 30-minute bars. Each stock has an equal one-sixth slice and its own long/flat state.",
+  "rebalance": "I",
+  "summary": "On 30-minute bars, buy a stock after its log price has fallen well below its recent average, measured in volatility units, once that distance starts to shrink on an up bar; exit on recovery toward the average, on the first flat or down bar, on a 10% stop, or after 120 bars.",
+  "rationale": "Short-horizon overreaction in liquid stocks tends to partly reverse. A large, volatility-scaled drop below the recent price level marks such an overreaction. Requiring the normalised gap to narrow and the bar to close up avoids buying while the selling is still accelerating. The rule exits quickly, either once price is back near its recent level or as soon as upward momentum stalls.\n\nThe author frames this as a marble rolling back toward the bottom of a bowl. It is only a heuristic: no restoring force or mean-reverting process is estimated. In the paper's sample the physics-inspired family had smaller drawdowns than RSI rules, though often lower returns.",
+  "rules": [
+    "Data: regular-hours 30-minute bars (09:30-16:00 ET) for each of the six stocks. Bars are indexed consecutively across days: overnight gaps are ignored and the previous day's bars count in the lookback.",
+    "Decision times: at the completion of each 30-minute bar, i.e. 10:00, 10:30, ..., 15:30 and 'close' (16:00). Orders fill one minute later; a decision at 'close' fills at the next session's open.",
+    "Parameters (paper baseline): N = 40 bars, z_in = 1.5, z_out = 0.25, maximum holding time 3N = 120 bars, stop-loss 10%.",
+    "For each stock at the just-completed bar t: x = log(close); r_t = x_t - x_{t-1}; mu_t = mean of x_{t-1}..x_{t-N}, which excludes the current bar; sigma_t = sample standard deviation (ddof=1) of r_{t-N}..r_{t-1}; z_t = (x_t - mu_t) / (sigma_t * sqrt(N)); nu_t = z_t - z_{t-1}, where z_{t-1} is computed the same way at bar t-1; up-bar flag U_t = 1 if close_t > close_{t-1}, else 0.",
+    "Entry, when flat: go long the stock's slice if z_t <= -1.5 and nu_t > 0 and U_t = 1. If z_t or z_{t-1} is undefined (not enough history, or sigma = 0), there is no entry.",
+    "Exit, when long: close the slice if z_t >= -0.25, or U_t = 0 (the bar closed flat or down), or the position has been held 120 bars or more, or the bar's close is at least 10% below the entry price (stop checked only at decision times).",
+    "Sizing: each stock's slice is 1/6 of NAV when long and 0 when flat. Gross exposure is at most 100%, never short, and unused capital stays in cash earning nothing."
+  ],
+  "paper": {
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
+    "authors": [
+      "Wei Hao Khoong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Fixed baseline parameters (N=40, z_in=1.5, z_out=0.25, full slice, 10% stop) instead of the paper's walk-forward TPE retuning of signal, position-size, stop-loss and retuning-cadence parameters.",
+      "One interval (30-minute bars) instead of the paper's 15-minute, 30-minute, 1-hour and 4-hour grid.",
+      "A single equal-weight portfolio of six stocks instead of separate single-ticker simulations; the leveraged ETFs NVDL and TSLL are dropped.",
+      "Synthetic-call mode is not replicated; equity mode only.",
+      "Orders fill one minute after the bar close (or at the next open for decisions at the close) rather than exactly at the next bar's open. The engine's 5 bps cost applies instead of the paper's zero fees.",
+      "Hand-picked current large-cap stocks, as in the paper, which carries survivorship bias.",
+      "Consolidated 1-minute data aggregated to 30-minute bars instead of Alpaca IEX bars."
+    ],
+    "data_needed": [
+      "Intraday 30-minute OHLC bars (regular hours) for AAPL, AMZN, META, NFLX, NVDA, TSLA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "mean reversion",
+    "intraday",
+    "dip buying",
+    "z-score",
+    "physics-inspired",
+    "single stocks"
+  ]
+}
