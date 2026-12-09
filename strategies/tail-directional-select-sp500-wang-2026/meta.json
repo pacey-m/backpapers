@@ -1,0 +1,85 @@
+{
+  "id": "tail-directional-select-sp500-wang-2026",
+  "name": "Directional Tail-Based Stock Selection with Calibrated Forecast Intervals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-short, rebalanced monthly.",
+  "rebalance": "M",
+  "summary": "Each month, buy S&P 500 stocks with a high return forecast and a high calibrated upper tail, and short stocks with a low forecast and a deep calibrated lower tail, in equal weights.",
+  "rationale": "Return forecasts carry more than their point value. The spread of plausible outcomes around a forecast says how much upside or downside a stock can deliver. Using the upper tail to pick longs and the lower tail to pick shorts tilts both legs toward high-risk stocks in the direction the forecast points. In the paper, this adds return and lets the risk of the two legs offset each other.\n\nThe paper argues that the premium survives because trading volatile, hard-to-borrow, illiquid stocks on both sides needs securities lending, financing, risk capital and execution skill. These limits to arbitrage slow down competing capital.",
+  "rules": [
+    "Universe: on each month-end decision date (last session of the month), the stocks that are S&P 500 members that day. Use only stocks with complete daily closes over the lookback needed below.",
+    "Feature dates are month-ends, taken as the last session of each calendar month in the price history.",
+    "At any feature date s and for each stock, compute three raw features from daily adjusted closes: (a) R1 = return over the last 21 sessions; (b) MOM = return from 252 sessions before s to 21 sessions before s; (c) VOL = standard deviation of daily simple returns over the last 63 sessions.",
+    "At each feature date, convert each feature to a cross-sectional percentile rank across the stocks available that date, centred to the range [-0.5, 0.5].",
+    "Training sample: the 12 most recent month-end feature dates s strictly before the decision date t whose next-month return is fully known at t. The target is the return from month-end s to the next month-end, minus that month's cross-sectional mean return. Pool all stock-month observations and fit OLS with an intercept on the three ranked features. If fewer than 12 such months exist, use those available, with a minimum of 6.",
+    "Calibration of errors: for every training observation, compute the residual (realised demeaned return minus fitted value). Divide it by the stock's monthly volatility at s, sigma = VOL * sqrt(21). Pool these standardised errors.",
+    "For each coverage level c in {50%, 80%, 90%}, take the pooled standardised-error quantiles at (1-c)/2 (lower) and (1+c)/2 (upper).",
+    "At decision date t, compute each current member's point forecast f from the fitted coefficients and its ranked features at t. Its interval endpoints for each c are f + q_lower(c)*sigma_i and f + q_upper(c)*sigma_i.",
+    "Upper-tail measure U_i is the average of the three upper endpoints. Lower-tail measure L_i is the average of the three lower endpoints.",
+    "Compute cross-sectional percentile ranks in [0,1] of f, U and L.",
+    "Long signal = 0.5*rank(f) + 0.5*rank(U). Short signal = 0.5*(1 - rank(f)) + 0.5*(1 - rank(L)).",
+    "Long the 10% of stocks with the highest long signal and short the 10% with the highest short signal. If a stock falls in both, drop it from both legs.",
+    "Weights: each long stock gets +1/N_long and each short stock gets -1/N_short, so gross exposure is 2 and net exposure is 0. Hold until the next month-end; there is no cash leg."
+  ],
+  "paper": {
+    "title": "Beyond Point Forecasts: Tail Information and Equity Portfolio Formation",
+    "authors": [
+      "Yifei Wang"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7685651",
+    "url": "https://doi.org/10.2139/ssrn.7685651",
+    "ssrn_id": "7685651",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1992,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's ten machine-learning models are trained on many firm characteristics over decades. They are replaced by one pooled OLS on three price-only features (1-month return, 12-1 momentum, 63-day volatility) fitted on a rolling 12-month window.",
+      "Forecast intervals are calibrated by pooling volatility-scaled residuals over the training window. The coverage levels (50/80/90%) and the averaging of endpoints are our choices.",
+      "Combining the forecast rank with the tail rank by equal-weighted averaging of percentile ranks, and using decile legs, are our assumptions.",
+      "S&P 500 members instead of all U.S. stocks; equal weights only (the paper also reports value-weighted portfolios).",
+      "The training window uses the current members' histories, so it has mild survivorship within the window.",
+      "Results are net of 5 bps costs, while the paper's headline Sharpe ratios are gross; borrowing costs for shorts are ignored."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "machine learning",
+    "quantile forecast",
+    "tail risk",
+    "long-short",
+    "idiosyncratic volatility",
+    "cross-sectional"
+  ]
+}
