@@ -1,0 +1,76 @@
+{
+  "id": "str-reversal-sp500-eom-2026",
+  "name": "One-Month Short-Term Reversal on S&P 500 Members (Decile Long-Short)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 884895\\n2019-06-28    1.941462\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  S00  S01       S02  S03  ...  S18  S19       S20  S21\\n2018-01-02  0.500000  0.0  0.500000  0.0  ...  ...0.0  0.0  0.456851  0.0\\n2019-06-28  0.000000  0.0  0.000000  0.0  ...  0.0  0.0  0.476400  0.0\\n\\n[375 rows x 21 columns].sum\n +          where                  S00  S01       S02  S03  ...  S18  S19       S20  S21\\n2018-01-02  0.500000  0.0  0.500000  0.0  ...  ...0.0  0.0  0.456851  0.0\\n2019-06-28  0.000000  0.0  0.000000  0.0  ...  0.0  0.0  0.476400  0.0\\n\\n[375 rows x 21 columns] = abs()\n +            where abs =                  S00  S01       S02  S03  ...  S18  S19       S20  S21\\n2018-01-02 -0.500000  0.0  0.500000  0.0  ...  ...0.0  0.0  0.456851  0.0\\n2019-06-28  0.000000  0.0  0.000000  0.0  ...  0.0  0.0  0.476400  0.0\\n\\n[375 rows x 21 columns].abs\n +              where                  S00  S01       S02  S03  ... ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, with no survivorship bias.",
+  "rebalance": "M",
+  "summary": "Each month-end, buy the S&P 500 stocks that fell the most over the past month and short those that rose the most, holding both legs for one month.",
+  "rationale": "Over a one-month horizon, stock returns tend to partly reverse. Possible causes are overreaction to short-lived news, temporary price pressure from liquidity-driven trades, and bid-ask bounce. Traders who supply liquidity to these flows earn a premium when prices revert.\n\nThe paper studies several formation windows over the past 12 months. It treats the most recent month, R(-1,-1), separately from the momentum windows because that month carries the opposite (contrarian) return pattern. This entry isolates that last-month component as its own strategy.",
+  "rules": [
+    "Rebalance on the last NYSE session of each month (the decision date).",
+    "The universe is the S&P 500 members on the decision date. Keep only stocks that have a valid adjusted close both on the decision date and on the last session of the previous month.",
+    "Signal: the one-month total return, equal to the adjusted close on the decision date divided by the adjusted close on the previous month's last session, minus 1.",
+    "Rank the eligible stocks by this return. The bottom decile (the lowest 10%, rounded down to an integer count with a minimum of 1) is the long leg. The top decile (same count) is the short leg.",
+    "Weights: each long stock gets +1.0 / N_long and each short stock gets -1.0 / N_short. The portfolio is dollar-neutral with gross exposure 2.0. Every other stock has weight 0.",
+    "Hold the positions until the next month-end rebalance, then repeat the procedure. There is no stop-loss and no intra-month trading."
+  ],
+  "paper": {
+    "title": "Cross-Sectional Momentum and Idiosyncratic Momentum: Different Portfolios, Same Phenomenon",
+    "authors": [
+      "Cheoljun Eom"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7766358",
+    "url": "https://doi.org/10.2139/ssrn.7766358",
+    "ssrn_id": "7766358",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies the Korean stock market; we use point-in-time S&P 500 members instead.",
+      "The signal uses the total one-month return (the CMOM version). The residual-return (IMOM) version of R(-1,-1) is not implemented.",
+      "Decile sort, equal weights, a one-month holding period and month-end rebalancing are assumed standard choices.",
+      "The sign is set to contrarian (buy last month's losers, short last month's winners), following the standard short-term reversal literature. The paper's exact construction of the R(-1,-1) portfolio is not known.",
+      "Gross exposure is set to 2.0 (100% long and 100% short)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "short-term reversal",
+    "cross-sectional",
+    "long-short",
+    "S&P 500",
+    "decile sort"
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "id": "safe-first-kelly-mc-governance-anwar-2026",
+  "name": "Safe-First Risk Governance: Trend Confluence, Correlation Filter, Half-Kelly and Monte Carlo Ruin Gate",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "DIA",
+    "EEM",
+    "EIDO",
+    "GLD",
+    "SLV",
+    "USO",
+    "UNG",
+    "DBA",
+    "CPER"
+  ],
+  "instrument_description": "Twelve liquid US-listed ETFs replace the paper's 37 assets. Four are US equity index ETFs, two are emerging-market and Indonesia equity ETFs, and six are commodity ETFs (gold, silver, oil, natural gas, agriculture, copper). Crypto is dropped.",
+  "rebalance": "D",
+  "summary": "A long-only trend portfolio that rotates among ETFs with aligned short-, medium- and long-term trends. It skips highly correlated picks, sizes each position at half-Kelly scaled by trend agreement, cuts exposure when a bootstrap Monte Carlo shows a high risk of a 10% loss, and goes flat for a cooling-off period after a 10% portfolio drawdown.",
+  "rationale": "Directional signals alone leave a portfolio exposed in choppy or correlated sell-offs. The paper argues that capital protection should be built into the portfolio from the start rather than added as a later filter. Requiring several trend horizons to agree reduces whipsaw entries. Rejecting assets that move almost in lockstep with existing holdings limits hidden concentration.\n\nFractional Kelly sizing ties the bet to the recent reward-to-risk ratio. A forward-looking Monte Carlo check on the whole portfolio shrinks exposure before losses happen. In the paper, this pre-trade sizing combined with a reactive drawdown breaker had a much better effect than either control alone. The breaker by itself kept the portfolio locked out most of the time, while the Monte Carlo sizing made breaker trips rare.\n\nBecause the entry veto is conservative, the paper finds that rotating capital across many assets is needed to avoid idle cash.",
+  "rules": [
+    "Each session after the close, compute all signals from closes up to and including that session; the engine fills trades at the next session's close. Strategy NAV tracking (rule 9) needs 200 sessions of history before the first decision.",
+    "Trend confluence (per ETF): score one point for each true condition: (a) close > 20-session simple moving average (SMA); (b) 20-session SMA > 50-session SMA; (c) 50-session SMA > 200-session SMA. Confluence c = score / 3.",
+    "Bullish vote: an ETF is a candidate if its score is at least 2 of 3.",
+    "Bearish veto: a candidate is vetoed if any of these holds: (a) its 14-session RSI (Wilder smoothing of close-to-close changes) is above 75; (b) its 20-session realised volatility of daily log returns exceeds 1.5 times the median of that 20-session volatility over the last 120 sessions; (c) its close is below its lowest close of the previous 10 sessions (fresh breakdown).",
+    "Arbiter: an ETF becomes eligible only if it is a candidate and is not vetoed. It must also not be within a 5-session re-entry block after a Chandelier stop (rule 8). An ETF already held stays eligible as long as its score is at least 1 and the Chandelier stop has not been hit; the veto applies only to new entries.",
+    "Correlation filter: sort eligible ETFs by descending confluence, breaking ties by descending 60-session return. Go down the list and accept an ETF only if the correlation of its 30-session daily simple returns with every already accepted ETF is below 0.70.",
+    "Half-Kelly sizing: for each accepted ETF, compute mu (mean) and var (variance) of its daily simple returns over the last 60 sessions. Raw Kelly is k = mu / var, set to 0 if negative. Weight w = 0.5 × k × c, capped at 0.25 per ETF. Drop ETFs with w = 0. If the sum of weights exceeds 1, scale all weights down proportionally to sum to 1. The rest of NAV is held as cash, which earns nothing.",
+    "Monte Carlo ruin gate: build a matrix of the accepted ETFs' daily simple returns over the last 250 sessions. Draw 2,000 paths of 20 days each by resampling whole rows (dates) with replacement, using numpy default_rng with a fixed seed of 12345 plus the decision date's ordinal. Compute each path's portfolio equity using the current weights and record its maximum drawdown. If more than 5% of paths have a drawdown of at least 10%, multiply all weights by 0.8 and repeat, for at most 15 iterations. Use the final scaled weights.",
+    "Chandelier trailing stop: for each held ETF, ATR proxy = mean absolute daily close-to-close price change over the last 22 sessions. If today's close is below (highest close since entry − 3 × ATR proxy), set its weight to 0. It cannot re-enter for the next 5 sessions.",
+    "Circuit breaker: the strategy keeps an internal NAV. Each session, update it by the sum over ETFs of (previous target weight × that ETF's daily simple return), and track its running peak. If NAV falls 10% or more below the peak, set all weights to 0 for the next 20 sessions (lockout). After the lockout, reset the peak to the current internal NAV and resume normal rules.",
+    "Return the full target weight vector every session. Weights are long-only, and gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "Safe First Dialectical Multiagent Risk Governance: Nonlinear Complementarity of Adversarial Consensus, Fractional Kelly Sizing, and Portfolio Monte Carlo Ruin Control",
+    "authors": [
+      "Mochamad Syaiful Anwar"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24864470",
+    "url": "https://doi.org/10.5281/zenodo.24864470",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2024,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's 'dialectical council' of three personas (possibly language-model agents) is replaced by deterministic rules: a trend-confluence vote, a veto on overbought, volatility-spike or breakdown conditions, and an arbiter that enters only when there is no veto.",
+      "Universe changed: the paper's 37 assets (11 cryptocurrencies, 10 Indonesian stocks, 9 US stocks, 7 commodities) are replaced by 12 ETFs. EIDO stands in for Indonesian equities, US index ETFs replace individual US stocks to avoid survivorship bias, and commodity ETFs replace commodities. Crypto is dropped because the engine cannot mix crypto with stocks and ETFs.",
+      "Multi-timeframe confluence is approximated with 20/50/200-session moving averages on daily closes; the paper's exact timeframes are unknown.",
+      "Long-only is assumed.",
+      "Kelly fraction is mu/variance over 60 sessions, capped at 25% per asset, with total exposure at most 100%.",
+      "The Monte Carlo ruin gate is our assumption: 2,000 bootstrap paths of 20 days, a ruin threshold of a 10% drawdown, a 5% tolerated probability, and weights cut in 20% steps.",
+      "Circuit-breaker lockout length (20 sessions) and peak reset are assumptions. The Chandelier stop uses an average absolute close change in place of a true ATR, because highs and lows are unavailable, with a 22-session window and a 3x multiplier.",
+      "Trades fill at the next session's close at 5 bps per unit, rather than at the next bar's open with 0.30% round-trip costs.",
+      "The backtest starts in 2018 rather than covering the paper's 2024-2026 sample."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, DIA, EEM, EIDO, GLD, SLV, USO, UNG, DBA, CPER"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "risk management",
+    "Kelly criterion",
+    "Monte Carlo",
+    "drawdown circuit breaker",
+    "chandelier stop",
+    "trend confluence",
+    "correlation filter",
+    "multi-asset"
+  ]
+}
