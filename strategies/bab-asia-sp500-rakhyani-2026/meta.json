@@ -1,0 +1,83 @@
+{
+  "id": "bab-asia-sp500-rakhyani-2026",
+  "name": "Betting Against Beta (S&P 500 proxy of an Asian-markets study)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market series for estimating betas and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy low-beta S&P 500 stocks and short high-beta ones, leveraging the low-beta leg and de-leveraging the high-beta leg so the portfolio is roughly beta-neutral.",
+  "rationale": "Investors who cannot or will not use leverage reach for return by buying high-beta stocks. This bids up their prices and flattens the security market line, so low-beta stocks earn more per unit of beta than the CAPM predicts. Retail investors chasing lottery-like payoffs may strengthen the effect.\n\nThe paper studies this and related risk-based anomalies (lottery, idiosyncratic volatility, skewness, tail risk) in the five largest Asian economies. It finds the unadjusted betting-against-beta premium significant only in China, and links the beta anomaly to active retail participation.",
+  "rules": [
+    "Universe: the S&P 500 members on each month-end decision date. A stock is eligible only if it has at least 200 valid daily returns in the last 252 sessions.",
+    "At each month-end, compute daily simple returns over the last 252 sessions for each eligible stock and for SPY.",
+    "Estimate each stock's beta as cov(stock, SPY) / var(SPY), using the overlapping days on which both have returns.",
+    "Shrink each beta toward 1: beta_s = 0.6 * beta + 0.4.",
+    "Rank the eligible stocks by beta_s and compute z = rank minus the cross-sectional mean rank.",
+    "Long-leg weights: for stocks with z < 0, w_L = |z| / sum(|z| over z < 0). Short-leg weights: for stocks with z > 0, w_H = z / sum(z over z > 0). Each leg's weights sum to 1.",
+    "Compute each leg's beta as the weighted average of beta_s within that leg: beta_L for the long leg and beta_H for the short leg.",
+    "Target weights: +w_L / beta_L for each long-leg stock and -w_H / beta_H for each short-leg stock. This makes the portfolio approximately beta-neutral.",
+    "If the gross exposure (sum of absolute weights) exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "SPY's weight is always 0. Unused capital stays in cash and earns nothing. Hold the positions until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "How Do Beta and Other Risk‐Based Portfolio Strategies Perform in Major Asian Markets?",
+    "authors": [
+      "Sarika Rakhyani",
+      "Sanjay Sehgal"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Finance & Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/ijfe.70329",
+    "url": "https://doi.org/10.1002/ijfe.70329",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1999,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies stocks in China, India, Japan, Korea and another large Asian market. Those stocks are not available, so S&P 500 members are used instead, a different and larger-cap market.",
+      "The Frazzini-Pedersen beta-neutral rank-weighted construction is assumed. The paper may use simple quintile or decile sorts.",
+      "Beta is estimated from 252 daily returns against SPY with 0.6/0.4 shrinkage toward 1, instead of Frazzini-Pedersen's 5-year correlation and 1-year volatility (history is limited to about 500 sessions).",
+      "Gross exposure is capped at 2, which can leave the portfolio slightly below full beta-neutral leverage.",
+      "Uninvested cash earns no interest, and the risk-free leg of the original BAB factor is omitted."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "risk-based anomaly",
+    "long-short",
+    "Asia"
+  ]
+}
