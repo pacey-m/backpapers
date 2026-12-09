@@ -1,0 +1,85 @@
+{
+  "id": "aps-ridge-pricepath-sumani-2026",
+  "name": "Augmented Price-path Signal (ridge proxy) on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market series for the beta and idiosyncratic-volatility features and always has weight 0.",
+  "rebalance": "M",
+  "summary": "Each month, refit a ridge regression that maps eleven monthly and daily price-path features of S&P 500 stocks to their next-month return rank, then go long the top decile and short the bottom decile of predicted ranks.",
+  "rationale": "A stock's past price path holds more predictive information than the single 12-1 momentum number: how the return was earned (smoothly or in jumps), recent reversals, distance to the 52-week high, and co-movement with the market. A model that combines many such features can rank stocks better than any single anomaly. The paper finds that the gain comes mainly from the daily resolution of the path.\n\nInvestors under-react to gradual information and over-react to salient short-term moves, and these biases leave different footprints on daily and monthly price paths. A learned combination of path features can pick up both, especially among the smaller firms of a large-cap index, where the paper finds the signal strongest.",
+  "rules": [
+    "Universe: on each month-end decision date, the S&P 500 members of that date with a full 252-session price history up to the decision date. SPY daily closes serve as the market return series and SPY is never traded (weight 0).",
+    "Feature date: a month-end session (last session of a calendar month). Compute eleven features per stock from daily adjusted closes up to and including that session: (1) return over the last 21 sessions; (2) return from session t-63 to t-21; (3) return from t-126 to t-63; (4) return from t-252 to t-126; (5) return over the last 5 sessions; (6) standard deviation of daily returns over the last 21 sessions; (7) standard deviation of daily returns over the last 63 sessions; (8) close divided by the maximum close of the last 252 sessions, minus 1; (9) maximum daily return over the last 21 sessions; (10) OLS beta of daily stock returns on daily SPY returns over the last 60 sessions; (11) standard deviation of the residuals of that regression.",
+    "Feature normalisation: on each feature date, convert each feature to its cross-sectional rank among the stocks with all features available, scaled to the interval [-0.5, 0.5] (rank/(N-1) - 0.5, average ranks for ties).",
+    "Target: for each stock and each feature date, the return from that month-end close to the next month-end close, converted to a cross-sectional rank in [-0.5, 0.5].",
+    "Training: at decision date T, use the 10 most recent month-end feature dates whose next month-end is at or before T (the latest uses the previous month-end's features and the return over the month ending at T). Pool all (stock, month) observations from those 10 cross-sections, using every stock that has complete features and a target at that date. Fit a ridge regression without intercept of target on the 11 normalised features, with penalty lambda = 1.0 times the number of observations, i.e. beta = (X'X + lambda*I)^-1 X'y.",
+    "Prediction: compute the 11 normalised features at T for the current members and score = features times beta.",
+    "Portfolio: rank the current members by score. Hold the top decile (highest 10% by score, rounded down to an integer count) long in equal weights summing to +1.0, and the bottom decile short in equal weights summing to -1.0. Gross exposure is 2.0 and net exposure 0. All other stocks and SPY get weight 0.",
+    "Holdings are kept until the next month-end decision. If fewer than 6 training cross-sections are available (warm-up), return no positions."
+  ],
+  "paper": {
+    "title": "APS: Multi-resolution Neural and Linear Price-path Signals beyond Momentum in Large U.S. Stocks",
+    "authors": [
+      "Sparsh Sumani",
+      "Shreya Jain",
+      "Divya Agrawal",
+      "Paridhi Ramtani"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7692102",
+    "url": "https://doi.org/10.2139/ssrn.7692102",
+    "ssrn_id": "7692102",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2017,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's main signal (APS-MRCR) is a convolutional-recurrent neural network with an uncertainty-aware gate. It cannot be trained in the engine. We use a ridge regression (closest to APS-Linear) that includes a few daily-resolution features as a loose proxy for the daily branches.",
+      "Only 11 hand-chosen price features instead of the paper's 69 engineered features. All volume-based features are dropped because the engine has no volume data.",
+      "The model is retrained each month on a rolling window of only 10 monthly cross-sections, because the engine provides about 500 sessions of history. The paper's training scheme is unknown.",
+      "The paper's 501 large US stocks are proxied by point-in-time S&P 500 members. Training uses the current members' price histories, which adds a mild look-ahead in membership for the training sample.",
+      "Portfolio construction is assumed: equal-weighted top-decile long and bottom-decile short, rebalanced monthly. The paper tests 48 portfolio categories, including value weighting, and combinations with APS-Linear.",
+      "The ridge penalty, feature definitions and decile cutoffs are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "machine learning",
+    "ridge regression",
+    "price path",
+    "cross-sectional",
+    "S&P 500",
+    "long-short"
+  ]
+}
