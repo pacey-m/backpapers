@@ -1,0 +1,85 @@
+{
+  "id": "btc-squeeze-breakout-zeko-2026",
+  "name": "BTC Bollinger-Keltner Squeeze Breakout with ATR Exits",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, built into 4-hour bars from 60-minute Coinbase bars. Long or flat only.",
+  "rebalance": "I",
+  "summary": "Buy Bitcoin when its 4-hour price breaks upward out of a volatility squeeze (Bollinger Bands inside Keltner Channels) and the breakout is still in force on two consecutive daily checks; exit on a 1.5×ATR stop or a 3×ATR target.",
+  "rationale": "Periods when volatility is unusually compressed tend to be followed by expansion. The squeeze idea, popular with retail traders, assumes that the direction of the first break out of a quiet range tends to persist for a while, so buying an upward release and cutting losses quickly should give a payoff with positive skew.\n\nThe author treats the edge with deep scepticism. Under his pre-registered placebo tests the squeeze-only variant had the project's best expectancy, but it did not beat random entries timed to match it. The test here checks whether the rule adds anything out of sample net of crypto trading costs.",
+  "rules": [
+    "Data: 60-minute BTC-USD bars (open, high, low, close). Aggregate them into 4-hour bars on UTC boundaries (00:00-04:00, 04:00-08:00, ..., 20:00-24:00). Bar high = max of highs, low = min of lows, close = last close. Use only completed 4-hour bars.",
+    "Decision times: 04:00, 08:00, 12:00, 16:00, 20:00 and 'close' (24:00 UTC). Each decision uses the 4-hour bar that has just completed.",
+    "Indicators on 4-hour bars: Bollinger Bands = 20-bar simple moving average of close ± 2 × 20-bar standard deviation of close. Keltner Channels = 20-bar exponential moving average of close ± 1.5 × ATR(20). ATR(n) = n-bar simple average of the true range, where true range = max(high − low, |high − previous close|, |low − previous close|). Bandwidth = (upper BB − lower BB) / 20-bar SMA.",
+    "Squeeze: a bar is 'in squeeze' when the upper BB is below the upper Keltner Channel and the lower BB is above the lower Keltner Channel.",
+    "Upward release event: occurs at bar t when (a) bar t is not in squeeze, (b) bars t−3, t−2 and t−1 were all in squeeze, (c) the minimum bandwidth over those squeeze bars ranks at or below the 20th percentile of bandwidth over the last 120 bars (inclusive of bar t−1), and (d) the close of bar t is above the 20-bar SMA.",
+    "Buy state: true at a 4-hour bar when an upward release event happened within the last 6 completed 4-hour bars (24 hours, including the current bar) and the current close is above the 20-bar SMA.",
+    "Entry, evaluated only at the 'close' decision (24:00 UTC) while flat: enter when the buy state is true at today's 24:00 evaluation and was also true at the previous day's 24:00 evaluation (two consecutive daily confirmations). Both confirmations must refer to the same release event, or to release events that occurred after the last exit. On entry, set weight 1.0 (100% of NAV long BTC-USD). Record the entry price and ATR(14) on 4-hour bars at entry.",
+    "Exit, checked at every decision time while long: if the latest 4-hour close ≤ entry price − 1.5 × ATR14_at_entry, exit to weight 0 (stop). If the latest 4-hour close ≥ entry price + 3.0 × ATR14_at_entry, exit to weight 0 (target). Stop and target are fixed at entry and never trailed.",
+    "After an exit, a new entry needs a fresh upward release event that occurs after the exit bar. No short positions. While flat, the capital stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Building the Bar Before the Model: A Pre-Registered Evaluation of a Retail Crypto Strategy",
+    "authors": [
+      "Vincent Zeko"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24807842",
+    "url": "https://doi.org/10.5281/zenodo.24807842",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2019,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not give the 0-100 score formula (tightness percentile, squeeze duration, breakout quality), the Buy threshold of 60 or the Strong Buy tier of 75. Our rule replaces them with an explicit binary squeeze-release definition: at least 3 squeeze bars, bandwidth at or below the 20th percentile of 120 bars, and a close above the 20-bar SMA.",
+      "The social-sentiment dampener (Adanos API, multiplier 0.5-1) is omitted because no such data is available. The macro/VIX/dollar gate is also omitted; the author removed it on 2026-09-01.",
+      "The Strong Buy wider target (1.33 × 3 ATR) and the conviction scaling are dropped; the paper reports that conviction scaling had no detectable effect. The target is always 3 × ATR.",
+      "The two-consecutive-day confirmation is our reading of an ambiguous description: two consecutive 24:00 UTC evaluations.",
+      "Indicator parameters are standard choices, not given in the paper: Bollinger 20/2, Keltner EMA20 ± 1.5 × ATR20, release lookback of 6 bars. The paper does state ATR over 14 four-hour bars and the 120-bar bandwidth percentile.",
+      "Stops and targets are checked on 4-hour closes at decision times, not intrabar against highs and lows.",
+      "Coinbase bars instead of Binance.US bars; costs are the engine's 25 bps per unit traded instead of the paper's 2+2 bps.",
+      "Only BTC is traded; the paper also researched ETH and SOL.",
+      "The paper's own pre-registered tests found no edge versus a random-entry placebo."
+    ],
+    "data_needed": [
+      "60-minute OHLC bars for BTC-USD (Coinbase)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "squeeze",
+    "Bollinger Bands",
+    "Keltner Channels",
+    "breakout",
+    "ATR stop",
+    "bitcoin",
+    "intraday",
+    "long-only"
+  ]
+}
