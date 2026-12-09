@@ -10,7 +10,9 @@ because a job ends after 6 hours). It also runs on a computer or server in its o
 3. processes every new paper (process.is_new: published at most settings.NEW_PAPERS_DAYS
    days before it was found), in batches
    of settings.DAILY_LIMIT; after each batch it commits (never ledger/) and pushes, so the site
-   grows during a long run and an interruption loses at most one batch;
+   grows during a long run and an interruption loses at most one batch; when the push brought
+   new strategies, it starts the daily ledger job on GitHub (start_tracking), so they enter the
+   live ledger within the hour instead of at the next scheduled daily run;
 4. with ``--backlog N``, then up to N older papers, still taking newly found papers first
    (discovery runs again every DISCOVER_EVERY_HOURS during a long run).
 
@@ -21,6 +23,7 @@ is logged to logs/pipeline-<date>.log.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -40,6 +43,7 @@ Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
 PUSH_TRIES = 3
+TRACKING_WORKFLOW = "daily.yml"   # .github/workflows/daily.yml: track.py, the only writer of ledger/
 
 
 class Busy(RuntimeError):
@@ -169,6 +173,32 @@ def push(paths: Paths, log: Log, run_git: Git = git, tries: int = PUSH_TRIES, wa
     return False
 
 
+def unpushed_strategies(paths: Paths, run_git: Git = git) -> bool:
+    """True if the local commits not yet on GitHub add or change anything in strategies/."""
+    p = run_git(paths.root, "diff", "--name-only", "@{u}..HEAD", "--", "strategies")
+    return p.returncode == 0 and bool(p.stdout.strip())
+
+
+def start_tracking(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
+    """Ask GitHub to run the daily ledger job (TRACKING_WORKFLOW) now.
+
+    A strategy starts its live record only when track.py registers it, and GitHub starts
+    scheduled runs hours late or skips them, so the pipeline starts the job itself after it
+    publishes strategies. track.py is idempotent: an extra run appends nothing twice. Only on
+    GitHub Actions with a token (GH_TOKEN, permission ``actions: write``); elsewhere it does
+    nothing. A failure is logged, never fatal.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("GH_TOKEN") or not shutil.which("gh"):
+        return
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    p = run_cmd(["gh", "workflow", "run", TRACKING_WORKFLOW, *(["--repo", repo] if repo else [])],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode == 0:
+        log(f"started {TRACKING_WORKFLOW}, so the new strategies enter the live ledger")
+    else:
+        log(f"could not start {TRACKING_WORKFLOW} (the next scheduled run registers the new strategies): {_tail(p)}")
+
+
 def _stopped(recs: list[dict]) -> bool:
     """True if Claude refused (usage limit, login): stop the whole cycle."""
     return any(r.get("stage") == "llm" for r in recs)
@@ -208,10 +238,12 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
-        max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic) -> int:
+        max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic,
+        track: Callable[[Log], None] = start_tracking) -> int:
     """One cycle (see the module docstring). Returns a process exit code (0 = fine).
 
     ``max_minutes``: start no paper after this many minutes (GitHub Actions jobs end at 6 hours).
+    ``track``: called after a push that brought new strategies (start_tracking).
     """
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
@@ -236,7 +268,9 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
 
     def publish() -> None:
         if do_push:
-            push(paths, log, run_git)
+            new = unpushed_strategies(paths, run_git)
+            if push(paths, log, run_git) and new:
+                track(log)
 
     def look() -> None:
         try:

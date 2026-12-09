@@ -1,12 +1,21 @@
-# Daily live tracking: append ledger rows and rebuild results after the US close.
+# Daily live tracking: append ledger rows, register new strategies, rebuild results.
 # Runs Mon-Fri at 22:30 UTC (17:30 New York in winter, 18:30 in summer); GitHub often starts
-# scheduled runs hours late, which is harmless (a run catches up every missed session).
+# scheduled runs hours late or skips them. Late rows are harmless (a run catches up every
+# missed session), but a strategy's live record starts only when a run registers it, so it
+# also runs:
+# - when the AI pipeline has published new strategies (pipeline/cycle.py starts it), and
+# - when a person pushes strategies or a change to this file (the pipeline's own pushes
+#   trigger nothing: GitHub doesn't start workflows from pushes made with GITHUB_TOKEN).
+# Extra runs are harmless: track.py never appends a session twice.
 # Commits ledger/ and results/; Cloudflare rebuilds the site on push.
 name: daily
 
 on:
   schedule:
     - cron: "30 22 * * 1-5"
+  push:
+    branches: [main]
+    paths: ["strategies/**", ".github/workflows/daily.yml"]
   workflow_dispatch: {}
 
 permissions:
