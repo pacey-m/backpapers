@@ -1,0 +1,104 @@
+{
+  "id": "ah-pairs-zscore-du-2026",
+  "name": "A-H Dual-Listed Pairs Trading (Z-Score Spread Reversion)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: data_coverage fails on the price data, not on the code. All ten Shanghai A-shares (.SS) have no prices on 6 NYSE sessions from 2020-01-31, during mainland China's extended Lunar New Year closure. The engine requires gap-free prices for every universe ticker. strategy.py cannot fill those gaps, and dropping the A-share legs would remove the pairs the rules define.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "601398.SS",
+    "1398.HK",
+    "601939.SS",
+    "0939.HK",
+    "601988.SS",
+    "3988.HK",
+    "601318.SS",
+    "2318.HK",
+    "600036.SS",
+    "3968.HK",
+    "601628.SS",
+    "2628.HK",
+    "601857.SS",
+    "0857.HK",
+    "600028.SS",
+    "0386.HK",
+    "601088.SS",
+    "1088.HK",
+    "600585.SS",
+    "0914.HK"
+  ],
+  "instrument_description": "Ten large Chinese companies listed both in mainland China (A-shares, Shanghai) and in Hong Kong (H-shares): ICBC, China Construction Bank, Bank of China, Ping An Insurance, China Merchants Bank, China Life, PetroChina, Sinopec, China Shenhua and Anhui Conch Cement. Each company forms one pair of its A-share and H-share lines.",
+  "rebalance": "D",
+  "summary": "For each of ten A-H dual-listed Chinese companies, go short the expensive line and long the cheap one when the log price ratio of the A-share to the H-share moves more than two standard deviations from its rolling mean, and close the trade when the ratio returns to its mean.",
+  "rationale": "The A-share and H-share of the same company carry the same claim on its cash flows, but capital controls, different investor bases and trading frictions let their relative price drift. Temporary deviations of the A/H price ratio from its recent norm tend to revert, which a pairs trade can harvest.\n\nThe paper argues that the Stock Connect links (Shanghai from late 2014, Shenzhen from late 2016) made cross-border trading easier and shrank these deviations. Since then, profits should be smaller and arbitrage windows shorter, so this out-of-sample test covers a period in which the paper expects a weaker effect.",
+  "rules": [
+    "Universe: ten pairs, each made of the A-share and H-share of the same company: (601398.SS, 1398.HK), (601939.SS, 0939.HK), (601988.SS, 3988.HK), (601318.SS, 2318.HK), (600036.SS, 3968.HK), (601628.SS, 2628.HK), (601857.SS, 0857.HK), (600028.SS, 0386.HK), (601088.SS, 1088.HK), (600585.SS, 0914.HK).",
+    "Prices are the adjusted daily closes in local currency (CNY for the A-share, HKD for the H-share). They are forward-filled on the engine's session calendar when one market is closed. No currency conversion is applied.",
+    "Every session, for each pair compute the spread s_t = ln(P_A,t) - ln(P_H,t).",
+    "Over the last 120 sessions, ending today and including today, compute the mean m_t and the sample standard deviation sd_t of s. The z-score is z_t = (s_t - m_t) / sd_t. Skip a pair if it has fewer than 120 valid observations or if sd_t is 0.",
+    "Entry, for a pair with no open position: if z_t > 2.0 (the A-share is rich), open the pair short the A-share at weight -0.10 and long the H-share at weight +0.10. If z_t < -2.0 (the A-share is cheap), open it long the A-share at +0.10 and short the H-share at -0.10.",
+    "Exit, for an open pair: close both legs (weights 0) when z_t crosses zero, that is when it reaches 0 or beyond on the opposite side from entry. Also close them when |z_t| > 4.0 in the direction of the trade (stop-loss), or when the position has been open for 60 sessions (maximum trading period).",
+    "After an exit, the pair may re-enter on a later session if the entry condition holds again. A pair is not re-entered on the same session it exits.",
+    "Each pair uses a fixed 10% of NAV per leg, so total gross exposure is at most 2.0 with all ten pairs open. Pairs with no position contribute zero weight, and that capital stays in cash. Weights are not re-sized while a pair is open; they stay at the target ±0.10."
+  ],
+  "paper": {
+    "title": "Stock connect and the decline of cross-market arbitrage: evidence from A–H pairs trading",
+    "authors": [
+      "科南 杜",
+      "Zach Zhizhong Zhou",
+      "Sihan Kang",
+      "Jun Li"
+    ],
+    "year": 2026,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2026.2770799",
+    "url": "https://doi.org/10.1080/13504851.2026.2770799",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Fixed set of ten large A-H pairs listed before 2015, not the paper's full set of dual-listed pairs. The pairs were chosen with today's knowledge, which adds some selection bias.",
+      "Rolling 120-session z-score formation window, entry at |z|>2, exit at the zero crossing, stop at |z|>4 and a 60-session maximum holding period: these are standard pairs-trading choices. The paper optimises formation period, entry threshold and trading period, and reports that the optimal values shrank after Stock Connect.",
+      "The spread uses local-currency prices without converting HKD to CNY, so CNY/HKD exchange-rate moves enter the spread.",
+      "Prices are aligned to the engine's NYSE session calendar with forward-filling, so mainland and Hong Kong holidays create stale prices. Trades execute at the next session's close instead of in the local markets.",
+      "Short-selling of A-shares is assumed to be freely available at the engine's cost. In practice it is restricted and expensive in mainland China.",
+      "Transaction cost raised to 15 bps per unit traded to reflect Hong Kong and mainland stamp duties and wider spreads; borrow costs are not modelled."
+    ],
+    "data_needed": [
+      "Daily adjusted closes from Yahoo Finance for the 20 A-share (.SS) and H-share (.HK) tickers listed in instruments"
+    ],
+    "free_data": true
+  },
+  "cost_bps": 15,
+  "added": "2026-12-09",
+  "tags": [
+    "pairs trading",
+    "A-H premium",
+    "dual listing",
+    "China",
+    "Hong Kong",
+    "Stock Connect",
+    "statistical arbitrage",
+    "mean reversion"
+  ]
+}

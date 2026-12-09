@@ -1,0 +1,85 @@
+{
+  "id": "qleap-vqc-direction-weinberg-2026",
+  "name": "QLEAP: Simulated Shallow Quantum Classifier for Next-Day Direction",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "GLD",
+    "TLT"
+  ],
+  "instrument_description": "Five liquid ETFs (US large caps, Nasdaq-100, US small caps, gold, long Treasuries), each traded long or short as a stand-in for the paper's five CFD-style instruments.",
+  "rebalance": "D",
+  "summary": "For each of five ETFs, a classically simulated 4-qubit variational classifier turns four technical indicators into an up/down call for the next day, and the strategy holds a fixed long or short slice accordingly.",
+  "rationale": "The paper puts forward a shallow quantum classifier as a tool for short-horizon direction forecasts, the kind of signal used to go long or short leveraged instruments. Its own leakage-safe evaluation finds that neither this model nor classical models beat a naive majority-class baseline. Our out-of-sample test therefore checks whether any tradable edge exists, and a null result is the expected outcome.\n\nThe argument for such a model is that short-term momentum and mean-reversion patterns in technical indicators may hold a small, nonlinear amount of information about tomorrow's direction. A compact parameterised circuit can capture that information with few parameters.",
+  "rules": [
+    "Universe: SPY, QQQ, IWM, GLD, TLT. Each ETF is handled independently and gets a fixed slice of 20% of NAV.",
+    "Features at each session t, from adjusted closes P: f1 = 1-day return P_t/P_{t-1} - 1; f2 = 5-day return P_t/P_{t-5} - 1; f3 = 14-session RSI computed with simple averages of up and down close-to-close changes, rescaled as (RSI - 50)/50; f4 = P_t / (20-session simple moving average of P ending at t) - 1.",
+    "Label at session t (training only): y_t = 1 if P_{t+1} > P_t, else 0. Only sessions t whose t+1 is on or before the decision date are used, so the model is never trained on a return it could not yet know.",
+    "Training set: the most recent 500 sessions t that have both complete features and a known label. Standardise each feature with the training-set mean and standard deviation (use std = 1 if the std is 0). Map each standardised value z to an encoding angle x = 2*arctan(z).",
+    "Circuit, simulated exactly as a real 16-dimensional statevector: (1) start in |0000>; (2) apply RY(x_i) to qubit i for i = 0..3; (3) for each of 2 layers, apply RY(theta_{l,i}) to every qubit and then CNOTs 0->1, 1->2, 2->3, 3->0 in that order; (4) compute the expectation of Pauli Z on qubit 0, called E, which lies in [-1, 1]. The model has 8 circuit parameters.",
+    "Output: p_up = sigmoid(a*E + b), where a and b are trainable classical parameters.",
+    "Training: minimise the mean binary cross-entropy over the training set with Adam (learning rate 0.05, beta1 0.9, beta2 0.999, eps 1e-8) for 150 iterations. Circuit-parameter gradients use the exact parameter-shift rule (shift of pi/2); gradients for a and b are analytic. Initialise theta from numpy default_rng(0) normal with scale 0.1, and set a = 1, b = 0.",
+    "Refit each ETF's model on the first decision date of each calendar month (and on the first decision date overall). Between refits, keep that month's parameters and that month's standardisation means and standard deviations.",
+    "Every session: compute today's features for each ETF, standardise them with the stored means and standard deviations, and evaluate p_up. Target weight is +0.20 if p_up > 0.5, otherwise -0.20. Gross exposure is therefore always 100% of NAV, and positions are held until the next session's decision."
+  ],
+  "paper": {
+    "title": "QLEAP: A Shallow Variational Quantum Classifier for Short-Horizon Financial Direction Prediction",
+    "authors": [
+      "Abraham Itzhak Weinberg"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7767678",
+    "url": "https://doi.org/10.2139/ssrn.7767678",
+    "ssrn_id": "7767678",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's five instruments are not named in the abstract; we use SPY, QQQ, IWM, GLD and TLT instead of CFDs.",
+      "The paper's technical indicators are not specified; we use the 1-day return, 5-day return, 14-day RSI and the distance from the 20-day moving average.",
+      "The qubit count, depth and encoding are assumed: 4 qubits, 2 RY layers with CNOT rings, angle encoding through 2*arctan, and readout from Z on qubit 0 plus a classical affine sigmoid head. The paper searched nine qubit/layer configurations.",
+      "The quantum circuit is simulated exactly on a classical statevector, with no shot noise or hardware noise.",
+      "The training window (500 sessions, rolling), the monthly refit, the Adam settings and the single fixed seed are our choices. The paper uses chronological train/test splits and several seeds.",
+      "We trade a fixed long/short 20% slice per instrument without CFD leverage. Ensembles and the classical baselines are not tested."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, GLD, TLT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "quantum machine learning",
+    "variational quantum classifier",
+    "direction prediction",
+    "technical indicators",
+    "machine learning",
+    "null result"
+  ]
+}
