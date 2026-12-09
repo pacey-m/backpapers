@@ -1,0 +1,82 @@
+{
+  "id": "coskewness-ls-sp500-girardi-2026",
+  "name": "Downside Risk (Coskewness) Long-Short in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, traded long and short. SPY is used only as the market return for the coskewness estimate and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose returns load most on market downside (most negative coskewness) and short those with the most positive coskewness, to harvest the premium for bearing downside risk.",
+  "rationale": "Investors who dislike crashes (prudent investors, whose marginal utility is convex) pay up for assets that hold value when market volatility spikes and the market falls. Stocks that do badly exactly in those states have negative coskewness with the market, so they should earn a premium. The paper ties this coskewness premium, the negative variance risk premium in options and the implied-volatility smirk to a single priced downside factor.\n\nIf that downside factor is priced, a portfolio long negative-coskewness stocks and short positive-coskewness stocks should earn a positive average return as compensation for the crash exposure it carries.",
+  "rules": [
+    "Universe: on each month-end decision date, the stocks that are S&P 500 members on that date and have a complete adjusted-close history over the last 253 sessions (252 daily returns). SPY's adjusted closes give the market return. SPY is a signal only and its weight is always 0.",
+    "For each stock, compute 252 daily simple returns r_i and the matching SPY returns r_m over the same sessions.",
+    "Regress r_i on a constant and r_m by OLS. Keep the residuals e_i. Compute the demeaned market return d_m = r_m - mean(r_m).",
+    "Standardized coskewness: coskew_i = mean(e_i * d_m^2) / ( sqrt(mean(e_i^2)) * mean(d_m^2) ).",
+    "Rank the eligible stocks by coskew_i. The long leg is the bottom quintile (most negative coskewness) and the short leg is the top quintile (most positive coskewness).",
+    "Weights: the long leg is equally weighted to a total of +100% of NAV and the short leg equally weighted to a total of -100% of NAV, for gross exposure of 2. All other stocks get weight 0.",
+    "Hold until the next month-end and recompute. Stocks that leave the index are dropped at the next rebalance."
+  ],
+  "paper": {
+    "title": "Downside Risk Premia",
+    "authors": [
+      "Fabio Girardi",
+      "Paul Georg Schneider"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7753958",
+    "url": "https://doi.org/10.2139/ssrn.7753958",
+    "ssrn_id": "7753958",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an asset-pricing model (minimum-divergence economy with skew-normal payoffs) tested on equity portfolios and options. We trade only the coskewness premium it explains, as a long-short sort of individual stocks.",
+      "Coskewness follows the Harvey-Siddique (2000) standardized definition, estimated on 252 daily returns instead of the 60 monthly returns usual in that literature, because the engine has limited history.",
+      "The universe is point-in-time S&P 500 members rather than the paper's U.S. equity portfolios, and SPY is the market proxy.",
+      "Quintile sort, equal weights, 100% long / 100% short and monthly rebalancing are standard choices we assumed.",
+      "The variance-risk-premium and implied-skew parts of the paper need options data and are not tested.",
+      "Cash earns no interest and short positions get no rebate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "coskewness",
+    "downside risk",
+    "prudence",
+    "cross-sectional",
+    "long-short",
+    "S&P 500"
+  ]
+}

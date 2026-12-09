@@ -1,0 +1,85 @@
+{
+  "id": "pure-play-fmb-mve-schreindorfer-2026",
+  "name": "Mean-Variance Combination of Fama-MacBeth Pure-Play Portfolios (Price Characteristics)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short. SPY is used only to estimate market beta and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, build one zero-cost portfolio per stock characteristic from a cross-sectional regression, so that each portfolio isolates a single characteristic, then hold the mean-variance optimal mix of these pure plays estimated from their recent returns.",
+  "rationale": "A cross-sectional (Fama-MacBeth) regression of returns on several characteristics at once produces slopes that are returns on portfolios. Each portfolio has unit exposure to one characteristic and zero exposure to the others. These 'pure plays' separate overlapping effects such as momentum and volatility, so their premia can be combined without double counting.\n\nThe paper argues that compressing such factors into a few principal components throws away valuable low-variance combinations of the pure plays. Most of the attainable Sharpe ratio sits in those combinations. Keeping every pure play and weighting them by an estimated tangency rule is therefore a strong benchmark, which the paper reports beats compressed latent-factor models out of sample.",
+  "rules": [
+    "Universe: on each month-end decision date, the current S&P 500 members whose closes have no missing values over the last 253 sessions. SPY is used only as the market series for beta and always has weight 0.",
+    "Characteristics, computed for each stock at a given month-end s from daily closes up to s: (1) momentum = close 21 sessions ago / close 252 sessions ago - 1; (2) short-term reversal = close at s / close 21 sessions ago - 1; (3) volatility = standard deviation of the last 63 daily returns; (4) market beta = OLS slope of the last 252 daily stock returns on SPY daily returns; (5) 52-week-high ratio = close at s / maximum close over the last 252 sessions; (6) MAX = largest daily return over the last 21 sessions.",
+    "Standardisation: at each month-end s, replace each characteristic by its cross-sectional rank (average rank for ties) divided by the number of stocks, then subtract the cross-sectional mean, so values lie in about [-0.5, 0.5].",
+    "Pure-play portfolios: build the matrix X(s) with a column of ones followed by the 6 standardised characteristics (one row per eligible stock). Compute P(s) = (X'X)^-1 X'. Rows 2 to 7 of P(s) are the stock weights of the 6 pure-play portfolios. Each is dollar-neutral, has unit exposure to its own characteristic and zero exposure to the other five.",
+    "Pure-play return history: for each of the most recent 12 completed month-ends s before the decision date (each needing 253 sessions of history), take the pure-play weights P(s). Keep them fixed (no drift) and apply them to the stocks' simple daily returns from the session after s through the next month-end. This gives daily returns for the 6 pure plays. Only stocks with complete closes over both the characteristic window and the holding window are used for that month-end.",
+    "If fewer than 6 such past months are available, hold no positions (all weights 0).",
+    "Tangency weights: from the stacked daily pure-play returns, compute the mean vector mu and the sample covariance S. Shrink the covariance to Sigma = 0.5*S + 0.5*diag(S). Set the factor weights to b = Sigma^-1 mu.",
+    "Scaling: compute the ex-ante daily volatility sigma = sqrt(b' Sigma b). Multiply b by c = (0.10 / sqrt(252)) / sigma, which targets 10% annualised volatility.",
+    "Stock weights on the decision date: compute today's pure-play weights P(t) from today's characteristics. Each stock's target weight is the sum over the 6 pure plays of c*b_k times that stock's weight in pure play k. The portfolio is dollar-neutral long-short; stocks outside the eligible set get weight 0.",
+    "If the sum of absolute stock weights exceeds 2, scale all weights down proportionally so that it equals 2. Remaining capital stays in cash earning nothing. Rebalance at every month-end."
+  ],
+  "paper": {
+    "title": "The Cost of Compression: A Benchmark for Latent Factor Models",
+    "authors": [
+      "David Schreindorfer"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7697602",
+    "url": "https://doi.org/10.2139/ssrn.7697602",
+    "ssrn_id": "7697602",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 26 characteristics, most of them presumably accounting-based (value, profitability, investment, etc.). We use only 6 price-based characteristics (momentum, short-term reversal, volatility, beta, 52-week-high ratio, MAX), because fundamentals are not available.",
+      "S&P 500 members instead of the broad US stock universe; no size characteristic because market capitalisation is not available.",
+      "Equal-weighted cross-sectional OLS with rank-standardised characteristics is assumed; the paper's weighting and standardisation are unknown.",
+      "Tangency weights are estimated from only about 12 months of daily pure-play returns, because the history window is limited to about 500 sessions. The paper likely uses a much longer expanding window of monthly returns, so mean estimates here are far noisier.",
+      "Covariance shrinkage (50% toward the diagonal) and a 10% annual volatility target with a gross-exposure cap of 2 are our choices; the paper's mean-variance portfolio is unconstrained.",
+      "Past pure-play returns are computed using today's members' price histories, which may omit stocks that left the index during the estimation window."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY (beta estimation only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "Fama-MacBeth",
+    "pure-play portfolios",
+    "characteristics",
+    "mean-variance",
+    "tangency portfolio",
+    "long-short",
+    "factor zoo"
+  ]
+}

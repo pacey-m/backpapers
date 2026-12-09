@@ -1,0 +1,90 @@
+{
+  "id": "candle-acceleration-30m-khoong-2026",
+  "name": "Candle Acceleration: Volume-Weighted Candle Impulse on 30-Minute Bars",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AAPL",
+    "AMZN",
+    "META",
+    "NFLX",
+    "NVDA",
+    "TSLA"
+  ],
+  "instrument_description": "Six large US technology and consumer stocks from the paper's ticker list, each traded independently on its own 1/6 slice of capital using 30-minute regular-hours bars.",
+  "rebalance": "I",
+  "summary": "On 30-minute bars, hold a stock while the previous bar's volume-times-body impulse is positive and at least as large as the absolute impulse of the bar before it, and the latest bar closed up; go flat on any bar that fails these conditions.",
+  "rationale": "A bullish candle body printed on heavy volume is a crude proxy for buying pressure. If that pressure is stronger than on the bar before, and price is still rising, the short-horizon move may continue for a little while, much as order-flow imbalance predicts short-term price changes in microstructure studies.\n\nThe author borrows the word 'acceleration' from mechanics only as a label. The feature is a dimensionless ratio of consecutive volume-weighted candle bodies. The rule is long-only and exits on the first bar that does not confirm, so exposure is short-lived. The paper presents this mainly as a way to limit drawdowns, not as a proven source of return.",
+  "rules": [
+    "Universe: AAPL, AMZN, META, NFLX, NVDA, TSLA. Each stock has its own fixed slice of 1/6 of NAV and is traded independently; an inactive slice is held in cash (no interest).",
+    "Data: 30-minute bars of regular US hours (09:30-16:00 ET), each with open O, high, low, close C and volume V. The bar series is continuous across days: the bar before the first bar of a day is the previous session's last bar (15:30-16:00).",
+    "Decision times: at the end of every 30-minute bar, i.e. 10:00, 10:30, 11:00, ..., 15:30 and 'close' (16:00). Orders fill one minute later; a decision at the close fills at the next session's open.",
+    "At each decision time, t is the bar that just completed. Define the impulse Q = V * (C - O) for each bar.",
+    "Feature: a_t = Q_{t-1} / |Q_{t-2}|. This uses the two bars before the bar that just completed. If |Q_{t-2}| = 0, or any of the needed bars is missing, the feature is undefined.",
+    "Up-close condition: U_t = 1 if C_t > C_{t-1} (close of the bar just completed above the close of the previous bar), else 0.",
+    "If the feature is undefined: return no change (keep the current state of that stock).",
+    "If the feature is defined and a_t >= K with K = 1.0 (which implies a_t > 0) and U_t = 1: target weight for that stock = 1/6 (enter, or stay long if already long).",
+    "If the feature is defined and any of these conditions fails: target weight for that stock = 0 (exit, or stay flat).",
+    "Stop-loss: while long, if the latest bar close is at or below 90% of the position's entry price, set the weight to 0, overriding the signal at that decision.",
+    "No shorting and no leverage: gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
+    "authors": [
+      "Wei Hao Khoong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Uses the paper's fixed baseline settings (K = 1, full position, 10% stop-loss) instead of re-tuning K, position size, stop-loss and retuning cadence by walk-forward TPE search that maximises total return.",
+      "Uses one 30-minute interval, chosen by us from the paper's tested 15-minute, 30-minute, 1-hour and 4-hour intervals.",
+      "The six stocks are combined in one equal-weight portfolio (1/6 of NAV each) instead of separate single-ticker accounts that each start with their own capital.",
+      "The leveraged ETFs NVDL and TSLL from the paper's universe are dropped.",
+      "Bars come from the engine's 1-minute regular-hours data aggregated to 30 minutes, not from Alpaca's IEX feed; volume therefore differs from IEX-only volume.",
+      "The backtest covers 2018 onward, not the paper's November 2025 to October 2026 sample.",
+      "Costs are charged at the engine's default rate; the paper's reported runs used zero fees and slippage.",
+      "Fills are one minute after the bar close, not exactly at the next bar's open.",
+      "The stop-loss is checked only at bar-end decision times on the close, as in the paper's close-based check."
+    ],
+    "data_needed": [
+      "30-minute intraday OHLCV bars (regular hours) for AAPL, AMZN, META, NFLX, NVDA, TSLA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "intraday",
+    "candle",
+    "volume",
+    "physics-inspired",
+    "short-term momentum",
+    "single stocks"
+  ]
+}
