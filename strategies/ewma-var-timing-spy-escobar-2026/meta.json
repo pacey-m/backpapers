@@ -1,0 +1,77 @@
+{
+  "id": "ewma-var-timing-spy-escobar-2026",
+  "name": "Variance-Forecast Timing of an Equity Index versus Cash",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "S&P 500 ETF (SPY) against uninvested cash.",
+  "rebalance": "W",
+  "summary": "Hold SPY with a weekly-reset weight inversely proportional to an exponentially weighted forecast of its daily variance, so that exposure equals 1 at average variance, capped at 2, with the rest in cash.",
+  "rationale": "If the equity premium does not rise one-for-one with variance, the myopic mean-variance share (expected excess return divided by risk aversion times variance) falls when variance is high. Cutting exposure in turbulent periods and adding it in calm ones then raises the Sharpe ratio and investor welfare. The review argues that such a simple conditional rule captures most of the gain from the fully dynamic optimum. Its value comes from the variance information, not from hedging changes in future investment opportunities.\n\nIf instead the premium is proportional to variance, as in a Heston-Nandi model, the optimal share is constant. In that case timing adds little. The out-of-sample test therefore asks which of the two cases holds after 2018.",
+  "rules": [
+    "Compute SPY daily simple returns from adjusted closes.",
+    "Variance forecast: a RiskMetrics exponentially weighted moving average of squared daily returns with decay 0.94. Start it at the mean squared return of the first 60 returns in the available window, then update it recursively through the decision date: v_t = 0.94 * v_{t-1} + 0.06 * r_t^2.",
+    "Reference variance: the mean of the EWMA variance series over the trailing 504 sessions up to the decision date, or over all available sessions if fewer.",
+    "At the last session of each week, set the SPY weight to min(2.0, reference variance / current EWMA variance forecast).",
+    "The weight is never negative. Any remaining capital is held as uninvested cash, which earns nothing.",
+    "The weight is held unchanged until the next weekly rebalance."
+  ],
+  "paper": {
+    "title": "When Does Stochastic Volatility Matter for Portfolio Choice? Volatility Information, Risk Premia, and the Value of Simple Policies",
+    "authors": [
+      "Marcos Escobar‐Anel"
+    ],
+    "year": 2026,
+    "journal": "Investment",
+    "volume": "1(1)",
+    "pages": null,
+    "doi": "10.3390/investment1010004",
+    "url": "https://doi.org/10.3390/investment1010004",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a narrative review of model calibrations (Heston-Nandi with CRRA utility, and Moreira-Muir's recursive-utility model), not an empirical backtest. We test the generic rule of setting the equity share proportional to the inverse of the variance forecast.",
+      "We assume a constant expected excess return, so the myopic share mu/(gamma*sigma^2) reduces to a scale constant divided by the variance forecast. The paper's richer rule, which also uses expected-return information, is not specified in the abstract.",
+      "The variance forecast is a RiskMetrics EWMA with decay 0.94, used in place of a Heston-Nandi GARCH model estimated at each date.",
+      "The scale is set so that exposure is 1 at the trailing 504-session average variance, rather than by a calibrated risk aversion.",
+      "The weight is capped at 2x and rebalanced weekly; both choices are our assumptions.",
+      "SPY stands in for the equity index. Cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "volatility timing",
+    "volatility-managed portfolio",
+    "EWMA",
+    "market timing",
+    "mean-variance"
+  ]
+}

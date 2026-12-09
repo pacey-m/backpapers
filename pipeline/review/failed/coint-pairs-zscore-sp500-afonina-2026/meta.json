@@ -1,0 +1,87 @@
+{
+  "id": "coint-pairs-zscore-sp500-afonina-2026",
+  "name": "Cointegrated Stock Pairs with Z-Score Entry, Exit and Stop-Loss",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Strategies may keep no state, so the frozen alpha, beta, mu and sd of each pair must be re-estimated on every call from the 500-session formation window. That window has to stay visible for the whole 126-session trading period, which needs 500 + 125 = 625 rows, but SP500 prices start on 2016-01-04 and cap `lookback` at 502. Rule 2's 500-session formation window and 126-session trading period canno",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "rebalance": "D",
+  "summary": "Every six months, pick four disjoint S&P 500 stock pairs whose log prices are cointegrated with a short half-life, then trade each pair's spread when its z-score leaves a band, with a close-based stop-loss.",
+  "rationale": "Some stocks share the same economic drivers, such as the same industry, inputs or customers, so their prices are tied together over the long run. A temporary gap between them tends to close as arbitrageurs and fundamentals pull the prices back together. Betting on that convergence earns a return that is largely market-neutral.\n\nTesting many pairs makes it likely that some look cointegrated by chance. Strict filters help: a significant Engle-Granger test, a short half-life of deviations, and a stop-loss that exits when the relation appears to have broken. A hedge ratio held fixed over the trading period avoids the noise of re-estimating it every day.",
+  "rules": [
+    "Universe: the S&P 500 members on each formation date that have a complete daily price history over the previous 500 sessions. Work with log adjusted closes.",
+    "Formation dates: the first decision date that has 500 sessions of history, then every 126 sessions after that. Each formation date closes all open pair positions and starts a new 126-session trading period.",
+    "Pre-screen: over the 500-session formation window, normalise each stock's price to 1 on the first day. For every pair, compute the sum of squared differences between the two normalised series. Keep the 200 pairs with the smallest distance as candidates.",
+    "Engle-Granger step for each candidate (A, B), A being the stock with the lower ticker alphabetically: regress log(A) on a constant and log(B) over the window by OLS. This gives the intercept alpha and the hedge ratio beta. Require beta > 0. The spread is s = log(A) - alpha - beta*log(B).",
+    "Unit-root test: run a Dickey-Fuller regression with no lags, Δs_t = c + b*s_{t-1} + e. The pair passes if the t-statistic of b is below -3.34 (approximate 5% Engle-Granger critical value for two series).",
+    "Half-life filter: half-life = -ln(2)/b. The pair passes only if b < 0 and the half-life is between 2 and 60 sessions.",
+    "Selection: rank the passing pairs by Dickey-Fuller t-statistic, most negative first. Greedily take pairs that share no stock with an already chosen pair, until 4 pairs are chosen. If fewer pairs pass, trade only those; if none pass, hold cash until the next formation date.",
+    "Frozen parameters: for each selected pair, alpha and beta stay fixed for the whole trading period (static hedge ratio). So do the spread mean mu and standard deviation sd, both measured over the formation window.",
+    "Daily signal: z = (s_today - mu) / sd, with s_today computed from today's closes.",
+    "Entry: a flat pair whose z rises above +2 goes short the spread (short A, long B). A flat pair whose z falls below -2 goes long the spread (long A, short B).",
+    "Exit: close a position when |z| falls below 0.5.",
+    "Stop-loss: close a position when |z| rises above 3.5. After a stop, the pair may not re-enter until |z| has first come back below 2.",
+    "Sizing: each pair's slot has gross exposure 0.5 of NAV. Leg A gets weight ±0.5/(1+beta) and leg B gets the opposite sign with weight 0.5*beta/(1+beta). With four pairs the total gross exposure is at most 2.",
+    "Forced exit: if either stock of a pair leaves the index or has no price, close that pair and do not trade it again for the rest of the trading period.",
+    "Between signals: on days with no entry, exit, stop or formation event, leave positions unchanged (no rebalancing back to target weights). Capital outside open pairs is held in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Developing a Statistical Arbitrage Trading Strategy Based On Cointegrated Stock Pairs",
+    "authors": [
+      "Vera Afonina",
+      "Zakhar Pilshchikov"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7756859",
+    "url": "https://doi.org/10.2139/ssrn.7756859",
+    "ssrn_id": "7756859",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2023,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 point-in-time members instead of 22 liquid Moscow Exchange issuers (231 pairs).",
+      "Pairs are pre-screened by normalised-price distance instead of an economic rationale, because no sector or industry data is available.",
+      "The Johansen test is omitted. Selection uses the Engle-Granger Dickey-Fuller test (no lags, critical value -3.34) and a half-life filter only.",
+      "The paper uses a single two-year formation window (2023-2024) followed by one long trading period. We repeat the procedure with a rolling 500-session formation window and new pairs every 126 sessions.",
+      "Entry, exit and stop thresholds (2, 0.5, 3.5 standard deviations) and pair sizing (0.5 NAV gross per pair, beta-weighted legs) are assumed.",
+      "Costs are the engine's 5 bps per unit traded. There are no explicit short-borrow fees or slippage, which the paper does include."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "Engle-Granger",
+    "mean reversion",
+    "z-score"
+  ]
+}
