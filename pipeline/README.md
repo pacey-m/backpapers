@@ -105,7 +105,7 @@ discover (no AI) ──► queue/candidates.jsonl ──► fetch open full text
                 fail at code or gate ──► pipeline/review/failed/<id>/ (status "failed" + status_reason), kept for review
 ```
 
-The next `track.py` run (daily CI) registers each new strategy in `ledger/registry.json` and starts its live record. The pipeline never writes `ledger/`.
+The next `track.py` run (daily CI) registers each new strategy in `ledger/registry.json` and starts its live record. The pipeline never writes `ledger/`, but on GitHub Actions it starts the daily job (`daily.yml`) right after a push that brought new strategies, so they don't wait for the next scheduled daily run (`cycle.start_tracking`).
 
 ## Files
 

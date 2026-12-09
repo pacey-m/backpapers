@@ -12,10 +12,11 @@ from pipeline.store import Paths, append_jsonl
 class FakeGit:
     """Records git calls; ``fail`` = {subcommand: how many times it fails first}."""
 
-    def __init__(self, fail: dict[str, int] | None = None, ahead: str = "1"):
+    def __init__(self, fail: dict[str, int] | None = None, ahead: str = "1", new: str = ""):
         self.calls: list[tuple[str, ...]] = []
         self.fail = dict(fail or {})
         self.ahead = ahead
+        self.new = new                      # `git diff --name-only @{u}..HEAD -- strategies`
 
     def __call__(self, root, *args):
         self.calls.append(args)
@@ -23,7 +24,7 @@ class FakeGit:
         if self.fail.get(args[0], 0) > 0:
             self.fail[args[0]] -= 1
             code = 1
-        out = self.ahead if args[0] == "rev-list" else ""
+        out = {"rev-list": self.ahead, "diff": self.new}.get(args[0], "")
         return subprocess.CompletedProcess(["git", *args], code, out, "boom" if code else "")
 
     def count(self, sub: str) -> int:
@@ -70,6 +71,7 @@ def paths(tmp_path, monkeypatch):
 
 def run(paths, batch, git=None, **kw):
     found = []
+    kw.setdefault("track", lambda log: None)
     code = cycle.run(paths, batch=batch, run_git=git or FakeGit(), find=lambda p: found.append(1),
                      log=lambda m: None, **kw)
     return code, found
@@ -83,6 +85,37 @@ def test_cycle_takes_every_new_paper_in_batches_and_pushes_each(paths):
     assert batch.old == 50                                         # the backlog is untouched by default
     assert git.calls[0][0] == "status" and git.calls[1][:2] == ("pull", "--rebase")   # tidy, then update
     assert git.count("push") == 4                                  # after each batch, and once at the end
+
+
+def test_cycle_starts_the_ledger_job_after_pushing_new_strategies(paths, monkeypatch):
+    monkeypatch.setattr(cycle.time, "sleep", lambda s: None)
+    started = []
+    run(paths, FakeBatch(new=4), FakeGit(new="strategies/x-2026/meta.json"), track=started.append)
+    assert len(started) == 3                                       # after each batch's push, and the final one
+    started.clear()
+    run(paths, FakeBatch(new=4), FakeGit(new=""), track=started.append)
+    assert started == []                                           # nothing published: no extra ledger run
+    run(paths, FakeBatch(new=4), FakeGit(new="strategies/x-2026/meta.json", fail={"push": 99}),
+        track=started.append)
+    assert started == []                                           # not on GitHub yet: nothing to register
+
+
+def test_start_tracking_runs_only_on_github_actions(monkeypatch):
+    calls, logs = [], []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    cycle.start_tracking(logs.append, fake)
+    assert calls == []                                             # on a computer: nothing
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/backpapers")
+    monkeypatch.setattr(cycle.shutil, "which", lambda name: "/usr/bin/gh")
+    cycle.start_tracking(logs.append, fake)
+    assert calls == [["gh", "workflow", "run", "daily.yml", "--repo", "owner/backpapers"]]
 
 
 def test_cycle_does_the_backlog_after_the_new_papers(paths):

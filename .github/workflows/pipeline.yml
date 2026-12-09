@@ -5,8 +5,9 @@
 # usage limit; the next run carries on. Only one run at a time (concurrency below).
 # A run fails (and GitHub emails the owner) only when something needs a person: e.g. Claude
 # refusing every call for a reason other than the usage limit, i.e. an expired login.
-# Commits strategies/, results/, site/fixtures/ and pipeline/queue|review/ (never ledger/);
-# the next daily.yml run registers new strategies for live tracking.
+# Commits strategies/, results/, site/fixtures/ and pipeline/queue|review/ (never ledger/).
+# After a push that brought new strategies it starts daily.yml (GH_TOKEN below), which registers
+# them for live tracking; waiting for daily.yml's own schedule could cost days of live record.
 #
 # Runs here because the repo is public (unlimited Actions minutes; owner's decision, 2026-12-06).
 # Don't also run the pipeline on a computer or server (pipeline/local_setup.ps1, server_setup.sh):
@@ -35,6 +36,7 @@ on:
 
 permissions:
   contents: write
+  actions: write      # start daily.yml after publishing (pipeline/cycle.py: start_tracking)
 
 concurrency:
   group: pipeline
@@ -122,5 +124,7 @@ jobs:
           BACKLOG: ${{ inputs.backlog || vars.BACKLOG_PER_RUN || '100' }}
           LIMIT: ${{ inputs.limit }}
           BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
+          # Lets the cycle start daily.yml (`gh workflow run`); kept from generated code too.
+          GH_TOKEN: ${{ github.token }}
         run: |
           python -m pipeline cycle --max-minutes 280 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"}
