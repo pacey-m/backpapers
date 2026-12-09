@@ -1,0 +1,88 @@
+{
+  "id": "comovement-mom-overlay-ge-2026",
+  "name": "Volatility-Scaled Momentum with a Style Co-Movement Overlay",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "IWD",
+    "IWF",
+    "IWN",
+    "IWO",
+    "IJJ",
+    "IJK"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded in a long-short momentum portfolio. Six size and value/growth style ETFs serve as signals only: Russell 1000 value and growth, Russell 2000 value and growth, and S&P MidCap 400 value and growth.",
+  "rebalance": "M",
+  "summary": "Long past winners and short past losers among S&P 500 stocks, scaled to a volatility target, and shrink the position when the average correlation among size/value style portfolios is high relative to its recent history.",
+  "rationale": "Momentum earns high average returns but occasionally crashes, typically when markets move as one block and then rebound sharply. Scaling momentum by its recent volatility is the standard protection against these crashes.\n\nThe paper asks whether co-movement adds information beyond volatility. Here co-movement is the average correlation among portfolios sorted on size and book-to-market. When it is high, returns are driven by one common factor, and the paper finds that next-month momentum returns tend to be somewhat lower. The effect has a stable sign across regions, but it was not statistically significant in the paper's confirmation tests.",
+  "rules": [
+    "Decide on the last session of each month; trades fill at the next session's close.",
+    "Momentum signal: for each S&P 500 member on the decision date, compute the return from the close 252 sessions ago to the close 21 sessions ago (12-1 month momentum). Skip stocks without a full 252-session price history.",
+    "Raw portfolio: go long the top decile of stocks by this return in equal weights summing to +0.5. Go short the bottom decile in equal weights summing to -0.5.",
+    "Volatility scaling: hold the raw weights fixed and compute the portfolio's daily returns over the last 126 sessions. Annualise their standard deviation with sqrt(252). The volatility scale is 0.12 divided by this volatility.",
+    "Co-movement measure: from daily returns of IWD, IWF, IWN, IWO, IJJ and IJK over the last 63 sessions, compute the 6x6 correlation matrix and average its 15 off-diagonal pairwise correlations. Compute this measure on the current month-end and on each of the previous 12 month-ends, each with its own 63-session window ending on that date.",
+    "Standardise: z = (current measure - mean of the previous 12 month-end measures) / standard deviation of those 12 measures. If the standard deviation is zero, set z = 0.",
+    "Overlay factor = clip(1 - 0.25 * z, 0.5, 1.5).",
+    "Final weights = raw weights x volatility scale x overlay factor. If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "The style ETFs always have weight 0. Capital not used by the long-short book stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Co-Movement and Momentum Crashes: Three Pre-Registered Discovery-Confirmation Tests across 24 Equity Markets",
+    "authors": [
+      "Zongyuan GE"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7739258",
+    "url": "https://doi.org/10.2139/ssrn.7739258",
+    "ssrn_id": "7739258",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Momentum is built from S&P 500 members (12-1 month return, top and bottom decile, equal weight, monthly) instead of the paper's market-wide momentum factor portfolios.",
+      "The paper measures co-movement as average correlation among size and book-to-market portfolios. We approximate those portfolios with six style ETFs (large/mid/small cap value and growth), using daily returns over 63 sessions.",
+      "The absorption-ratio test on five factors across 24 countries and the Kuramoto industry-synchronization test are not implemented; only the US version of the average-correlation measure is used.",
+      "The co-movement z-score uses only 12 months of history because the price window is limited.",
+      "The overlay's functional form (linear in z, clipped to [0.5, 1.5]) and the 12% volatility target are our choices; the paper's exact overlay is not stated in the abstract.",
+      "Volatility scaling uses the current portfolio's past 126-session volatility, not the realised volatility of the momentum factor's own past returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of IWD, IWF, IWN, IWO, IJJ, IJK"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "momentum crashes",
+    "volatility scaling",
+    "average correlation",
+    "co-movement",
+    "overlay",
+    "long-short"
+  ]
+}
