@@ -1,0 +1,90 @@
+{
+  "id": "self-momentum-adjusted-mv-han-2026",
+  "name": "Self-Momentum-Adjusted Rolling Mean-Variance on Sector ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "The nine original Select Sector SPDR ETFs, used as a proxy for the industry-portfolio datasets common in the portfolio-choice literature.",
+  "rebalance": "M",
+  "summary": "Hold a rolling-window plug-in mean-variance portfolio of nine US sector ETFs, scaled down by how much the rule's own re-estimation inflates its long-run variance (self-momentum).",
+  "rationale": "A mean-variance rule re-estimated on a rolling window feeds each new return shock into the next estimates and so into the next weights. Its returns are therefore positively autocorrelated even when asset returns are independent, so its true multi-period risk is larger than its one-period volatility suggests. The paper calls this self-momentum and says it can quadruple long-run variance.\n\nA horizon-consistent rule should size positions on the long-run variance rather than the short-run one. Our proxy measures the variance inflation of the plug-in portfolio's recent pseudo-returns and cuts exposure in proportion, so the rule de-levers when its own estimates are feeding back on themselves. The paper itself reports that such rules beat their single-period counterparts but do not reliably beat equal weighting.",
+  "rules": [
+    "Rebalance on the last session of each month. Use daily simple returns of the nine ETFs computed from adjusted closes.",
+    "Plug-in weights at a month-end t: take the last 252 daily returns up to and including t. Set mu = mean daily return x 252 (vector) and S = sample covariance x 252.",
+    "Shrink the covariance: S_shrunk = 0.5 * S + 0.5 * diag(S).",
+    "Compute raw weights w_raw(t) = inverse(S_shrunk) * mu / 5, where 5 is the risk aversion. Weights may be negative.",
+    "If the sum of absolute values of w_raw(t) exceeds 1.5, scale w_raw(t) proportionally so that it equals 1.5.",
+    "Self-momentum estimate, step 1: for each of the previous 18 month-ends m (m before t, each with at least 252 return observations up to m), compute w_raw(m) the same way, using only data up to m.",
+    "Step 2: form the pseudo-return of each such month as the sum of w_raw(m) x each ETF's simple return from the close of month-end m to the close of the next month-end. This gives 18 monthly pseudo-returns ending at t.",
+    "Step 3: let v0 be the sample variance of the 18 pseudo-returns and g1, g2, g3 their autocovariances at lags 1 to 3.",
+    "Step 4: the long-run variance is LRV = v0 + 2 * (0.75 * g1 + 0.5 * g2 + 0.25 * g3), using Newey-West Bartlett weights with 3 lags.",
+    "Step 5: the variance ratio is VR = LRV / v0, clipped to the range [1, 4]. Set VR = 1 if v0 is zero or fewer than 12 pseudo-returns are available.",
+    "Final weights = w_raw(t) / VR. The remaining capital is uninvested cash, which earns nothing.",
+    "Skip any decision date with fewer than 252 daily returns available and hold cash."
+  ],
+  "paper": {
+    "title": "Self-Momentum: Portfolio Choice under Rolling Estimation",
+    "authors": [
+      "Chulwoo Han"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7736040",
+    "url": "https://doi.org/10.2139/ssrn.7736040",
+    "ssrn_id": "7736040",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's horizon-consistent rules are derived from closed-form autocovariances. Here they are approximated by dividing the plug-in weights by an empirical Newey-West variance ratio of the rule's own recent pseudo-returns.",
+      "Uses nine US sector ETFs instead of the paper's nine (unspecified) datasets.",
+      "Uses a 252-day estimation window, risk aversion 5, 50% diagonal covariance shrinkage, a 1.5 gross cap, an 18-month dependence window with 3 lags, and a variance-ratio clip at [1, 4]; all are our own choices.",
+      "Uninvested cash earns no interest, whereas the paper likely uses excess returns over a risk-free rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "mean-variance",
+    "rolling estimation",
+    "estimation risk",
+    "self-momentum",
+    "long-run variance",
+    "sector ETFs"
+  ]
+}

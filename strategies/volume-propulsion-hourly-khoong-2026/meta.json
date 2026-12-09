@@ -1,0 +1,94 @@
+{
+  "id": "volume-propulsion-hourly-khoong-2026",
+  "name": "Beta-Adjusted Volume Propulsion on Hourly Bars",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AAPL",
+    "AMZN",
+    "META",
+    "NFLX",
+    "NVDA",
+    "TSLA",
+    "SPY"
+  ],
+  "instrument_description": "Six large US tech and growth stocks from the paper's ticker set, each traded long-only in its own equal 1/6 slice. SPY is used only as the market benchmark in the signal and is never traded.",
+  "rebalance": "I",
+  "summary": "On hourly bars, buy a stock when its recent volume-weighted candle thrust, net of beta-scaled SPY drift, is strongly positive on an up bar, and exit when the net thrust fades, on a down bar, after 60 bars or on a 10% stop.",
+  "rationale": "Candles that close near their high on unusually heavy volume are a rough sign of persistent buying pressure. When this pressure builds over several bars, price may keep drifting up for a while, much like short-horizon order-flow imbalance predicts the next price moves.\n\nSubtracting the stock's beta times the market's own recent normalised drift aims to keep only stock-specific pressure rather than a broad market rally. Requiring an up bar to enter, and leaving on the first down bar, keeps the rule long only while the move is still confirmed. The physics vocabulary ('propulsion', 'current') is a mnemonic only; the paper's evidence is exploratory and was measured gross of costs.",
+  "rules": [
+    "Data: 60-minute OHLCV bars, regular hours only, for each stock and for SPY. Bars are anchored at 09:30 (09:30-10:30, 10:30-11:30, ..., 14:30-15:30, then a final half-hour bar 15:30-16:00), so there are 7 bars per session. All lookbacks count bars continuously across sessions. Stock and SPY bars are aligned by timestamp.",
+    "Decision times: after each bar completes, i.e. at 10:30, 11:30, 12:30, 13:30, 14:30, 15:30 and 'close'. Orders fill one minute later; a decision at 'close' fills at the next session's open.",
+    "Parameters, fixed at the paper's baseline: N = 20 bars, g_in = 0.75, g_out = 0, maximum hold = 60 bars, stop-loss = 10%.",
+    "For each bar t, compute the log return r_t = ln(C_t / C_{t-1}) for the stock and for SPY. The bar is an up bar (U_t = 1) if C_t > C_{t-1}.",
+    "Candle location: b_t = clip((C_t - O_t) / (H_t - L_t), -1, 1). It is undefined if H_t = L_t.",
+    "Relative volume: v_t = V_t / median(V_{t-20}, ..., V_{t-1}), the median over the 20 previous bars. It is undefined if that median is 0.",
+    "Thrust: q_t = b_t * ln(1 + min(v_t, 5)).",
+    "Standardised thrust: F_t = mean(q_{t-19..t}) / sample std(q_{t-19..t}), over the last 20 bars including t. It is undefined if any q in the window is undefined or the std is 0.",
+    "Prior beta: beta_t = cov(r_stock, r_SPY) / var(r_SPY), using sample moments of the paired returns over bars t-60..t-1 (current bar excluded). At least 40 valid pairs are required. The result is clipped to [-2, 3].",
+    "Normalised SPY drift: W_t = sum(r_SPY over t-19..t) / (sample std(r_SPY over t-20..t-1) * sqrt(20)).",
+    "Net propulsion: G_t = F_t - beta_t * W_t. If any input is undefined, G_t is undefined and no entry is made on that bar; an existing position still follows the exit rules below that can be evaluated.",
+    "Entry (stock flat): go long with weight 1/6 of NAV if G_t >= 0.75, F_t > 0 and U_t = 1.",
+    "Exit (stock long): set the weight to 0 if any of these holds: G_t <= 0 (when defined); U_t = 0 (the bar closed flat or down); the position has been held for 60 bars or more since the entry fill; or the latest bar close is at or below 0.90 times the entry price.",
+    "Otherwise leave the position unchanged. Each stock is handled independently. Slices of flat stocks stay in uninvested cash (no interest). SPY's weight is always 0. Gross exposure never exceeds 1."
+  ],
+  "paper": {
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
+    "authors": [
+      "Wei Hao Khoong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Fixed baseline parameters (N=20, g_in=0.75, g_out=0, max hold 60 bars, full position size, 10% stop). The paper instead retunes the signal parameters, position fraction and stop-loss at every walk-forward fold to maximise total return.",
+      "Hourly bars only; the paper also tests 15-minute, 30-minute and 4-hour intervals.",
+      "Six stocks in one portfolio with equal 1/6 slices. The paper runs each ticker separately with its own full capital.",
+      "The leveraged ETFs NVDL and TSLL are dropped (too young or leveraged); the other six tickers from the paper are kept.",
+      "Fills occur one minute after the bar closes rather than at the next bar's open; a decision at the close fills at the next session's open.",
+      "The stop-loss is checked only at bar closes, at the decision times.",
+      "Engine costs are applied (5 bps per unit traded); the paper's reported runs used zero fees and slippage.",
+      "Hourly bars are anchored at 09:30 with a final 30-minute bar; the paper's aggregation convention for Alpaca IEX bars is not stated.",
+      "Yahoo/engine minute data instead of the Alpaca IEX feed."
+    ],
+    "data_needed": [
+      "1-minute OHLCV bars (aggregated to 60 minutes) for AAPL, AMZN, META, NFLX, NVDA, TSLA and SPY, from 2016"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "intraday",
+    "volume",
+    "candle",
+    "beta-adjusted",
+    "physics-inspired",
+    "long-only"
+  ]
+}
