@@ -1,0 +1,91 @@
+{
+  "id": "lvl-brcr-rejection-fade-qqq-syed-2026",
+  "name": "Key Daily Level Sweep-and-Reject Fade on QQQ (15-minute)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "Invesco QQQ (Nasdaq-100 ETF) as a proxy for the NAS100 CFD, traded intraday on 15-minute regular-hours bars and flat at the close.",
+  "rebalance": "I",
+  "summary": "Fade a 15-minute bar that pokes through a key daily level (prior 1-3 day highs and lows, today's open, weekly gap edges) but closes back on its original side. The stop sits beyond the sweep extreme and targets are the next key levels, with every position closed by the end of the day.",
+  "rationale": "Obvious reference prices such as yesterday's high or low attract resting stop orders and breakout entries. When price runs through such a level and buyers or sellers fail to follow through, the move may be a liquidity sweep: stops are triggered and then absorbed. Price then tends to snap back toward the opposite side of the range.\n\nTrading against these failed breaks gives a clearly defined risk point, the sweep extreme. The opposing key levels act as natural targets, which offers an asymmetric payoff if failed breaks reverse often enough. The paper reports that rejection trades did worse than breakout trades on NAS100. This entry tests whether the fade carries any return of its own out of sample.",
+  "rules": [
+    "Bars: QQQ 15-minute regular-hours bars (09:30-16:00 ET). The strategy decides at the close of each 15-minute bar, from 09:45 to 15:45, and at close-1 (15:59). Orders fill one minute after the decision.",
+    "Key levels for the current day, computed from regular-hours daily bars of QQQ.",
+    "Daily levels: the high and low of each of the previous three sessions (PDH, PDL, D2H, D2L, D3H, D3L) and today's opening price (the 09:30 open).",
+    "Weekly gap levels: last week's final-session close and this week's first-session open. These two levels apply on every day of the current week.",
+    "This gives nine levels. Duplicate levels are merged when they lie within 0.01% of each other.",
+    "Bearish rejection signal: at a bar close, some level L satisfies bar open < L, bar high > L and bar close < L. In words, the bar swept above L from below and closed back below it.",
+    "Bullish rejection signal: the mirror case, with bar open > L, bar low < L and bar close > L.",
+    "The opening level counts only for bars after the first bar of the day.",
+    "Entry: if flat and exactly one direction is signalled (by any level), enter at the decision. Short QQQ at weight -1.0 on a bearish signal; long QQQ at weight +1.0 on a bullish signal. If both directions are signalled on the same bar, do nothing.",
+    "No new entries are made at the 15:45 decision. At most one position is open at a time; after an exit, a new signal on a later bar may open a new trade.",
+    "Stop: for a short, the high of the signal bar; for a long, the low of the signal bar. At each subsequent 15-minute decision, if the just-completed bar's close is at or beyond the stop, close the whole remaining position.",
+    "Targets for a short: TP1, TP2 and TP3 are the first three distinct key levels strictly below the entry price, nearest first.",
+    "Targets for a long: TP1, TP2 and TP3 are the first three distinct key levels strictly above the entry price, nearest first.",
+    "Scaling out: the position is split into three equal thirds. At each decision, if the completed bar's close has reached TPk, close one third (reduce |weight| by 1/3) for each target reached that has not yet been taken.",
+    "Missing targets: if fewer than three levels exist in the trade's direction, the thirds without a target stay open until the stop or the end of the day.",
+    "Break-even: after TP1 is taken, the stop for the remaining position moves to the entry price, still checked on 15-minute closes.",
+    "End of day: at close-1 (15:59), close any open position. No position is ever held overnight. Capital not in a position sits in cash earning nothing."
+  ],
+  "paper": {
+    "title": "Lvl BRCR: Breakout, Retest, Continuation and Rejection at Key Daily Levels - An Original Intraday Strategy and Indicator: Definition and Multi-Timeframe Evaluation on NAS100",
+    "authors": [
+      "Abdul Rasheed Syed"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24500635",
+    "url": "https://doi.org/10.5281/zenodo.24500635",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "QQQ ETF in regular trading hours instead of the NAS100 CFD, which trades almost around the clock. Levels and trades use regular-hours data only, so the paper's evening and overnight trades are absent.",
+      "The abstract cites ten key levels; we use nine (three prior days' highs and lows, today's open, and two weekly gap edges) because the tenth is not identifiable.",
+      "Stops, targets and break-even are checked only on 15-minute bar closes, not intrabar, and fills come one minute after the bar close.",
+      "The rejection definition (bar opens on one side, wicks through the level and closes back) is our formalisation of the paper's 'sweep and close back'.",
+      "Position sizing at 100% of NAV per trade with three equal take-profit thirds is assumed; the paper measures results in R multiples.",
+      "Only the rejection setup is traded here; breakouts, retests and continuations are excluded."
+    ],
+    "data_needed": [
+      "QQQ 15-minute regular-hours OHLC bars",
+      "QQQ daily regular-hours open, high, low, close (derived from intraday bars)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "intraday",
+    "liquidity sweep",
+    "failed breakout",
+    "support resistance",
+    "key levels",
+    "QQQ",
+    "mean reversion"
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "cosmosalpha-graph-lgbm-wang-2026",
+  "name": "CosmosAlpha: LLM Graph-Searched Factor Pool with LightGBM Top-50 Stock Selection",
+  "status": "not_replicable",
+  "status_reason": "The signal is a LightGBM forecast built on factors that an LLM search loop generates from open, high, low, VWAP, volume and turnover data of Chinese A-shares. Only adjusted closes are available, and the engine cannot run an LLM search or train a gradient-boosting model on years of outside history.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "Point-in-time constituents of the CSI 300 (and CSI 500) Chinese A-share indices.",
+  "rebalance": "D",
+  "summary": "An LLM proposes formulaic stock factors and a multi-relational graph search refines them; a LightGBM model then combines the resulting pool into a daily return forecast that drives a top-50 long-only stock portfolio.",
+  "rationale": "Short-horizon price-volume patterns carry weak but real information about next-day returns across stocks. Examples are where the close sits relative to VWAP and the day's range, or abnormal turnover. Any single pattern is noisy, so the authors search a large space of formulas. The LLM writes candidate factors, and a graph links factors by lineage, shared sub-expressions and exposure correlation. This graph steers the search toward factors that are strong, fertile and non-redundant.\n\nCombining a diverse pool of such factors in a nonlinear model is meant to give a more reliable forecast than any one factor. The authors argue that broader, less redundant exploration yields a pool that generalises better out of sample.",
+  "rules": [
+    "Universe: point-in-time CSI 300 members (CSI 500 in a second experiment); stocks must have been listed for at least one year and be tradable.",
+    "Factor mining: starting from 2 LLM-written seed factors, each round selects up to 4 parent factors by Pareto fronts and crowding distance. The selection uses graph-propagated (gamma = 0.75) scores for quality (absolute mean RankIC, RankIC standard deviation, top-20% return), fertility and diversity.",
+    "For each selected parent, the LLM proposes up to 2 mutated formulas in a fixed operator language over open, high, low, close, volume, VWAP, turnover, free-float turnover and returns, with windows of 5, 10 or 20 days. Valid unique children are evaluated on the training period (April 2010 to May 2019) and added to the graph; this continues until about 150 factors exist.",
+    "Each factor is preprocessed cross-sectionally each day: MAD winsorisation at 5, neutralisation to industry, log market cap, 20-day return, turnover and volatility, then z-scoring.",
+    "A LightGBM regression (Qlib Alpha158 hyperparameters) is fitted on the training period to predict the cross-sectionally ranked next-day return, with early stopping on June 2019 to December 2020.",
+    "Portfolio (Qlib TopK-Drop): each day hold the 50 stocks with the highest predicted scores at 95% invested. Replace at most 5 holdings per day by selling the lowest-scored holdings and buying the highest-scored non-holdings. Trade at the next day's open, respecting the plus or minus 9.5% price limits and 100-share lots."
+  ],
+  "paper": {
+    "title": "CosmosAlpha: Multi-Relational Graph Search with Pareto-Guided Exploration for LLM-Driven Alpha Mining",
+    "authors": [
+      "Zhan-He Wang",
+      "Zi-Yang Lang",
+      "Yi-Yang Li",
+      "Qing-Yu Lan",
+      "Yun-Song Piao"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.04555",
+    "ssrn_id": null,
+    "arxiv_id": "2611.04555",
+    "first_public": "2026-11",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily open, high, low, close, VWAP, volume, turnover and free-float turnover for CSI 300/CSI 500 stocks with point-in-time membership",
+      "Industry classification and market capitalisation for neutralisation",
+      "Access to an LLM to run the factor search",
+      "Training history from 2010 for the LightGBM model"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "LLM alpha mining",
+    "formulaic alphas",
+    "LightGBM",
+    "China A-shares",
+    "CSI 300",
+    "machine learning"
+  ]
+}
