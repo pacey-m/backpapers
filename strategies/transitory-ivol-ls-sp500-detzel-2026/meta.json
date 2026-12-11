@@ -1,0 +1,84 @@
+{
+  "id": "transitory-ivol-ls-sp500-detzel-2026",
+  "name": "Transitory Idiosyncratic Volatility Long-Short (S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked and traded. SPY is used only as the market factor for the residual regressions (weight always 0).",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose idiosyncratic volatility is furthest below its forecast level and short those whose idiosyncratic volatility is furthest above it.",
+  "rationale": "Realized idiosyncratic volatility mixes a persistent part (expected IVOL) with a temporary spike that is expected to fade. The paper finds that these parts are different effects. The transitory spike predicts lower returns in every mispricing group, is short-lived and is closely tied to short-term reversal. It is concentrated in upside volatility above the expected level, which suggests that a burst of unusual gains is followed by a partial give-back.\n\nA stock whose volatility is well above its forecast has usually just had an attention-grabbing move. Buyers pay up for it, and the move partly reverses over the next month. Shorting such stocks and buying those with unusually calm recent trading captures that reversal-like premium.",
+  "rules": [
+    "Universe: the S&P 500 members on each month-end decision date with at least 294 sessions of non-missing adjusted closes in the window. SPY is used as the market return and is never traded (weight 0).",
+    "Daily simple returns are computed from adjusted closes for each stock and for SPY.",
+    "Monthly blocks: split the most recent 294 sessions into 14 consecutive blocks of 21 sessions. The last block ends on the decision date. Number the blocks m = 1 (oldest) to 14 (most recent).",
+    "IVOL of a stock in block m: run an OLS regression of the stock's 21 daily returns on a constant and SPY's daily returns in that block. IVOL is the standard deviation of the 21 residuals, using ddof = 2. Compute it for each block 1 to 14.",
+    "Long-run IVOL: define L_m as the mean of the stock's IVOL over the 12 blocks m-11 to m.",
+    "Forecast model, estimated on past data only: across all eligible stocks, run a cross-sectional OLS of IVOL in block 14 on a constant, IVOL in block 13 and L_13 (the mean of blocks 2 to 13). Call the coefficients a, b and c.",
+    "Expected IVOL (the forecast of next month's IVOL): E = a + b × IVOL_14 + c × L_14, where L_14 is the mean of blocks 3 to 14.",
+    "Transitory IVOL: T = IVOL_14 − E.",
+    "Rank the eligible stocks on T. Go long the bottom quintile (lowest T) with equal weights summing to +0.5 of NAV. Go short the top quintile (highest T) with equal weights summing to −0.5 of NAV. All other stocks get weight 0. Gross exposure is 1 and there is no cash investment beyond this.",
+    "Rebalance on the last session of each month and hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Two Idiosyncratic Volatility Puzzles",
+    "authors": [
+      "Andrew L. Detzel"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7731819",
+    "url": "https://doi.org/10.2139/ssrn.7731819",
+    "ssrn_id": "7731819",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1963,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "IVOL is the residual volatility from a one-factor market model on SPY over 21-session blocks, not the paper's factor model (likely Fama-French three-factor).",
+      "The expected-IVOL forecast is our own cross-sectional OLS on last month's IVOL and 12-month average IVOL, re-estimated each month on past data. The paper's forecasting model is unknown.",
+      "Portfolios are quintile sorts with equal weights and 0.5 of NAV per side; the paper's portfolio construction is unknown.",
+      "Universe is point-in-time S&P 500 members instead of all CRSP stocks; small caps, where IVOL effects are strongest, are excluded.",
+      "The paper finds the transitory component is largely short-term reversal; we do not control for reversal, so this strategy will overlap with a one-month reversal factor.",
+      "The paper's split into upside and downside volatility is not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "idiosyncratic volatility",
+    "IVOL puzzle",
+    "short-term reversal",
+    "long-short",
+    "cross-sectional",
+    "S&P 500"
+  ]
+}
