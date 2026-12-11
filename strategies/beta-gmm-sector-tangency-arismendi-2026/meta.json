@@ -1,0 +1,97 @@
+{
+  "id": "beta-gmm-sector-tangency-arismendi-2026",
+  "name": "Beta-GMM Risk-Premium Tangency Portfolio on Sector ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF",
+    "SHY"
+  ],
+  "instrument_description": "Nine Select Sector SPDR ETFs are the traded test assets. SPY, IWM, IWD, IWF and SHY are used only to build the market, size and value factor proxies and the excess-return benchmark; they always have weight 0.",
+  "rebalance": "M",
+  "summary": "Each month, estimate the betas of nine sector ETFs on three ETF-based factors and the factor risk premia from a cross-sectional (Beta-representation) fit. Then hold the mean-variance tangency portfolio implied by those expected returns and a factor-model covariance.",
+  "rationale": "A linear factor model says expected excess returns equal exposures (betas) times factor risk premia. The paper argues that estimating the model in its Beta form with GMM gives more precise risk-premium estimates than the equivalent SDF form, because the higher moments of the factors affect identification differently in the two forms.\n\nMore precise risk premia mean less noisy expected-return inputs to a mean-variance optimiser. According to the authors, this produced higher out-of-sample Sharpe ratios for Beta-based portfolios than for SDF-based ones, even though the SDF form prices assets more accurately.",
+  "rules": [
+    "On the last session of each month, take the last 504 sessions of adjusted closes for all 14 tickers and compute daily simple returns (503 returns).",
+    "Excess returns: subtract the SHY daily return from each sector ETF's daily return. Factors: MKT = SPY return minus SHY return; SMB = IWM return minus SPY return; HML = IWD return minus IWF return.",
+    "First pass (time series): for each sector ETF, run an OLS regression of its daily excess return on a constant and the three factors over the window. Keep the three slope coefficients (betas) and the residual variance.",
+    "Second pass (Beta-GMM with identity weighting, equivalent to a cross-sectional OLS): regress the nine sector ETFs' mean daily excess returns over the window on their three betas without an intercept. The three coefficients are the estimated factor risk premia lambda.",
+    "Expected daily excess return of each sector ETF: mu_i = beta_i · lambda.",
+    "Covariance: Sigma = B Sigma_f B' + diag(residual variances), where B is the 9x3 beta matrix and Sigma_f is the sample covariance of the three factors over the window.",
+    "Raw tangency weights: w = inverse(Sigma) · mu. Scale w so that the sum of absolute weights equals 1. Long and short positions are allowed.",
+    "If the sum of absolute raw weights is zero or not finite, hold no positions (all cash). Uninvested capital earns nothing.",
+    "SPY, IWM, IWD, IWF and SHY always get weight 0. Weights are held until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "The Efficiency vs. Pricing Accuracy Tradeoff in GMM Estimation of Multifactor Linear Asset Pricing Models",
+    "authors": [
+      "Juan Arismendi-Zambrano",
+      "Massimo Guidolin",
+      "Martin Lozano"
+    ],
+    "year": 2026,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2026.2743244",
+    "url": "https://doi.org/10.1080/07350015.2026.2743244",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Nine sector ETFs are used as test assets instead of the paper's (unknown) test portfolios.",
+      "ETF-based proxies replace the paper's factors: SPY minus SHY for the market, IWM minus SPY for size, IWD minus IWF for value.",
+      "SHY daily returns stand in for the risk-free rate.",
+      "Beta-GMM is implemented as first-stage GMM with identity weighting, i.e. a two-pass time-series plus cross-sectional OLS without intercept. No second-stage optimal weighting matrix is used.",
+      "Rolling 504-session daily estimation window and monthly rebalancing are assumed.",
+      "Factor-model covariance, unconstrained long-short tangency weights and scaling to gross exposure 1 are assumed choices.",
+      "The SDF-GMM comparison strategy is not implemented; only the Beta-based strategy that the abstract reports as better."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, SPY, IWM, IWD, IWF, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "GMM",
+    "factor model",
+    "risk premia",
+    "mean-variance",
+    "sector ETFs",
+    "two-pass regression"
+  ]
+}

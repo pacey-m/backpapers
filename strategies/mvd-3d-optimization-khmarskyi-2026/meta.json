@@ -1,0 +1,81 @@
+{
+  "id": "mvd-3d-optimization-khmarskyi-2026",
+  "name": "3D Mean-Variance-Disagreement Optimization on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, long-only, optimised each month.",
+  "rebalance": "M",
+  "summary": "Each month, hold a long-only S&P 500 portfolio that maximises a composite price-anomaly score minus a variance penalty minus a penalty on how much the anomalies disagree about each stock.",
+  "rationale": "Anomaly signals often point in different directions for the same stock. When a stock looks attractive on some signals and unattractive on others, the composite forecast is less reliable. Treating that dispersion as a separate source of uncertainty, and penalising it next to return variance, should tilt the portfolio toward stocks whose expected-return signal the anomalies broadly agree on.\n\nThe paper reports that adding this third dimension to the mean-variance objective improves risk-adjusted performance over both classical mean-variance and equal weights. It also argues that disagreement carries information that total and idiosyncratic volatility do not.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members on that date. Keep only stocks with a valid adjusted close on every one of the last 253 sessions (no missing values in that window).",
+    "Compute an equal-weighted market return series as the cross-sectional mean of the eligible stocks' daily simple returns over the last 252 sessions.",
+    "Compute six price-based anomaly characteristics per stock, where t is the decision date. (1) Momentum: close at t-21 divided by close at t-252, minus 1. Higher is better. (2) 52-week high: close at t divided by the maximum close over the last 252 sessions. Higher is better. (3) Short-term reversal: close at t divided by close at t-21, minus 1. Lower is better. (4) Idiosyncratic volatility: standard deviation of the residuals from an OLS regression (with intercept) of the stock's last 63 daily returns on the market return. Lower is better. (5) MAX: the largest daily return over the last 21 sessions. Lower is better. (6) Beta: OLS slope of the stock's last 252 daily returns on the market return. Lower is better.",
+    "Turn each characteristic into a directional signal in [-1, 1]. Rank the eligible stocks cross-sectionally by percentile, using average ranks for ties: pct = (rank - 0.5) / N. Set s = 2*pct - 1, oriented so that +1 is the most favourable value (for the 'lower is better' anomalies, rank the negated characteristic).",
+    "Group the anomalies into three themes with equal theme weight 1/3, split equally within each theme. Momentum theme: momentum and 52-week high, 1/6 each. Reversal theme: short-term reversal, 1/3. Low-risk theme: idiosyncratic volatility, MAX and beta, 1/9 each. These are the weights w_k, which sum to 1.",
+    "Expected-return score: mu_i = sum_k w_k * s_ik. Disagreement covariance matrix: D_ij = sum_k w_k * (s_ik - mu_i) * (s_jk - mu_j). Its diagonal is each stock's squared theme-weighted signal dispersion.",
+    "Return covariance matrix: take the sample covariance S of the last 252 daily simple returns and shrink it halfway toward its diagonal: Sigma = 0.5*S + 0.5*diag(S).",
+    "Normalise the penalties: Sigma_n = Sigma / mean(diag(Sigma)) and D_n = D / mean(diag(D)).",
+    "Objective: maximise f(w) = w'mu - 1.0 * w'Sigma_n w - 1.0 * w'D_n w, subject to w_i >= 0, sum w_i = 1 and w_i <= 0.05.",
+    "Solve with projected gradient ascent. Start from equal weights. Run 500 iterations with gradient g = mu - 2*Sigma_n w - 2*D_n w and step size eta = 0.5 / (2*(largest eigenvalue of Sigma_n + D_n)). After each step, project onto the capped simplex {0 <= w_i <= 0.05, sum = 1}.",
+    "Set the resulting weights as target portfolio weights, fully invested with no cash and no shorts. All other stocks get weight 0. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "3D Portfolio Optimization: Jointly Optimizing Return, Risk, and Disagreement",
+    "authors": [
+      "Valentyn Khmarskyi"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7687901",
+    "url": "https://doi.org/10.2139/ssrn.7687901",
+    "ssrn_id": "7687901",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1980,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a broad set of anomaly characteristics, many of them accounting-based. We use only six price-based anomalies (momentum, 52-week high, short-term reversal, idiosyncratic volatility, MAX, beta) grouped into three themes.",
+      "Theme definitions, theme weights, the rank-based signal construction and the outer-product form of the disagreement covariance matrix are our assumptions.",
+      "Risk-aversion and disagreement-aversion coefficients (1.0 each, after trace normalisation), the 5% per-stock cap, the 50% shrinkage of the covariance matrix and the projected-gradient solver are our choices.",
+      "Universe is the point-in-time S&P 500 rather than the paper's broad US stock universe.",
+      "Long-only, fully invested; no risk-free rate earned on cash."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "portfolio optimization",
+    "anomaly disagreement",
+    "mean-variance",
+    "composite anomaly score",
+    "S&P 500"
+  ]
+}
