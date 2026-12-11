@@ -1,0 +1,84 @@
+{
+  "id": "false-breakout-fade-dormant-krol-2026",
+  "name": "Fading Failed 20-Day Breakouts of Dormant Extremes (SPY, GLD, USO)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "GLD",
+    "USO"
+  ],
+  "instrument_description": "Three liquid US-listed ETFs traded independently: S&P 500 (SPY), gold (GLD) and WTI crude oil futures (USO).",
+  "rebalance": "D",
+  "summary": "When an ETF closes above its prior 20-day closing high and then falls back below it the next day, go short (mirror rule for lows), but only if the broken extreme was at least 10 sessions old; exit at a stop beyond the breakout or at a 2R target.",
+  "rationale": "Breakouts to new short-term extremes often fail. Stop orders and late trend followers push price briefly through a well-watched level, and when the move does not hold, the trapped traders unwind and price snaps back into the range. Fading the failed break is a classic short-term reversal setup.\n\nThe paper's dormant-level filter keeps only failed breaks of extremes that had stood untouched for a while. The idea is that a long-standing level attracts more resting orders, so its failure produces a cleaner reversal. In the paper the filter reduced the losses of the plain fade in both test periods, but the strategy still lost money after costs.",
+  "rules": [
+    "Each ETF (SPY, GLD, USO) is traded independently on adjusted daily closes, and decisions are made every session.",
+    "Reference level: on session t-1 (the breakout day), let H be the maximum close over the 20 sessions t-21..t-2 and L the minimum close over the same 20 sessions. Also record the session at which H (or L) was set.",
+    "Short signal at the close of session t: close(t-1) > H (a new 20-day closing high), close(t) < H (the breakout failed and closed back below the old high), and the session that set H is at least 10 sessions before t-1 (dormant level). Stop level S = close(t-1), the breakout extreme.",
+    "Long signal at the close of session t: close(t-1) < L, close(t) > L, and the session that set L is at least 10 sessions before t-1. Stop level S = close(t-1).",
+    "A new signal is taken only if the ETF has no open position. Ignore signals where the risk distance |close(t) - S| is zero.",
+    "Position size: risk 1% of NAV per trade. The weight is 0.01 / (|close(t) - S| / close(t)), capped at 0.5 of NAV per ETF, signed negative for shorts and positive for longs. Unused capital stays in cash earning nothing.",
+    "R is the distance |S - signal close|. The profit target is the signal close minus 2R for shorts, or plus 2R for longs.",
+    "Exits are checked on each session's close for an open position: close the position (weight 0) if the close is beyond the stop (above S for shorts, below S for longs), if the close reaches or passes the 2R target, or after 20 sessions in the trade. Otherwise return no change.",
+    "Gross exposure is at most 1.5 (three ETFs at a 0.5 cap each)."
+  ],
+  "paper": {
+    "title": "Steretic Logic as a Risk Filter for Trend-Following Trading Systems: Gains over Classical Rules and Limits of the Theory",
+    "authors": [
+      "Oleksandr Krol"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24969583",
+    "url": "https://doi.org/10.5281/zenodo.24969583",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The breakout and its failure use daily closes only. The paper fades a new 20-day high that fails to hold at the close, which uses intraday highs and lows; here a two-day close pattern (a close beyond the prior 20-day closing extreme, then a close back inside it) stands in for that.",
+      "Stop and target are checked on closes only; the paper's stop sits beyond the intraday extreme and may be hit intraday.",
+      "The stop is placed at the breakout-day close, our choice since the paper only says the stop is beyond the extreme.",
+      "We added a 20-session maximum holding time and a 0.5-of-NAV cap per position; neither is in the paper.",
+      "ETFs SPY, GLD and USO replace the S&P 500 index, gold futures GC=F and WTI futures CL=F. BTC and ETH from the paper's five-instrument set are dropped because a universe cannot mix crypto with ETFs.",
+      "The engine's 5 bps per unit traded replaces the paper's 0.11% per side, and the paper's 8% financing charge on longs is not applied.",
+      "The 'extreme at least 10 days old' test is measured from the breakout day to the session that set the prior closing extreme, our interpretation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, GLD, USO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "false breakout",
+    "failed breakout",
+    "mean reversion",
+    "dormant level",
+    "stop and target",
+    "Steretic Logic"
+  ]
+}
