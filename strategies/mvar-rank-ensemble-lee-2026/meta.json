@@ -1,0 +1,89 @@
+{
+  "id": "mvar-rank-ensemble-lee-2026",
+  "name": "Multi-View Asset Rotation: Rank-Combined Forecasts, Top 4 of 11 ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "IEF",
+    "LQD",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "Eleven liquid cross-asset ETFs (assumed): US large caps, Nasdaq-100, US small caps, developed ex-US equities, emerging-market equities, US REITs, long and intermediate Treasuries, investment-grade corporates, gold and broad commodities.",
+  "rebalance": "M",
+  "summary": "Each month, rank eleven cross-asset ETFs with three different return-forecasting models, average the ranks, and hold the four best-ranked ETFs in equal weight.",
+  "rationale": "Every forecasting model of asset returns is noisy and wrong in its own way. Different models (a pooled machine-learning regression, a per-asset time-series model, a trend extrapolation) make partly independent errors. Averaging their relative rankings, rather than their predicted return levels, removes differences in forecast scale and outliers and keeps only the ordering they agree on. This should give a steadier selection than any single model.\n\nThe forecasts mostly draw on persistence in asset-class returns (time-series and cross-sectional momentum across asset classes), which is attributed to slow diffusion of information, trend-chasing flows and time-varying risk premia. Concentrating in the top four of eleven assets is a return-seeking rotation, not a hedge.",
+  "rules": [
+    "Universe: SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, LQD, GLD, DBC. Rebalance at the last session of each month using all available price history in the window (up to about 700 sessions).",
+    "Month-end prices: take the adjusted close of the last session of each calendar month in the window, including the current decision date as the latest month-end. Monthly returns are log returns between consecutive month-end closes.",
+    "View 1 (pooled ridge regression, the machine-learning stand-in): for every asset and every past month-end t, build five features: log returns over the last 1, 3, 6 and 12 months ending at t, and the standard deviation of daily log returns over the 63 sessions ending at t. The target is the asset's log return over the following month (t to t+1), minus that month's cross-sectional mean target across the 11 assets. Use as training rows every (asset, month) pair where all features and the target exist. Z-score each feature using the mean and standard deviation of the pooled training rows. Fit ridge regression with penalty 10 and an unpenalised intercept. Compute the features at the current month-end, z-score them with the training statistics, and predict. If there are fewer than 12 training months, skip this view.",
+    "View 2 (per-asset AR(1), the time-series-model stand-in): for each asset, regress its monthly log return on its previous month's log return (OLS with intercept), using all consecutive monthly return pairs in the window. The forecast is intercept + slope × the latest monthly return. If an asset has fewer than 12 pairs, skip this view for all assets.",
+    "View 3 (trend extrapolation): for each asset, regress the log adjusted close on a time index (0, 1, 2, ...) over the last 252 sessions. The forecast is the OLS slope.",
+    "Within each available view, rank the 11 assets by forecast: rank 11 for the highest forecast, 1 for the lowest; tied forecasts get the average rank. Combined score = average of the asset's ranks across the available views.",
+    "Select the 4 assets with the highest combined score. Break remaining ties by the higher 12-month log return. Give each selected asset a weight of 0.25 and every other asset 0. The portfolio is always fully invested, long-only, and holds no cash.",
+    "Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Multi-View Asset Rotation (MVAR): Combining Forecasts for Cross-Asset Allocation",
+    "authors": [
+      "Sungkyu Lee"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7770281",
+    "url": "https://doi.org/10.2139/ssrn.7770281",
+    "ssrn_id": "7770281",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's eleven ETFs are not named in the abstract; we assume a standard cross-asset set (SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, LQD, GLD, DBC).",
+      "The paper's pretrained time-series foundation models and its specific machine-learning models cannot run in the engine. They are replaced by three simple models fitted only on the price window: a pooled ridge regression on momentum and volatility features, a per-asset AR(1) on monthly returns, and a 252-session log-price trend slope.",
+      "Training history is limited to about 700 sessions (roughly 20 usable training months for the ridge model), likely shorter than the paper's.",
+      "The paper's exact rank-combination method is unknown; we use the simple average of ranks across the available views.",
+      "The engine charges 5 bps per unit traded; the paper reports results at 10 and 25 bps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, LQD, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "forecast combination",
+    "rank averaging",
+    "asset rotation",
+    "machine learning",
+    "cross-asset momentum",
+    "ETF"
+  ]
+}

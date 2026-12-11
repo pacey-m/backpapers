@@ -1,0 +1,81 @@
+{
+  "id": "gamlss-ma-gap-reversal-ozimek-2026",
+  "name": "Short-vs-Long Mean Return Gap Reversal Entry on SPY (GAMLSS proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^GSPC"
+  ],
+  "instrument_description": "SPY is the only traded instrument (long or flat). The S&P 500 index (^GSPC) is used only to compute the signal.",
+  "rebalance": "D",
+  "summary": "Buy SPY for five sessions whenever the S&P 500's average daily log return over the last 5 days is unusually low relative to its 20-day average; otherwise stay in cash.",
+  "rationale": "The paper models the S&P 500's 5-day forward return with a distributional regression (GAMLSS, Johnson SU family). The regressor is the gap between the 5-day and the 20-day trailing mean of daily log returns. On about 29 years of training data, the expected forward return falls as the gap rises, a short-term reversal: a recent burst of strength predicts weaker returns, and a recent slump predicts a rebound. The model's probability that the next 5-day return beats round-trip costs is therefore highest after short-term weakness.\n\nThe strategy enters a 5-day long position when that probability is above its typical (median) level and otherwise sits in cash. The paper's fitted probability falls with the gap over almost all observed values. The test therefore keeps the reversal logic but replaces the fitted model with a direct comparison of the gap with its trailing median.",
+  "rules": [
+    "Signal series: daily log returns of ^GSPC, r_t = ln(P_t / P_{t-1}), from adjusted closes.",
+    "On each session t compute the gap D_t = (mean of the last 5 daily log returns, including r_t) minus (mean of the last 20 daily log returns, including r_t).",
+    "Threshold: the median of D over the trailing 500 sessions up to and including t (this stands in for the paper's training-calibrated median threshold on the model's entry probability).",
+    "Entry signal on day t: D_t < threshold_t (a low gap, i.e. recent short-term weakness, means a high model entry probability).",
+    "Position state machine, evaluated at each daily close. If currently flat and the entry signal is on, set SPY weight to 1.0 (100% of NAV, long). If flat and the signal is off, stay at weight 0.",
+    "Holding: once a position starts, hold it for exactly 5 sessions with no early exit, ignoring the signal in between.",
+    "At the end of each 5-session holding period, re-check the entry signal on that same day. If it is on, keep SPY at 1.0 and a new 5-session holding period begins from that day. If it is off, set SPY to 0.",
+    "Only one position at a time; no shorting, no leverage. Capital not invested in SPY stays in cash, which earns nothing. ^GSPC weight is always 0.",
+    "Decisions are made at the close of day t and executed at the next session's close (engine convention)."
+  ],
+  "paper": {
+    "title": "Performance as a Path: Function-on-Scalar and Scalar-on-Function Regression for Comparing Trading-Strategy Backtest Paths",
+    "authors": [
+      "Krzysztof Ozimek"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.13072",
+    "ssrn_id": null,
+    "arxiv_id": "2612.13072",
+    "first_public": "2026-12",
+    "sample_start": 1993,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's GAMLSS (Johnson SU) model, fitted once on 1993-2021 data, is replaced by a direct rule. The engine cannot supply that training history. The fitted entry probability falls with the 5-20 gap over almost all of its range, so 'probability above its training median' is approximated by 'gap below its trailing 500-session median'.",
+      "The threshold is a rolling 500-session median instead of a single fixed median computed on the 1993-2021 training sample.",
+      "The paper's small rise in entry probability at extreme positive gaps is ignored; the paper itself calls it a smoothing artifact that triggered no holdout trades.",
+      "Fractional position at 100% of NAV with a 5 bps per unit cost, instead of whole SPY shares from $10,000 with IBKR fixed-plan commissions.",
+      "Orders fill at the next session's close rather than at the paper's market orders.",
+      "The paper's main contribution (functional regression of strategy performance paths) is an evaluation method and is not tested; only its illustrative entry rule (Strategy A) is."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "short-term reversal",
+    "moving average gap",
+    "S&P 500",
+    "GAMLSS",
+    "long/flat",
+    "5-day hold"
+  ]
+}
