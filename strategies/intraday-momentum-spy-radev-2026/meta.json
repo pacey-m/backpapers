@@ -1,0 +1,78 @@
+{
+  "id": "intraday-momentum-spy-radev-2026",
+  "name": "Market Intraday Momentum on SPY (First Half-Hour Predicts Last Half-Hour)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPDR S&P 500 ETF, traded intraday as a proxy for the broker's US 500 index CFD.",
+  "rebalance": "I",
+  "summary": "Each day, go long or short SPY for the last half hour of the session according to the sign of its return from the previous close to 10:00 ET.",
+  "rationale": "The market's return over the first half hour of the day, which absorbs the overnight news, tends to predict the return over the last half hour. One explanation is that some traders spread a delayed reaction to the morning's information across the day. Another is that hedgers who rebalance gamma exposure and institutions that trade late in the session push the close in the direction of the day's earlier move.\n\nThe paper re-tests this effect as a retail trader would trade it, through an index CFD with spread, slippage and commission. It finds that these trading costs remove the profit. Our test uses SPY at the engine's ETF cost assumption.",
+  "rules": [
+    "Use 1-minute regular-hours bars of SPY. The strategy decides at three times each session: 10:00, 15:30 and close-1 (15:59 ET).",
+    "Signal: r_first = close of the 10:00 ET bar divided by the previous session's last regular-hours close (16:00 ET), minus 1. This return includes the overnight gap.",
+    "At the 15:30 decision (fills at 15:31): if r_first > 0, set the SPY weight to +1.0 (100% of NAV long). If r_first < 0, set it to -1.0 (100% of NAV short). If r_first is exactly 0 or cannot be computed, set it to 0.",
+    "At the close-1 decision (15:59, fills at the 16:00 close): set the SPY weight to 0 so that no position is held overnight.",
+    "At the 10:00 decision: no trade. Only record or compute the signal.",
+    "Outside the 15:31 to 16:00 window, all capital is in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "What Survives at a Retail Broker? Four Published Trading Anomalies Re-tested on CFD Data with Spread, Commission and Overnight Financing",
+    "authors": [
+      "Vladimir Radev"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7772040",
+    "url": "https://doi.org/10.2139/ssrn.7772040",
+    "ssrn_id": "7772040",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2012,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "SPY ETF instead of the broker's US 500 index CFD; CFD spread, commission, slippage and financing are replaced by the engine's 5 bps per unit traded.",
+      "Fixed full-NAV position (+/-100%) instead of the paper's fixed-risk sizing on a 10,000 USD account.",
+      "Fixed standard parameters (signal window from the previous close to 10:00, holding from 15:30 to the close, following Gao, Han, Li and Zhou 2018) instead of the paper's walk-forward parameter selection.",
+      "Only one instrument is traded, while the paper tested several index CFDs.",
+      "Entry fills at 15:31 and the exit at the 16:00 close because orders fill one minute after the decision.",
+      "Intraday data starts in 2016, while the paper's sample starts in 2012."
+    ],
+    "data_needed": [
+      "1-minute regular-hours bars of SPY (close prices) from 2016"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "intraday momentum",
+    "first half hour",
+    "last half hour",
+    "SPY",
+    "CFD",
+    "retail costs"
+  ]
+}

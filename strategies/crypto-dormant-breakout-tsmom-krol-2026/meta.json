@@ -1,0 +1,85 @@
+{
+  "id": "crypto-dormant-breakout-tsmom-krol-2026",
+  "name": "Crypto Time-Series Momentum plus Volatility-Dormancy Breakouts (BTC, ETH)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether spot prices against the US dollar (Yahoo daily closes, 24/7 calendar).",
+  "rebalance": "D",
+  "summary": "On Bitcoin and Ether, combine a volatility-scaled 12-month time-series momentum position with Turtle 55-day breakouts that are taken only after a period of compressed volatility, with 2N stops and 20-day opposite-extreme exits.",
+  "rationale": "Crypto assets trend strongly, so being long when the price is above its level a year ago and short otherwise has captured persistent moves. Breakouts of 55-day extremes add exposure when a new trend starts.\n\nThe paper's filter keeps only breakouts that start from a calm market, where short-term volatility is well below its longer-run level. Volatility clusters and mean-reverts, so a breakout out of compression is more likely to be the start of a new regime. A breakout from an already turbulent market is more often noise that reverses. In the paper the filter mainly lowered drawdowns and raised the average result per breakout trade.",
+  "rules": [
+    "Universe: BTC-USD and ETH-USD, daily closes on the 24/7 crypto calendar (every calendar day is a session). Decisions are made every day at the close.",
+    "Volatility proxy N: because only closes are available, the true range of day t is |close_t - close_{t-1}|. ATR20 is the simple mean of the last 20 such daily ranges and ATR100 the mean of the last 100. N = ATR20, in price units.",
+    "Momentum leg (per asset): signal = +1 if today's close is above the close 365 days earlier, else -1. Volatility = standard deviation of the last 60 daily log returns times sqrt(365). Raw momentum weight = signal * 0.20 / volatility, capped at 0.5 in absolute value.",
+    "Momentum turnover band: keep yesterday's momentum weight unchanged unless the signal sign flipped or the new raw weight differs from yesterday's by more than 25% of yesterday's absolute weight. In those two cases switch to the new raw weight.",
+    "Breakout leg, entry (per asset, only when flat in this leg): go long if today's close is above the highest close of the previous 55 days (today excluded); go short if today's close is below the lowest close of the previous 55 days. The entry is allowed only if the dormancy condition holds: ATR20/ATR100, both computed with data up to and including yesterday, is at most 0.8. Otherwise the breakout is ignored.",
+    "Breakout leg, sizing (1% risk per trade): at entry, record the entry price P0 and N0 = ATR20 on the entry day. Breakout weight = direction * 0.01 * P0 / (2 * N0), capped at 0.5 in absolute value. The weight stays fixed while the trade is open.",
+    "Breakout leg, exit: exit a long trade when the close falls to or below P0 - 2*N0 (stop) or below the lowest close of the previous 20 days. Exit a short trade when the close rises to or above P0 + 2*N0 or above the highest close of the previous 20 days. After an exit the leg is flat and a new entry may be taken on a later day under the entry rule.",
+    "Each asset's target weight is its momentum weight plus its breakout weight; the two legs may offset each other.",
+    "If the sum of absolute target weights across both assets exceeds 2, scale all weights down proportionally so it equals 2. The remaining capital sits in cash, which earns nothing.",
+    "Before both assets have 366 days of history (ETH-USD starts 2017-11-09), hold no position."
+  ],
+  "paper": {
+    "title": "Steretic Logic as a Risk Filter for Trend-Following Trading Systems: Gains over Classical Rules and Limits of the Theory",
+    "authors": [
+      "Oleksandr Krol"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24969583",
+    "url": "https://doi.org/10.5281/zenodo.24969583",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only the crypto leg (BTC, ETH) of the paper's five-instrument portfolio; gold, the S&P 500 and WTI are excluded, so a crypto-only universe does not mix with other assets.",
+      "True range is approximated by the absolute close-to-close change because no daily highs and lows are available; the paper's ATR uses high, low and previous close.",
+      "Breakout signals and stops use closing prices only, and trades fill at the next session's close rather than at intraday extremes or the next open.",
+      "The paper does not give the momentum leg's volatility target or how the two legs share capital: we assume a 20% annual volatility target per asset (60-day estimate, 0.5 cap), add the two legs per asset and cap gross exposure at 2.",
+      "The 25% turnover band on the momentum weight is our addition to limit daily trading costs.",
+      "The 12-month lookback is taken as 365 calendar days on the 24/7 calendar.",
+      "Breakout weights are capped at 0.5 of NAV, an assumption the paper does not state.",
+      "Engine costs (25 bps per unit traded, 10% a year on shorts and leverage) replace the paper's 0.11% per side and 8% a year financing on longs.",
+      "ETH-USD history begins in November 2017, so the backtest starts around November 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and ETH-USD (Yahoo Finance)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "time-series momentum",
+    "Turtle breakout",
+    "volatility compression",
+    "dormancy filter",
+    "crypto",
+    "trend following"
+  ]
+}
