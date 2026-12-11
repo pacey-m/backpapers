@@ -1,0 +1,84 @@
+{
+  "id": "long-memory-crash-cut-bhatti-2026",
+  "name": "Long-Memory Crash-Risk De-Risking of SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPDR S&P 500 ETF. It is the only traded asset, and its intraday 5-minute bars feed the memory signal.",
+  "rebalance": "I",
+  "summary": "Hold SPY, and move to cash for 15 sessions whenever the market is in a drawdown and intraday prices show unusually strong long memory (persistence), which signals that a decline already under way is likely to continue.",
+  "rationale": "When intraday returns become persistent (a Hurst exponent above one half), price moves tend to be followed by moves in the same direction. This is consistent with forced selling, deleveraging and herding that unfold over days. In a calm market this persistence matters little. When prices are already falling, it means the selling has not finished. The paper finds that this state makes large daily losses several times more likely over the following days, even after controlling for volatility and the VIX.\n\nOptions markets appear to price the higher volatility but not the persistence of the decline. A simple rule that steps out of equities in this state should therefore avoid part of the crash losses that a constant hedge pays for all the time.",
+  "rules": [
+    "Decision time: once per session at 'close-1' (15:59 US Eastern). Orders fill one minute later, at the close.",
+    "Data: SPY 5-minute bars (open, high, low, close) for regular hours, and SPY daily closes (one bar per day).",
+    "Daily memory estimate: for each session d, take the 5-minute log returns of the 10 sessions ending on d. Use closes of consecutive 5-minute bars within each day and drop the overnight return, which gives about 780 returns.",
+    "From these returns, compute var1 as the sample variance of the 5-minute returns. Split each day's 5-minute returns into non-overlapping blocks of m = 12 bars (1 hour). Sum the returns in each block, ignore incomplete blocks, and compute varm as the sample variance of these block sums.",
+    "Compute the variance ratio VR = varm / (m * var1) and the memory estimate H_d = 0.5 + 0.5 * ln(VR) / ln(12). H_d above 0.5 means persistent returns.",
+    "High memory: H_d on the decision day is above the 80th percentile of the H values of the previous 252 sessions (d-252 to d-1).",
+    "Price stress: today's SPY price at 15:59 is at least 5% below the highest daily close of the previous 63 sessions.",
+    "Trigger: the day is a trigger day if both high memory and price stress hold.",
+    "Position: on a trigger day, set the SPY weight to 0 (all cash) and keep it at 0 through the 15th session after the most recent trigger day. A new trigger restarts the 15-session count.",
+    "Otherwise, hold 100% SPY.",
+    "Change the weight only when the state flips; return 'no change' on all other days. Uninvested cash earns nothing.",
+    "Before 252 sessions of H history exist, hold 100% SPY."
+  ],
+  "paper": {
+    "title": "Long Memory and Crash Risk",
+    "authors": [
+      "Angad singh Bhatti"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7742959",
+    "url": "https://doi.org/10.2139/ssrn.7742959",
+    "ssrn_id": "7742959",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2006,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's 'detectability' long-memory estimator (Bhatti 2026a) is unknown. We use a Hurst exponent implied by the variance ratio of 1-hour versus 5-minute SPY returns over 10 sessions.",
+      "The thresholds are our choices: the 80th percentile over 252 sessions for 'high memory', a 5% drawdown from the 63-session high for 'price stress', and a 15-session exit matching the paper's 15-day horizon.",
+      "The paper cuts a portfolio of risk premia. We apply the signal to SPY alone and switch fully to cash rather than partially hedging.",
+      "SPY intraday data starts in 2016, so the signal history is shorter than the paper's 2006-2026 sample.",
+      "The sector-ETF version of the signal is not implemented."
+    ],
+    "data_needed": [
+      "SPY 5-minute intraday bars (regular hours)",
+      "SPY daily closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "long memory",
+    "Hurst exponent",
+    "crash risk",
+    "drawdown control",
+    "intraday",
+    "risk-off"
+  ]
+}
