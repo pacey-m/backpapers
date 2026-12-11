@@ -1,0 +1,82 @@
+{
+  "id": "threshold-rebal-signal-can-aus-ratnaike-2026",
+  "name": "Local Threshold Rebalancing Signal in Canada and Australia (Equity-minus-Bond Timing)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "XIU.TO",
+    "XBB.TO",
+    "STW.AX",
+    "IAF.AX"
+  ],
+  "instrument_description": "Local-currency ETFs listed at home: Canadian large-cap equities (iShares S&P/TSX 60, XIU.TO) and the Canadian bond universe (iShares Core Canadian Universe Bond, XBB.TO); Australian large-cap equities (SPDR S&P/ASX 200, STW.AX) and Australian composite bonds (iShares Core Composite Bond, IAF.AX).",
+  "rebalance": "D",
+  "summary": "In Canada and Australia, simulate a 60/40 equity/bond portfolio that rebalances when its equity weight drifts beyond a band, and trade each country's equity-minus-bond spread against the selling or buying pressure that this drift implies.",
+  "rationale": "Many investors hold fixed equity/bond weights, such as pension funds and balanced funds. When equities beat bonds, their equity share rises above target and they must sell equities and buy bonds; when equities lag, they must do the reverse. If enough capital follows such rules, this predictable flow pushes prices temporarily, so the next day's equity-minus-bond return should move against the recent drift.\n\nHarvey, Mazzoleni and Melone documented this in the US. This paper builds the same signal from local equity and bond indices in Canada and Australia and finds a similar negative effect on the next day's equity-minus-bond return. It also finds that the effect is concentrated in stressed years (2008, 2020-2022) and absent after March 2023.",
+  "rules": [
+    "Each country (Canada: equity XIU.TO, bonds XBB.TO; Australia: equity STW.AX, bonds IAF.AX) is handled separately with the same rules and gets half of the capital.",
+    "Threshold signal per country: compute daily returns of the equity ETF and the bond ETF from adjusted closes. Simulate a hypothetical 60/40 portfolio starting from 60% equity / 40% bonds on the first date in the available price window where both ETFs have prices. Each day, update the equity weight w = 0.6-type drifted weight: w_new = w*(1+r_eq) / (w*(1+r_eq) + (1-w)*(1+r_bond)).",
+    "After computing the drifted weight for a day, if |w - 0.60| > 0.05 the hypothetical portfolio is rebalanced: record that day's deviation d = w - 0.60 first, then reset w to 0.60 for the following day. On days without a reset, d = w - 0.60 as well.",
+    "Signal on the decision date t: s = clip(d_t / 0.05, -1, +1). Positive s means equities have outperformed and rebalancers must sell equities and buy bonds; negative s means the opposite.",
+    "Position per country on each daily decision: equity ETF weight = -0.5 * s, bond ETF weight = +0.5 * s (a long-short equity-minus-bond spread against the rebalancing drift). Gross exposure per country is at most 1, so total gross is at most 2.",
+    "Recompute and rebalance every session (rebalance D). Any capital not used by the spreads stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Do Local Rebalancing Signals Predict Equity Returns? Evidence from Canada and Australia",
+    "authors": [
+      "Yasanji Ratnaike"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7771500",
+    "url": "https://doi.org/10.2139/ssrn.7771500",
+    "ssrn_id": "7771500",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1999,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Threshold signal assumed to be a 60/40 portfolio with a ±5 percentage-point rebalancing band, with the signal equal to the equity-weight deviation scaled by the band. The paper's exact target weights, band and scaling are unknown.",
+      "The paper estimates a predictive regression. We turn it into a daily long-short equity-minus-bond position sized linearly in the signal, with equal capital per country.",
+      "Local ETFs (XIU.TO, XBB.TO, STW.AX, IAF.AX) stand in for the local equity and bond indices.",
+      "The engine fills at the next session's close, so the position earns the return of the day after the predicted day. This one-day lag probably weakens the effect.",
+      "Prices are aligned to the NYSE session calendar, so local holidays in Canada and Australia and Australia's earlier time zone make the timing imperfect.",
+      "The hypothetical portfolio's path depends on its starting date. It is restarted at the beginning of each roughly 700-session price window rather than run from 1999."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XIU.TO, XBB.TO, STW.AX, IAF.AX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "rebalancing pressure",
+    "equity-bond spread",
+    "price pressure",
+    "Canada",
+    "Australia",
+    "60/40"
+  ]
+}
