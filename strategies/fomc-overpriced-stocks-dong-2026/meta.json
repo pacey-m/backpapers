@@ -1,0 +1,83 @@
+{
+  "id": "fomc-overpriced-stocks-dong-2026",
+  "name": "Overpriced Stocks on FOMC Announcement Days",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members. The long side is the most 'overpriced' decile on a price-based anomaly composite; the short side is SPY as a market hedge.",
+  "rebalance": "D",
+  "summary": "On each scheduled FOMC announcement day, hold the S&P 500 stocks that look most overpriced on price-based anomalies (high idiosyncratic volatility, high MAX, past losers) and short SPY; stay flat on all other days.",
+  "rationale": "Stock returns are unusually high on FOMC announcement days. The paper finds that this premium is concentrated in overpriced stocks, the ones short sellers target. Around announcements, short squeezes intensify and short-sale constraints tighten, so short sellers step back. Overpriced stocks then rise more than the rest, and the move reverses over the following months.\n\nShort interest is not available in free data. We therefore use the short legs of well-known price-based anomalies (lottery-like, highly volatile, recently losing stocks), which the paper reports behave similarly. The position is market-hedged with SPY, so it isolates the cross-sectional part of the FOMC effect.",
+  "rules": [
+    "FOMC announcement days are the second day of each scheduled FOMC meeting, hard-coded in the code. 2017: Feb 1, Mar 15, May 3, Jun 14, Jul 26, Sep 20, Nov 1, Dec 13. 2018: Jan 31, Mar 21, May 2, Jun 13, Aug 1, Sep 26, Nov 8, Dec 19. 2019: Jan 30, Mar 20, May 1, Jun 19, Jul 31, Sep 18, Oct 30, Dec 11. 2020: Jan 29, Apr 29, Jun 10, Jul 29, Sep 16, Nov 5, Dec 16. 2021: Jan 27, Mar 17, Apr 28, Jun 16, Jul 28, Sep 22, Nov 3, Dec 15. 2022: Jan 26, Mar 16, May 4, Jun 15, Jul 27, Sep 21, Nov 2, Dec 14. 2023: Feb 1, Mar 22, May 3, Jun 14, Jul 26, Sep 20, Nov 1, Dec 13. 2024: Jan 31, Mar 20, May 1, Jun 12, Jul 31, Sep 18, Nov 7, Dec 18. 2025: Jan 29, Mar 19, May 7, Jun 18, Jul 30, Sep 17, Oct 29, Dec 10. 2026: Jan 28, Mar 18, Apr 29, Jun 17, Jul 29, Sep 16, Oct 28, Dec 9.",
+    "The holding period is the announcement day itself, from the close of the session before the announcement to the close of the announcement day. Because orders fill at the next session's close, the code decides on the session two sessions before the announcement day (the entry decision) and on the session one session before it (the exit decision).",
+    "On the entry decision date, use the price history of that day's S&P 500 members. Drop stocks with fewer than 252 valid closes or any missing close in the last 63 sessions.",
+    "For each remaining stock, compute three signals. (a) Idiosyncratic volatility: the standard deviation of residuals from an OLS regression of the stock's daily returns on SPY daily returns over the last 63 sessions. (b) MAX: the largest single daily return over the last 21 sessions. (c) Momentum: the return from 252 sessions ago to 21 sessions ago.",
+    "Convert each signal into a cross-sectional percentile rank, oriented so that higher means more overpriced: high IVOL, high MAX and low momentum. The overpricing score is the average of the three ranks.",
+    "Go long the top decile by overpricing score in equal weights, together summing to +100% of NAV, and short SPY at -100% of NAV. Gross exposure is 2.",
+    "On the exit decision date, the session immediately before the announcement day, set all weights to 0. The exit fills at the announcement day's close.",
+    "On all other dates, return 'no change'; the portfolio is flat apart from the FOMC holding window. Uninvested cash earns nothing."
+  ],
+  "paper": {
+    "title": "<b>FOMC Announcements, Short Selling, and Asset Pricing Anomalies</b>",
+    "authors": [
+      "Xi Dong",
+      "Jinfei Sheng"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.3046036",
+    "url": "https://doi.org/10.2139/ssrn.3046036",
+    "ssrn_id": "3046036",
+    "arxiv_id": null,
+    "first_public": "2017",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's main overpricing measure is short interest, which is not available. We use a composite of three price-based anomaly short legs (high idiosyncratic volatility, high MAX, low 12-1 momentum) in place of short interest and the paper's 105 anomalies.",
+      "Universe is point-in-time S&P 500 members instead of all US stocks; the overpricing effect is likely stronger in small caps.",
+      "The holding window is just the announcement day (close-to-close). The paper's exact event window around FOMC days is unknown.",
+      "Long the top decile versus short SPY, instead of the paper's comparison of overpriced stocks with other stocks.",
+      "Only scheduled FOMC meetings are included; unscheduled 2020 emergency announcements are excluded. The FOMC calendar is hard-coded and must be extended for future years."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members and SPY",
+      "Calendar of scheduled FOMC announcement dates (public, hard-coded)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "FOMC",
+    "announcement effect",
+    "overpricing",
+    "short selling",
+    "idiosyncratic volatility",
+    "MAX",
+    "event-driven"
+  ]
+}
