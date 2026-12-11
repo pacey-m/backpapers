@@ -211,17 +211,27 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 
     A worker that dies (or anything else going wrong with the processes) leaves the
     remaining strategies to be run here, one by one: never a lost or wrong result.
+
+    On Linux (GitHub Actions) the workers are forked, so they share this process's copy of
+    the market instead of each receiving their own: the minute data of the intraday
+    strategies runs to gigabytes, and four copies of it ran the 16 GB runner out of memory
+    (2026-12-09/11). Elsewhere (Windows) each worker gets a copy, which is fine locally.
     """
     if workers <= 1 or len(entries) <= 1:
         return [run_one(e, market) for e in entries]
+    import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
 
     from engine.loader import load_strategy_class
 
     done: list[StrategyRun | None] = [None] * len(entries)
+    if sys.platform.startswith("linux"):
+        _worker_init(market, entries)          # inherited by the forked workers, not copied
+        pool_args = {"mp_context": mp.get_context("fork")}
+    else:
+        pool_args = {"initializer": _worker_init, "initargs": (market, entries)}
     try:
-        with ProcessPoolExecutor(max_workers=min(workers, len(entries)), initializer=_worker_init,
-                                 initargs=(market, entries)) as pool:
+        with ProcessPoolExecutor(max_workers=min(workers, len(entries)), **pool_args) as pool:
             for i, fields in enumerate(pool.map(_worker_run, range(len(entries)))):
                 run = StrategyRun(entries[i], *fields)
                 if run.result is not None:
@@ -231,6 +241,8 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
         left = sum(r is None for r in done)
         logging.getLogger(__name__).warning("parallel backtests stopped (%s: %s); running the %d left one by one",
                                             type(exc).__name__, exc, left)
+    finally:
+        _WORKER.clear()
     return [r if r is not None else run_one(e, market) for r, e in zip(done, entries)]
 
 
