@@ -1,0 +1,82 @@
+{
+  "id": "realtime-regime-fx-safe-haven-varma-2026",
+  "name": "Real-Time Two-State Regime Overlay on Yen and Swiss Franc vs Dollar",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "USD_JPY",
+    "USD_CHF"
+  ],
+  "instrument_description": "Long Japanese yen and long Swiss franc against the US dollar, expressed as short positions in USD_JPY and USD_CHF, half of NAV each.",
+  "rebalance": "D",
+  "summary": "Hold the yen and the Swiss franc against the dollar only while a two-state Gaussian hidden Markov model, fitted each day on past returns only, says the currency is in its calm regime; go flat in that currency when the model says turbulent.",
+  "rationale": "A two-state regime model splits a return series into a calm, low-volatility state and a turbulent, high-volatility state. For equities, standing aside in turbulent states avoids the clusters of large losses. The yen and the franc are safe havens: their large moves against the dollar tend to be gains in times of market stress. The same overlay may therefore cut exposure just when these currencies pay off, and the paper notes that hindsight labels understate it here.\n\nThis entry builds the honest, real-time version. Each day's label uses only returns observed up to that day, and the model parameters are re-estimated on a trailing window. It tests whether volatility-regime timing adds anything to holding the two safe-haven currencies.",
+  "rules": [
+    "Universe: USD_JPY and USD_CHF. The traded position in each is short the pair, so the strategy is long JPY or CHF against USD.",
+    "Each day, for each pair separately, compute the daily log return of holding the currency against the dollar: r_t = -ln(P_t / P_{t-1}), where P is the pair's daily price (USD per... quoted as USD_XXX, so the minus sign turns it into the foreign currency's return).",
+    "Take the most recent 500 such daily returns, ending on the decision date. If fewer than 500 are available, hold no position in that pair.",
+    "Fit a two-state Gaussian hidden Markov model to these 500 returns with the Baum-Welch (EM) algorithm. Each state has its own mean and variance, and the model has a 2x2 transition matrix and initial state probabilities. Iterate until the log-likelihood improves by less than 1e-6, or for at most 200 iterations.",
+    "After fitting, define the calm state as the state with the lower variance and the turbulent state as the one with the higher variance.",
+    "Run the forward (filtering) recursion with the fitted parameters over the same 500 returns. Take the filtered probability that the last observation (the decision date) is in the turbulent state. This uses data up to the decision date only; no smoothing and no future returns.",
+    "If the turbulent probability is at most 0.5, target weight -0.5 in the pair (half of NAV long the foreign currency against the dollar). Otherwise target weight 0 in the pair.",
+    "Re-estimate the model and recompute both weights on every forex session (daily). Gross exposure is at most 1. Trades execute at the next session's close, as the engine does for all strategies."
+  ],
+  "paper": {
+    "title": "Stable Parameters, Delayed Trades, Inflated Backtests: The Role of Hindsight Regime Labels",
+    "authors": [
+      "Samir Varma"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.101",
+    "url": "https://doi.org/10.3905/jpm.2026.101",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The regime model is assumed to be a two-state Gaussian hidden Markov model, labelled in real time by filtered probabilities. The paper's exact model specification is not known.",
+      "The estimation window is a trailing 500 weekdays, re-estimated daily. The paper's re-estimation scheme may differ.",
+      "Turbulent is defined as a filtered probability above 0.5 for the higher-variance state; the paper's labelling threshold is unknown.",
+      "Each currency gets an equal half of NAV, each with its own independent overlay. The paper may evaluate each currency separately at full weight.",
+      "The out-of-regime position is flat (no exposure) rather than Treasury bills, because cash earns nothing in the engine. The long currency position does earn or pay the interest-rate differential through rollover.",
+      "Prices are ECB reference rates rather than the paper's own currency data."
+    ],
+    "data_needed": [
+      "Daily USD_JPY and USD_CHF rates with rollover interest differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "regime switching",
+    "hidden Markov model",
+    "safe-haven currencies",
+    "volatility timing",
+    "yen",
+    "Swiss franc",
+    "look-ahead bias"
+  ]
+}
