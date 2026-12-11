@@ -1,0 +1,80 @@
+{
+  "id": "lt-regime-sse-ashr-xia-2026",
+  "name": "Lunde–Timmermann Bull/Bear Switch on Chinese A-Shares",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need the Shanghai Composite (000001.SS) as the signal, but its Yahoo series has no prices on NYSE sessions that fall on Chinese market holidays (six sessions, the first on 2020-01-31), and data_coverage rejects any universe ticker with gaps; code cannot fix this, so meta.json needs a different signal instrument.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ASHR",
+    "000001.SS"
+  ],
+  "instrument_description": "ASHR (Xtrackers Harvest CSI 300 China A-Shares ETF) is the only traded asset. The Shanghai Stock Exchange Composite Index (Yahoo 000001.SS) is used only to date bull and bear regimes and always has weight 0.",
+  "rebalance": "D",
+  "summary": "Hold Chinese A-shares only while the Shanghai Composite is in a bull regime dated by a Lunde–Timmermann peak/trough filter (20% rise to enter a bull, 25% fall to enter a bear); otherwise stay in cash.",
+  "rationale": "China's A-share market moves in long, policy- and leverage-driven booms and busts. Large declines tend to keep going once state support and margin cushions are overwhelmed, and big rallies tend to keep going once retail flows pile in. A path-dependent filter that changes regime only after a large move from the latest peak or trough ignores ordinary noise. It steps aside for most of a prolonged bear market and returns for most of a sustained bull market.\n\nThe paper calibrates the filter on the Shanghai Composite. It applies the filter to an equal-weighted basket of active equity funds, choosing the thresholds on 2016-2022 and testing them on 2023-2025.",
+  "rules": [
+    "Signal series: daily closes of the Shanghai Composite (000001.SS). Align them to the engine's NYSE sessions by forward-filling the last available index close; drop missing values before the first valid close. Parameters: bull-entry threshold lambda1 = 0.20, bear-entry threshold lambda2 = 0.25.",
+    "On each daily decision date, run the Lunde–Timmermann recursion forward over the whole available history window (about 700 sessions), using index closes up to and including the decision date.",
+    "Start of the recursion: the state is 'undetermined', and both the running peak and the running trough are set to the first close.",
+    "Undetermined state: on each later day, update the running peak = max(peak, close) and the running trough = min(trough, close). If the close is below peak*(1-0.25), switch to bear, with the running trough set to that close. Otherwise, if the close is above trough*(1+0.20), switch to bull, with the running peak set to that close.",
+    "Bull state: update the running peak = max(peak, close). If the close falls below peak*(1-0.25), switch to bear and set the running trough to that close.",
+    "Bear state: update the running trough = min(trough, close). If the close rises above trough*(1+0.20), switch to bull and set the running peak to that close.",
+    "Allocation: if the state on the decision date is bull, the target weight of ASHR is 1.0 (100% of NAV). If the state is bear or undetermined, ASHR weight is 0 and the whole portfolio is in cash, which earns nothing. 000001.SS always has weight 0.",
+    "Return 'no change' when the target equals the current position. Trades execute at the next session's close, as the engine does."
+  ],
+  "paper": {
+    "title": "Systematic identification of bear and bull markets for trading strategy design",
+    "authors": [
+      "Yifan Xia"
+    ],
+    "year": 2026,
+    "journal": "Journal of Fintech and Business Analysis",
+    "volume": "3(4)",
+    "pages": null,
+    "doi": "10.54254/3049-5768/2026.39743",
+    "url": "https://doi.org/10.54254/3049-5768/2026.39743",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2016,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper holds an equal-weighted portfolio of 768 Chinese active equity mutual funds in bull phases. We hold the CSI 300 ETF ASHR instead, so the paper's 'active premium' is not captured.",
+      "Thresholds are fixed at the paper's training-sample choice (lambda1 = 0.20 bull entry, lambda2 = 0.25 bear entry), not re-optimised.",
+      "The paper's cash leg earns a risk-free rate; in the engine cash earns nothing.",
+      "The regime recursion is restarted from the beginning of the roughly 700-session window at each decision, not run from 2005. The state is 'undetermined' (cash) until the first threshold is crossed in the window.",
+      "Shanghai Composite closes are forward-filled onto NYSE sessions, and the trade fills at the next US close. This adds roughly a one-day lag and calendar mismatches around Chinese and US holidays.",
+      "Our backtest includes transaction costs; the paper's results are gross of costs and fund fees."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ASHR",
+      "Daily closes of the Shanghai Composite index (Yahoo 000001.SS)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "regime switching",
+    "Lunde-Timmermann",
+    "bull bear dating",
+    "China A-shares",
+    "market timing"
+  ]
+}

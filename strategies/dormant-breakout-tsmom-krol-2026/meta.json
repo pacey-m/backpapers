@@ -1,0 +1,84 @@
+{
+  "id": "dormant-breakout-tsmom-krol-2026",
+  "name": "Time-Series Momentum plus Turtle Breakouts with a Volatility-Dormancy Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "GLD",
+    "USO"
+  ],
+  "instrument_description": "US equities (SPY), gold (GLD) and WTI crude oil (USO), as ETF proxies for the paper's S&P 500 index, gold futures and WTI futures.",
+  "rebalance": "D",
+  "summary": "Combine a 12-month time-series momentum sleeve with 55-day Turtle breakouts, but take a breakout only when short-term volatility has been compressed relative to longer-term volatility.",
+  "rationale": "Trend following earns a premium because prices under-react to news and then over-extend as trends persist. Breakouts that begin from an already volatile market often fail and give back profit.\n\nBreakouts that start from a calm, compressed market tend to mark the start of a real move. Volatility clusters and mean-reverts, so a quiet period followed by an expansion signals new information arriving. The paper frames this as a dormant structure that awakens and moves further. Filtering breakouts on prior compression mainly lowers drawdowns and raises the average result per trade.",
+  "rules": [
+    "Universe: SPY, GLD, USO. The decision runs every session using adjusted daily closes.",
+    "Volatility proxy N(k) for each instrument: the simple average of the absolute close-to-close price change (in price units) over the last k sessions, including today. Use N20 = N(20) and N100 = N(100). This replaces the paper's true-range ATR, because only closes are available.",
+    "Sizing: each position risks 1% of NAV against a stop at 2*N20, so its absolute weight is 0.01 * close / (2 * N20) = 0.005 * close / N20, using the close and N20 on the date the weight is set.",
+    "Momentum sleeve: on the last session of each month (and on the first decision date), for each instrument compare today's close with the close 252 sessions earlier. If today's close is higher, the momentum weight is +0.005 * close / N20; otherwise it is -0.005 * close / N20. Hold this weight unchanged until the next month-end.",
+    "Breakout sleeve, entry: when the instrument has no open breakout position, check two conditions. A long signal is today's close above the highest close of the previous 55 sessions (today excluded); a short signal is today's close below the lowest close of the previous 55 sessions. The dormancy filter requires today's N20 / N100 to be at most 0.8. If a signal occurs and the filter holds, open the position with weight ±0.005 * close / N20. Record the entry price (today's close) and the entry N20.",
+    "Breakout sleeve, exit: close a long breakout when today's close is below the lowest close of the previous 20 sessions, or when today's close is at or below entry price - 2 * entry N20. Close a short breakout when today's close is above the highest close of the previous 20 sessions, or when today's close is at or above entry price + 2 * entry N20. While the position is open, its weight stays at the entry weight. A new entry in the same instrument may occur from the next session onward.",
+    "The target weight of each instrument is the momentum weight plus the breakout weight. The two sleeves may offset each other.",
+    "If the sum of absolute target weights exceeds 2, scale all weights down proportionally so that it equals 2. Any capital not invested stays in cash, which earns nothing.",
+    "Return 'no change' only when no instrument's target weight changed since the previous session."
+  ],
+  "paper": {
+    "title": "Steretic Logic as a Risk Filter for Trend-Following Trading Systems: Gains over Classical Rules and Limits of the Theory",
+    "authors": [
+      "Oleksandr Krol"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24969583",
+    "url": "https://doi.org/10.5281/zenodo.24969583",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades BTC, ETH, gold futures, the S&P 500 index and WTI futures in one portfolio. The engine cannot mix crypto with ETFs, so this entry uses only SPY, GLD and USO. The crypto leg, which dominates the paper's post-2018 results, is tested separately.",
+      "ETFs replace the futures and index: SPY for the S&P 500, GLD for gold futures and USO for WTI futures. USO carries contango roll costs.",
+      "The average true range is replaced by the average absolute close-to-close change, because high and low prices are not available.",
+      "Breakout signals use closing prices, and trades fill at the next session's close rather than at the next bar's open.",
+      "Breakout positions keep their entry weight; the paper's exact daily accounting of position size is not reproduced.",
+      "Momentum sleeve sizing is assumed to follow the same 1%-risk / 2N rule, with the signal updated monthly. The paper only says the sleeve is sized inversely to volatility.",
+      "The Turtle exit is assumed to use the 20-day opposite extreme; the paper also mentions a 10-day variant.",
+      "Gross exposure is capped at 2.",
+      "Costs are the engine's 5 bps rather than the paper's 0.11% per side, and the paper's 8% financing charge on longs is not applied."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, GLD, USO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "time-series momentum",
+    "turtle breakout",
+    "volatility compression",
+    "trend following",
+    "risk filter"
+  ]
+}

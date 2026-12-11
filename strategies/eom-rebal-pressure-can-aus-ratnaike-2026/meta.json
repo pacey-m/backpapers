@@ -1,0 +1,85 @@
+{
+  "id": "eom-rebal-pressure-can-aus-ratnaike-2026",
+  "name": "Month-End Rebalancing Pressure and Reversal in Canada and Australia",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "XIU.TO",
+    "XBB.TO",
+    "STW.AX",
+    "IAF.AX"
+  ],
+  "instrument_description": "Local equity and aggregate-bond ETFs for two markets. Canada: iShares S&P/TSX 60 (XIU.TO) against iShares Core Canadian Universe Bond (XBB.TO). Australia: SPDR S&P/ASX 200 (STW.AX) against iShares Core Composite Bond (IAF.AX).",
+  "rebalance": "D",
+  "summary": "In the last sessions of each month, bet against each country's month-to-date equity-minus-bond winner, because fixed-mix funds must sell it. Then flip the bet for the first sessions of the next month to capture the reversal of that temporary price pressure.",
+  "rationale": "Pension funds, balanced funds and other investors who hold fixed equity and bond weights and rebalance on the calendar must sell whichever asset outperformed during the month, and they cluster these trades around month-end. If equities beat bonds month-to-date, this predictable flow sells equities and buys bonds in the last few sessions, which pushes the equity-minus-bond spread down.\n\nBecause the flow is mechanical and carries no information, the price impact should be temporary and partly reverse once the rebalancing is done in the first days of the new month. The paper finds that a local month-end signal in Canada and Australia behaves like this kind of temporary pressure. The effect is weak once multiple testing is accounted for.",
+  "rules": [
+    "Universe: two country pairs. Canada uses equity XIU.TO and bond XBB.TO; Australia uses equity STW.AX and bond IAF.AX. Use adjusted daily closes on the engine's sessions.",
+    "Month boundaries: the last session of a month is the last engine session of that calendar month. Number the sessions of each month from the end (last = L0, second-to-last = L1, third-to-last = L2, and so on) and from the start (first = F1, second = F2, ...).",
+    "Month-to-date (MTD) spread for a country on day t: (equity close at t / equity close at the previous month's last session - 1) minus (bond close at t / bond close at the previous month's last session - 1).",
+    "Pressure leg: on session L4 (the fifth-to-last session of the month), compute each country's MTD spread S. Set s = sign(S); if S is exactly 0 or missing, set s = 0. Target weights: equity = -0.5*s and bond = +0.5*s for each country. This means short the month-to-date winner and long the loser, 0.5 of NAV on each leg, gross 1.0 per country and 2.0 in total. Under next-close execution these weights are in place from the close of L3 onward.",
+    "Reversal leg: on session L1 (the second-to-last session), recompute each country's MTD spread S' with the same formula and set s' = sign(S'). Target weights: equity = +0.5*s' and bond = -0.5*s'. This is the opposite bet, long the month-to-date winner, held from the close of the month's last session into the new month.",
+    "Exit: on session F2 (the second session of the new month), set all weights to 0. They fill at the close of F3.",
+    "On all other sessions, return 'no change', so the strategy is flat between F3 and L3. Uninvested capital stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Do Local Rebalancing Signals Predict Equity Returns? Evidence from Canada and Australia",
+    "authors": [
+      "Yasanji Ratnaike"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7771500",
+    "url": "https://doi.org/10.2139/ssrn.7771500",
+    "ssrn_id": "7771500",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1999,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper tests a month-end signal in predictive regressions; turning it into a sign-based trade is our own construction.",
+      "The window lengths are our assumptions: the pressure leg is held over the last three sessions of the month and the reversal leg over the first three sessions of the next.",
+      "Equal 0.5 NAV legs per country (gross 2.0) instead of any signal-proportional sizing the paper may use.",
+      "Local index and bond returns are proxied by listed ETFs (XIU.TO, XBB.TO, STW.AX, IAF.AX).",
+      "Prices are aligned to the engine's NYSE session calendar, while the Canadian and Australian exchanges keep their own holidays and closing times; Australian closes come several hours before the US close.",
+      "There is no currency hedging or local cash rate; returns follow the engine's price convention.",
+      "Default 5 bps costs; real costs on these local ETFs may be higher."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XIU.TO, XBB.TO, STW.AX, IAF.AX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-11",
+  "tags": [
+    "month-end",
+    "rebalancing flows",
+    "price pressure",
+    "equity-bond spread",
+    "Canada",
+    "Australia",
+    "calendar effect"
+  ]
+}
