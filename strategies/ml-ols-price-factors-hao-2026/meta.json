@@ -1,0 +1,87 @@
+{
+  "id": "ml-ols-price-factors-hao-2026",
+  "name": "Pooled-OLS Stock Ranking on Price-Based Anomaly Characteristics",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, equal-weighted long top quintile and short bottom quintile of model-predicted next-month relative return.",
+  "rebalance": "M",
+  "summary": "Each month, fit a pooled linear regression of next-month market-relative stock returns on rank-transformed price-based anomaly characteristics over the recent past, then go long the fifth of stocks with the highest forecast and short the fifth with the lowest.",
+  "rationale": "Many well-known price anomalies (short-term reversal, idiosyncratic volatility, lottery-like maximum returns, downside risk, distance from the 52-week high) each carry a weak signal about next month's relative return. A model that combines them, re-estimated on a rolling window so the weights adapt, can rank stocks better than any single characteristic. The paper finds that even its plain linear benchmark produces a large and significant long-short spread on China's growth boards, which it attributes to retail-driven mispricing of volatile, lottery-like stocks.\n\nConverting each characteristic to a cross-sectional rank and forecasting market-demeaned returns removes outliers and common market moves, so the model focuses only on which stocks beat which.",
+  "rules": [
+    "Universe: on each decision date, the S&P 500 members of that date. Compute daily simple returns from adjusted closes.",
+    "Month-ends are the last session of each calendar month in the price history. The strategy rebalances at each month-end.",
+    "For a given month-end m and stock i, characteristics are computed only if the stock has valid closes on all of the last 253 sessions up to and including m; otherwise the stock is excluded for that month-end.",
+    "The market return each day is the equal-weighted mean daily return of all stocks with a valid return that day.",
+    "Characteristics at month-end m (sessions counted back from m). REV_1M is the cumulative return over the last 21 sessions. MOM_12_1 is the return from the close 252 sessions before m to the close 21 sessions before m. IVOL_21 is the standard deviation of residuals from an OLS regression, with intercept, of the stock's last 21 daily returns on the market return. MAX_21 is the maximum daily return over the last 21 sessions and MIN_21 the minimum.",
+    "More characteristics at month-end m. DS_VOL_21 is the square root of the mean of squared negative daily returns over the last 21 sessions, counting non-negative days as 0. RSV_21 is (sum of squared negative returns minus sum of squared positive returns) divided by the sum of all squared returns over the last 21 sessions, set to 0 if the denominator is 0. COSKEW_60 is mean[(r_i - mean r_i)(r_m - mean r_m)^2] / (std(r_i) * var(r_m)) over the last 60 sessions. DIST_52W is close at m divided by the maximum close over the last 252 sessions, minus 1.",
+    "Preprocessing: at each month-end, convert each characteristic into a cross-sectional rank among the eligible stocks and map it linearly to [-1, 1] as 2*(rank-1)/(n-1) - 1, using average ranks for ties. A missing value is set to 0.",
+    "Target: for month-end m, the return of each stock from the close at m to the close at the next month-end, minus the equal-weighted mean of that return across the stocks eligible at m. Only stocks with a valid close at both dates enter.",
+    "Training set: all past month-ends in the available history for which both characteristics and the target exist, so the target month must have ended on or before the current decision date. This is about 20 months given the roughly 700-session window. Pool all (stock, month) observations and fit OLS with an intercept on the 9 rank characteristics.",
+    "If fewer than 6 training months are available, return no positions (all weights 0).",
+    "Prediction: compute the 9 rank characteristics at the current month-end and apply the fitted coefficients to get each stock's forecast.",
+    "Sort eligible stocks by forecast into quintiles. Long the top quintile with equal weights summing to +1. Short the bottom quintile with equal weights summing to -1. Gross exposure is 2 and net exposure is 0. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Machine Learning and Stock Return Predictability: Out-of-Sample Evidence from China’s Growth Boards",
+    "authors": [
+      "瑗宇 郝"
+    ],
+    "year": 2026,
+    "journal": "Financial Economics Research",
+    "volume": "3(8)",
+    "pages": "131-150",
+    "doi": "10.70267/fer.v3n8.131150",
+    "url": "https://doi.org/10.70267/fer.v3n8.131150",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2009,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "S&P 500 large caps instead of China's STAR Market and ChiNext growth-board stocks.",
+      "Uses only the OLS model of the paper's ladder. The random forest, gradient boosting, Lasso and neural-network models are not implemented.",
+      "Only 9 of the paper's 51 features are used: all price-only characteristics.",
+      "Dropped features: turnover, turnover term structure, Amihud illiquidity and suspension ratio (need volume or status data); size and the eight accounting ratios (need fundamentals); the 28 industry dummies.",
+      "Zero-return-day proportion dropped as it is nearly always zero for S&P 500 stocks.",
+      "Training window is about 20 months (limited by the roughly 700-session history and the 252-session feature lookback) instead of 60 months of training plus 12 months of validation. No hyperparameter validation is needed for OLS.",
+      "Training uses the price histories of the current decision date's members, so past months exclude stocks that have since left the index (mild survivorship in the training set only).",
+      "The paper's idiosyncratic volatility regresses on the equal-weighted growth-board market; here the market is the equal-weighted S&P 500 member return.",
+      "Coskewness uses the standard centred-moment formula; the paper does not give its exact definition."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "machine learning",
+    "OLS",
+    "anomaly composite",
+    "idiosyncratic volatility",
+    "short-term reversal",
+    "long-short",
+    "quintile sort"
+  ]
+}

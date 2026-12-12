@@ -1,0 +1,87 @@
+{
+  "id": "crypto-dominance-gated-rebal-andreev-2026",
+  "name": "Crypto Basket Rebalancing Gated by Dominance Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "ADA-USD"
+  ],
+  "instrument_description": "Five large crypto pairs (Bitcoin, Ether, XRP, Litecoin, Cardano) held long-only. They start at equal weights and are rebalanced back to equal weights only when the gate allows it.",
+  "rebalance": "W",
+  "summary": "Hold an equal-weight basket of five crypto majors. Each week, restore equal weights only if the concentration of the coins' price-drifted weights has not risen over the past 30 days; otherwise let the weights drift.",
+  "rationale": "Rebalancing to fixed weights collects a diversification return. It also acts like a short straddle on relative performance: it gains when coins mean-revert against each other and loses when a few coins keep winning and the market becomes more concentrated. In crypto, phases of rising dominance by a few coins are the trend episodes that hurt a rebalancer.\n\nThe gate tries to time this exposure. It switches rebalancing off while concentration is rising (relative trend) and on when concentration is flat or falling, so the basket rebalances mostly in mean-reverting regimes. The paper reports that gates of this kind do not produce a tradeable premium over buy-and-hold. The test here checks the gated basket out of sample.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, XRP-USD, LTC-USD, ADA-USD on the 24/7 crypto calendar (daily closes at 24:00 UTC). Target weights are equal: 20% of NAV each, fully invested, long only, no leverage.",
+    "Decision dates: the last session of each week (weekly rebalance W).",
+    "Dominance signal: on decision date t, set the anchor date a = t - 90 calendar days (sessions).",
+    "For any date s at or after a, compute hypothetical buy-and-hold weights from equal weights at the anchor: v_i(s) = P_i(s) / P_i(a), and w_i(s) = v_i(s) / sum_j v_j(s).",
+    "Concentration is the Herfindahl index H(s) = sum_i w_i(s)^2.",
+    "Compute H(t) and H(t-30), the latter using the same anchor a. Dominance is rising if H(t) > H(t-30).",
+    "If dominance is NOT rising (H(t) <= H(t-30)), return target weights of 20% in each of the five coins, which rebalances the basket back to equal weights.",
+    "If dominance IS rising, return 'no change': keep current holdings and let their weights drift with prices.",
+    "On the first decision date with enough history, always return the equal 20% weights to open the basket.",
+    "There is never any cash or short position, apart from residuals from drift; the sum of weights is 1."
+  ],
+  "paper": {
+    "title": "Non-Extractability of the Rebalancing Premium",
+    "authors": [
+      "Maksim Aleksandrovich Andreev",
+      "Joseph Howden"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7718659",
+    "url": "https://doi.org/10.2139/ssrn.7718659",
+    "ssrn_id": "7718659",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's crypto universe is not given. We use five large coins with Yahoo history from late 2017 (BTC, ETH, XRP, LTC, ADA). This is today's survivor list, which adds survivorship bias.",
+      "Market capitalisations are not available, so concentration is measured as the Herfindahl index of hypothetical buy-and-hold weights drifted from equal weights over the past 90 days. It is not true market-cap dominance.",
+      "Gate parameters are our own choice: 90-day anchor, 30-day change in concentration, rising means strictly higher.",
+      "Rebalancing schedule (weekly) and target weights (equal) are assumed.",
+      "We trade the gated basket outright (long only), rather than the paper's premium measured against buy-and-hold of the same starting weights.",
+      "The 120-day warm-up for coins listed on Yahoo from 2017-11-09 delays the backtest start to roughly March 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, XRP-USD, LTC-USD, ADA-USD (Yahoo)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "rebalancing premium",
+    "diversification return",
+    "crypto",
+    "dominance",
+    "concentration",
+    "conditional rebalancing"
+  ]
+}
