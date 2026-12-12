@@ -1,0 +1,71 @@
+{
+  "id": "pinc-minvar-djia-ranco-2026",
+  "name": "Minimum-Variance DJIA Portfolio on a Physics-Inspired Neural Covariance Forecast",
+  "status": "not_replicable",
+  "status_reason": "The covariance forecast is a neural network trained in each fold on 1-minute realised covariances, intraday jump measures and Hawkes intensities, with hyper-parameter search. A daily-price strategy function using numpy/pandas cannot supply these inputs or train this model.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "A fixed universe of 29 stocks that were DJIA constituents during 2012-2015, traded long-only.",
+  "rebalance": "D",
+  "summary": "Each day, hold the long-only minimum-variance portfolio of 29 DJIA stocks, using a neural network's forecast of next-day realised covariance built from intraday data and econophysics features.",
+  "rationale": "Minimum-variance portfolios depend only on the covariance matrix, so a sharper forecast of tomorrow's covariance should lower realised risk and possibly raise risk-adjusted returns. The paper forecasts volatilities with a small neural network fed with HAR-type realised-volatility lags, jump measures, Hawkes self-excitation intensities and Tsallis tail indices. It combines these volatilities with an RMT-cleaned correlation matrix that is shrunk toward constant correlation.\n\nThe study's own finding is largely negative. The forecast beats static estimators such as sample, Ledoit-Wolf and RMT, but not a HAR-RV regression or an LSTM. The econophysics inputs add nothing measurable. After costs, the minimum-variance portfolio's Sharpe ratio is not significantly better than equal weight or the other covariance models, and its high turnover hurts it as costs rise.",
+  "rules": [
+    "Universe: 29 fixed stocks that were DJIA members during the sample. Decisions are taken at each day's close and earn the next day's close-to-close return.",
+    "Covariance forecast: Sigma = D * Phi * D. D is a diagonal matrix of the exponentials of half the predicted log-variances. Phi = (1 - pi) * (RMT-cleaned correlation) + pi * (constant-correlation matrix), where pi is a shrinkage level predicted by the network.",
+    "RMT cleaning: compute the correlation matrix of the last 126 daily returns. Replace every eigenvalue at or below the Marchenko-Pastur edge (1 + sqrt(N/T))^2 by their mean, then rescale the matrix to a unit diagonal.",
+    "The network is a shared per-asset multilayer perceptron with a linear skip connection. It is trained on the matrix QLIKE loss against next-day 5-minute subsampled realised covariance. Per-asset inputs: HAR volatility lags, the negative part of the return, three jump measures, the Hawkes intensity and the Tsallis index. Global inputs: market volatility, a regime flag, spectral summaries of the correlation matrix and the mean Hawkes intensity.",
+    "The network is retrained in walk-forward folds: 189 training days, 42 validation days and 21 test days, with a 12-trial TPE hyper-parameter search and 3 seeds whose results are averaged. The Fokker-Planck regulariser weight is chosen on validation data; it was 0 in every fold.",
+    "Portfolio: each day, solve a long-only, fully invested minimum-variance quadratic programme on the forecast covariance. Constraints: at most 20% per stock, and turnover against the drifted previous weights (L1 norm) of at most 0.6. A small ridge penalty pulls weights toward the previous ones.",
+    "Costs of 10 bps per unit traded are subtracted after optimisation. The risk-free rate is set to zero."
+  ],
+  "paper": {
+    "title": "Do Econophysics-Inspired Inputs Improve Neural Covariance Forecasting? A Leakage-Free Walk-Forward Study of Intraday DJIA Data",
+    "authors": [
+      "Gabriele Ranco"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.27616",
+    "ssrn_id": null,
+    "arxiv_id": "2611.27616",
+    "first_public": "2026-11",
+    "sample_start": 2012,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "1-minute bars for 29 DJIA stocks (for realised covariance, jump tests and Hawkes intensities)",
+      "Daily returns for the RMT correlation and the Tsallis tail fits",
+      "Ability to train a neural network with walk-forward hyper-parameter search"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "minimum variance",
+    "covariance forecasting",
+    "random matrix theory",
+    "neural network",
+    "HAR-RV",
+    "econophysics"
+  ]
+}

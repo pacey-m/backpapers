@@ -1,0 +1,89 @@
+{
+  "id": "drp-rv22-alarm-overlay-yang-2026",
+  "name": "Distributional and Volatility Alarm Equity Exposure Overlay (Four Markets)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "EWU",
+    "EWJ",
+    "EWH"
+  ],
+  "instrument_description": "Four equal 25% equity sleeves: US (SPY), UK (EWU), Japan (EWJ) and Hong Kong (EWH). Each is a proxy for the S&P 500, FTSE 100, Nikkei 225 and Hang Seng indices used in the paper. Each sleeve is scaled down separately when its own alarms fire.",
+  "rebalance": "D",
+  "summary": "Each of four equity-market sleeves holds 100% of its allocation normally, 50% when its 22-day realized-volatility alarm fires, and 75% when only a Wasserstein-distance distributional stress alarm fires.",
+  "rationale": "Volatility alarms react to the size of recent returns but can miss stress that shows up as a change in the shape of the return distribution, such as skewed or clustered losses at modest volatility. A distributional monitor compares the recent window of returns with typical calm and typical stressed return distributions. It can flag stress that volatility misses, and it often flags it a few sessions earlier.\n\nThe overlay keeps a large cut for volatility alarms, where risk is plainly elevated. It adds a smaller cut when only the distributional monitor signals stress. In the paper this extra cut improved returns on the worst market days compared with a pure volatility rule. The cost was a slightly lower average return.",
+  "rules": [
+    "Universe and sleeves: SPY, EWU, EWJ and EWH, each with a base sleeve of 25% of NAV. Each sleeve is evaluated independently on its own ETF's prices.",
+    "Rebalance daily at the close. On each decision date, compute daily log returns of the ETF from all available history (up to about 700 sessions).",
+    "Windows: for every session s with 22 consecutive valid returns ending at s, form the window of those 22 log returns, sorted ascending (a 22-element vector).",
+    "RV22 score for window s: the square root of the mean of the 22 squared returns.",
+    "DRP prototypes: fit a two-cluster k-medians partition on all available windows (sorted vectors), using as distance the mean absolute difference between corresponding sorted values (the 1-D Wasserstein-1 distance).",
+    "Initialisation of the k-medians fit: split the windows into those with RV22 above the median RV22 and those at or below it. Each cluster's prototype is the coordinate-wise median of its members' sorted vectors.",
+    "Iterating the k-medians fit: repeat up to 20 times, stopping early if assignments stop changing. In each pass, assign every window to the nearer prototype, then recompute each prototype as the coordinate-wise median of its members. If a cluster becomes empty, keep its previous prototype.",
+    "Labelling the clusters: the prototype with the higher root-mean-square value is the high-stress prototype H; the other is the low-stress prototype L.",
+    "DRP score for window s: (dL - dH) / (dL + dH), where dL and dH are the W1 distances from the window to L and H. The score is 0 if both distances are 0.",
+    "Threshold calibration, applied separately to each score series (RV22 and DRP) over all windows in the available history: for each quantile q in (0.90, 0.925, 0.95, 0.975, 0.99), set the threshold to the q-quantile of the score series.",
+    "For each candidate threshold, mark a window as alarmed if the score exceeded the threshold on it and on the 4 preceding windows (5 consecutive exceedances). Choose the lowest q whose alarmed share of windows is at most 5%; if none qualifies, use q = 0.99.",
+    "Alarm today: the signal is in alarm if its score exceeded its calibrated threshold on each of the last 5 sessions, including today.",
+    "Sleeve exposure: if the RV22 alarm is on (whether or not DRP is also on), hold 50% of the sleeve (weight 0.125). If only the DRP alarm is on, hold 75% (weight 0.1875). If neither alarm is on, hold 100% (weight 0.25).",
+    "Warm-up and missing data: if fewer than 252 complete windows are available for an ETF, hold that sleeve fully (weight 0.25). If today's score cannot be computed because of a missing price, keep that sleeve's previous weight.",
+    "The capital removed from sleeves stays in cash, which earns nothing. The strategy is long-only, and gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "When Do Distributional Alarms Improve Downside Risk Control? Evidence from Four Equity Markets",
+    "authors": [
+      "Fuli Yang",
+      "Tingting Qiu"
+    ],
+    "year": 2026,
+    "journal": "Research Square (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.21203/rs.3.rs-11661086/v1",
+    "url": "https://doi.org/10.21203/rs.3.rs-11661086/v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "US-listed country ETFs (SPY, EWU, EWJ, EWH) in USD replace the local-currency S&P 500, FTSE 100, Nikkei 225 and Hang Seng indices, and signals are computed on the ETF returns on the NYSE calendar.",
+      "The paper fixes thresholds once on pre-2007 data. Here thresholds are recalibrated daily on the available history window of up to about 700 sessions, because price data start in 2015.",
+      "The paper initialises the k-medians prototypes on 126 windows and then updates them online. Here the two prototypes are refit in batch on all available windows at each decision date, starting from an initial split at the median RV22.",
+      "The paper applies the end-of-day signal to the next close-to-close return. The engine executes at the next session's close, which matches the paper's one-extra-session-lag sensitivity case.",
+      "The paper evaluates each market separately and averages the results across markets. Here the four markets are combined in one portfolio as equal 25% sleeves.",
+      "Costs are the engine's 5 bps per unit traded instead of the paper's 10 bps one-way."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EWU, EWJ, EWH"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "volatility timing",
+    "Wasserstein distance",
+    "regime detection",
+    "downside protection",
+    "international equity"
+  ]
+}
