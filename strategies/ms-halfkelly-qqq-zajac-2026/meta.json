@@ -1,0 +1,86 @@
+{
+  "id": "ms-halfkelly-qqq-zajac-2026",
+  "name": "Markov-Switching Half-Kelly Allocation to QQQ",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "^IRX"
+  ],
+  "instrument_description": "QQQ (Nasdaq-100 ETF) is the only traded asset; the rest of the capital stays in cash. ^IRX (13-week T-bill yield) is used only as the risk-free rate inside the Kelly formula and is never traded.",
+  "rebalance": "W",
+  "summary": "Each week, a two-regime Markov-switching model on weekly QQQ returns estimates the probability that QQQ will be lower in four weeks, and a half-Kelly rule turns that probability into a QQQ weight between 0 and 1.",
+  "rationale": "Equity returns move between a calm bull regime with positive drift and low volatility and a turbulent bear regime with negative drift and high volatility. The bear regime tends to last for months, so a filter that detects it in real time warns of periods when large losses are more likely.\n\nThe paper finds that the model cannot predict the direction of the market better than its historical base rate. It does, however, forecast drawdowns of more than 10% well. A Kelly investor who feeds these probabilities into an allocation rule cuts equity exposure in turbulent periods. Over 1999-2026 this gave a higher Sharpe ratio and a much smaller maximum drawdown than buy-and-hold QQQ, although the difference was not statistically significant.",
+  "rules": [
+    "Decide at the last session of each week (the engine's W schedule). Build a weekly price series from QQQ adjusted daily closes, taking the last close of each calendar week (ISO week) in the available history. The current decision date is the last week in the series.",
+    "Compute weekly log returns in percent: r_t = 100 * ln(P_t / P_{t-1}). With about 700 sessions of history this gives roughly 139 weekly returns. Use all of them.",
+    "Fit a two-regime Gaussian Markov-switching model by maximum likelihood (EM / Baum-Welch) on these weekly returns, re-estimating it at every decision date. Each regime has its own mean and standard deviation, and there is a 2x2 transition matrix P. The bear regime is the one with the lower mean.",
+    "Run the Hamilton filter with the fitted parameters through the last week to get the filtered regime probabilities pi_t.",
+    "Compute the probability of a 4-week decline exactly by summing over all 16 regime paths (s1..s4). Start from pi_t propagated by P, so each path's probability is (pi_t' P)[s1] * P[s1,s2] * P[s2,s3] * P[s3,s4]. Each path contributes Phi(-(mu_s1+...+mu_s4) / sqrt(sigma_s1^2+...+sigma_s4^2)). The result is p_t.",
+    "Build the conditional return distributions from the window. For every past week s with a known outcome (s <= t-4), compute the 4-week simple return R_s = P_{s+4}/P_s - 1 and the label Y_s = 1 if R_s < 0, else 0. Compute the mean and variance of R_s separately for Y=1 weeks (m1, v1) and Y=0 weeks (m0, v0).",
+    "Compute the mixture moments: mean = p_t*m1 + (1-p_t)*m0; variance = p_t*(v1+m1^2) + (1-p_t)*(v0+m0^2) - mean^2.",
+    "Compute the risk-free rate over 4 weeks as rf = (^IRX last close / 100) * 4/52.",
+    "Set the QQQ weight to w = clip(0.5 * (mean - rf) / variance, 0, 1). The remainder 1-w stays in cash, which earns nothing in the engine.",
+    "If fewer than 104 known outcomes exist, or either class has fewer than 5 observations, or the Markov fit fails, hold 100% QQQ. ^IRX always has weight 0."
+  ],
+  "paper": {
+    "title": "Are Calibrated Decision Models Calibrated on Markets? Geolocated News, Markov Switching and a System One Model for Nasdaq-100 Allocation",
+    "authors": [
+      "Jakub Zając",
+      "Michał Dyrek"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.26716",
+    "ssrn_id": null,
+    "arxiv_id": "2611.26716",
+    "first_public": "2026-11",
+    "sample_start": 1985,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The Markov model is estimated on only about 139 weeks of QQQ history, because the engine shows at most about 700 daily sessions. The paper uses an expanding window from 1985, so the regime estimates here are far noisier.",
+      "The model is re-estimated every week instead of every 13 weeks with filter updates in between.",
+      "The Kelly conditional moments come from the same roughly 135 known 4-week outcomes, not from the full history since 1990.",
+      "QQQ prices are used for the signal instead of the ^NDX index.",
+      "Uninvested capital earns nothing, whereas the paper holds T-bills. ^IRX is used only for the risk-free term in the Kelly formula.",
+      "Trades execute at the next session's close, whereas the paper trades at the Friday close of the forecast.",
+      "4-week returns for the Kelly moments are taken as simple returns; the paper does not say whether they are simple or log returns.",
+      "Not implemented: the Jev decision-model forecasts (they need a proprietary LLM API with a 2024 knowledge cut-off) and the GDELT geopolitical transition-probability variant (it needs news event data)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ",
+      "Daily closes for ^IRX (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "Markov switching",
+    "regime",
+    "Kelly criterion",
+    "Nasdaq-100",
+    "market timing",
+    "Hamilton filter"
+  ]
+}
