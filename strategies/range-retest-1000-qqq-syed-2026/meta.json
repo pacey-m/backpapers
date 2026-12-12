@@ -1,0 +1,86 @@
+{
+  "id": "range-retest-1000-qqq-syed-2026",
+  "name": "10:00 Range Retest on the Nasdaq-100 (QQQ)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "Invesco QQQ Trust, used as a proxy for the Nasdaq-100 index CFD (NAS100); traded long or short intraday.",
+  "rebalance": "I",
+  "summary": "Mark the high and low of the 10:00-10:30 New York half hour on QQQ, take the first close outside that range as the day's direction, enter when price comes back to the broken edge, and exit at a stop, at a 2R target or before the close.",
+  "rationale": "The first hour of the US session sets a reference range. A clean break of that range may show where order flow is heading for the rest of the day. Waiting for price to come back and test the broken edge gives a better entry and a tight, well-defined risk.\n\nThe author's mechanical test found no reliable edge overall. The break alone did not predict the direction of the close, but price came back to retest the broken edge on most break days. Results depended heavily on the market regime. The idea is included as a testable intraday breakout-retest rule rather than as a proven effect.",
+  "rules": [
+    "Instrument: QQQ, using 5-minute bars of regular-hours data (09:30-16:00 New York time). At most one trade per day.",
+    "Range: once the 10:30 decision is reached, set range high H to the highest high and range low L to the lowest low of the six 5-minute bars covering 10:00-10:30. Set the range midpoint M = (H + L) / 2.",
+    "Decision times are every 5 minutes from 10:35 to 15:55, plus 'close-1'.",
+    "Break detection: at each decision time from 10:35 onwards, until a break has been found, check the close of the latest completed 5-minute bar. If it is above H, the day's direction is long. If it is below L, the day's direction is short. Only the first close outside the range counts. If no break occurs by 15:30, there is no trade that day.",
+    "Retest entry for a long day: at a later decision time (no earlier than the bar after the break bar), if the latest completed bar's low is at or below H and its close is still above M, buy QQQ at weight +1.0. For a short day: if the bar's high is at or above L and its close is still below M, sell short at weight -1.0. The order fills one minute later.",
+    "If the setup is invalidated before entry, cancel the day. On a long day this means a bar close at or below M; on a short day, a bar close at or above M.",
+    "No new entries after 15:30.",
+    "Stop: for a long position the stop is M, and for a short position it is also M (the range midpoint, standing in for 'behind market structure'). Risk R = |entry price - M|, using the entry price recorded by the engine.",
+    "Target: 2R from the entry price. For a long, the target is entry + 2R; for a short, entry - 2R.",
+    "Exit checks: at each decision time while in a position, close the position (weight 0) if the latest bar's close has crossed the stop or reached the target.",
+    "Any open position is closed at 'close-1' (15:59), so nothing is held overnight. On all other days and times, stay flat (weight 0). There is no leverage beyond 1.0 gross."
+  ],
+  "paper": {
+    "title": "The 10:00 Range Retest: An Original Intraday NAS100 Strategy - Definition and Quantitative Evaluation",
+    "authors": [
+      "Abdul Rasheed Syed"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24435864",
+    "url": "https://doi.org/10.5281/zenodo.24435864",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2026,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "QQQ ETF instead of the NAS100 index CFD.",
+      "The break is detected on 5-minute bar closes checked every 5 minutes, instead of the paper's first 1-minute close outside the range.",
+      "The retest is defined as a bar touching the broken edge while still closing on the break side of the range midpoint. The paper's exact retest criterion is not stated.",
+      "The stop is fixed at the range midpoint instead of the author's discretionary stop behind market structure.",
+      "The target is a fixed 2R instead of the paper's 'resting liquidity' target.",
+      "Stops and targets are checked only at 5-minute decision times on bar closes, not continuously.",
+      "No new entries after 15:30, and all positions are closed one minute before the close. These cut-off times are assumed.",
+      "The author's discretionary day selection is not reproduced: every break day is traded.",
+      "The test runs from 2018, while the paper's sample is January to November 2026 only."
+    ],
+    "data_needed": [
+      "QQQ 5-minute regular-hours bars (open, high, low, close) from 2016"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "intraday",
+    "opening range",
+    "breakout",
+    "retest",
+    "Nasdaq-100",
+    "QQQ"
+  ]
+}
