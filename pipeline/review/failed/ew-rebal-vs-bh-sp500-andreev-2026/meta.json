@@ -1,0 +1,79 @@
+{
+  "id": "ew-rebal-vs-bh-sp500-andreev-2026",
+  "name": "Equal-Weight Rebalancing vs Buy-and-Hold Spread on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules fix the basket U as the S&P 500 members on the December reset date, but the contract only exposes today's members as the columns of `prices` and forbids keeping state between calls. Stocks that joined the index after the reset still have December closes in the window, so they cannot be told apart from true U members, and they would wrongly get non-zero weights. One fix is to redefine U a",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks. The basket is frozen at each yearly reset. One leg is a monthly-rebalanced equal-weight basket and the other is a buy-and-hold basket with the same starting weights; only the difference between the two is held.",
+  "rebalance": "M",
+  "summary": "Each year, go long a basket of S&P 500 stocks rebalanced monthly to equal weights and short the same basket left to drift as buy-and-hold, so the position isolates the realized rebalancing premium.",
+  "rationale": "Rebalancing to fixed weights mechanically sells recent relative winners and buys relative losers. In stochastic portfolio theory this is credited with an excess-growth (diversification) return, which equals half the gap between the average constituent variance and the portfolio variance. Whether that term can be earned as a trading profit depends on how relative performance behaves over time.\n\nThe long-rebalanced, short-buy-and-hold spread works like a short straddle on relative performance. It gains when stocks mean-revert against one another and loses when leadership trends and market weight concentrates in a few names. The paper finds that the measured excess growth is large and reliable but the realized spread is not significantly positive. This entry tests that spread out of sample.",
+  "rules": [
+    "Universe reset: at the last session of each December (and at the first decision date the backtest allows, if that is not a December), record the set U of current S&P 500 members that have a valid close on that date. Record each member's close P0_i on that date. U stays fixed until the next December reset.",
+    "Each month-end, define S as the names in U that are still present with a valid close on the decision date. Names that left the index, were acquired or delisted are dropped.",
+    "Long leg (rebalanced): equal weight 1/|S| for each name in S.",
+    "Short leg (buy-and-hold with the same starting weights): for each name in S, compute the drifted value v_i = P_i(today) / P0_i using adjusted closes. Set w_BH_i = v_i / sum over S of v_j, so the leg is renormalised to 100% after removing dropped names.",
+    "Target weight for each name i in S is 1/|S| - w_BH_i. Names not in S get weight 0. The long and short legs each have gross weight 1.0, so the net weights sum to zero.",
+    "On the December reset date, the new basket starts with both legs equal, so all targets are 0. The position therefore builds up from the drift that accumulates during the following months.",
+    "Rebalance at every month-end with the targets above. Any capital not committed is held as uninvested cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Non-Extractability of the Rebalancing Premium",
+    "authors": [
+      "Maksim Aleksandrovich Andreev",
+      "Joseph Howden"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7718659",
+    "url": "https://doi.org/10.2139/ssrn.7718659",
+    "ssrn_id": "7718659",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2007,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a fixed 122-name US large-cap universe. Without market-cap data we cannot pick the largest names, so we use all point-in-time S&P 500 members at each yearly reset.",
+      "We assume a yearly reset of the buy-and-hold leg to equal weights at each December month-end. The paper's exact reset schedule and starting weights are not stated in the abstract.",
+      "Monthly rebalancing of the fixed-weight leg is assumed.",
+      "Names that leave the index during the year are dropped and the buy-and-hold weights are renormalised among the remaining names. The paper's treatment of such names is unknown.",
+      "Only the net spread is traded, as a dollar-neutral long-short position at 5 bps per unit traded. The paper scores the premium against a buy-and-hold benchmark."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "rebalancing premium",
+    "diversification return",
+    "excess growth",
+    "stochastic portfolio theory",
+    "equal weight",
+    "long-short"
+  ]
+}
