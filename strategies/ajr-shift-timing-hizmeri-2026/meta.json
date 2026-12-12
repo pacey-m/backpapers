@@ -1,0 +1,79 @@
+{
+  "id": "ajr-shift-timing-hizmeri-2026",
+  "name": "Anticipated Jump Risk Shift Timing (VIX9D Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX9D"
+  ],
+  "instrument_description": "SPY (S&P 500 ETF) is the only traded asset. The CBOE 9-day volatility index (^VIX9D) is used only as a signal and never traded.",
+  "rebalance": "D",
+  "summary": "Hold the S&P 500 only after days when short-horizon implied risk shifts by an unusually large amount (top quartile of absolute daily changes), and stay in cash otherwise.",
+  "rationale": "Very short-dated index options price the risk of a large market move on the next day. When that anticipated jump risk shifts sharply, investors are bearing more exposure to imminent large moves and demand compensation, so the next day's equity premium is unusually high. The paper finds that the whole S&P 500 premium in its sample was earned on days following the largest quarter of these shifts.\n\nBecause 1-day-option data is not free, we proxy anticipated short-horizon risk with the 9-day VIX, the shortest-maturity implied volatility index that has daily history since before 2018. A strategy that is invested only after large shifts keeps the market's exposure on the days that matter and sits in cash on the rest.",
+  "rules": [
+    "Signal series: the daily close of ^VIX9D. Trade series: SPY.",
+    "On each session t, compute the shift x_t = |ln(VIX9D_t / VIX9D_{t-1})|, the absolute daily log change of the 9-day VIX.",
+    "Compute the threshold q_t as the 75th percentile of x over the trailing 252 sessions ending on and including t.",
+    "If x_t >= q_t (a top-quartile shift), set the target weight of SPY to 1.0 (100% of NAV).",
+    "Otherwise set the target weight of SPY to 0 and hold cash (uninvested cash earns nothing).",
+    "^VIX9D always has weight 0. Decisions are made every session (rebalance D). The engine fills the order at the next session's close, so each position covers the session after that."
+  ],
+  "paper": {
+    "title": "The Anticipated Jump Risk Premium",
+    "authors": [
+      "Rodrigo Hizmeri",
+      "Alexandros Kostakis",
+      "Lucio Sarno"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7774939",
+    "url": "https://doi.org/10.2139/ssrn.7774939",
+    "ssrn_id": "7774939",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's anticipated jump risk measure is built from 1-day-to-expiry S&P 500 options. We proxy it with the 9-day VIX (^VIX9D), which captures short-horizon implied variance, not specifically jump risk.",
+      "Large shift is taken as the absolute daily log change, ranked in the top quartile against a trailing 252-session window. The paper may use the signed change and a full-sample quartile.",
+      "The engine fills trades at the next session's close, so each position earns the return two sessions after the signal, not the next-day return the paper studies.",
+      "SPY is used instead of the S&P 500 index excess return; cash earns nothing instead of the risk-free rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes for ^VIX9D"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-12",
+  "tags": [
+    "jump risk",
+    "implied volatility",
+    "market timing",
+    "VIX9D",
+    "equity premium"
+  ]
+}
