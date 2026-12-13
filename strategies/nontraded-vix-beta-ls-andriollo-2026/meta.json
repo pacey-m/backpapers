@@ -1,0 +1,89 @@
+{
+  "id": "nontraded-vix-beta-ls-andriollo-2026",
+  "name": "Beta-Sorted Long-Short on a Nontraded Volatility Factor (VIX Innovations)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. SPY (market control) and ^VIX (the nontraded factor) are used only as signals and are never held.",
+  "rebalance": "M",
+  "summary": "Each month, estimate every S&P 500 stock's sensitivity to daily VIX changes while controlling for the market, then go long the least-exposed fifth of stocks and short the most-exposed fifth.",
+  "rationale": "Nontraded factors are economic shocks that are not portfolio returns themselves, such as changes in aggregate volatility. If such a shock is a priced risk, stocks whose returns load on it should earn different average returns. Stocks that rise when volatility jumps act as hedges, so investors may accept lower returns on them.\n\nSorting stocks on their estimated beta to the shock and trading the extreme groups against each other is a direct portfolio test, and it is not affected by the weak-identification problems of regression-based tests. The paper finds that only a small share of such beta-sorted spreads earn significant returns, so this entry tests out of sample whether one well-known volatility version survives.",
+  "rules": [
+    "Rebalance on the last NYSE session of each month.",
+    "Daily returns: compute simple close-to-close returns for each current S&P 500 member and for SPY. Compute the daily VIX innovation as the first difference of the ^VIX closing level (VIX today minus VIX on the previous session).",
+    "Estimation window: use the most recent 252 sessions up to and including the decision date.",
+    "Eligibility: a stock is eligible only if it has at least 200 non-missing daily returns in the window, with the matching SPY return and VIX change available on those days.",
+    "Beta estimate: for each eligible stock, run an OLS regression with an intercept of its daily return on the SPY daily return and the daily VIX change. The coefficient on the VIX change is the stock's VIX beta.",
+    "Sorting: rank eligible stocks by VIX beta and split them into quintiles.",
+    "Long leg: hold the lowest-beta quintile (stocks that fall most when VIX rises) in equal weights totalling +0.5 of NAV.",
+    "Short leg: hold the highest-beta quintile in equal weights totalling -0.5 of NAV.",
+    "Gross exposure is 1.0 and net exposure is 0.",
+    "All other stocks, SPY and ^VIX get weight 0.",
+    "Hold the positions until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Misspecification and Weak Identification in the Nontraded Factor Zoo",
+    "authors": [
+      "Amedeo Andriollo",
+      "Cesare Robotti",
+      "Giulio Rossetti",
+      "Xinyi Zhang"
+    ],
+    "year": 2026,
+    "journal": "SSRN Working Paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7686448",
+    "url": "https://doi.org/10.2139/ssrn.7686448",
+    "ssrn_id": "7686448",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies 102 nontraded factors, most of them macroeconomic series (consumption, production, inflation and similar) that are not available on Yahoo. We test a single factor, daily VIX changes, as a stand-in for aggregate volatility risk. The abstract does not confirm that this factor is among the paper's 102.",
+      "The beta estimation choices are assumptions: daily data over a 252-session window, with the market (SPY) as a control.",
+      "The portfolio choices are assumptions: quintile sorts, equal weights, the direction (long low beta, short high beta, following the aggregate-volatility literature), and monthly rebalancing.",
+      "The universe is point-in-time S&P 500 members rather than the paper's test portfolios or the full CRSP stock universe.",
+      "The paper's main finding is that most beta-sorted spreads are insignificant, so this is a test of a weak effect rather than a recommended strategy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY",
+      "Daily closes of ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "nontraded factor",
+    "beta sort",
+    "aggregate volatility",
+    "VIX beta",
+    "long-short",
+    "factor zoo"
+  ]
+}
