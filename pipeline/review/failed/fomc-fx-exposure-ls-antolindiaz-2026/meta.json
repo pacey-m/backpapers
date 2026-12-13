@@ -1,0 +1,91 @@
+{
+  "id": "fomc-fx-exposure-ls-antolindiaz-2026",
+  "name": "FOMC Exposure Long-Short in G10 Currencies",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies quoted against the US dollar. Each is traded long or short against USD.",
+  "rebalance": "M",
+  "summary": "Each month, go long the G10 currencies that have reacted most strongly to the dollar's moves on recent FOMC announcement days and short those that reacted least, to collect the premium for bearing exposure to US monetary policy surprises.",
+  "rationale": "US monetary policy surprises spread to exchange rates worldwide, but some currencies are hit much harder than others. Investors who hold the currencies most exposed to these shocks bear a risk they cannot diversify away, so they should be paid a positive average excess return. The paper finds this pay-off is concentrated around FOMC announcements.\n\nThe paper measures exposure from sign-restricted intraday shocks to interest rates. Here exposure is proxied by how much each currency moved relative to the average dollar move over windows that contain FOMC announcements. A currency that falls sharply against the dollar when the dollar strengthens on FOMC days is treated as highly exposed.",
+  "rules": [
+    "Universe: nine G10 currencies against USD (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK). For each currency, compute its daily log return in dollar terms: use log(P_t/P_{t-1}) for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and -log(P_t/P_{t-1}) for the USD_xxx pairs.",
+    "FOMC events: use a hard-coded list of scheduled FOMC statement dates from 2015 to 2026. Because the daily reference rate is fixed around 14:15 CET, before the 14:00 US Eastern announcement, the announcement return for each event is the return from the FOMC-date close to the next weekday's close. If the FOMC date is not a session, use the last session on or before it as the start.",
+    "For each event, compute the dollar factor DOL as the equal-weighted average of the nine currencies' announcement-window returns.",
+    "At each month-end, take the most recent 16 FOMC events whose window has fully closed by that date (about two years). For each currency, regress its announcement-window returns on DOL across these events by OLS with an intercept. The slope is the currency's exposure beta.",
+    "Rank the nine currencies by exposure beta. Go long the 3 currencies with the highest beta and short the 3 with the lowest beta, each against USD, at weight +1/3 or -1/3 of NAV. Gross exposure is 2. The middle three currencies get weight 0.",
+    "Translate each currency weight into pair weights: for EUR, GBP, AUD and NZD the pair weight equals the currency weight; for JPY, CHF, CAD, NOK and SEK (USD_xxx pairs) the pair weight is the negative of the currency weight.",
+    "Hold the positions until the next month-end. If fewer than 8 completed FOMC events are available, hold no positions."
+  ],
+  "paper": {
+    "title": "U.S. Interest Rate Surprises and Currency Returns",
+    "authors": [
+      "Juan Antolín-Díaz",
+      "Gino Cenedese",
+      "Shangqi Han",
+      "Lucio Sarno"
+    ],
+    "year": 2026,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhag109",
+    "url": "https://doi.org/10.1093/rfs/hhag109",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper identifies monetary policy and central-bank information shocks with sign restrictions on intraday interest-rate and equity changes around FOMC announcements. No free daily price series provides these shocks, so exposure is proxied by each currency's beta to the equal-weighted dollar factor over FOMC announcement windows.",
+      "The paper also builds exposure indices from currency characteristics. This implementation uses only the event-window beta.",
+      "Daily ECB reference rates are fixed before the US announcement, so the announcement window spans two daily fixes and includes non-FOMC news.",
+      "We assumed a 16-meeting estimation window, a top-3 versus bottom-3 sort with equal weights, and monthly rebalancing with continuous holding. The paper's returns are reported as especially large on FOMC days, while this implementation holds positions on all days.",
+      "Only G10 currencies are used; the paper's universe likely includes emerging-market currencies.",
+      "FOMC dates are a hard-coded calendar of scheduled meetings; unscheduled meetings are ignored."
+    ],
+    "data_needed": [
+      "Daily ECB reference rates and rollover rates for the nine G10 USD pairs",
+      "Hard-coded list of scheduled FOMC statement dates 2015-2026"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "FOMC",
+    "monetary policy",
+    "currency risk premium",
+    "dollar beta",
+    "long-short",
+    "G10 FX"
+  ]
+}
