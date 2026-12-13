@@ -1,0 +1,109 @@
+{
+  "id": "anticipatory-tech-events-triple-barrier-deng-2026",
+  "name": "Anticipatory Oversold Events with Triple-Barrier Exits (Primary Stage Only)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "VTI",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLRE",
+    "XLU",
+    "XLV",
+    "XLY",
+    "IAI",
+    "IBB",
+    "IGV",
+    "IHI",
+    "IYT",
+    "IYZ",
+    "KBE",
+    "KIE",
+    "PBJ",
+    "PEJ",
+    "XRT",
+    "GLD"
+  ],
+  "instrument_description": "26 of the paper's 34 instruments: four broad US equity ETFs, ten Select Sector SPDRs, eleven industry-group ETFs and the gold ETP GLD. XLC and the seven mega-cap stocks are left out.",
+  "rebalance": "D",
+  "summary": "Buy an ETF when a technical event (RSI falling below 30, close breaking below the lower Bollinger band, or a MACD histogram trough below zero) signals a possible local low. Exit when the price moves 3 daily volatilities up or down, or after 20 sessions.",
+  "rationale": "Panic selling and short-lived liquidity shocks tend to push prices past fair value. Entering near such oversold extremes, rather than after a trend has formed, aims to capture the rebound. Volatility-scaled profit-taking and stop-loss barriers, plus a maximum holding period of about a month, limit exposure to trends that keep running instead of reversing.\n\nIn the paper these candidate entries are filtered by a learned take/pass model. Even unfiltered, the long-side events reached their target before the stop in about 62% of cases in the test period, while short-side events did so in under half. That makes the long-only primary rule the testable core here.",
+  "rules": [
+    "Universe: the 26 ETFs listed. Decisions are made daily on closes; trades fill at the next session's close.",
+    "Indicators per ETF, from daily adjusted closes C. RSI(14) is 100 - 100/(1+RS), where RS is the sum of up-moves over the last 14 sessions divided by the sum of down-moves over the same 14 sessions (simple sums, as in the paper). If the sum of down-moves is 0, RSI = 100.",
+    "Bollinger bands: middle band MB = 20-session simple mean of C; sigma_BB = population standard deviation of the same 20 closes; lower band LB = MB - 2*sigma_BB.",
+    "MACD: MACD = EWMA12(C) - EWMA26(C) and Signal = EWMA9(MACD), each with alpha = 2/(N+1), recursive (pandas ewm span=N, adjust=False) over the available history. Hist = MACD - Signal and dHist_t = Hist_t - Hist_{t-1}.",
+    "Long entry event on day t if ANY of the following holds. (a) RSI_{t-1} >= 30 and RSI_t < 30. (b) C_{t-1} >= LB_{t-1} and C_t < LB_t. (c) MACD_t < 0, Hist_t < 0, dHist_{t-1} <= 0 and dHist_t > 0 (histogram trough below zero, with the threshold c set to 0).",
+    "Volatility target at the signal date: sigma = exponentially weighted standard deviation (span 60) of daily simple returns over the last 60 sessions up to the signal date.",
+    "Position sizing: there are at most 10 concurrent positions, each held at a fixed weight of 0.10 of NAV. On a signal day, ETFs that already hold a position ignore new events. If more ETFs signal than there are free slots, fill the slots in order of lowest current RSI. The rest of the capital stays in cash (uninvested cash earns nothing).",
+    "Exit (triple barrier), checked daily on closes for each open position. Close the position if C_t >= entry_price*(1+3*sigma) (profit target), if C_t <= entry_price*(1-3*sigma) (stop-loss), or if 20 sessions have passed since the entry date (vertical barrier). sigma is the value computed at the signal date, i.e. the session before the entry fill.",
+    "After an exit, the ETF may be re-entered on any later new event. No short positions are taken."
+  ],
+  "paper": {
+    "title": "Can AI Reduce Risk in Anticipatory Medium-Term Quantitative Trading?",
+    "authors": [
+      "Yue Deng"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08107",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08107",
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only the primary (event) stage is implemented. The paper's learned secondary meta-labeling filter (Mixture-of-Experts over CNN-LSTM, CNN-Transformer, TiRex and Chronos-2) cannot be reproduced, so every candidate event is taken.",
+      "Daily close bars instead of the paper's 30-minute time, tick, volume and dollar bars built from tick data.",
+      "The triple barrier (beta=260 bars, k=3) is translated to 20 trading sessions with barriers at plus or minus 3 daily volatilities. Volatility is an EWM standard deviation with span 60 of daily returns (the span is our choice).",
+      "Indicator parameters are not disclosed in the paper. We use standard values: RSI 14 with a 30 threshold, Bollinger 20 periods and 2 standard deviations, MACD 12/26/9 with the histogram threshold c set to 0.",
+      "Only the RSI, Bollinger and MACD events are used. The CUSUM, entropy, Corwin-Schultz and Amihud events are omitted: the last two need high/low or volume data, and the others need thresholds or quantiles that the paper does not report.",
+      "Long-only: short events are dropped because the paper reports take rates below 50% for them.",
+      "XLC (launched 2018) is dropped to keep the full backtest. The seven mega-cap stocks are dropped to avoid hindsight selection of today's winners.",
+      "Position sizing (10 slots of 10% of NAV, filled by lowest RSI first) is our assumption; the paper gives no portfolio construction."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 26 ETFs listed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "meta-labeling",
+    "triple barrier",
+    "RSI",
+    "Bollinger bands",
+    "MACD",
+    "mean reversion",
+    "sector ETFs"
+  ]
+}
