@@ -1,0 +1,106 @@
+{
+  "id": "mfd-crypto-chu-2026",
+  "name": "Machine Forecast Disagreement in Cryptocurrencies (Long Low-Disagreement, Short High-Disagreement)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "EOS-USD",
+    "TRX-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD",
+    "NEO-USD",
+    "ZEC-USD",
+    "DOGE-USD",
+    "BNB-USD",
+    "LINK-USD"
+  ],
+  "instrument_description": "Seventeen large, long-listed cryptocurrencies quoted against the US dollar. All have daily Yahoo history from November 2017 or earlier.",
+  "rebalance": "W",
+  "summary": "Each week, several simple forecasting models predict next-week returns for each coin from the same past-return features. The strategy buys the coins on which the models agree most and shorts the coins on which they disagree most.",
+  "rationale": "Miller (1977) argued that when investors disagree and short selling is costly, prices reflect the most optimistic views. Assets with high disagreement then tend to be overpriced and earn low returns later. Crypto markets have many retail investors, shorting is expensive and arbitrage is limited, so this mechanism should be strong there.\n\nThe paper proxies disagreement with simulated investors. Each uses a different machine learning model on the same public information set, and the dispersion of their return forecasts measures how ambiguous a coin's information is. The authors find that past-return information drives most of this dispersion. Coins with high forecast dispersion then underperform coins with low dispersion, especially where mispricing and limits to arbitrage are greater.",
+  "rules": [
+    "Calendar: crypto daily closes (UTC). Rebalance on the last session of each week.",
+    "Features, computed for each coin at every weekly decision date t from daily closes, with all returns simple: (1) return over the last 7 days; (2) return over the last 14 days; (3) return over the last 28 days; (4) return from day t-28 to day t-7, which skips the most recent week; (5) standard deviation of daily returns over the last 28 days; (6) largest daily return over the last 28 days; (7) smallest daily return over the last 28 days; (8) return of the last day.",
+    "Standardisation: at each weekly date, rank each feature across the coins that have data. Map the ranks linearly to [-0.5, 0.5]. If only one coin has data, set its value to 0.",
+    "Training target: the coin's simple return over the following 7 days, from close t to close t+7. It is demeaned across coins at each date, so the models forecast relative returns.",
+    "Training panel: all past weekly dates whose 7-day target is fully known at the decision date, i.e. dates at or before t-7 days. Pool all coins with data at those dates.",
+    "Simulated investors: 12 models, made of 4 model types times 3 training windows. The windows are the most recent 26, 39 and 52 weekly dates of the training panel.",
+    "Model type 1: pooled OLS with intercept on all 8 features.",
+    "Model type 2: ridge regression on all 8 features. Center the features and target within the training window, use no penalty on the intercept, and set lambda = 1.0 times the number of training observations.",
+    "Model type 3: k-nearest-neighbour regression. Average the targets of the 25 training observations closest in Euclidean distance on the 8 standardised features.",
+    "Model type 4: OLS with intercept using only the four return features (1), (2), (3) and (4).",
+    "At date t, apply each of the 12 fitted models to each coin's current standardised features to get a forecast of its next-week relative return.",
+    "Machine forecast disagreement (MFD) of each coin = cross-sectional standard deviation of its 12 forecasts (population std, ddof=0).",
+    "Portfolio: sort the coins with valid MFD into terciles. With n coins, each extreme group has floor(n/3) coins.",
+    "Go long the lowest-MFD tercile, equally weighted with a total weight of +0.5. Go short the highest-MFD tercile, equally weighted with a total weight of -0.5. Coins in the middle get weight 0. Gross exposure is 1.0 and there is no leverage beyond that.",
+    "If fewer than 6 coins have valid MFD, or the 52-week training window is not yet available, hold no positions (all weights 0).",
+    "Hold the weights until the next weekly rebalance."
+  ],
+  "paper": {
+    "title": "Machine Forecast Disagreement in the Cryptocurrency Market",
+    "authors": [
+      "Gang Chu",
+      "Dehua Shen",
+      "Zhaobo Zhu"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103408",
+    "url": "https://doi.org/10.1017/s0022109026103408",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's machine learning models and full characteristic set are unknown. We use 12 simple simulated investors (OLS, ridge, k-nearest-neighbour and return-only OLS, each fitted on 26, 39 and 52 weekly windows) and 8 price-based features, because the abstract says past-return variables are the main drivers of disagreement.",
+      "Volume, market-cap, liquidity and on-chain features that the paper may use are not available.",
+      "Universe of 17 large coins that still trade today, instead of the paper's broad cross-section: this adds survivorship bias and uses far fewer coins per tercile.",
+      "Weekly rebalancing, tercile sort, equal weights and a 50/50 long-short split are assumed standard choices.",
+      "Short positions pay the engine's 10% annual financing cost.",
+      "Because of the 52-week training window plus feature history on coins listed in November 2017, the backtest starts around early 2019 instead of 2018."
+    ],
+    "data_needed": [
+      "Daily adjusted closes (UTC) for the 17 listed crypto pairs from Yahoo Finance"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "disagreement",
+    "machine learning",
+    "cross-sectional",
+    "crypto",
+    "long-short",
+    "Miller hypothesis"
+  ]
+}
