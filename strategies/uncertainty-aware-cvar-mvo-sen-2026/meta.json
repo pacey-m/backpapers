@@ -1,0 +1,97 @@
+{
+  "id": "uncertainty-aware-cvar-mvo-sen-2026",
+  "name": "Adaptive Uncertainty-Aware Multi-Asset Optimization (Mean-Variance-CVaR with Uncertainty Penalty)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "TLT",
+    "LQD",
+    "GLD",
+    "DBC",
+    "VNQ"
+  ],
+  "instrument_description": "Nine liquid ETFs: US equities, developed ex-US equities, emerging equities, 7-10y and 20y+ Treasuries, investment-grade credit, gold, broad commodities and US REITs. SPY also drives the market-state signal.",
+  "rebalance": "M",
+  "summary": "Each month, choose long-only ETF weights that maximise a forecast return penalised by forecast uncertainty, variance, historical CVaR and turnover. Risk aversion and the volatility budget tighten when a simple trend and volatility indicator flags market stress, and the portfolio trades only when the new target differs enough from current holdings.",
+  "rationale": "Return forecasts are noisy, and plain mean-variance optimizers chase estimation error. Penalising each asset's expected return by how much its estimates disagree across horizons shrinks bets where the forecast is least reliable. Adding CVaR and variance penalties, and raising risk aversion in stressed markets, aims to keep most of the upside while limiting tail losses and drawdowns.\n\nA turnover penalty and a no-trade band cut costs, because small changes in a noisy target are mostly noise. The chapter frames this as an integrated, investor-conditioned allocation framework, in contrast to static equal-weight, minimum-variance or risk-parity rules.",
+  "rules": [
+    "Universe: SPY, EFA, EEM, IEF, TLT, LQD, GLD, DBC, VNQ. Decisions are taken on the last session of each month using daily adjusted closes up to and including that day. Daily returns are simple close-to-close returns.",
+    "Return forecast: for each ETF and each horizon h in {63, 126, 252} sessions, compute m_h = (mean daily return over the last h sessions) x 252. The forecast is mu = mean of the three m_h values.",
+    "Forecast uncertainty: u = population standard deviation of the three m_h values. The uncertainty-adjusted forecast is mu_adj = mu - 1.0 * u.",
+    "Market state: flag A = 1 if SPY's close is below its 200-session simple moving average, else 0. Flag B = 1 if SPY's 21-session realised volatility (std of daily returns x sqrt(252)) is above the median of its rolling 21-session realised volatility over the last 252 sessions, else 0. The stress probability is p = (A + B) / 2, so p is 0, 0.5 or 1.",
+    "Risk aversion: lambda = 4 x (1 + 2p). The CVaR penalty weight is beta = 1 x (1 + p).",
+    "Covariance: Sigma = annualised (x252) sample covariance of the last 252 daily returns, shrunk 50% toward its own diagonal: Sigma_s = 0.5 Sigma + 0.5 diag(Sigma).",
+    "CVaR term: using the last 252 daily return vectors as scenarios, the portfolio CVaR95(w) is minus the mean of the worst 5% of daily portfolio returns (the 13 worst days), multiplied by sqrt(252) to put it on an annual scale.",
+    "Objective to maximise over w: mu_adj'w - (lambda/2) w'Sigma_s w - beta CVaR95(w) - 0.001 sum|w - w_prev|, where w_prev are the current weights. This is a 10 bps turnover penalty.",
+    "Constraints: long-only, each weight between 0 and 0.40, weights summing to 1.",
+    "Solve by projected (sub)gradient ascent: start from equal weights, run 500 iterations with step 0.05 / sqrt(k) at iteration k, and project onto the capped simplex after each step. The CVaR subgradient is minus the average of the worst-5% scenario return vectors x sqrt(252). The turnover subgradient is -0.001 sign(w - w_prev). Keep the iterate with the highest objective value.",
+    "Adaptive risk budget: the volatility target is 10% x (1 - 0.5p). Compute the ex-ante volatility sqrt(w'Sigma_s w) of the optimised weights. If it exceeds the target, scale all weights by target / volatility; the remainder stays in uninvested cash, which earns nothing.",
+    "Uncertainty-sensitive rebalancing: if the L1 distance between the new scaled target and current holdings is below 0.10, return no change. Otherwise trade fully to the new target."
+  ],
+  "paper": {
+    "title": "Adaptive Uncertainty Aware Portfolio Optimization",
+    "authors": [
+      "Jaydip Sen",
+      "Subhasis Dasgupta"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7740120",
+    "url": "https://doi.org/10.2139/ssrn.7740120",
+    "ssrn_id": "7740120",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The chapter is a proposed framework with no stated universe or results. The nine-ETF multi-asset universe is our choice.",
+      "The return forecast (average of 3/6/12-month trailing mean returns) replaces the paper's unspecified, possibly machine-learning, forecasting model.",
+      "Predictive uncertainty is proxied by the disagreement between the horizon estimates, not a model-based uncertainty measure.",
+      "The probabilistic market state is a two-flag SPY trend/volatility indicator instead of a probabilistic regime model.",
+      "Investor-conditioned risk aversion is fixed at one moderate profile (lambda0 = 4).",
+      "Drawdown, diversification and liquidity objectives are handled only implicitly (40% weight cap, volatility budget, liquid ETFs). There is no explicit drawdown term.",
+      "Uncertainty-sensitive rebalancing intensity is simplified to a 10% L1 no-trade band with full adjustment otherwise.",
+      "All numeric parameters (penalty weights, volatility target, cap, solver settings) are our assumptions.",
+      "Uninvested cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, IEF, TLT, LQD, GLD, DBC, VNQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "portfolio optimization",
+    "CVaR",
+    "forecast uncertainty",
+    "regime",
+    "risk budgeting",
+    "multi-asset",
+    "turnover penalty"
+  ]
+}
