@@ -148,7 +148,8 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
            and (c.get("variant") or not (record_identities(c) & lib))
            and (backlog or is_new(c))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
-    return sorted(out, key=lambda c: (-discover.priority(c), c.get("discovered") or ""))
+    # Classic pre-2010 papers (pipeline/classics.py) come last, after the whole backlog.
+    return sorted(out, key=lambda c: (bool(c.get("classic")), -discover.priority(c), c.get("discovered") or ""))
 
 
 def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) -> int:
@@ -262,9 +263,11 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
                 fetch: Callable[[dict], tuple[str | None, str]] = fetch_text,
                 tickers: extract.TickerCheck = extract.check_tickers,
                 validator: coder.Validator = coder.validate_subprocess,
-                gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False) -> dict:
+                gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False,
+                code_llm: LLM | None = None) -> dict:
     """Run stages 2-4 for one candidate and return its runs.jsonl record (LLMError propagates).
 
+    ``llm`` reads the paper (extract); ``code_llm`` (default: the same) writes strategy.py.
     Without open full text the candidate is recorded as ``no_text`` before any Claude call,
     unless ``allow_abstract`` or settings.REQUIRE_FULL_TEXT is off.
     """
@@ -344,7 +347,7 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     cr = None
     if ex.decision == "replicate":
         rec["stage"] = "code"
-        cr = coder.run(meta, ex.notes_for_coder, llm, work, validator)
+        cr = coder.run(meta, ex.notes_for_coder, code_llm or llm, work, validator)
         rec.update(code_attempts=cr.attempts, first_try_pass=cr.first_try_passed)
         if not cr.passed:
             rec.update(outcome="failed", reason=cr.reason)
@@ -505,7 +508,10 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
     """
     paths = paths or Paths.default()
     today = today or date.today()
-    llm = llm or ClaudeCLI(model=model)
+    if llm is None:                   # one model per step (settings.EXTRACT_MODEL, MODEL)
+        llm = ClaudeCLI(model=settings.EXTRACT_MODEL)
+        stage_overrides.setdefault("code_llm", ClaudeCLI(model=model))
+        model = f"extract {settings.EXTRACT_MODEL}, code {model}"
     queue = pending(paths, keys, backlog=backlog or bool(keys), today=today)
     if not queue:
         if backlog or keys:

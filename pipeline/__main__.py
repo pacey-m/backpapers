@@ -4,6 +4,7 @@ From the repo root::
 
     python -m pipeline discover [--backfill] [--dry-run]   # find papers (no AI)
     python -m pipeline add <arXiv id | DOI>                # queue one specific paper
+    python -m pipeline classics                            # queue the pre-2010 classics (processed last)
     python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M]
     python -m pipeline cycle [--backlog N] [--limit N] [--max-minutes M]   # the scheduled run: pull, discover, all new papers, push
     python -m pipeline status                              # funnel metrics and queue size
@@ -161,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="queue papers held back earlier for needing non-free data (fetches them again)")
     a = sub.add_parser("add", help="queue one paper by arXiv id or DOI")
     a.add_argument("ident")
+    sub.add_parser("classics", help="queue the classic pre-2010 papers in pipeline/classics.csv "
+                                    "(processed after the backlog)")
     p = sub.add_parser("process", help="extract, code, validate and publish queued papers (uses Claude)")
     p.add_argument("--limit", type=int, default=settings.DAILY_LIMIT)
     p.add_argument("--key", action="append", help="process this candidate key (repeatable)")
@@ -205,6 +208,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "add":
         return cmd_add(paths, args.ident)
+    if args.cmd == "classics":
+        from pipeline import classics
+        classics.queue(paths)
+        return 0
     if args.cmd == "process":
         recs = process.run_batch(paths, limit=args.limit, keys=args.key, publish=not args.no_publish,
                                  commit=args.commit, model=args.model or None,

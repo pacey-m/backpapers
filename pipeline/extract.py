@@ -132,6 +132,13 @@ def user_prompt(cand: dict, text: str | None, text_source: str, taken_ids: set[s
                   "entry (its own signal, instruments or horizon). If it can only be built as a near-copy of the "
                   "main entry (the same signal on the same instrument with other parameters), choose reject and "
                   "say so in the reason.", ""]
+    if cand.get("classic"):
+        parts += ["# A classic paper",
+                  "This is a well-known paper published before 2010 (it may come with little or no text). Use what "
+                  "is widely documented about its main strategy to fill gaps, record every assumption, and prefer "
+                  "the version that can be traded today with the available data (an index universe, ETFs or "
+                  "futures as proxies) over rejecting it."
+                  + (f" Known as: {cand['classic_note']}." if cand.get("classic_note") else ""), ""]
     if taken_ids:
         parts.append("Ids already used in the library (choose a different id): " + ", ".join(sorted(taken_ids)))
     parts.append("Answer in the format described in the instructions.")
