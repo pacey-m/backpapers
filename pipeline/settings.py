@@ -3,7 +3,8 @@
 Environment variables override a few of these so CI and local runs can differ
 without code changes:
 
-* ``BACKPAPERS_MODEL``    model passed to ``claude --model`` (default below)
+* ``BACKPAPERS_MODEL``    model for the code step, ``claude --model`` (default below)
+* ``BACKPAPERS_EXTRACT_MODEL``  model for reading the paper (extract step; default below)
 * ``BACKPAPERS_CLAUDE``   path or name of the Claude Code CLI (default ``claude``)
 * ``OPENALEX_API_KEY``    optional free OpenAlex key (https://openalex.org/settings/api).
   Without it, OpenAlex shares one small daily budget per IP address.
@@ -24,7 +25,12 @@ PROMPTS_DIR = PIPELINE_DIR / "prompts"
 # --------------------------------------------------------------------------- #
 # Claude (headless Claude Code CLI, uses the Pro subscription)
 # --------------------------------------------------------------------------- #
-MODEL = os.environ.get("BACKPAPERS_MODEL", "claude-opus-5-5")
+# One model per step (owner's decision, 2026-12-13: Sonnet or Opus, chosen by how demanding the
+# step is). Reading the paper and drafting meta.json runs on EVERY paper with the whole paper
+# as input, and about half end "not a strategy": the cheaper Sonnet stretches the Pro usage
+# limit there. Writing and repairing strategy.py must be exactly right: Opus.
+MODEL = os.environ.get("BACKPAPERS_MODEL", "claude-opus-5-5")                         # code step
+EXTRACT_MODEL = os.environ.get("BACKPAPERS_EXTRACT_MODEL", "claude-sonnet-5-5")       # extract step
 CLAUDE_BIN = os.environ.get("BACKPAPERS_CLAUDE", "claude")
 CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minutes)
 

@@ -17,6 +17,7 @@ Other commands:
 python -m pipeline discover               # daily: newest arXiv q-fin papers + recent OpenAlex works (no AI)
 python -m pipeline discover --backfill    # once: most-cited OpenAlex works since 2010 (no AI)
 python -m pipeline discover --dry-run     # fetch and filter, write nothing
+python -m pipeline classics               # once: queue the pre-2010 classics in pipeline/classics.csv (processed LAST)
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
 python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
@@ -181,7 +182,7 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 
 - Locally: the Claude Code CLI logged in with your Pro subscription. `pipeline/llm.py` runs `claude -p --output-format json --no-session-persistence --disallowedTools "*" --strict-mcp-config --max-turns 3 --system-prompt-file <file> --model <model>` with the prompt on stdin, in an empty temporary folder. No API key is needed.
 - In CI: `.github/workflows/pipeline.yml` installs the CLI with npm and authenticates with the `CLAUDE_CODE_OAUTH_TOKEN` repo secret (generate it on your computer with `claude setup-token`). This uses your Pro subscription, which suits personal use. Switch to an API key if the site becomes a product.
-- Model: `settings.MODEL` (`claude-opus-5-5`), or `--model` / the `BACKPAPERS_MODEL` environment variable.
+- Models, one per step: reading the paper into meta.json uses `settings.EXTRACT_MODEL` (`claude-sonnet-5-5`, env `BACKPAPERS_EXTRACT_MODEL`), a summarising job where Sonnet is as good and uses less of the usage limit; writing strategy.py uses `settings.MODEL` (`claude-opus-5-5`, `--model` / env `BACKPAPERS_MODEL`), the hard step.
 - Throughput is capped by Pro usage limits: expect a few papers a day. A paper takes 1 to 3 extract calls and 1 to 4 code calls. When Claude reports an error (for example a usage limit), the batch stops and the paper stays queued (`errors (will be retried)` in `status`); after 3 errors that are the paper's own fault (a crash, or Claude timing out on it) a paper is skipped.
 
 ## Safety

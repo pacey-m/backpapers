@@ -590,6 +590,23 @@ def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fe
                              validator=lambda f: validate_folder(f, market), gate=gate, **kw)
 
 
+def test_each_step_uses_its_own_model(paths, market, monkeypatch):
+    append_jsonl(paths.candidates, [cand()])
+    reader, coder_llm = FakeLLM([envelope()]), FakeLLM(code_answers=[py(GOOD_CODE)])
+    recs = run_batch(paths, market, reader, code_llm=coder_llm)
+    assert [r["outcome"] for r in recs] == ["published"]
+    assert len(reader.calls) == 1 and len(coder_llm.calls) == 1   # paper read by one model, code by the other
+    made = []
+
+    class Recorder:
+        def __init__(self, model):
+            made.append(model)
+
+    monkeypatch.setattr(process, "ClaudeCLI", Recorder)
+    process.run_batch(paths, None, publish=False, today=TODAY, model="opus-x", log=lambda m: None, limit=0)
+    assert made == [settings.EXTRACT_MODEL, "opus-x"]
+
+
 def test_process_publishes_a_valid_strategy(paths, market):
     append_jsonl(paths.candidates, [cand()])
     recs = run_batch(paths, market, FakeLLM([envelope()], [py(GOOD_CODE)]))
@@ -761,6 +778,26 @@ def test_pending_order_and_filters(paths, monkeypatch):
     assert [c["key"] for c in process.pending(paths)] == ["arxiv:2", "arxiv:1", "arxiv:3"]
     assert process.counts_as_error(dict(limit, reason="claude did not answer within 900 s"))
     assert [c["key"] for c in process.pending(paths, ["arxiv:3"])] == ["arxiv:3"]   # explicit key wins
+
+
+def test_classics_are_queued_once_and_processed_last(paths):
+    from pipeline import classics
+    rows = [{"doi": "10.1111/j.1540-6261.1993.tb04702.x", "title": "Returns to buying winners and selling losers",
+             "year": "1993", "first_author": "Jegadeesh", "journal": "The Journal of Finance", "note": "classic: momentum"}]
+
+    def fetch(url):
+        raise HttpError("offline")         # OpenAlex unreachable: the list's own facts are used
+
+    append_jsonl(paths.candidates, [cand("arxiv:7", title="Old backlog paper title", priority=1.0,
+                                             year=2015, published="2015-01-01")])
+    assert classics.queue(paths, fetch=fetch, rows=rows, log=lambda m: None) == 1
+    assert classics.queue(paths, fetch=fetch, rows=rows, log=lambda m: None) == 0      # already queued
+    queued = process.pending(paths, backlog=True, today=TODAY)
+    assert [c["key"] for c in queued] == ["arxiv:7", "doi:10.1111/j.1540-6261.1993.tb04702.x"]  # classics last
+    assert queued[1]["classic"] and queued[1]["year"] == 1993
+    assert process.pending(paths, backlog=False, today=TODAY) == []                  # never "new"
+    prompt = extract.user_prompt(queued[1], None, "none", set())
+    assert "# A classic paper" in prompt and "classic: momentum" in prompt
 
 
 def test_a_failed_data_download_is_retried_later_not_dropped(paths):
