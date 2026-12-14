@@ -1,0 +1,73 @@
+{
+  "id": "adaptive-memory-value-timing-alonso-2026",
+  "name": "Adaptive-Memory Value Factor Timing (IWD minus IWF)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWD",
+    "IWF"
+  ],
+  "instrument_description": "iShares Russell 1000 Value (IWD) and Russell 1000 Growth (IWF) ETFs, used as a long-short value-minus-growth spread.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short the value-minus-growth spread according to the sign of an exponentially discounted mean of past monthly spread returns.",
+  "rationale": "Factor returns drift between regimes, so a forecast that forgets stale data quickly can track the current regime better than a long window. The paper compares changepoint filters with short rolling windows and smooth discounting. This test uses smooth discounting as a tradable proxy and takes the side of the factor forecast to have a positive or negative mean.\n\nIf factor premia persist within regimes, positioning with the adaptive forecast should add value over always holding the factor. This is a loose proxy: the paper evaluates density forecasts, not trading returns.",
+  "rules": [
+    "Universe: IWD (value) and IWF (growth). The monthly factor return is r_t = (IWD month return) - (IWF month return), using month-end adjusted closes.",
+    "At each month-end, compute the forecast mean m as an exponentially weighted average of the last 60 monthly factor returns (the current month's return included), with weights proportional to 0.5^(age/12), where age is 0 for the latest month and the half-life is 12 months. Require at least 36 months of history, otherwise hold cash.",
+    "If m > 0, set weights IWD = +0.5 and IWF = -0.5. If m < 0, set IWD = -0.5 and IWF = +0.5. If m == 0, hold cash. Gross exposure is 1.",
+    "Rebalance at each month-end and hold until the next month-end. Trades execute at the next session's close as per the engine."
+  ],
+  "paper": {
+    "title": "When Does a Changepoint Filter Improve Factor Forecasts?",
+    "authors": [
+      "Miquel Noguer Alonso"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24958420",
+    "url": "https://doi.org/10.5281/zenodo.24958420",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper forecasts the predictive density of factor returns (log score in nats) and does not trade. The trading rule (sign of the discounted mean) is our own derivation.",
+      "The changepoint filter is replaced by the smooth-discounting forecast, with an assumed half-life of 12 months and a 60-month window.",
+      "The paper's factors (Fama-French style value, profitability, investment, momentum, regional) are replaced by the IWD-IWF value spread ETF proxy; only the US value factor is tested.",
+      "Equal 0.5/-0.5 weights, with no volatility scaling."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWD, IWF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-14",
+  "tags": [
+    "factor timing",
+    "value",
+    "adaptive forecast",
+    "changepoint"
+  ]
+}
