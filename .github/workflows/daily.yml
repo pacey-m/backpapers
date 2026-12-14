@@ -44,8 +44,12 @@ jobs:
           VAULT_SSH_KEY: ${{ secrets.VAULT_SSH_KEY }}
         run: if [ -n "$VAULT_SSH_KEY" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
 
+      # A vault that can't be read (wrong key) must not stop the ledger: the run goes on without
+      # futures and fails only at the very end, so GitHub emails the owner.
       - name: Futures data (private vault)
+        id: vault_checkout
         if: steps.vault.outputs.connected == 'true'
+        continue-on-error: true
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/backpapers-data
@@ -119,4 +123,10 @@ jobs:
             git pull --rebase -X theirs || git rebase --abort
           done
           echo "could not push; the next run appends the same rows again"
+          exit 1
+
+      - name: Was the data vault readable?
+        if: steps.vault_checkout.outcome == 'failure'
+        run: |
+          echo "::error::The private data vault (backpapers-data) could not be read with the VAULT_SSH_KEY secret, so futures strategies were skipped. The secret must hold the PRIVATE key (it starts with -----BEGIN OPENSSH PRIVATE KEY-----) whose public half is a deploy key of backpapers-data."
           exit 1
