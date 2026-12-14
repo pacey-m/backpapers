@@ -580,6 +580,21 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
     assert not rep["passed"] and "did not finish" in rep["checks"][0]["detail"]
 
 
+def test_fixtures_are_refreshed_even_when_run_py_times_out(paths, monkeypatch):
+    calls = []
+
+    def fake_run(cmd, *a, **kw):
+        calls.append(cmd)
+        if "run.py" in cmd:
+            raise subprocess.TimeoutExpired(cmd, 1)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(process.subprocess, "run", fake_run)
+    monkeypatch.setattr(process.shutil, "which", lambda name: "npm")
+    assert process.rebuild_results(paths, log=lambda m: None) is False
+    assert ["npm", "run", "fixtures"] in calls       # CI fails if the fixtures lag behind strategies/
+
+
 # --------------------------------------------------------------------------- #
 # orchestrator
 # --------------------------------------------------------------------------- #

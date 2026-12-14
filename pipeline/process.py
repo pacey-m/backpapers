@@ -407,18 +407,20 @@ def rebuild_results(paths: Paths, log: Log = print) -> bool:
     run.py reuses the backtests of unchanged strategies (engine/report.py: run_library), so
     after the first batch of a run only the new strategies are backtested. If it still takes
     longer than settings.RESULTS_TIMEOUT_S, results/ stays as it was and the next rebuild
-    (next batch, or the daily run) brings it up to date.
+    (next batch, or the daily run) brings it up to date. The fixtures are refreshed either way:
+    they only copy strategies/*/meta.json, and CI fails if they lag behind the strategies.
     """
     try:
         proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=settings.RESULTS_TIMEOUT_S, env=safe_env())
+        ran = proc.returncode == 0
+        log(f"run.py exited {proc.returncode}")
+        if not ran:
+            log(_tail(proc.stdout + proc.stderr, 800))
     except subprocess.TimeoutExpired:
         log(f"run.py did not finish within {settings.RESULTS_TIMEOUT_S} s; results/ is rebuilt next time")
         subprocess.run(["git", "checkout", "--", "results"], cwd=str(paths.root), capture_output=True)
-        return False
-    log(f"run.py exited {proc.returncode}")
-    if proc.returncode != 0:
-        log(_tail(proc.stdout + proc.stderr, 800))
+        ran = False
     npm = shutil.which("npm")
     if npm is None:
         log("npm not found: run `cd site; npm run fixtures` before committing (CI checks the fixtures)")
@@ -426,7 +428,7 @@ def rebuild_results(paths: Paths, log: Log = print) -> bool:
     fx = subprocess.run([npm, "run", "fixtures"], cwd=str(paths.root / "site"), capture_output=True, text=True,
                         encoding="utf-8", errors="replace", timeout=600, env=safe_env())
     log(f"npm run fixtures exited {fx.returncode}")
-    return proc.returncode == 0 and fx.returncode == 0
+    return ran and fx.returncode == 0
 
 
 def git_commit(paths: Paths, added: list[str], log: Log = print) -> bool:
