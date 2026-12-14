@@ -763,6 +763,17 @@ def test_pending_order_and_filters(paths, monkeypatch):
     assert [c["key"] for c in process.pending(paths, ["arxiv:3"])] == ["arxiv:3"]   # explicit key wins
 
 
+def test_a_failed_data_download_is_retried_later_not_dropped(paths):
+    append_jsonl(paths.candidates, [cand("arxiv:5", title="Intraday paper title")])
+    data_err = {"key": "arxiv:5", "outcome": "error", "stage": "data", "reason": "Alpaca minute data download failed"}
+    append_jsonl(paths.runs, [dict(data_err, date="2026-12-09")] * 3)
+    assert not process.counts_as_error(data_err)                   # not the paper's fault
+    assert process.pending(paths, today=date(2026, 12, 10)) == []  # waits DATA_RETRY_DAYS
+    assert [c["key"] for c in process.pending(paths, today=date(2026, 12, 13))] == ["arxiv:5"]
+    append_jsonl(paths.runs, [dict(data_err, date="2026-12-09")] * (settings.MAX_DATA_ERRORS - 3))
+    assert process.pending(paths, today=date(2026, 12, 30)) == []  # given up on eventually
+
+
 def test_multi_strategy_paper_queues_variants(paths, market):
     append_jsonl(paths.candidates, [cand()])
     others = [{"name": "Sell in May", "description": "Hold SPY from November to April, T-bills otherwise."},

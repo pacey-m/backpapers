@@ -90,6 +90,18 @@ def finished_keys(runs: list[dict], today: date) -> set[str]:
     for k, n in failures.items():
         if n >= settings.MAX_FAILED_ATTEMPTS or last_fail[k] > retry_before:
             done.add(k)
+    # A data download that failed (Alpaca, Coinbase, Dukascopy) is not the paper's fault: it
+    # waits DATA_RETRY_DAYS and is tried again, up to MAX_DATA_ERRORS times (each try costs a
+    # Claude call, so a ticker that truly has no data is given up on eventually).
+    data_errors, last_data = {}, {}
+    for r in runs:
+        if r.get("outcome") == "error" and r.get("stage") == "data":
+            data_errors[r["key"]] = data_errors.get(r["key"], 0) + 1
+            last_data[r["key"]] = str(r.get("date") or "")
+    data_before = (today - timedelta(days=settings.DATA_RETRY_DAYS)).isoformat()
+    for k, n in data_errors.items():
+        if n >= settings.MAX_DATA_ERRORS or last_data[k] > data_before:
+            done.add(k)
     return done
 
 
@@ -99,8 +111,9 @@ def counts_as_error(rec: dict) -> bool:
 
     Other Claude errors (usage limit, login, CLI missing) hit whichever paper is first in the
     queue; counting them would drop a paper after a few runs during one usage-limit window.
+    Data download errors have their own, slower retry (finished_keys: DATA_RETRY_DAYS).
     """
-    if rec.get("outcome") != "error":
+    if rec.get("outcome") != "error" or rec.get("stage") == "data":
         return False
     return rec.get("stage") != "llm" or "did not answer within" in str(rec.get("reason") or "")
 
@@ -317,9 +330,11 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
                            reason="intraday strategy: waits until the Alpaca keys (APCA_API_KEY_ID / "
                                   "APCA_API_SECRET_KEY) are set")
                 return rec
-            failed = alpaca.prefetch(instruments)
+            why: dict[str, str] = {}
+            failed = alpaca.prefetch(instruments, errors=why)
             if failed:
-                rec.update(outcome="error", stage="data", reason=f"Alpaca minute data download failed for {failed}")
+                rec.update(outcome="error", stage="data",
+                           reason=f"Alpaca minute data download failed for {failed}: {'; '.join(why.values())[:500]}")
                 return rec
     work = paths.staging / sid
     if work.exists():

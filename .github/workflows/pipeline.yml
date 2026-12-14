@@ -70,6 +70,18 @@ jobs:
           sparse-checkout: data/futures
           persist-credentials: false
 
+      # Runs died with "The hosted runner lost communication with the server" (2026-12-09..13),
+      # which is what running out of memory or disk looks like. Room to spare: 8 GB more swap
+      # and the Android SDK (about 9 GB of disk) removed. The Cycle step reports the lowest free
+      # memory and disk it saw (annotations on the run), so a repeat can be told apart.
+      - name: More memory and disk headroom
+        run: |
+          sudo fallocate -l 8G /mnt/backpapers.swap && sudo chmod 600 /mnt/backpapers.swap \
+            && sudo mkswap /mnt/backpapers.swap >/dev/null && sudo swapon /mnt/backpapers.swap \
+            || echo "could not add swap"
+          sudo rm -rf /usr/local/lib/android || true
+          free -m; df -h / /mnt
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -126,5 +138,25 @@ jobs:
           BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
           # Lets the cycle start daily.yml (`gh workflow run`); kept from generated code too.
           GH_TOKEN: ${{ github.token }}
+          # run.py after each batch mostly reuses finished backtests: 2 processes are enough
+          # here and leave memory for the rest of the cycle (the daily run uses 4).
+          BACKPAPERS_WORKERS: "2"
         run: |
-          python -m pipeline cycle --max-minutes 280 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"}
+          # Watch free memory and disk; report the lowest seen, and warn while they run low.
+          (low_m=999999; low_d=999999; warned=0
+           while sleep 60; do
+             m=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+             d=$(df -m --output=avail "$GITHUB_WORKSPACE" | tail -1 | tr -d ' ')
+             [ "$m" -lt "$low_m" ] && low_m=$m; [ "$d" -lt "$low_d" ] && low_d=$d
+             echo "$low_m $low_d" > "$RUNNER_TEMP/lowest"
+             if { [ "$m" -lt 1500 ] || [ "$d" -lt 2000 ]; } && [ "$warned" -lt 8 ]; then
+               echo "::warning::low resources at $(date -u +%H:%M) UTC: ${m} MB memory available, ${d} MB disk free"
+               warned=$((warned + 1)); sleep 540
+             fi
+           done) &
+          code=0
+          python -m pipeline cycle --max-minutes 280 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
+          kill %1 2>/dev/null || true
+          read -r low_m low_d < "$RUNNER_TEMP/lowest" || true
+          echo "::notice::lowest during the cycle: ${low_m:-?} MB memory available, ${low_d:-?} MB disk free"
+          exit $code
