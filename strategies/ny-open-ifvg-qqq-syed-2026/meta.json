@@ -1,0 +1,83 @@
+{
+  "id": "ny-open-ifvg-qqq-syed-2026",
+  "name": "NY Open Opening-Range Bias + Inversion FVG Retest (QQQ)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "QQQ (Nasdaq-100 ETF) as a proxy for the NAS100 CFD, traded on 15-minute bars in regular hours.",
+  "rebalance": "I",
+  "summary": "Trade QQQ in the first hours after the open when swing-structure trend and opening-range break agree, entering on the retest of a fair value gap that a displacement candle has closed through, with 2R/4R targets and a close-of-day flatten.",
+  "rationale": "Discretionary intraday traders treat the opening range, swing breaks and fair value gaps as signs of one-sided order flow. An FVG that is closed through by a large candle and then retested may act as support or resistance in the direction of the day's early impulse. The paper itself finds no statistically reliable edge, so this is a test of a practitioner heuristic and is expected to be near zero.",
+  "rules": [
+    "Use 15-minute bars of QQQ (regular hours, New York time). Decisions are made at each bar's close (decision times 09:45, 10:00, ..., 15:45 and 'close-1'); orders fill one minute later. The ATR is Wilder's 14-bar ATR on 15-minute bars: ATR_t = (13*ATR_{t-1} + TR_t)/14, with TR = max(H-L, |H-prevC|, |L-prevC|). It runs continuously across days.",
+    "Opening range: the 09:30 bar (09:30-09:45) high ORH and low ORL. From the close of the 09:30 bar, the OR state s starts at 0 each day. It is set to +1 when a bar closes above ORH and to -1 when a bar closes below ORL, otherwise it keeps the previous value.",
+    "Swing pivots with k=5: bar c=t-5 is a pivot high if H_c >= H_{c-j} and H_c > H_{c+j} for j=1..5. It is a pivot low if L_c <= L_{c-j} and L_c < L_{c+j} for j=1..5. Pivots are tracked across days. Let SH1 and SL1 be the latest swing high and low. Structure trend tau becomes +1 when a close exceeds an untaken SH1 (that level is then taken), and -1 when a close falls below an untaken SL1. tau carries across days (initially 0).",
+    "Long bias = tau=+1 and s=+1. Short bias = tau=-1 and s=-1.",
+    "Fair value gaps: a bullish FVG forms at bar t when L_t > H_{t-2} and L_t - H_{t-2} >= 0.15*ATR_t, with zone [H_{t-2}, L_t]. A bearish FVG forms when H_t < L_{t-2} and L_{t-2} - H_t >= 0.15*ATR_t, with zone [H_t, L_{t-2}]. FVGs expire after 150 bars. Track at most the 60 most recent.",
+    "Inversion: a bullish FVG becomes a short iFVG when a later bar closes below the zone bottom and that bar's body is bearish with |C-O| >= 0.5*ATR. A bearish FVG becomes a long iFVG when a later bar closes above the zone top with a bullish body >= 0.5*ATR. An FVG closed through by a bar without the displacement body is not inverted and stays an ordinary FVG. An iFVG is deleted if a later close goes back through it (below the bottom of a long iFVG [b,u], above the top of a short one).",
+    "Entry window: decision bars closing from 09:45 up to and including the 11:45 bar close (bars opening before 12:00). On such a bar, a long iFVG [b,u] is retested if Low <= u and Close > u. A short iFVG [b,u] is retested if High >= b and Close < b. The retest must occur on a bar after the inversion bar. If several qualify, use the most recent. Enter long if long bias and a long retest coincide, otherwise short if short bias and a short retest coincide. Each iFVG can be traded once. Maximum 2 trades per day. Wait at least 3 bars after any exit. Only one position at a time.",
+    "Stop and risk: for a long, Stop = min(b, retest-bar Low) - 0.1*ATR; for a short, Stop = max(top of iFVG, retest-bar High) + 0.1*ATR. R = |entry close - Stop|. If R < 0.35*ATR, widen the stop so that R = 0.35*ATR.",
+    "Targets: TP1 = entry +/- 2R, TP2 = entry +/- 4R (the POC and trendline targets are omitted). The fixed-R targets apply on every bar-close check.",
+    "Management, checked at each bar close after entry: first the stop (a close beyond the stop exits everything), then TP1. When the close reaches TP1, close half the position and move the stop for the remainder to the entry price. The remainder exits when a close reaches TP2, when a close goes beyond the break-even stop, or at the 'close-1' decision (15:59). Always flat at the end of each day. No overnight positions.",
+    "Position size: weight = 0.01 / (R / entry price), i.e. 1% of NAV risked per trade, capped at 1.0 of NAV. Weight is positive for longs, negative for shorts, 0 when flat. Half of the weight is removed at TP1."
+  ],
+  "paper": {
+    "title": "NY Open iFVG → POC Magnet v2: Opening-Range Bias, Displacement-Inverted Fair Value Gaps and Session Volume-Profile Targets - Signal Rules, Mathematics and Trade-by-Trade Validation on NAS100",
+    "authors": [
+      "Abdul Rasheed Syed"
+    ],
+    "year": 2026,
+    "journal": "Zenodo working paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25107816",
+    "url": "https://doi.org/10.5281/zenodo.25107816",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2026,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "QQQ ETF instead of the NAS100 CFD; the ETF has regular-hours bars only, so overnight gaps are present in the ATR and prior-bar logic.",
+      "Session volume-profile POC magnet targets (Asia/London/NY) are omitted: the paper finds the magnet hypothesis unsupported and POC targets were used in only 16% of trades. The trendline target is omitted because it is unreachable under the bias rule. Targets are fixed at 2R/4R.",
+      "Stops and targets are checked only on bar closes, not on every tick or bar extreme.",
+      "Fills are one minute after the decision bar close, not at the bar close.",
+      "Position sizing at 1% risk per trade with a weight cap of 1.0 is our assumption; the paper measures results in R only.",
+      "Cost is 5 bps per unit traded rather than none.",
+      "15-minute bars are chosen as the timeframe because the paper's 5- and 15-minute results were the best; this choice is ours."
+    ],
+    "data_needed": [
+      "QQQ 1-minute bars aggregated to 15-minute OHLC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-14",
+  "tags": [
+    "intraday",
+    "opening range",
+    "fair value gap",
+    "inversion FVG",
+    "market structure",
+    "QQQ"
+  ]
+}
