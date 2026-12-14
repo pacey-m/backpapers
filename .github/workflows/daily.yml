@@ -54,6 +54,14 @@ jobs:
           sparse-checkout: data/futures
           persist-credentials: false
 
+      # Headroom against running out of memory (daily #8 died that way, 2026-12-11).
+      - name: More memory headroom
+        run: |
+          sudo fallocate -l 8G /mnt/backpapers.swap && sudo chmod 600 /mnt/backpapers.swap \
+            && sudo mkswap /mnt/backpapers.swap >/dev/null && sudo swapon /mnt/backpapers.swap \
+            || echo "could not add swap"
+          free -m; df -h / /mnt
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"

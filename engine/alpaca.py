@@ -215,8 +215,10 @@ def load_symbol(ticker: str, end: pd.Timestamp, fetch: Fetch | None) -> tuple[pd
     return minutes[minutes.index.normalize() <= end], daily[daily.index <= end]
 
 
-def prefetch(tickers: list[str], end: pd.Timestamp | None = None) -> list[str]:
-    """Fill the cache for ``tickers`` (needs keys). Returns the tickers that failed."""
+def prefetch(tickers: list[str], end: pd.Timestamp | None = None,
+             errors: dict[str, str] | None = None) -> list[str]:
+    """Fill the cache for ``tickers`` (needs keys). Returns the tickers that failed;
+    ``errors``, if given, receives each failure's message."""
     keys = api_keys()
     if keys is None or not tickers:
         return list(tickers) if keys is None else []
@@ -228,6 +230,8 @@ def prefetch(tickers: list[str], end: pd.Timestamp | None = None) -> list[str]:
         except Exception as exc:
             log.warning("intraday download failed for %s: %s", t, exc)
             failed.append(t)
+            if errors is not None:
+                errors[t] = f"{type(exc).__name__}: {exc}"[:300]
     return failed
 
 
