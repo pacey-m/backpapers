@@ -6,7 +6,7 @@
  */
 import Base from '../layouts/Base.astro';
 import { loadIndex } from '../lib/data';
-import { num } from '../lib/format';
+import { num, sortVal } from '../lib/format';
 
 const index = loadIndex();
 const active = index.strategies
@@ -36,14 +36,19 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
   <p class="small muted">Equal weight and inverse volatility apply to the strategies that currently have a weight, or to all non-benchmark strategies when none do.</p>
   <div class="table-wrap">
     <table class="compact weights">
-      <thead><tr><th>Strategy</th><th class="n">Weight %</th><th class="n">Sharpe 2018+</th><th class="n">Volatility</th></tr></thead>
+      <thead><tr>
+        <th aria-sort="none" data-type="text"><button type="button">Strategy</button></th>
+        <th class="n">Weight %</th>
+        <th aria-sort="none" class="n" data-type="num"><button type="button" title={`Sharpe ratio of the whole backtest since ${index.oos_start}, net of costs`}>Sharpe 2018+</button></th>
+        <th aria-sort="none" class="n" data-type="num"><button type="button" title="Annualised volatility of the strategy's daily returns">Volatility</button></th>
+      </tr></thead>
       <tbody>
         {active.map((s) => (
           <tr>
-            <th scope="row"><label for={`w-${s.id}`} style={s.is_benchmark ? 'font-style:italic' : ''}>{s.name}</label></th>
+            <th scope="row" data-v={s.name}><label for={`w-${s.id}`} style={s.is_benchmark ? 'font-style:italic' : ''}>{s.name}</label></th>
             <td class="n"><input type="number" id={`w-${s.id}`} data-id={s.id} data-bench={s.is_benchmark ? '1' : '0'} min="-200" max="200" step="0.1" inputmode="decimal" /></td>
-            <td class="n">{num(s.backtest?.sharpe)}</td>
-            <td class="n" data-vol>{'—'}</td>
+            <td class="n" data-v={sortVal(s.backtest?.sharpe)}>{num(s.backtest?.sharpe)}</td>
+            <td class="n" data-vol data-v="">{'—'}</td>
           </tr>
         ))}
       </tbody>
@@ -73,4 +78,31 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
 <script>
   import { initPortfolio } from '../scripts/portfolio';
   initPortfolio(import.meta.env.BASE_URL.replace(/\/$/, ''));
+
+  // Sorting the weights table: click a header (numbers: high first, then low; names: A-Z,
+  // then Z-A). Empty values (volatility before the returns load) always go last.
+  const table = document.querySelector<HTMLTableElement>('table.weights')!;
+  const tbody = table.tBodies[0];
+  const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));
+  headers.forEach((th) => {
+    th.querySelector('button')!.addEventListener('click', () => {
+      const col = th.cellIndex;
+      const isNum = th.dataset.type === 'num';
+      const dir = th.getAttribute('aria-sort') === 'descending' ? 'ascending'
+        : th.getAttribute('aria-sort') === 'ascending' ? 'descending'
+        : isNum ? 'descending' : 'ascending';
+      headers.forEach((h) => h.setAttribute('aria-sort', 'none'));
+      th.setAttribute('aria-sort', dir);
+      const sign = dir === 'ascending' ? 1 : -1;
+      const val = (r: HTMLTableRowElement) => r.cells[col].dataset.v ?? '';
+      const sorted = Array.from(tbody.rows).sort((a, b) => {
+        const va = val(a), vb = val(b);
+        if (va === '' && vb === '') return 0;
+        if (va === '') return 1;
+        if (vb === '') return -1;
+        return sign * (isNum ? Number(va) - Number(vb) : va.localeCompare(vb));
+      });
+      sorted.forEach((r) => tbody.appendChild(r));
+    });
+  });
 </script>

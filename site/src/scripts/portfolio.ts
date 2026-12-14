@@ -93,8 +93,12 @@ export async function initPortfolio(base: string) {
   for (const el of inputs) {
     const s = ret.series[el.dataset.id!].filter((x): x is number => x !== null);
     ownVol.set(el.dataset.id!, std(s) * Math.sqrt(252));
-    const cell = el.closest('tr')!.querySelector('[data-vol]');
-    if (cell) cell.textContent = pct(ownVol.get(el.dataset.id!) ?? null);
+    const cell = el.closest('tr')!.querySelector<HTMLElement>('[data-vol]');
+    const v = ownVol.get(el.dataset.id!);
+    if (cell) {
+      cell.textContent = pct(v ?? null);
+      cell.dataset.v = v !== undefined && Number.isFinite(v) ? String(v) : '';   // for sorting
+    }
   }
 
   // Weight as a fraction. Buttons store the exact weight in data-exact so that six
