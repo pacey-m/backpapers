@@ -1,0 +1,80 @@
+{
+  "id": "objective-diversified-hedge-chan-2026",
+  "name": "SPY-Hedged S&P 500 Basket with Objective-Diversified Hedge Ratios",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members held long in equal weight, hedged with a short SPY position sized by the average of five objective-specific rolling betas.",
+  "rebalance": "W",
+  "summary": "Hold an equal-weight S&P 500 stock basket and short SPY by the weighted average of per-stock hedge ratios, each the mean of five rolling estimates (variance, LAD, semivariance, 10% quantile, expected shortfall).",
+  "rationale": "Different hedging objectives give different hedge-ratio estimates from the same return history, and averaging them may give a more robust estimate of each stock's market exposure than any single one. The hedged basket should then carry less market risk and keep the equal-weight stock-selection premium over the index.\n\nThe paper evaluates hedging loss, not trading profit, so this is a proxy test. It checks whether a market-neutralised stock basket, hedged with the diversified ratios, earns stable returns out of sample.",
+  "rules": [
+    "Instruments: the S&P 500 members on each decision date (point in time) and SPY. SPY is used only as the hedge instrument.",
+    "Rebalance on the last session of each week. Use the last 90 sessions of daily simple returns, for each stock and for SPY. Skip a stock if it lacks the full 90 paired returns.",
+    "For each eligible stock i, compute five hedge ratios beta_k by minimising the in-window objective of e = r_i - beta*r_SPY over beta. Use a grid search over beta from -1.0 to 3.0 in steps of 0.05 for the non-OLS ones.",
+    "(1) MV: OLS beta = cov(r_i, r_SPY)/var(r_SPY). (2) LAD: minimise the mean of |e|. (3) Semivariance: minimise the mean of max(-e,0)^2. (4) Quantile: minimise the mean pinball loss with tau=0.10, rho(u)=u*(tau - 1{u<0}). (5) ES: minimise the empirical CVaR at alpha=0.90 of the loss L=-e. Concretely, CVaR is the mean of the largest 10% of L values, with the 90% empirical quantile used as q.",
+    "The stock's hedge ratio is the simple average of the five betas, clipped to [-1, 3].",
+    "Target weights: each eligible stock gets +1/N, where N is the number of eligible stocks. SPY gets minus the sum over stocks of (1/N)*beta_i. Net exposure is therefore about 1 - portfolio beta, and gross is about 2 or less. If the sum of absolute weights exceeds 2, scale all weights down proportionally.",
+    "Hold until the next weekly rebalance. No cash interest is earned on unused capital."
+  ],
+  "paper": {
+    "title": "Objective Diversification of Dynamic Hedging",
+    "authors": [
+      "Brian Sing Fan Chan",
+      "Carlin Chun Fai Chu"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.10333",
+    "ssrn_id": null,
+    "arxiv_id": "2611.10333",
+    "first_public": "2026-11",
+    "sample_start": 2010,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper measures hedging loss (MSE, LAD, semivariance, quantile) for S&P 100 stocks; it is not a trading strategy. We turn it into an SPY-hedged equal-weight basket of all S&P 500 members and evaluate the P&L.",
+      "The ExtraTrees adaptive weighting needs training and external predictors (VIX, VVIX, SKEW, DSPX). It cannot be run in this engine, so only the Equal-weight combination is implemented.",
+      "The stock basket is equal weight with weekly rebalancing and a single 90-day window; both are our choices.",
+      "Beta optimisation uses a coarse grid search for speed.",
+      "Daily adjusted close returns are used instead of CRSP total returns.",
+      "The S&P 500 differs from the paper's S&P 100."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 point-in-time members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-15",
+  "tags": [
+    "hedge ratio",
+    "beta hedging",
+    "equal-weight",
+    "market neutral",
+    "objective diversification"
+  ]
+}

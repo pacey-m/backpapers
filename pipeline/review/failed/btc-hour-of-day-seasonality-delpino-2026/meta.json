@@ -1,8 +1,8 @@
 {
   "id": "btc-hour-of-day-seasonality-delpino-2026",
-  "name": "BTC Hour-of-Day Seasonality (Best 4-Hour UTC Window)",
+  "name": "BTC Hour-of-Day Seasonality (Long Best UTC Hours)",
   "status": "failed",
-  "status_reason": "the coding step said the rules cannot be implemented: Rule 2 needs a trailing 365-day mean for each UTC hour, which is about 8,760 hourly bars, but intraday crypto data starts on 2017-12-01 and only about 744 bars fit before the first decision. With no state allowed between calls, the 365-day estimate cannot be built without shortening the estimation window, and that would change the rules.",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 4 needs a 180-day trailing window of hourly returns, which is about 4,321 bars of 60-minute data. Intraday BTC-USD data starts 2017-12-01, and the forced first decision falls about a month later, so the engine allows a lookback of at most about 744 bars, roughly 31 days. That limit applies to every decision, not just the first, so the 180-day mean can never be computed. Even the 90-day minimu",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -13,19 +13,19 @@
   "instruments": [
     "BTC-USD"
   ],
-  "instrument_description": "Bitcoin against the US dollar (Coinbase 1-minute bars aggregated to 60-minute bars), traded long-only during one block of UTC hours each day.",
+  "instrument_description": "Bitcoin against the US dollar, traded intraday on hourly bars, long or flat.",
   "rebalance": "I",
-  "summary": "Each day, hold BTC long only during the contiguous 4-hour UTC window that had the highest average return over the past year, and only if that average edge exceeds the round-trip trading cost; stay flat otherwise.",
-  "rationale": "Crypto trades around the clock, but liquidity and order flow are not spread evenly over the day. Asian, European and US sessions open and close, funding is settled at fixed times and derivatives expire at set hours. This can produce recurring time-of-day patterns in returns, and retail traders often try to capture them by being long only in the historically strongest hours.\n\nThe paper lists intraday seasonality among the popular retail 'edges' it tests on perpetual futures. It reports no reliable net edge once fees and slippage are counted. This entry tests a simple, cost-aware version of the idea on spot BTC.",
+  "summary": "Hold BTC only during the few UTC hours of the day whose average hourly return over a trailing window has been highest, and stay in cash otherwise.",
+  "rationale": "Crypto trades around the clock, but liquidity, participation and news flow differ by hour (for example around US and Asian sessions). That may leave some hours of the day with a systematically better return. Holding only the historically best hours exploits this while limiting exposure.\n\nThe paper finds no reliable net edge for this rule after costs. It is included as a test of whether the effect survives out of sample at realistic crypto trading costs.",
   "rules": [
-    "Data: 60-minute bars of BTC-USD on the UTC calendar. The hour-h return on a day is the close of the bar ending at (h+1):00 UTC divided by the close of the bar ending at h:00 UTC, minus 1. For h = 0, use the previous day's 24:00 close as the starting price.",
-    "Estimation (once per day, at the 'close' decision = 24:00 UTC): for each UTC hour h = 0..23, compute the mean hour-h return over the trailing 365 days, ending with the day that just closed. Skip hours with missing bars.",
-    "For each start hour s = 0..20, compute the window score as the sum of the trailing mean returns of hours s, s+1, s+2 and s+3. Windows do not wrap past midnight.",
-    "Select the window s* with the highest score. The window is tradable for the coming day only if its score is greater than 0.005 (0.5%), which roughly equals the round-trip trading cost of 2 x 25 bps. If the score is 0.005 or less, stay flat for the whole coming day.",
-    "Entry: if the window is tradable, set the target weight of BTC-USD to 1.0 (100% of NAV, long only) at decision time s*:00 UTC. If s* = 0, use the 'close' decision of the previous day, together with the estimation step.",
-    "Exit: at decision time (s*+4):00 UTC, set the target weight to 0. The latest exit is 24:00 UTC ('close'), used when s* = 20.",
-    "Decision times are 'close' and 01:00, 02:00, ..., 23:00 UTC. At all other decision times, return no change. Outside the window, the account is entirely in cash (earning nothing).",
-    "The first estimation requires 365 days of hourly history. Before that, stay flat."
+    "Use 60-minute BTC-USD bars (Coinbase, UTC). Hourly bar h covers [h:00, h+1:00) UTC and its return is close/previous close - 1.",
+    "Decision times are every full UTC hour: 01:00, 02:00, ..., 23:00 and 'close' (24:00 = 00:00 of the next day). Orders fill one minute later.",
+    "At each decision time t, the target hour is the one starting at t (for 'close', hour 00).",
+    "For each of the 24 UTC hours of the day, compute the mean hourly return of that hour over the last 180 complete days available before t. This is the trailing seasonal mean.",
+    "Rank the 24 hours by the trailing seasonal mean and select the top 4.",
+    "If the target hour is among the top 4, set the BTC-USD weight to +1.0 for that hour. Otherwise set it to 0.0 (cash).",
+    "Never short and never use leverage. Cash earns nothing.",
+    "Consecutive selected hours simply keep the position, with no trade if the weight does not change."
   ],
   "paper": {
     "title": "What Survives? A Pre-registered Evaluation of 30 Crypto Perpetual-Futures Anomalies for a Small Retail Account, with Costs, Multiple Testing and Survivorship Controls",
@@ -55,24 +55,21 @@
     "confidence": "low",
     "deviations": [
       "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Spot BTC-USD (Coinbase bars) instead of Hyperliquid perpetual futures, so no funding payments and different fees.",
-      "The paper's exact definition of the 'strongest hours' is unknown. We use the single contiguous 4-hour UTC window with the highest trailing 365-day mean return, re-estimated daily, rather than hours fixed over a design period ending in 2024/2025.",
-      "We added a cost filter: trade only if the window's expected return exceeds 0.5%, roughly the round-trip cost. This is our addition to limit turnover.",
-      "BTC only; the ETH-USD variant mentioned in the paper is not tested.",
-      "Long-only and unlevered, sized for a generic account rather than the paper's 84 USD account with size-dependent slippage."
+      "The paper's fixed parameters (which hours, window length) are unknown. We use the top 4 hours by a trailing 180-day mean return, which adapts over time instead of using a fixed design-period selection.",
+      "Spot BTC-USD (Coinbase) instead of Hyperliquid perpetuals, so there are no funding payments and the engine's crypto costs apply (25 bps per unit traded).",
+      "Only BTC-USD is traded (the paper mentions BTC or ETH). Long-only, no leverage."
     ],
     "data_needed": [
-      "Coinbase 1-minute BTC-USD bars aggregated to 60-minute bars (UTC)"
+      "Coinbase 1-minute BTC-USD bars aggregated to 60-minute bars"
     ],
     "free_data": true
   },
   "cost_bps": null,
-  "added": "2026-12-08",
+  "added": "2026-12-15",
   "tags": [
     "intraday seasonality",
-    "time of day",
+    "hour of day",
     "bitcoin",
-    "crypto",
-    "hourly"
+    "crypto"
   ]
 }
