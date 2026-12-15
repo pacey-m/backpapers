@@ -239,12 +239,24 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
         max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic,
-        track: Callable[[Log], None] = start_tracking) -> int:
+        track: Callable[[Log], None] = start_tracking, finish_minutes: float | None = None) -> int:
     """One cycle (see the module docstring). Returns a process exit code (0 = fine).
 
     ``max_minutes``: start no paper after this many minutes (GitHub Actions jobs end at 6 hours).
+    ``finish_minutes``: be done (pushed) by then: run.py is cut short to fit (process.FINISH_BY).
     ``track``: called after a push that brought new strategies (start_tracking).
     """
+    process.FINISH_BY = None if finish_minutes is None else time.monotonic() + finish_minutes * 60
+    try:
+        return _run(paths, limit, backlog, do_push, model, log, run_git, batch, find, max_minutes, clock, track)
+    finally:
+        process.FINISH_BY = None
+
+
+def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, model: str | None, log: Log,
+         run_git: Git, batch: Batch, find: Callable[[Paths], object] | None, max_minutes: float | None,
+         clock: Callable[[], float], track: Callable[[Log], None]) -> int:
+    """The body of :func:`run`."""
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
     t_start = clock()
@@ -342,7 +354,7 @@ class _Tee:
 
 
 def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
-         max_minutes: float | None = None) -> int:
+         max_minutes: float | None = None, finish_minutes: float | None = None) -> int:
     """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run."""
     paths = Paths.default()
     logs = paths.root / "logs"
@@ -357,7 +369,7 @@ def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
             log(f"=== cycle start: new papers{'' if limit is None else f' (up to {limit})'}"
                 f"{f', then up to {backlog} backlog papers' if backlog else ''}")
             code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log,
-                       max_minutes=max_minutes)
+                       max_minutes=max_minutes, finish_minutes=finish_minutes)
             print(metrics.report(paths))
             return code
         finally:

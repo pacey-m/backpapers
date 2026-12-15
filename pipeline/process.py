@@ -54,6 +54,11 @@ TERMINAL = {"published", "not_replicable", "rejected", "failed", "no_text"}
 Gate = Callable[[Paths, str, bool], tuple[bool, str]]
 Log = Callable[[str], None]
 
+# time.monotonic() by which the whole cycle must be done (cycle.run sets it from --finish-minutes).
+# run.py is cut short to fit, so a batch is still committed and pushed before GitHub ends the job.
+FINISH_BY: float | None = None
+FINISH_MARGIN_S = 300        # left after run.py for the fixtures, the commit and the push
+
 
 # --------------------------------------------------------------------------- #
 # queue
@@ -409,18 +414,25 @@ def rebuild_results(paths: Paths, log: Log = print) -> bool:
     longer than settings.RESULTS_TIMEOUT_S, results/ stays as it was and the next rebuild
     (next batch, or the daily run) brings it up to date. The fixtures are refreshed either way:
     they only copy strategies/*/meta.json, and CI fails if they lag behind the strategies.
+    run.py also stops in time for the cycle to finish by FINISH_BY.
     """
-    try:
-        proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=settings.RESULTS_TIMEOUT_S, env=safe_env())
-        ran = proc.returncode == 0
-        log(f"run.py exited {proc.returncode}")
-        if not ran:
-            log(_tail(proc.stdout + proc.stderr, 800))
-    except subprocess.TimeoutExpired:
-        log(f"run.py did not finish within {settings.RESULTS_TIMEOUT_S} s; results/ is rebuilt next time")
-        subprocess.run(["git", "checkout", "--", "results"], cwd=str(paths.root), capture_output=True)
-        ran = False
+    timeout = float(settings.RESULTS_TIMEOUT_S)
+    if FINISH_BY is not None:
+        timeout = min(timeout, FINISH_BY - time.monotonic() - FINISH_MARGIN_S)
+    ran = False
+    if timeout < 60:
+        log("no time left for run.py before the cycle must finish; results/ is rebuilt next time")
+    else:
+        try:
+            proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=timeout, env=safe_env())
+            ran = proc.returncode == 0
+            log(f"run.py exited {proc.returncode}")
+            if not ran:
+                log(_tail(proc.stdout + proc.stderr, 800))
+        except subprocess.TimeoutExpired:
+            log(f"run.py did not finish within {timeout:.0f} s; results/ is rebuilt next time")
+            subprocess.run(["git", "checkout", "--", "results"], cwd=str(paths.root), capture_output=True)
     npm = shutil.which("npm")
     if npm is None:
         log("npm not found: run `cd site; npm run fixtures` before committing (CI checks the fixtures)")

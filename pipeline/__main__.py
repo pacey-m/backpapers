@@ -185,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--no-push", action="store_true", help="no git pull or push (commits stay in this folder)")
     c.add_argument("--max-minutes", type=float, default=None,
                    help="start no paper after this many minutes (default: no limit)")
+    c.add_argument("--finish-minutes", type=float, default=None,
+                   help="be pushed by this many minutes: run.py is cut short to fit (default: no limit)")
     c.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
     sub.add_parser("status", help="funnel metrics")
     dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, npm, queue)")
@@ -223,7 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "cycle":
         from pipeline import cycle
         return cycle.main(limit=args.limit, backlog=args.backlog, do_push=not args.no_push,
-                          model=args.model or None, max_minutes=args.max_minutes)
+                          model=args.model or None, max_minutes=args.max_minutes,
+                          finish_minutes=args.finish_minutes)
     if args.cmd == "status":
         print(metrics.report(paths))
         return 0

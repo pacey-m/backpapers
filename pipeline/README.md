@@ -31,7 +31,7 @@ python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN sec
 
 ## The schedule (GitHub Actions)
 
-The repo is public, so GitHub Actions minutes are unlimited and the scheduled pipeline runs there: `.github/workflows/pipeline.yml` starts `python -m pipeline cycle --max-minutes 280 --backlog <BACKLOG_PER_RUN>` every hour (at :23). No computer needs to stay on. GitHub runs one at a time; a run lasts until the queue is empty, Claude's usage limit is hit, or the 280-minute budget is used (a job may last at most 6 hours), and the next hourly run carries on.
+The repo is public, so GitHub Actions minutes are unlimited and the scheduled pipeline runs there: `.github/workflows/pipeline.yml` starts `python -m pipeline cycle --max-minutes 270 --finish-minutes 325 --backlog <BACKLOG_PER_RUN>` every hour (at :23). No computer needs to stay on. GitHub runs one at a time; a run lasts until the queue is empty, Claude's usage limit is hit, or the 270-minute budget is used (no paper starts after it; by 325 minutes the run has pushed, cutting the results rebuild short if needed, so the job's 350-minute limit never loses a batch) (a job may last at most 6 hours), and the next hourly run carries on.
 
 Each cycle (`pipeline/cycle.py`):
 1. `git pull` (on a computer it first tidies up after an interrupted run);

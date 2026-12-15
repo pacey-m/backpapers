@@ -595,6 +595,25 @@ def test_fixtures_are_refreshed_even_when_run_py_times_out(paths, monkeypatch):
     assert ["npm", "run", "fixtures"] in calls       # CI fails if the fixtures lag behind strategies/
 
 
+def test_run_py_is_cut_short_to_finish_in_time(paths, monkeypatch):
+    seen = []
+
+    def fake_run(cmd, *a, **kw):
+        seen.append((cmd, kw.get("timeout")))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(process.subprocess, "run", fake_run)
+    monkeypatch.setattr(process.shutil, "which", lambda name: "npm")
+    monkeypatch.setattr(process.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(process, "FINISH_BY", 1000.0 + process.FINISH_MARGIN_S + 600)
+    assert process.rebuild_results(paths, log=lambda m: None)
+    assert seen[0][1] == 600                          # 10 minutes left for run.py, not RESULTS_TIMEOUT_S
+    seen.clear()
+    monkeypatch.setattr(process, "FINISH_BY", 1000.0 + process.FINISH_MARGIN_S)   # no time left
+    assert not process.rebuild_results(paths, log=lambda m: None)
+    assert [c for c, _ in seen] == [["npm", "run", "fixtures"]]                    # fixtures still refreshed
+
+
 # --------------------------------------------------------------------------- #
 # orchestrator
 # --------------------------------------------------------------------------- #
