@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import subprocess
+import time
 
 import pytest
 
-from pipeline import cycle, settings
+from pipeline import cycle, process, settings
 from pipeline.store import Paths, append_jsonl
 
 
@@ -85,6 +86,22 @@ def test_cycle_takes_every_new_paper_in_batches_and_pushes_each(paths):
     assert batch.old == 50                                         # the backlog is untouched by default
     assert git.calls[0][0] == "status" and git.calls[1][:2] == ("pull", "--rebase")   # tidy, then update
     assert git.count("push") == 4                                  # after each batch, and once at the end
+
+
+def test_cycle_sets_the_finish_time_for_run_py_and_clears_it(paths):
+    seen = []
+
+    def batch(*a, **kw):
+        seen.append(process.FINISH_BY)
+        return []
+
+    t0 = time.monotonic()
+    run(paths, batch, finish_minutes=325)
+    assert seen and seen[0] is not None and 325 * 60 - 5 < seen[0] - t0 <= 325 * 60 + 5
+    assert process.FINISH_BY is None                               # not left behind for later runs
+    seen.clear()
+    run(paths, batch)
+    assert seen == [None]                                          # no finish time: run.py's own limit
 
 
 def test_cycle_starts_the_ledger_job_after_pushing_new_strategies(paths, monkeypatch):

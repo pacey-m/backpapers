@@ -45,7 +45,9 @@ concurrency:
 jobs:
   cycle:
     runs-on: ubuntu-latest
-    # cycle starts no paper after --max-minutes 280, leaving time to finish, publish and push.
+    # cycle starts no paper after --max-minutes 270 and is pushed by --finish-minutes 325 (run.py
+    # is cut short to fit), leaving time for the setup steps and the cache upload. Run #21
+    # (2026-12-14) ran past the job limit: its last run.py took over an hour and the batch was lost.
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
@@ -159,7 +161,7 @@ jobs:
              fi
            done) &
           code=0
-          python -m pipeline cycle --max-minutes 280 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
+          python -m pipeline cycle --max-minutes 270 --finish-minutes 325 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
           kill %1 2>/dev/null || true
           read -r low_m low_d < "$RUNNER_TEMP/lowest" || true
           echo "::notice::lowest during the cycle: ${low_m:-?} MB memory available, ${low_d:-?} MB disk free"
