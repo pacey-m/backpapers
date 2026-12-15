@@ -1,0 +1,92 @@
+{
+  "id": "stgat-nco-proxy-supriadi-2026",
+  "name": "Downside Nested Clustered Optimization Multi-Asset ETF Allocation (ST-GAT-NCO proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "EEM",
+    "IEF",
+    "TLT",
+    "HYG",
+    "LQD",
+    "GLD",
+    "DBC",
+    "VNQ",
+    "UUP",
+    "SHV"
+  ],
+  "instrument_description": "Twelve liquid ETFs covering US and emerging equities, Treasuries, corporate bonds, gold, commodities, REITs, the dollar and T-bills (the paper's Bitcoin sleeve is dropped).",
+  "rebalance": "M",
+  "summary": "Each month, cluster the ETFs on a correlation-based angular distance, minimise downside semi-variance within and across clusters under weight caps, and smooth the result with last month's weights.",
+  "rationale": "Hierarchical clustering followed by separate within-cluster and between-cluster optimisation avoids inverting a noisy covariance matrix, and using downside semi-covariance focuses risk control on losses. The paper claims that learned graph embeddings capture time-varying cross-asset dependence better than plain correlation. Here that learned component is replaced by a rolling correlation distance, so only the allocation framework is tested.",
+  "rules": [
+    "Universe: SPY, QQQ, EEM, IEF, TLT, HYG, LQD, GLD, DBC, VNQ, UUP, SHV. Rebalance at each month-end close.",
+    "Compute monthly simple returns from month-end closes. Use the trailing 24 months (L=24); do not trade until 24 months are available.",
+    "Distance: compute the 24-month Pearson correlation matrix C of monthly returns and set D_ij = sqrt(0.5*(1 - C_ij)). Take each asset's row of D as its feature vector and L2-normalise it (stand-in for the learned unit-hypersphere embedding). Recompute D_ij = sqrt(0.5*(1 - z_i.z_j)) from the normalised vectors.",
+    "Clustering: agglomerative Ward-linkage clustering on this distance matrix, cutting the tree into M clusters. Choose M in {2,3,4} by the highest mean silhouette score.",
+    "Downside semi-covariance: Sigma_ij = (1/24) * sum over the 24 months of min(R_i,0)*min(R_j,0).",
+    "Stage 1: within each cluster, find long-only weights summing to 1 that minimise u'Sigma_m u, with each final asset weight at most 0.25. Use projected gradient descent or any deterministic solver. Fall back to inverse semi-variance weights if the solver fails.",
+    "Stage 2: build W_intra (N x M) of the Stage 1 weights, Sigma_cl = W_intra' Sigma W_intra, and find cluster weights v on the simplex that minimise 0.5*v'Sigma_cl*v (gamma = 0, no return forecast), with 0.10 <= v_m <= 0.60. If M*0.10 > 1 or M*0.60 < 1 the bounds are infeasible, so relax them. Raw weight of asset i = v_cluster(i) * u_i.",
+    "Cap every raw weight at 0.25 and redistribute the excess pro rata to uncapped assets, repeating until no weight exceeds the cap.",
+    "Turnover smoothing: target w_t = 0.65*w_raw + 0.35*w_{t-1}. On the first rebalance, w_{t-1} is the raw weight. Weights are long-only and sum to 1 (fully invested, no leverage). The 0.25 cap holds after smoothing because both inputs satisfy it.",
+    "Hold the targets until the next month-end."
+  ],
+  "paper": {
+    "title": "Dynamic Spatio-Temporal Graph Attention Networks with Nested Clustered Optimization for Multi-Asset Portfolios",
+    "authors": [
+      "Supriadi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.19903",
+    "ssrn_id": null,
+    "arxiv_id": "2611.19903",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The ST-GAT neural network (dilated convolutions plus multi-head graph attention) cannot be trained with numpy/pandas only. It is replaced by an angular distance computed from the rolling correlation matrix, so the paper's core novelty is not tested.",
+      "Bitcoin (BTC-USD) is dropped because the engine cannot mix crypto with ETFs. The paper capped it at 8%.",
+      "The paper's 10 bps cost is replaced by the engine's default.",
+      "Intra-cluster weights use a simple deterministic solver for the downside minimisation. The paper's exact solver is not specified.",
+      "Gamma in Stage 2 is not stated, so 0 is used (pure risk minimisation), and the cluster mean return term is omitted.",
+      "Ward linkage on correlation-distance rows and silhouette selection of M in 2-4 follow the paper's description but are our implementation choices.",
+      "The paper's out-of-sample window starts in 2020, while this test starts in 2018."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, EEM, IEF, TLT, HYG, LQD, GLD, DBC, VNQ, UUP, SHV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-15",
+  "tags": [
+    "nested clustered optimization",
+    "hierarchical clustering",
+    "semi-covariance",
+    "multi-asset",
+    "graph neural network"
+  ]
+}

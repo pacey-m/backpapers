@@ -1,59 +1,43 @@
-"""BTC hour-of-day seasonality (best 4-hour UTC window).
+"""BTC hour-of-day seasonality: long the best UTC hours.
 
 Paper: Del Pino, M. M. (2026), "What Survives? A Pre-registered Evaluation of
 30 Crypto Perpetual-Futures Anomalies for a Small Retail Account, with Costs,
-Multiple Testing and Survivorship Controls", SSRN. doi:10.2139/ssrn.7745838
+Multiple Testing and Survivorship Controls", SSRN 7745838.
+doi:10.2139/ssrn.7745838
 
 Rules (meta.json "rules"):
-1. Data: 60-minute bars of BTC-USD on the UTC calendar. The hour-h return on a
-   day is the close of the bar ending at (h+1):00 UTC divided by the close of
-   the bar ending at h:00 UTC, minus 1. For h = 0, use the previous day's 24:00
-   close as the starting price.
-2. Estimation (once per day, at the 'close' decision = 24:00 UTC): for each UTC
-   hour h = 0..23, compute the mean hour-h return over the trailing 365 days,
-   ending with the day that just closed. Skip hours with missing bars.
-3. For each start hour s = 0..20, compute the window score as the sum of the
-   trailing mean returns of hours s, s+1, s+2 and s+3. Windows do not wrap
-   past midnight.
-4. Select the window s* with the highest score. The window is tradable for the
-   coming day only if its score is greater than 0.005 (0.5%). If the score is
-   0.005 or less, stay flat for the whole coming day.
-5. Entry: if the window is tradable, set the target weight of BTC-USD to 1.0
-   at decision time s*:00 UTC. If s* = 0, use the 'close' decision of the
-   previous day, together with the estimation step.
-6. Exit: at decision time (s*+4):00 UTC, set the target weight to 0. The
-   latest exit is 24:00 UTC ('close'), used when s* = 20.
-7. Decision times are 'close' and 01:00, ..., 23:00 UTC. At all other decision
-   times, return no change. Outside the window, the account is in cash.
-8. The first estimation requires 365 days of hourly history. Before that,
-   stay flat.
+1. Use 60-minute BTC-USD bars (Coinbase, UTC). Hourly bar h covers
+   [h:00, h+1:00) UTC and its return is close/previous close - 1.
+2. Decision times are every full UTC hour: 01:00, 02:00, ..., 23:00 and
+   'close' (24:00 = 00:00 of the next day). Orders fill one minute later.
+3. At each decision time t, the target hour is the one starting at t (for
+   'close', hour 00).
+4. For each of the 24 UTC hours of the day, compute the mean hourly return of
+   that hour over the last 180 complete days available before t. This is the
+   trailing seasonal mean.
+5. Rank the 24 hours by the trailing seasonal mean and select the top 4.
+6. If the target hour is among the top 4, set the BTC-USD weight to +1.0 for
+   that hour. Otherwise set it to 0.0 (cash).
+7. Never short and never use leverage. Cash earns nothing.
+8. Consecutive selected hours simply keep the position, with no trade if the
+   weight does not change.
 
 Implementation notes
-* No state is kept between calls. Instead, every decision re-runs the
-  estimation on the bars up to the most recent midnight ("the day that just
-  closed"). The estimate used during day D is therefore exactly the one made at
-  the 'close' decision ending day D-1: both use the same data.
-* Bars are indexed by their END time (UTC). A bar ending at E covers hour
-  h = (E - 1h).hour. Its return needs the bar ending exactly one hour earlier;
-  when that bar is missing, the observation is skipped (rule 2). An hour with
-  no observations at all leaves every window containing it unscored.
-* The trailing window is the 365 days ending at the cutoff midnight: bar ends
-  in (cutoff - 365 days, cutoff]. Rule 8 is read as: the price history must
-  reach back to cutoff - 365 days; otherwise flat. (The extraction note's extra
-  "300 valid observations per hour" threshold is not in the rules and is not
-  applied.)
-* At the 'close' decision the cutoff is the end of the day that just closed
-  (the last bar's end time rounded up to midnight). At HH:00 decisions it is
-  that day's 00:00.
-* 'close' decision: enter (weight 1.0) if the coming day's window is tradable
-  with s* = 0; otherwise close any open position (this is the exit for
-  s* = 20 and also clears any leftover), or return no change when flat.
-* HH:00 decisions: entry at h = s*, exit at h = s*+4; on a non-tradable day an
-  open position is closed at the first decision. Otherwise no change.
-* Entry when already long (s* = 0 right after a previous s* = 20 window)
-  keeps the position as is (None) instead of re-trading the drift.
-* Ties between window scores go to the earliest start hour.
-* A 'close' entry fills one minute into the next UTC day.
+* Bars are indexed by END time, so a bar's hour of day and UTC date are taken
+  from its start (end - 1 hour). The bar ending 24:00 is hour 23 of that day.
+* An hourly return uses the previous bar's close only if that bar ends exactly
+  where this one starts; after a data gap the return is left out (no
+  multi-hour return is attributed to a single hour).
+* "Complete days before t" = UTC dates strictly before the date of the target
+  hour. At an hourly decision on day D that is D-1 and earlier; at 'close'
+  (target = hour 00 of D+1) day D is complete and included. Hours of the
+  current day are not used. The 180 most recent such dates with data are used.
+* If fewer than 90 complete days are available, stay flat (extraction note).
+* Ties in the ranking are broken by the earlier hour. An hour with no data in
+  the window cannot be selected.
+* If the target weight equals the current state (long vs flat), return None so
+  nothing is traded; a held position is not re-levered back to exactly 1.0.
+* lookback = 4400 hourly bars covers 181+ days of history.
 """
 from __future__ import annotations
 
@@ -63,74 +47,78 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "BTC-USD"
-TRAIL_DAYS = 365
-WINDOW_HOURS = 4
-MIN_SCORE = 0.005
-WEIGHT = 1.0
-HOUR = pd.Timedelta(hours=1)
+WINDOW_DAYS = 180
+MIN_DAYS = 90
+TOP_N = 4
+LONG_WEIGHT = 1.0
+ONE_HOUR = pd.Timedelta(hours=1)
 
 
-def _to_naive_utc(ts_index: pd.DatetimeIndex) -> pd.DatetimeIndex:
-    if ts_index.tz is not None:
-        return ts_index.tz_convert("UTC").tz_localize(None)
-    return ts_index
+def _naive_utc(idx: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    if idx.tz is not None:
+        return idx.tz_convert("UTC").tz_localize(None)
+    return idx
 
 
-def _best_window(close: pd.Series, cutoff: pd.Timestamp) -> int | None:
-    """Start hour s* of the tradable window for the day after ``cutoff``, or None."""
-    idx = close.index
-    start = cutoff - pd.Timedelta(days=TRAIL_DAYS)
-    if len(idx) == 0 or idx[0] > start:
-        return None
-    prev = close.reindex(idx - HOUR).to_numpy(dtype=float)
-    ret = pd.Series(close.to_numpy(dtype=float) / prev - 1.0, index=idx)
-    ret = ret[(idx > start) & (idx <= cutoff)]
-    ret = ret[np.isfinite(ret.to_numpy())]
-    if ret.empty:
-        return None
-    hours = (ret.index - HOUR).hour
-    means = ret.groupby(hours).mean().reindex(range(24))
-    scores = means.rolling(WINDOW_HOURS).sum().shift(-(WINDOW_HOURS - 1))
-    scores = scores.iloc[: 24 - WINDOW_HOURS + 1].dropna()
-    if scores.empty:
-        return None
-    best = int(scores.idxmax())
-    return best if float(scores[best]) > MIN_SCORE else None
+def _naive_ts(ts: pd.Timestamp) -> pd.Timestamp:
+    if ts.tz is not None:
+        return ts.tz_convert("UTC").tz_localize(None)
+    return ts
 
 
 class Strategy(BaseStrategy):
-    universe = ["BTC-USD"]
+    universe = [TICKER]
     rebalance = "I"
-    decision_times = ["close"] + [f"{h:02d}:00" for h in range(1, 24)]
+    decision_times = [f"{h:02d}:00" for h in range(1, 24)] + ["close"]
     bar = "60Min"
     fields = ["close"]
-    lookback = 24 * (TRAIL_DAYS + 2)
+    lookback = 4400
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        idx = _to_naive_utc(pd.DatetimeIndex(prices.index))
-        close = pd.Series(prices[TICKER].to_numpy(dtype=float), index=idx).dropna()
-        held = float(ctx.holdings.get(TICKER, 0.0)) != 0.0
-        if close.empty:
-            return {TICKER: 0.0} if held else None
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        closes = prices[TICKER].dropna()
+        ends = _naive_utc(pd.DatetimeIndex(closes.index))
 
-        if ctx.is_close:
-            cutoff = close.index[-1].ceil("D")
-            s_star = _best_window(close, cutoff)
-            if s_star == 0:
-                return None if held else {TICKER: WEIGHT}
-            return {TICKER: 0.0} if held else None
+        # Start of the target hour and its hour of day.
+        if ctx.is_close or ctx.time is None:
+            target_start = ends[-1].ceil("D") if len(ends) else None
+        else:
+            target_start = _naive_ts(pd.Timestamp(ctx.time)).floor("h")
+        if target_start is None:
+            return self._target(0.0, ctx)
+        target_hour = int(target_start.hour)
+        cutoff_day = target_start.normalize()
 
-        t = pd.Timestamp(ctx.time)
-        if t.tzinfo is not None:
-            t = t.tz_convert("UTC").tz_localize(None)
-        cutoff = t.floor("D")
-        hour = int(t.hour)
-        s_star = _best_window(close[close.index <= cutoff], cutoff)
+        # Hourly returns, only between consecutive bars.
+        values = closes.to_numpy(dtype=float)
+        rets = np.full(len(values), np.nan)
+        if len(values) > 1:
+            consecutive = (ends[1:] - ends[:-1]) == ONE_HOUR
+            r = values[1:] / values[:-1] - 1.0
+            rets[1:] = np.where(consecutive, r, np.nan)
+        starts = ends - ONE_HOUR
+        table = pd.DataFrame(
+            {"day": starts.normalize(), "hour": starts.hour, "ret": rets}
+        )
+        table = table[(table["day"] < cutoff_day) & np.isfinite(table["ret"])]
 
-        if s_star is None:
-            return {TICKER: 0.0} if held else None
-        if hour == s_star:
-            return None if held else {TICKER: WEIGHT}
-        if hour == s_star + WINDOW_HOURS:
-            return {TICKER: 0.0} if held else None
-        return None
+        days = np.sort(table["day"].unique())
+        if len(days) < MIN_DAYS:
+            return self._target(0.0, ctx)
+        window = days[-WINDOW_DAYS:]
+        table = table[table["day"].isin(window)]
+
+        means = table.groupby("hour")["ret"].mean()
+        ranked = sorted(
+            (int(h) for h in means.index if np.isfinite(means[h])),
+            key=lambda h: (-float(means[h]), h),
+        )
+        selected = set(ranked[:TOP_N])
+        target = LONG_WEIGHT if target_hour in selected else 0.0
+        return self._target(target, ctx)
+
+    @staticmethod
+    def _target(target: float, ctx: Context) -> dict[str, float] | None:
+        held = float(ctx.holdings.get(TICKER, 0.0)) > 0.0
+        if held == (target > 0.0):
+            return None
+        return {TICKER: float(target)}
