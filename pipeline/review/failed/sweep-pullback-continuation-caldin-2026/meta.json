@@ -1,0 +1,75 @@
+{
+  "id": "sweep-pullback-continuation-caldin-2026",
+  "name": "Liquidity-Sweep Pullback Continuation (GBPUSD 30m)",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "GBP_USD"
+  ],
+  "instrument_description": "GBP/USD intraday on 30-minute bars (the only configuration in the abstract with positive in-sample net R).",
+  "rebalance": "I",
+  "summary": "After price sweeps a recent swing extreme and closes back inside, wait for a pullback and enter in the direction of the reversal with a fixed stop and target.",
+  "rationale": "Stop orders cluster beyond recent highs and lows. Price often pierces these levels to trigger them and then reverses. Entering on a shallow pullback after such a sweep is a common retail price-action setup. The source reports that most tested variants lose money net of costs, so this is a test of a claim that is probably weak.",
+  "rules": [
+    "Use 30-minute GBP_USD bars. Decisions are made at each 30-minute bar close from 03:00 to 16:30 New York time; orders fill one minute later.",
+    "Bullish sweep: a bar whose low is below the lowest low of the previous 20 bars and whose close is above that 20-bar low. Record the sweep bar's low as the stop level and its midpoint (high+low)/2 as the pullback level. Bearish sweep is the mirror image (high above the previous 20-bar high, close back below it).",
+    "After a bullish sweep, a setup stays valid for 6 bars. Enter long at the first decision where the bar close is at or below the pullback level but still above the sweep low. Bearish setups enter short symmetrically. Only one setup is active at a time; a new sweep replaces an unfilled one.",
+    "Risk distance R = |entry close - sweep extreme|. Exit at a decision when the close reaches entry +/- 2R (target) or crosses the sweep extreme (stop, checked on closes only).",
+    "Exit after 24 bars (12 hours) if neither level is hit. Also exit at the 'close-1' decision (one minute before 17:00 New York) so nothing is held overnight, and do not enter after 16:30.",
+    "Position size: risk 0.25% of NAV per trade, so weight = 0.0025 / (R / entry price). Cap the weight at 1.0 notional and keep it flat otherwise."
+  ],
+  "paper": {
+    "title": "CHAMPION PIPELINE v2 #5460: FAILS_BENCH — TG AUTO: CHAMPION PIPELINE v2 #5458: IMPROVES — TG AUTO: CHAMPION PIPELINE v2 #5 — E8 Intelligence Research",
+    "authors": [
+      "Andrew Stewart Caldin"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24300553",
+    "url": "https://doi.org/10.5281/zenodo.24300553",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The definitions of sweep, pullback, stop, target, sizing and time stop are our own standard choices.",
+      "Only GBPUSD on 30-minute bars is tested. The 5m and 15m variants lost money in the abstract, and USDCAD 15s has no data.",
+      "Stops and targets are checked at bar closes, not continuously.",
+      "The paper's 'retail costs' are replaced by the engine's forex costs (2 bps per unit traded plus the rollover fee)."
+    ],
+    "data_needed": [
+      "Intraday 1-minute forex bars for GBP_USD aggregated to 30 minutes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-15",
+  "tags": [
+    "liquidity sweep",
+    "pullback",
+    "intraday",
+    "forex",
+    "price action"
+  ]
+}
