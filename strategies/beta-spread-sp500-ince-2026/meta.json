@@ -1,0 +1,77 @@
+{
+  "id": "beta-spread-sp500-ince-2026",
+  "name": "Beta Anomaly: Long Low-Beta, Short High-Beta S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, sorted each month by trailing market beta estimated against the S&P 500 members' own equal-weighted average return.",
+  "rebalance": "M",
+  "summary": "Each month go long the lowest-beta fifth of S&P 500 stocks and short the highest-beta fifth, scaled to be roughly beta-neutral.",
+  "rationale": "High-beta stocks have historically earned lower risk-adjusted returns than the CAPM predicts. The paper links this to persistent mispricing: investors with high sentiment or leverage constraints overpay for high-beta stocks, and the subsequent multi-year correction produces the anomaly. A long-low, short-high beta spread harvests this correction.\n\nThe paper's sentiment-conditioning cannot be reproduced with free price data, so this tests the unconditional beta spread only.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date, using the adjusted daily closes provided.",
+    "At each month-end, compute each stock's daily simple returns over the previous 252 sessions (require at least 200 valid observations; drop stocks with fewer).",
+    "Market proxy: the cross-sectional equal-weighted mean daily return of the current members each day.",
+    "Beta of each stock = covariance(stock return, market proxy return) / variance(market proxy return) over the window, shrunk toward 1: beta = 0.6*raw + 0.4*1.",
+    "Rank stocks by beta. Low group = lowest 20% by beta, high group = highest 20%.",
+    "Weights: long the low group, equal weight, total long weight 1.0; short the high group, equal weight, total short weight = 1.0 * (mean beta of low group / mean beta of high group), so the spread is beta-neutral. Gross exposure is then below 2.",
+    "All other stocks get weight 0. Weights are held until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Persistent Mispricing and the Beta Anomaly",
+    "authors": [
+      "Baris Ince",
+      "Christian Schlag"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7828261",
+    "url": "https://doi.org/10.2139/ssrn.7828261",
+    "ssrn_id": "7828261",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's sentiment-persistence conditioning (and issuance and mispricing factor models) needs data we lack; only the unconditional beta spread is tested.",
+      "The paper's universe is all US stocks; we use S&P 500 members (large caps only).",
+      "The market proxy is the equal-weighted average of S&P 500 members, not a CRSP value-weighted market.",
+      "Quintile sorts, a 252-day window, 0.6/0.4 shrinkage, beta-neutral scaling and monthly rebalancing are standard choices, not specified in the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-15",
+  "tags": [
+    "beta anomaly",
+    "betting against beta",
+    "mispricing",
+    "long-short",
+    "low beta"
+  ]
+}
