@@ -1,0 +1,95 @@
+{
+  "id": "mp-stgat-nco-proxy-supriadi-2026",
+  "name": "VIX-Gated Downside-Risk Allocator (Multi-Period ST-GAT-NCO Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "EEM",
+    "IEF",
+    "TLT",
+    "HYG",
+    "LQD",
+    "GLD",
+    "DBC",
+    "VNQ",
+    "UUP",
+    "SHV",
+    "^VIX"
+  ],
+  "instrument_description": "Twelve liquid ETFs (equities, bonds, credit, gold, commodities, REITs, dollar, T-bills) as the long-only universe, with ^VIX used only as a stress signal and never traded.",
+  "rebalance": "M",
+  "summary": "Each month, maximise a downside-risk-adjusted momentum utility across 12 ETFs under position caps, and cut risk appetite and raise a T-bill floor when VIX signals stress.",
+  "rationale": "The paper argues that allocation should adapt to the market state rather than minimise one-step variance. It tilts toward higher expected return when markets are calm and cuts risk appetite and adds a cash floor under volatility stress. Using downside semi-covariance instead of full covariance penalises only the losses investors care about, and blending short- and long-horizon average returns reduces lag at turning points.\n\nThe neural graph encoder, the wealth funding ratio and the horizon glidepath depend on investor cash flows and a finite horizon. They cannot be reproduced by a price-only engine, so this proxy keeps only the VIX stress gate, the downside-risk optimiser, and a modest turnover penalty. The paper's own ablation shows the neural component adds a large share of the claimed gain, so expect weaker results than the paper reports.",
+  "rules": [
+    "Universe: SPY, QQQ, EEM, IEF, TLT, HYG, LQD, GLD, DBC, VNQ, UUP, SHV. ^VIX is a signal only and always has weight 0.",
+    "Decide at each month-end close using month-end closes of the previous 24 months (including the current one). This gives 24 monthly simple returns per ETF.",
+    "Expected monthly return mu_i = 0.5 * (mean of the last 24 monthly returns) + 0.5 * (mean of the last 12 monthly returns).",
+    "Downside semi-covariance S over the last 24 monthly returns: define d_i,t = min(r_i,t, 0); S = (1/24) * sum over t of d_t d_t' (a 12x12 matrix); then add 1e-6 on the diagonal.",
+    "VIX state: take month-end ^VIX closes. z = (VIX_now - mean of the last 12 month-ends including now) / their sample standard deviation. Crisis if z >= 1.5 or VIX_now >= 28. Caution if not crisis and z >= 0.75. Otherwise normal.",
+    "Controls: m = 0.25 in crisis, 0.65 in caution, 1.0 in normal. gamma = 0.75 * m. lambda = 1.0 + 0.85 if crisis, or 1.0 + 0.35 if caution, or 1.0 in normal.",
+    "Weights w solve: minimise (lambda/2) * w'Sw - 0.55 * gamma * w'mu + 0.005 * ||w - w_prev_drifted||^2, where w_prev_drifted is the previous target weights drifted by realised returns since the last decision (zero vector at the first decision).",
+    "Constraints: w_i >= 0, w_i <= 0.25 for every ETF, sum of w = 1, and w_SHV >= 0.15 in crisis (otherwise w_SHV >= 0).",
+    "Solve with 500 fixed iterations of projected gradient descent starting from equal weights. Use step size 1 / (lambda * largest eigenvalue of S + 0.01). Project each step onto the capped simplex with the SHV lower bound by bisection on a shift, with clipping to the box bounds.",
+    "Hold the resulting target weights until the next month-end. Weights sum to 1, so there is no cash. Orders execute at the next session's close under the engine's cost model."
+  ],
+  "paper": {
+    "title": "Multi-Period Portfolio Optimization via Spatio-Temporal Graph Attention Networks for Tactical Wealth Accumulation",
+    "authors": [
+      "Supriadi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.19974",
+    "ssrn_id": null,
+    "arxiv_id": "2612.19974",
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The ST-GAT neural encoder, its return and downside-volatility forecast heads and the angular-distance clustering are dropped. The engine cannot train models. The allocator is a single-stage optimiser, not the two-stage nested clustered optimisation.",
+      "mu uses only the causal averages (0.5 * 24-month mean + 0.5 * 12-month mean) with no 0.35 neural blend and no 0.65 weight on the causal part. There is no ST-GAT modulation of the semi-covariance.",
+      "The wealth funding ratio, horizon glidepath, shortfall penalty and contribution-routing anchor need investor cash inflows and a finite horizon, so they are omitted. A plain turnover penalty to the drifted previous weights replaces the post-inflow anchor.",
+      "BTC-USD is dropped, because crypto cannot be mixed with ETFs in one universe. The remaining 12 ETFs are capped at 25% each.",
+      "Downside semi-covariance is measured below zero rather than below the risk-free rate.",
+      "The portfolio is fully invested with no contributions, and costs follow the engine's 5 bps rather than 10 bps. The optimiser's hyperparameters (500 projected-gradient iterations, step size) are our own choices.",
+      "The paper's implementation is not available to us here, so numeric details such as the VIX z-score definition follow the text and our own interpretation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 12 ETFs",
+      "Daily ^VIX closes (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-15",
+  "tags": [
+    "downside risk",
+    "VIX gate",
+    "multi-asset",
+    "semi-covariance",
+    "tactical allocation",
+    "graph neural network proxy"
+  ]
+}
