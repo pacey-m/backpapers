@@ -84,6 +84,33 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     assert len(calls) == len(library)
 
 
+def test_a_new_ticker_or_one_changed_series_reruns_only_the_strategies_that_read_it(tmp_path, library, monkeypatch):
+    """The cache key covers a strategy's own instruments: a strategy bringing a new ticker
+    (or a revised price of one ticker) does not make the whole library run again."""
+    cache = tmp_path / "runs-cache"
+    mkt = market_until("2019-03-29")
+    report.run_library(library, mkt, cache_dir=cache, workers=1)
+    calls = []
+    real = report.run_one
+    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+
+    wider = mkt.prices.copy()
+    wider["NEW"] = wider["A"] * 1.1                                  # a ticker a new strategy brought
+    report.run_library(library, make_market(wider, 0.00005, mkt.factors), cache_dir=cache, workers=1)
+    assert calls == []
+
+    revised = mkt.prices.copy()
+    revised.iloc[-5, revised.columns.get_loc("B")] *= 1.01           # one series changes
+    report.run_library(library, make_market(revised, 0.00005, mkt.factors), cache_dir=cache, workers=1)
+    assert sorted(calls) == ["alpha-a-2010", "beta-b-2011"]           # they hold B; SPY's benchmark does not
+
+    calls.clear()
+    other_factors = mkt.factors.copy()
+    other_factors.iloc[0, 0] += 0.001                                 # shared data: everyone again
+    report.run_library(library, make_market(revised, 0.00005, other_factors), cache_dir=cache, workers=1)
+    assert len(calls) == len(library)
+
+
 def test_run_library_in_parallel_gives_the_same_runs(library, caplog):
     mkt = market_until("2019-03-29")
     one = report.run_library(library, mkt, workers=1)

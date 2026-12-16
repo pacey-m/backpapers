@@ -141,8 +141,9 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
 
     With ``cache_dir`` (config.RUNS_CACHE_DIR in run.py and track.py), a strategy's finished
     run is kept there and reused while nothing it depends on has changed: its strategy.py
-    and meta.json, the engine's code, the Python packages and every piece of market data
-    (:func:`market_fingerprint`). Validation checks that strategies are deterministic, so
+    and meta.json, the engine's code, the Python packages and the market data it can read
+    (:class:`MarketHasher`: the shared calendar data plus its own instruments' series, so a
+    new strategy with a new ticker does not make the whole library run again). Validation checks that strategies are deterministic, so
     a reused run is exactly the run that would be computed. The pipeline rebuilds results/
     after each batch of papers on the same data: only the new strategies run again.
 
@@ -159,12 +160,14 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
 
     from engine.loader import load_strategy_class
 
-    base = _engine_fingerprint() + market_fingerprint(market)
+    engine = _engine_fingerprint()
+    seen_data = MarketHasher(market)
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     keys, out = {}, {}
     for e in ordered:
-        keys[e.id] = hashlib.sha256("|".join([base, e.id, str(e.code_hash), json.dumps(e.meta, sort_keys=True, default=str),
+        keys[e.id] = hashlib.sha256("|".join([engine, seen_data.strategy(e), e.id, str(e.code_hash),
+                                              json.dumps(e.meta, sort_keys=True, default=str),
                                               str(e.meta_error)]).encode()).hexdigest()
         try:
             with open(cache_dir / f"{e.id}.pkl", "rb") as fh:
@@ -256,52 +259,110 @@ def _engine_fingerprint() -> str:
     return h.hexdigest()
 
 
-def market_fingerprint(market: MarketData | None) -> str:
-    """Hash of everything a validation or backtest can read from ``market`` and its companions:
-    prices, cash rate, carry, rolls, factors, index members and prices, minute data, errors."""
-    h = hashlib.sha256()
-    seen: set[int] = set()
+def _add(h, obj) -> None:
+    """Feed ``obj`` (frame, series, array or anything with a stable repr) into the hash ``h``."""
+    if obj is None:
+        h.update(b"<none>")
+    elif isinstance(obj, pd.DataFrame):
+        h.update(repr(list(obj.columns)).encode())
+        h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
+    elif isinstance(obj, pd.Series):
+        h.update(repr(obj.name).encode())
+        h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
+    elif isinstance(obj, pd.Index):
+        h.update(pd.util.hash_pandas_object(obj.to_series(), index=False).to_numpy().tobytes())
+    elif isinstance(obj, np.ndarray):
+        h.update(np.ascontiguousarray(obj).tobytes())
+    else:
+        h.update(repr(obj).encode())
 
-    def add(obj) -> None:
-        if obj is None:
-            h.update(b"<none>")
-        elif isinstance(obj, pd.DataFrame):
-            h.update(repr(list(obj.columns)).encode())
-            h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
-        elif isinstance(obj, pd.Series):
-            h.update(repr(obj.name).encode())
-            h.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
-        elif isinstance(obj, np.ndarray):
-            h.update(np.ascontiguousarray(obj).tobytes())
+
+class MarketHasher:
+    """Fingerprints of the market data each strategy can read (run_library's cache keys).
+
+    A strategy's validation and backtest read one market (``market.for_universe``): the
+    NYSE one, a crypto / forex / futures companion, or an index universe's market. Its
+    fingerprint covers what is shared by every strategy (each loaded market's calendar,
+    last session, sessions, cash rate, factors, data errors, the intraday sessions) and,
+    from its own market, only its instruments' prices, carry, rolls and minute data
+    (an index universe: that market's whole price and membership tables). Adding a
+    strategy that brings a new ticker therefore leaves every other strategy's key as it was.
+    Per-ticker hashes are computed once per run.
+    """
+
+    def __init__(self, market: MarketData | None) -> None:
+        self.market = market
+        self._cols: dict[tuple, str] = {}
+        self._index: dict[int, str] = {}
+        self.shared = self._shared()
+
+    def _shared(self) -> str:
+        h = hashlib.sha256()
+        seen: set[int] = set()
+
+        def add_market(m: MarketData | None) -> None:
+            if m is None or id(m) in seen:
+                _add(h, None)
+                return
+            seen.add(id(m))
+            for x in (m.calendar, m.end, m.clock_end, m.prices.index, m.cal, m.rf, m.factors,
+                      m.carry_error, m.data_error, sorted(m.universes)):
+                _add(h, x)
+            if m.intraday is not None:
+                _add(h, m.intraday.sessions)
+                _add(h, m.intraday.continuous)
+            else:
+                _add(h, None)
+            for companion in (m.crypto, m.forex, m.futures):
+                add_market(companion)
+
+        add_market(self.market)
+        return h.hexdigest()
+
+    def _ticker(self, m: MarketData, t: str) -> str:
+        key = (id(m), t)
+        if key not in self._cols:
+            h = hashlib.sha256(t.encode())
+            for frame in (m.prices, m.carry, m.rolls):
+                _add(h, frame[t] if frame is not None and t in frame.columns else None)
+            data = m.intraday
+            if data is not None and t in data.raw:
+                _add(h, data.raw[t])
+                for f in data.factors.get(t, ()):
+                    _add(h, np.asarray(f))
+            else:
+                _add(h, None)
+            self._cols[key] = h.hexdigest()
+        return self._cols[key]
+
+    def _whole(self, m: MarketData) -> str:
+        if id(m) not in self._index:
+            h = hashlib.sha256()
+            for x in (m.prices, m.members, m.universe_key, m.carry, m.rolls):
+                _add(h, x)
+            u = m.universes.get(m.universe_key[0]) if m.universe_key else None
+            for x in ((u.missing, u.counts, u.notes) if u is not None else (None, None, None)):
+                _add(h, x)
+            self._index[id(m)] = h.hexdigest()
+        return self._index[id(m)]
+
+    def strategy(self, entry: StrategyEntry) -> str:
+        """The fingerprint of the data ``entry`` can read (the shared part alone if it reads none)."""
+        if self.market is None:
+            return "<no market>"
+        meta = entry.meta or {}
+        tickers = list(meta.get("instruments") or [])
+        if entry.meta is None or entry.code is None or entry.status == "not_replicable" or not tickers:
+            return self.shared
+        try:
+            m = self.market.for_universe(tickers)
+        except Exception as exc:          # the run fails the same way; key on the reason
+            return self.shared + f"|{type(exc).__name__}: {exc}"
+        if m.members is not None:
+            own = self._whole(m)
         else:
-            h.update(repr(obj).encode())
-
-    def add_market(m: MarketData | None) -> None:
-        if m is None or id(m) in seen:
-            add(None)
-            return
-        seen.add(id(m))
-        for x in (m.calendar, m.end, m.prices, m.rf, m.carry, m.rolls, m.factors, m.carry_error, m.data_error):
-            add(x)
-        for name in sorted(m.universes):
-            u = m.universes[name]
-            for x in (name, u.prices, u.members, u.missing, u.counts):
-                add(x)
-        if m.intraday is not None:
-            add(m.intraday.sessions)
-            add(m.intraday.continuous)
-            for t in sorted(m.intraday.raw):
-                add(t)
-                add(m.intraday.raw[t])
-                for f in m.intraday.factors.get(t, ()):
-                    add(np.asarray(f))
-        else:
-            add(None)
-        for companion in (m.crypto, m.forex, m.futures):
-            add_market(companion)
-
-    add_market(market)
-    return h.hexdigest()
+            own = "|".join(self._ticker(m, t) for t in sorted(set(tickers)))
+        return hashlib.sha256(f"{self.shared}|{m.calendar}|{own}".encode()).hexdigest()
 
 
 def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | None:
