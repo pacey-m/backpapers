@@ -1,0 +1,81 @@
+{
+  "id": "cluster-rep-sharpe-ls-soloviev-2026",
+  "name": "Correlation-Cluster Representatives by Sharpe (Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, clustered by return correlation each month.",
+  "rebalance": "M",
+  "summary": "Each month, cluster S&P 500 stocks by 126-day return correlation, then go long the highest-Sharpe stock in each cluster and short the lowest-Sharpe stock in each cluster.",
+  "rationale": "Grouping stocks by co-movement and choosing one name per group gives a diversified portfolio, and selecting by recent risk-adjusted performance adds a momentum-like tilt. The paper applies a quantum-encoded graph cut to do the clustering and holds the best name per cluster long-only. Here the names are chosen within groups of similar stocks, so the long and short legs are matched on common factor exposure, which should leave a relative-strength spread rather than market beta.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Decide on the last session of each month, using the last 126 daily returns. Keep only stocks with a full 126-day return history in the window.",
+    "Compute the Pearson correlation matrix of daily returns over the 126-day window. Distance d = 1 - |rho|.",
+    "Cluster the stocks into k = 15 clusters with average-linkage agglomerative clustering on d, cut at 15 clusters. This replaces the paper's Pauli-correlation-encoded recursive graph cut, which also groups correlated assets.",
+    "For each stock compute the in-window Sharpe: mean daily return divided by the standard deviation of daily returns, times sqrt(252). Risk-free rate is zero.",
+    "Add a stickiness bonus of 0.025 to the score of any stock that was held long in the previous rebalance, and to the short-side score of any stock held short (applied as a bonus to its short ranking, i.e. a subtraction from its Sharpe for the short pick).",
+    "In each cluster with at least 2 stocks, pick the stock with the highest score as the long representative and the stock with the lowest score as the short representative. A cluster with fewer than 2 stocks is skipped.",
+    "Weights: the long picks are equal-weighted to a total of +1.0 and the short picks are equal-weighted to a total of -1.0, so gross exposure is 2.0 and net is about 0. Hold until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Large-Scale Streaming Portfolio Optimization with Pauli Correlation Encoding",
+    "authors": [
+      "Vicente P. Soloviev",
+      "Josh Kirsopp"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.32769",
+    "ssrn_id": null,
+    "arxiv_id": "2611.32769",
+    "first_public": "2026-11",
+    "sample_start": 2013,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The quantum Pauli-correlation-encoded graph cut is replaced by classical average-linkage hierarchical clustering on 1-|rho|.",
+      "The paper is long-only (one best-Sharpe stock per cluster); we add a short leg (worst-Sharpe stock per cluster) to get a market-neutral spread.",
+      "Rebalanced monthly on the last session of each month rather than every 21 trading days.",
+      "The S&P 500 point-in-time universe replaces the paper's fixed survivor-filtered ticker sets.",
+      "The paper's volume weighting and liquidity floor are omitted because volume is unavailable; the correlation estimate uses an unweighted window (equal weights).",
+      "The stickiness bonus is fixed at 0.025 (rho = 0.5), and the paper's risk-aversion dial is not used.",
+      "k = 15 clusters is assumed for the larger universe.",
+      "The paper's backtest is frictionless; ours includes trading costs.",
+      "The paper's comparison is against equal-weight buy and hold, while this test is dollar-neutral."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "correlation clustering",
+    "stock selection",
+    "long-short",
+    "Sharpe ranking",
+    "quantum-inspired"
+  ]
+}
