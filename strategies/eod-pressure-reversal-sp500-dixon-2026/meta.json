@@ -1,0 +1,77 @@
+{
+  "id": "eod-pressure-reversal-sp500-dixon-2026",
+  "name": "Liquidity-Provision Reversal on S&P 500 Stocks (daily-close proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short and dollar-neutral.",
+  "rebalance": "W",
+  "summary": "Each week, buy S&P 500 stocks with the weakest formation-period returns and short those with the strongest, as a daily-close proxy for supplying liquidity against end-of-day price pressure.",
+  "rationale": "Stocks pushed by end-of-day selling or buying pressure tend to bounce back as the pressure reverses. Investors who supply liquidity are paid for taking the other side. A price-only version cannot see the intraday path, but a short-horizon return reversal captures part of the same effect.\n\nThe paper reports most of the gain arriving in the first overnight period after formation. A weekly-rebalanced close-to-close version will capture only a fraction of that, so this test is a loose proxy.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date, using the adjusted daily closes provided.",
+    "Rebalance on the last session of each week.",
+    "Signal: for each stock, compute the one-day return of the decision day (close on the decision day divided by the previous session's close, minus 1) plus 0.5 times the return of the four sessions before that day. Equivalently, use a mildly weighted short-term return. Drop stocks with missing data over the last 6 sessions.",
+    "Rank stocks by the signal. Go long the lowest 10% (biggest decliners) with equal weights summing to +0.5 of NAV. Go short the highest 10% (biggest risers) with equal weights summing to -0.5 of NAV.",
+    "Gross exposure is 1.0 and net exposure is about 0. Hold until the next weekly rebalance, then recompute all weights.",
+    "Trades fill at the next session's close under the engine's standard execution."
+  ],
+  "paper": {
+    "title": "Image-Based Return Predictability and Liquidity Provision",
+    "authors": [
+      "Stephen Dixon",
+      "Qi Zeng"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7790918",
+    "url": "https://doi.org/10.2139/ssrn.7790918",
+    "ssrn_id": "7790918",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's signal comes from intraday end-of-day price and volume patterns, which are not available as S&P 500 universe data. We use close-to-close return reversal instead.",
+      "78% of the paper's return comes from the first overnight period, but trades here fill at the next session's close, so most of that overnight gain is missed.",
+      "The paper trades all CRSP stocks, while this test uses S&P 500 members only (large, liquid names with weaker price pressure).",
+      "The decile cut-offs, the 0.5 weight on the prior four sessions, equal weights and weekly rebalancing are our choices.",
+      "Volume is not used."
+    ],
+    "data_needed": [
+      "Adjusted daily closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "liquidity provision",
+    "short-term reversal",
+    "end-of-day pressure",
+    "long-short",
+    "S&P 500"
+  ]
+}
