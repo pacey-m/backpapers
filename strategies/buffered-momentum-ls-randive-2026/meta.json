@@ -1,0 +1,77 @@
+{
+  "id": "buffered-momentum-ls-randive-2026",
+  "name": "Buffered Cross-Sectional Momentum Long-Short (low turnover)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the strongest and short the weakest 12-1 month momentum stocks, with a hysteresis buffer to cut turnover.",
+  "rebalance": "D",
+  "summary": "Daily long-short momentum on S&P 500 stocks in which positions are only entered at extreme ranks and held until the rank decays past a wider buffer, keeping daily turnover low.",
+  "rationale": "Cross-sectional momentum is a documented anomaly, but trading it daily with a fresh ranking generates heavy turnover that costs more than the gross edge. The paper reports that a buffered momentum book turning over about 3% of the book per day kept a positive net Sharpe, while a high-turnover ML-ranked book lost money after costs. Entry and exit bands let slow-moving winners and losers stay in place and avoid paying costs for rank noise.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). Decide every session (D).",
+    "Signal: momentum = close[t-21] / close[t-252] - 1 (12-1 month, skipping the latest month). Drop stocks with missing prices in that window.",
+    "Rank all eligible stocks by signal each day; compute percentile rank (0 = weakest, 1 = strongest).",
+    "Long book: a stock enters if its percentile is >= 0.90. An existing long stays while its percentile is >= 0.70, and is dropped below that.",
+    "Short book: a stock enters if its percentile is <= 0.10. An existing short stays while its percentile is <= 0.30, and is dropped above that.",
+    "Existing positions are taken from the previous day's target weights. A stock that has left the index or has no price is dropped. A stock on one side whose percentile crosses to the entry zone of the other side switches sides.",
+    "Weights: long names equal-weighted to total +1.0 and short names equal-weighted to total -1.0 (gross 2, net about 0). If either side has no names, hold nothing on that side.",
+    "No cash interest or hedge is modelled. Trades execute at the next close per engine convention."
+  ],
+  "paper": {
+    "title": "From Close to Open: Execution Timing and Turnover in a Machine Learning Backtest of Indian Equities",
+    "authors": [
+      "Parth Randive"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25118384",
+    "url": "https://doi.org/10.5281/zenodo.25118384",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's main strategy is a machine-learning ranking on 187 NSE stocks; we test only its post-hoc 'buffered momentum' comparison, and the abstract gives no definition of it.",
+      "Momentum lookback (12-1 month), the 10%/30% entry and exit bands, equal weighting and the long-short structure are our assumptions.",
+      "S&P 500 members instead of Indian NSE equities; no borrowing-cost model beyond the engine's.",
+      "The paper's execution assumptions (next-open entry) differ from the engine's next-close fills."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "momentum",
+    "turnover",
+    "buffer",
+    "long-short",
+    "execution timing"
+  ]
+}
