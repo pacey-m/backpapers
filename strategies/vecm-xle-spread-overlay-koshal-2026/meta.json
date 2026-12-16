@@ -1,0 +1,86 @@
+{
+  "id": "vecm-xle-spread-overlay-koshal-2026",
+  "name": "Rolling Johansen VECM Spread Trading on XLE Constituents",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XOM",
+    "CVX",
+    "COP",
+    "EOG",
+    "SLB",
+    "PSX",
+    "MPC",
+    "VLO",
+    "OXY"
+  ],
+  "instrument_description": "Nine large US energy stocks, the main XLE holdings. Traded only as a long-short, roughly market-neutral spread.",
+  "rebalance": "D",
+  "summary": "Each day, test whether nine energy stocks have at least two cointegrating relations. If they do, trade the mean reversion of the strongest linear spread of log prices, long-short and market-neutral, when it stretches by 2 standard deviations.",
+  "rationale": "Stocks in one industry share common drivers such as oil prices, rates and regulation, so linear combinations of their prices can be stationary. When idiosyncratic shocks push the combination away from its equilibrium, it tends to revert.\n\nA rank test gate means the spread is traded only when multiple stable long-run relations are statistically present, which avoids fitting noise. The paper reports that this happens roughly 10% of trading days.",
+  "rules": [
+    "Universe: XOM, CVX, COP, EOG, SLB, PSX, MPC, VLO, OXY. Decide daily, using the last 250 sessions of log adjusted closes, including today.",
+    "Johansen test: fit a VAR in levels with 1 lag in differences (VECM k=2) and a restricted constant. Compute the eigenvalues and eigenvectors of the reduced-rank problem with numpy. Compute the trace statistics for r=0,...,8.",
+    "Estimated rank = the number of consecutive hypotheses, starting at r=0, rejected at 5%. Use these 5% trace critical values for H0 rank<=r, r=0..8: 192.89, 156.00, 124.24, 94.15, 68.52, 47.21, 29.68, 15.41, 3.76.",
+    "Gate: the strategy may trade only if estimated rank >= 2. Otherwise it closes any open position and holds no positions (all cash).",
+    "Spread: take the cointegrating vector with the largest eigenvalue, beta (a length-9 vector). The spread series over the window is s_t = beta . log P_t. Compute z = (s_today - mean(s)) / std(s) over the 250-day window.",
+    "Entry: if flat and gate open and z > 2, go short the spread (weights = -beta). If z < -2, go long the spread (weights = +beta). Scale weights so that the sum of absolute weights is 1.0, with 0.5 long and 0.5 short in gross terms (enforce this by scaling the positive and negative parts separately to 0.5 each, so the position is dollar-neutral).",
+    "Exit: close all positions when z crosses back through 0, when the gate closes, after 20 sessions in the position, or when z moves beyond 4 in absolute value (stop-loss). Hold the existing weights fixed between signals ('no change'). Do not re-estimate beta while in a position.",
+    "Expected to hold positions only a small share of days, since the rank gate is open about 10% of the time, so the strategy is flat in cash most of the time. The buy-and-hold base layer from the paper is not included."
+  ],
+  "paper": {
+    "title": "Enhancing Buy-and-Hold Returns via Multivariate Cointegration: A Daily-Rolling VECM Strategy",
+    "authors": [
+      "Ankush Koshal"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7791058",
+    "url": "https://doi.org/10.2139/ssrn.7791058",
+    "ssrn_id": "7791058",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2021,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The exact 9 stocks are not stated in the abstract; we chose the 9 largest XLE energy holdings. This is a hand-picked list of today's names and carries survivorship bias.",
+      "Window length (250 days), VAR lag, deterministic term, critical values, z-score thresholds (2 entry, 0 exit, 4 stop), the 20-day time stop and the weighting of the spread are our assumptions.",
+      "Only the market-neutral overlay is tested, not the layered buy-and-hold plus overlay.",
+      "The Johansen test is implemented by hand in numpy with tabulated critical values, which may differ from the paper's software."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XOM, CVX, COP, EOG, SLB, PSX, MPC, VLO, OXY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "cointegration",
+    "VECM",
+    "Johansen",
+    "statistical arbitrage",
+    "energy",
+    "spread trading"
+  ]
+}
