@@ -44,6 +44,10 @@ from engine.validate import validate, validate_meta_only
 INDEX_PAPER_KEYS = ["title", "authors", "year", "journal", "url"]
 INDEX_BACKTEST_KEYS = ["cagr", "vol", "sharpe", "max_drawdown", "total_return"]
 
+# The last run_library with a cache: backtests reused, rerun, and why they reran (counts by the
+# first part of the key that changed: new, engine, data, code, meta). Shown in results/index.json.
+LAST_REUSE: dict = {}
+
 
 @dataclass
 class StrategyRun:
@@ -155,6 +159,7 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
     ordered = sorted(entries, key=lambda e: e.id not in BENCHMARK_IDS)
     if workers is None:
         workers = config.RUN_WORKERS if len(ordered) >= 20 else 1
+    LAST_REUSE.clear()
     if cache_dir is None:
         return _run_many(ordered, market, workers)
     import pickle
@@ -165,11 +170,14 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
     seen_data = MarketHasher(market)
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    keys, out = {}, {}
+    keys, parts, out = {}, {}, {}
+    reasons: dict[str, int] = {}
     for e in ordered:
-        keys[e.id] = hashlib.sha256("|".join([engine, seen_data.strategy(e), e.id, str(e.code_hash),
-                                              json.dumps(e.meta, sort_keys=True, default=str),
-                                              str(e.meta_error)]).encode()).hexdigest()
+        # What the key is made of, kept with the run so the next run can say why it reran.
+        parts[e.id] = {"engine": engine, "data": seen_data.strategy(e), "code": str(e.code_hash),
+                       "meta": json.dumps(e.meta, sort_keys=True, default=str) + str(e.meta_error)}
+        keys[e.id] = hashlib.sha256("|".join([e.id] + list(parts[e.id].values())).encode()).hexdigest()
+        reason = "new"
         try:
             with open(cache_dir / f"{e.id}.pkl", "rb") as fh:
                 stored = pickle.load(fh)
@@ -178,9 +186,16 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
                 if run.result is not None:
                     run.strategy_cls = load_strategy_class(e)
                 out[e.id] = run
-        except Exception:      # missing, stale or unreadable: run it again
+                continue
+            old = stored.get("parts") or {}
+            reason = next((k for k in parts[e.id] if old.get(k) != parts[e.id][k]), "other") if old else "older format"
+        except FileNotFoundError:
             pass
+        except Exception:      # stale or unreadable: run it again
+            reason = "unreadable"
+        reasons[reason] = reasons.get(reason, 0) + 1
     todo = [e for e in ordered if e.id not in out]
+    LAST_REUSE.update({"reused": len(out), "rerun": len(todo), "why": dict(sorted(reasons.items()))})
 
     def store(run: StrategyRun) -> None:
         """Keep a finished run as soon as it is done, so a run cut short still saves its progress."""
@@ -189,7 +204,8 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
                 "result": run.result, "cost_bps": run.cost_bps}
         try:
             with open(path, "wb") as fh:
-                pickle.dump({"key": keys[run.id], "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
+                pickle.dump({"key": keys[run.id], "parts": parts[run.id], "run": keep}, fh,
+                            protocol=pickle.HIGHEST_PROTOCOL)
         except Exception:
             path.unlink(missing_ok=True)
 
@@ -295,87 +311,93 @@ class MarketHasher:
 
     A strategy's validation and backtest read one market (``market.for_universe``): the
     NYSE one, a crypto / forex / futures companion, or an index universe's market. Its
-    fingerprint covers what is shared by every strategy (each loaded market's calendar,
-    last session, sessions, cash rate, factors, data errors, the intraday sessions) and,
-    from its own market, only its instruments' prices, carry, rolls and minute data
-    (an index universe: that market's whole price and membership tables). Adding a
-    strategy that brings a new ticker therefore leaves every other strategy's key as it was.
-    Per-ticker hashes are computed once per run.
+    fingerprint covers, from that market only: its calendar, last session, sessions, cash
+    rate, factors and data errors; its instruments' prices, carry and rolls (an index
+    universe: the market's whole price and membership tables); and, for an intraday
+    strategy only, the minute-data sessions and its instruments' minute bars. So a new
+    ticker, a new crypto day or a forex update leaves every other strategy's key as it was
+    (daily #48, 2026-12-16, reran most of the library when another market moved).
+    Hashes are computed once per run.
     """
 
     def __init__(self, market: MarketData | None) -> None:
         self.market = market
-        self._cols: dict[tuple, str] = {}
-        self._index: dict[int, str] = {}
-        self.shared = self._shared()
+        self._memo: dict[tuple, tuple[object, str]] = {}   # keeps the object, so its id is never reused
 
-    def _shared(self) -> str:
-        h = hashlib.sha256()
-        seen: set[int] = set()
+    def _once(self, kind: str, obj, extra, make) -> str:
+        key = (kind, id(obj), extra)
+        if key not in self._memo:
+            self._memo[key] = (obj, make())
+        return self._memo[key][1]
 
-        def add_market(m: MarketData | None) -> None:
-            if m is None or id(m) in seen:
-                _add(h, None)
-                return
-            seen.add(id(m))
+    def _base(self, m: MarketData) -> str:
+        """What every strategy on market ``m`` reads."""
+        def make() -> str:
+            h = hashlib.sha256()
             for x in (m.calendar, m.end, m.clock_end, m.prices.index, m.cal, m.rf, m.factors,
                       m.carry_error, m.data_error, sorted(m.universes)):
                 _add(h, x)
+            return h.hexdigest()
+        return self._once("base", m, None, make)
+
+    def _minutes(self, m: MarketData) -> str:
+        """The minute-data grid of market ``m`` (intraday strategies only)."""
+        def make() -> str:
+            h = hashlib.sha256()
             if m.intraday is not None:
                 _add(h, m.intraday.sessions)
                 _add(h, m.intraday.continuous)
             else:
                 _add(h, None)
-            for companion in (m.crypto, m.forex, m.futures):
-                add_market(companion)
+            return h.hexdigest()
+        return self._once("minutes", m, None, make)
 
-        add_market(self.market)
-        return h.hexdigest()
-
-    def _ticker(self, m: MarketData, t: str) -> str:
-        key = (id(m), t)
-        if key not in self._cols:
+    def _ticker(self, m: MarketData, t: str, minutes: bool) -> str:
+        def make() -> str:
             h = hashlib.sha256(t.encode())
             for frame in (m.prices, m.carry, m.rolls):
                 _add(h, frame[t] if frame is not None and t in frame.columns else None)
             data = m.intraday
-            if data is not None and t in data.raw:
+            if minutes and data is not None and t in data.raw:
                 _add(h, data.raw[t])
                 for f in data.factors.get(t, ()):
                     _add(h, np.asarray(f))
             else:
                 _add(h, None)
-            self._cols[key] = h.hexdigest()
-        return self._cols[key]
+            return h.hexdigest()
+        return self._once("ticker", m, (t, minutes), make)
 
     def _whole(self, m: MarketData) -> str:
-        if id(m) not in self._index:
+        def make() -> str:
             h = hashlib.sha256()
             for x in (m.prices, m.members, m.universe_key, m.carry, m.rolls):
                 _add(h, x)
             u = m.universes.get(m.universe_key[0]) if m.universe_key else None
             for x in ((u.missing, u.counts, u.notes) if u is not None else (None, None, None)):
                 _add(h, x)
-            self._index[id(m)] = h.hexdigest()
-        return self._index[id(m)]
+            return h.hexdigest()
+        return self._once("whole", m, None, make)
 
     def strategy(self, entry: StrategyEntry) -> str:
-        """The fingerprint of the data ``entry`` can read (the shared part alone if it reads none)."""
+        """The fingerprint of the data ``entry`` can read (the NYSE market's base if it reads none)."""
         if self.market is None:
             return "<no market>"
         meta = entry.meta or {}
         tickers = list(meta.get("instruments") or [])
         if entry.meta is None or entry.code is None or entry.status == "not_replicable" or not tickers:
-            return self.shared
+            return self._base(self.market)
         try:
             m = self.market.for_universe(tickers)
         except Exception as exc:          # the run fails the same way; key on the reason
-            return self.shared + f"|{type(exc).__name__}: {exc}"
+            return self._base(self.market) + f"|{type(exc).__name__}: {exc}"
+        minutes = meta.get("rebalance") == "I"
         if m.members is not None:
             own = self._whole(m)
         else:
-            own = "|".join(self._ticker(m, t) for t in sorted(set(tickers)))
-        return hashlib.sha256(f"{self.shared}|{m.calendar}|{own}".encode()).hexdigest()
+            own = "|".join(self._ticker(m, t, minutes) for t in sorted(set(tickers)))
+        if minutes:
+            own += "|" + self._minutes(m)
+        return hashlib.sha256(f"{self._base(m)}|{m.calendar}|{own}".encode()).hexdigest()
 
 
 def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | None:
@@ -662,6 +684,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
         "data_end": f"{market.end:%Y-%m-%d}",
         "n_trials": len(trials),
         "benchmark_id": config.BENCHMARK_ID,
+        "backtests": dict(LAST_REUSE) or None,
         "config": {
             "oos_start": config.OOS_START, "exec_lag": config.EXEC_LAG,
             "default_cost_bps": config.DEFAULT_COST_BPS, "borrow_spread_bps": config.BORROW_SPREAD_BPS,

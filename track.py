@@ -81,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     # Kept in config.RUNS_CACHE_DIR: the pipeline's runs later the same day, on the same data,
     # reuse these backtests (the GitHub workflows carry that folder over in their cache).
     runs = report.run_library(entries, market, cache_dir=config.RUNS_CACHE_DIR)
+    print(f"backtests: {report.LAST_REUSE}")
     notes = track_runs(runs, market)
     print("\nledger:")
     for sid, note in notes.items():
