@@ -47,16 +47,26 @@ Each cycle (`pipeline/cycle.py`):
 - A Claude error that is not the paper's fault (usage limit, login) never counts toward a paper's 3 allowed errors (`process.counts_as_error`), so hourly runs during a usage-limit window drop nothing.
 - **When a run fails** (GitHub emails you): if Claude refused every call for a reason other than the usage limit, the login has most likely expired (the token from `setup-token` lasts a year). Run `python -m pipeline setup-token` on your computer and paste the new token into the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 
-## Running on your computer (fallback)
+## Running on your computer (the hosting switch)
 
-Not in use: the Windows task was removed on 2026-12-08 (everything runs on GitHub). Never run it while the GitHub schedule is on. Set it up once, from the repo root:
+Not in use: everything runs on GitHub (`pipeline/host.txt` says `github`). To move the scheduled work to this computer, for example to make the repo private, run from the repo root:
+
+```
+.\.venv\Scripts\python -m pipeline host pc        # move to this PC (GitHub's automatic runs turn off)
+.\.venv\Scripts\python -m pipeline host github    # move back (the Windows tasks are removed)
+.\.venv\Scripts\python -m pipeline host           # show where it runs now
+```
+
+`host pc` writes `pipeline/host.txt`, comments out the automatic triggers of the pipeline, daily and ci workflows (so a private repo spends no Actions minutes; Run workflow by hand still works), commits and pushes, then runs `local_setup.ps1 -EveryHours 1 -Backlog 100 -MaxMinutes 50 -Daily`. Runs on the wrong host do nothing, so the work never happens in two places. The PC must be on and logged in; a missed run starts when it is back.
+
+`local_setup.ps1` can also be run by itself (without the switch it is your job to turn GitHub's schedule off):
 
 ```
 powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1               # new papers only
 powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1 -Backlog 10   # ...plus up to 10 backlog papers per run
 ```
 
-It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env` and `data\cache`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`.
+It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env` and `data\cache`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`. It also clones the private data vault next to the clone, and copies `data\runs-cache`. With `-Daily` it registers **Backpapers daily**: `python -m pipeline daily` (pull, `track.py`, commit `ledger/` and `results/`, push) on weekdays at 22:30 UTC, waiting for a running cycle to finish first.
 
 The cycle is the same as above. Only one cycle runs at a time on the computer. Logs: `%USERPROFILE%\backpapers-pipeline\logs\pipeline-<date>.log`.
 

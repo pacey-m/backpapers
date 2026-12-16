@@ -62,6 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--refresh", action="store_true", help="re-download all market data")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    from pipeline import host
+    if host.here() == "github" and not host.allowed():
+        print(host.refusal())   # the PC keeps the ledger (pipeline/host.py); never two writers
+        return 0
 
     entries = loader.discover()
     # Also price what the ledger still holds, so a ticker dropped from a universe can be sold

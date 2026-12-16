@@ -399,9 +399,16 @@ class _Tee:
 
 
 def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
-         max_minutes: float | None = None, finish_minutes: float | None = None) -> int:
-    """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run."""
+         max_minutes: float | None = None, finish_minutes: float | None = None, anywhere: bool = False) -> int:
+    """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run.
+
+    Does nothing when the configured host (pipeline/host.py) is elsewhere, unless ``anywhere``.
+    """
+    from pipeline import host
     paths = Paths.default()
+    if not anywhere and not host.allowed(paths.root):
+        print(host.refusal(paths.root))
+        return 0
     logs = paths.root / "logs"
     logs.mkdir(exist_ok=True)
     with open(logs / f"pipeline-{datetime.now():%Y-%m-%d}.log", "a", encoding="utf-8") as fh:

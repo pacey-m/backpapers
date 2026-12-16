@@ -36,6 +36,14 @@ Many rules end up long the stock market (or Bitcoin) nearly all the time and onl
 - A pure allocation or risk-weighting scheme with no trading signal (weights set only by volatility, covariance or an optimiser, always fully invested in the same market) is not a trading strategy for this library: choose `reject`, and say in the reason that it is an allocation scheme without a trading signal.
 - A long-only timing rule on one market is still welcome when its signal takes the position out of the market (or short) a substantial part of the time, roughly a third of the time or more. Say in `rules` how often it is expected to be out.
 
+# Real trading strategies, on many markets
+
+The owner wants many real trading strategies, spread over many kinds of instruments: variety across markets is what makes their returns uncorrelated. So:
+
+- Prefer a trading rule with a clear signal (entries and exits, long and short positions, a spread, an event or calendar trigger, a breakout, a reversal) over a portfolio that is rebalanced to fixed or optimised weights. With `D`, a rule may hold a position until its exit signal ("no change" in between).
+- When the paper tests its rule on only one market or one asset class (for example a moving-average rule on the S&P 500, or a calendar effect in one country's stocks) and the same rule makes sense elsewhere, add one entry to `other_strategies` that applies it to a different asset class: {{OTHER_MARKETS}}. Name the instruments in its description. This is not a near-copy: another market gives different returns.
+- For a signal about individual stocks, trade individual stocks (the S&P 500 universe, long-short where the paper allows it), not SPY or QQQ.
+
 # Papers with several strategies
 
 If the paper tests several **distinct** strategies (different signals or effects, for example a January effect, a sell-in-May rule and a turn-of-month rule; not the same rule with different parameters), describe the main or best-documented one in `meta` (prefer an **active** rule that trades on a signal, such as reversal, momentum, trend, carry, a calendar effect or a long-short spread, over a passive allocation, rotation or rebalancing scheme), and list each of the others in `other_strategies`. Do not list variants that are only a static allocation, a buy-and-hold benchmark or a rebalancing schedule. List each with a short name and a one- or two-sentence description of its signal, instruments and rebalancing. Each will be processed separately later. Leave `other_strategies` empty if there is only one.

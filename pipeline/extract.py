@@ -72,7 +72,16 @@ def system_prompt(today: date) -> str:
                 FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
                 FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",
                 FX_INTRADAY_FROM=config.FOREX_INTRADAY_DATA_START,
-                FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "")
+                FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "",
+                OTHER_MARKETS=other_markets())
+
+
+def other_markets() -> str:
+    """Where the extract prompt sends a one-market rule for a variant on another asset class."""
+    if futures_ok():
+        return ("futures across asset classes (equity indices, Treasuries, energy, metals, grains, livestock, "
+                "currencies), G10 currency pairs or crypto pairs")
+    return "G10 currency pairs, crypto pairs or ETFs of another asset class (bonds, commodities, other countries)"
 
 
 def futures_ok() -> bool:
