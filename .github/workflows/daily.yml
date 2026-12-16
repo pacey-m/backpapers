@@ -32,7 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     # The first minute-data download for a new intraday ticker takes a few minutes (Alpaca)
     # or about 35 minutes (a Coinbase crypto pair); after that the cache below has it.
-    timeout-minutes: 180
+    # A change to the engine reruns every backtest once (2-3 hours for ~400 strategies).
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
 
@@ -83,10 +84,11 @@ jobs:
           key: market-data-${{ github.run_id }}
           restore-keys: market-data-
 
-      # Finished backtests (engine/report.py: run_library): reused while code and data are
-      # unchanged. Today's are saved for the pipeline's runs before the next close.
+      # Finished backtests (engine/report.py: run_library): reused while a strategy's code and
+      # data are unchanged. Saved by "Save reusable backtests" below even when tracking fails or
+      # runs out of time, so the next run carries on from there instead of starting over.
       - name: Restore reusable backtests
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: data/runs-cache
           key: runs-${{ github.run_id }}
@@ -105,7 +107,16 @@ jobs:
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
           BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
+        # Under the job's limit, so the save below still runs if this step runs out of time.
+        timeout-minutes: 270
         run: python track.py
+
+      - name: Save reusable backtests
+        if: always() && hashFiles('data/runs-cache/*.pkl') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: data/runs-cache
+          key: runs-${{ github.run_id }}
 
       - name: Commit
         run: |

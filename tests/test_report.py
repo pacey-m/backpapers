@@ -84,6 +84,29 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     assert len(calls) == len(library)
 
 
+def test_finished_runs_are_cached_one_by_one_so_a_run_cut_short_keeps_its_progress(tmp_path, library, monkeypatch):
+    cache = tmp_path / "runs-cache"
+    mkt = market_until("2019-03-29")
+    real = report.run_one
+    done = []
+
+    def stop_after_two(e, m):
+        if len(done) == 2:
+            raise KeyboardInterrupt          # the step's time limit
+        done.append(e.id)
+        return real(e, m)
+
+    monkeypatch.setattr(report, "run_one", stop_after_two)
+    with pytest.raises(KeyboardInterrupt):
+        report.run_library(library, mkt, cache_dir=cache, workers=1)
+    assert sorted(p.stem for p in cache.glob("*.pkl")) == sorted(done)
+
+    calls = []
+    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    report.run_library(library, mkt, cache_dir=cache, workers=1)
+    assert sorted(calls) == sorted(e.id for e in library if e.id not in done)
+
+
 def test_a_new_ticker_or_one_changed_series_reruns_only_the_strategies_that_read_it(tmp_path, library, monkeypatch):
     """The cache key covers a strategy's own instruments: a strategy bringing a new ticker
     (or a revised price of one ticker) does not make the whole library run again."""

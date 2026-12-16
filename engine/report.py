@@ -29,6 +29,7 @@ import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -180,8 +181,9 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
         except Exception:      # missing, stale or unreadable: run it again
             pass
     todo = [e for e in ordered if e.id not in out]
-    for run in _run_many(todo, market, workers):
-        out[run.id] = run
+
+    def store(run: StrategyRun) -> None:
+        """Keep a finished run as soon as it is done, so a run cut short still saves its progress."""
         path = cache_dir / f"{run.id}.pkl"
         keep = {"status": run.status, "error": run.error, "validation": run.validation,
                 "result": run.result, "cost_bps": run.cost_bps}
@@ -190,6 +192,9 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
                 pickle.dump({"key": keys[run.id], "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
         except Exception:
             path.unlink(missing_ok=True)
+
+    for run in _run_many(todo, market, workers, on_done=store):
+        out[run.id] = run
     for p in cache_dir.glob("*.pkl"):          # strategies that no longer exist
         if p.stem not in keys:
             p.unlink(missing_ok=True)
@@ -209,8 +214,11 @@ def _worker_run(i: int) -> tuple:
     return run.status, run.error, run.validation, run.result, run.cost_bps
 
 
-def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: int) -> list[StrategyRun]:
+def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: int,
+              on_done: Callable[[StrategyRun], None] | None = None) -> list[StrategyRun]:
     """run_one for each entry, in ``workers`` processes when that is more than 1.
+
+    ``on_done`` is called with each run as soon as it is finished (run_library's cache).
 
     A worker that dies (or anything else going wrong with the processes) leaves the
     remaining strategies to be run here, one by one: never a lost or wrong result.
@@ -220,8 +228,13 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
     strategies runs to gigabytes, and four copies of it ran the 16 GB runner out of memory
     (2026-12-09/11). Elsewhere (Windows) each worker gets a copy, which is fine locally.
     """
+    def finished(run: StrategyRun) -> StrategyRun:
+        if on_done is not None:
+            on_done(run)
+        return run
+
     if workers <= 1 or len(entries) <= 1:
-        return [run_one(e, market) for e in entries]
+        return [finished(run_one(e, market)) for e in entries]
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
 
@@ -239,14 +252,14 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
                 run = StrategyRun(entries[i], *fields)
                 if run.result is not None:
                     run.strategy_cls = load_strategy_class(entries[i])
-                done[i] = run
+                done[i] = finished(run)
     except Exception as exc:
         left = sum(r is None for r in done)
         logging.getLogger(__name__).warning("parallel backtests stopped (%s: %s); running the %d left one by one",
                                             type(exc).__name__, exc, left)
     finally:
         _WORKER.clear()
-    return [r if r is not None else run_one(e, market) for r, e in zip(done, entries)]
+    return [r if r is not None else finished(run_one(e, market)) for r, e in zip(done, entries)]
 
 
 def _engine_fingerprint() -> str:
