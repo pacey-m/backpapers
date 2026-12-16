@@ -1,0 +1,88 @@
+{
+  "id": "orb-compression-gate-hashimoto-2026",
+  "name": "Opening Range Breakout with Compression Gate and Relative-Volume Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity",
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "DIA",
+    "XLF",
+    "XLE",
+    "XLK",
+    "XLV",
+    "XLY",
+    "XLI",
+    "EEM",
+    "GLD"
+  ],
+  "instrument_description": "Twelve liquid US-listed ETFs: broad indices, large sector SPDRs, emerging markets and gold.",
+  "rebalance": "I",
+  "summary": "Trade 30-minute opening-range breakouts in liquid ETFs, but only on calm-open days (median opening range below 0.75%) and only for ETFs with opening volume at least 1.5 times normal; exit at the close.",
+  "rationale": "A narrow opening range across the market suggests the morning is not just noisy bid-ask chop. When one instrument also opens on unusually heavy volume, a break of its range is more likely to be driven by institutional order flow that persists through the day. The gate and the volume filter aim to keep genuine breakouts and skip false ones.",
+  "rules": [
+    "Use 5-minute bars of the 12 ETFs. Decision times are 10:00, 10:30, 11:00, 11:30, 12:00, 12:30 and 13:00 ET, plus 'close-1' for the exit. Orders fill one minute later.",
+    "Opening range for each ETF: the high and low of the 09:30-10:00 bars. ORB% = (OR high - OR low) / the 09:30 open.",
+    "Gate: at 10:00, compute the cross-sectional median ORB% over the 12 ETFs. If it is 0.75% or higher, take no trades that day.",
+    "Relative volume: RVOL_open = the ETF's total volume in 09:30-10:00 today divided by the average of the same window over the previous 20 sessions. Only ETFs with RVOL_open >= 1.5 are eligible.",
+    "Entry: at each decision time from 10:00 to 13:00, for an eligible ETF that is flat and has not yet traded today, go long if the last completed bar's close is above the OR high, or short if it is below the OR low. Take at most one entry per ETF per day, and never re-enter after an exit.",
+    "Sizing: each position has weight +1/12 (long) or -1/12 (short) of NAV. Gross exposure is therefore at most 1 and the rest stays in cash.",
+    "Exit: close every position at the 'close-1' decision time (the order fills at the close). Hold nothing overnight. There is no stop-loss.",
+    "The strategy is expected to be in the market only on days that pass the gate and have at least one volume-eligible breakout; it is flat on many days."
+  ],
+  "paper": {
+    "title": "SMT Formal Verification of Quantitative Execution Invariants and the Friday Afternoon Cross-Asset Exit Divergence: Microsoft Z3 Theorem Proving, Opening Range Compression Gates, and Pre-Weekend Equity vs. Safe-Haven Gold Asymmetry",
+    "authors": [
+      "Katsutoshi Hashimoto"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7684999",
+    "url": "https://doi.org/10.2139/ssrn.7684999",
+    "ssrn_id": "7684999",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2021,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's universe is unstated (likely individual stocks). We use 12 liquid ETFs, so the cross-sectional median is over ETFs.",
+      "The 20-session average for RVOL, the entry window (10:00-13:00), equal 1/12 sizing, one entry per day and no stop-loss are our own choices.",
+      "The paper's breakout trend rule and 'RVOL_open >= 1.50' definition are only partly described; the breakout is taken as a 5-minute close beyond the opening range.",
+      "The paper's sample is 2021-2026 and its stops are expressed in R multiples; we use close-only exits."
+    ],
+    "data_needed": [
+      "1-minute (5-minute aggregated) OHLCV bars for the 12 ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "opening range breakout",
+    "intraday",
+    "relative volume",
+    "compression gate"
+  ]
+}

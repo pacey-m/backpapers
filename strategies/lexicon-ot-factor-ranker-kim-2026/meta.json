@@ -1,0 +1,72 @@
+{
+  "id": "lexicon-ot-factor-ranker-kim-2026",
+  "name": "LEXICON: Language-Grounded Anchor Factor Model for Stock Ranking",
+  "status": "not_replicable",
+  "status_reason": "The ranking score comes from a neural network trained offline on 2009-2019 Alpha158 features (including volume) with a frozen finance language-model anchor dictionary and five-seed ensembling. The engine offers only about 700 sessions of adjusted closes and no pretrained or externally trained models, and no simple price rule approximates the learned score.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "CSI 300 and S&P 500 point-in-time constituents in the paper; nothing is traded here.",
+  "rebalance": "D",
+  "summary": "A neural factor model scores stocks each day from price and volume features, and a daily-formed top-decile equal-weight portfolio is held for five days.",
+  "rationale": "Stock returns are driven by a few recurring market states such as momentum, volatility, trend and volume regimes. The paper ties the learned latent factors to named, language-described anchor states, hoping to keep predictive power while making each factor interpretable. The reported edge over other neural models is small on the S&P 500 and is measured gross of costs.",
+  "rules": [
+    "Each day, build 20-day windows of Alpha158 features for every current index member, and compute 11 descriptors (momentum, realized volatility, trend slope, trend strength, range position, up/down balance, return balance, relative volume, volume variability, volume trend, price-volume confirmation) at 5, 10, 20, 30 and 60 sessions.",
+    "Each stock-descriptor-horizon is labelled low, neutral or high by its cross-sectional percentile (bottom 20%, middle 60%, top 20%). These 165 states are verbalised as sentences and embedded by a frozen finance language model to form a fixed anchor basis.",
+    "A DLinear temporal encoder and a cross-sectional Transformer map each stock to a representation. The model is trained to classify the observed state of the 10-, 20- and 60-session descriptors in the anchor space.",
+    "Balanced entropic optimal transport (Sinkhorn) composes the anchors into K factors (128 for the S&P 500). Stock loadings come from standardised stock-anchor cosine alignments, and market-level latent factors come from the CLS token. The score is the sum of loadings times latent factors plus a small bounded alpha from a mixture of experts.",
+    "The model is trained on 2009-2019 with rank-normalised 5-day forward returns as targets, validated on 2020-2021, and tested on 2022-2024, averaging percentile ranks over five seeds.",
+    "Each day, buy the top 10% of stocks by ensemble score with equal weights, entering at the close of t+1 and exiting at the close of t+5. Average the four to five overlapping daily portfolios. The paper reports results gross of costs, and a long-short variant is given in an appendix."
+  ],
+  "paper": {
+    "title": "LEXICON: Making Factors Talk with Language-Grounded Anchors in Stock Return Prediction",
+    "authors": [
+      "Namhyoung Kim",
+      "Jiwon Park",
+      "Yosep Na",
+      "Jae Wook Song"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.23417",
+    "ssrn_id": null,
+    "arxiv_id": "2612.23417",
+    "first_public": "2026-12",
+    "sample_start": 2009,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Alpha158 features including daily volume",
+      "A trained neural network (2009-2019 training history) and a frozen finance sentence-embedding model"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "deep learning",
+    "cross-sectional ranking",
+    "optimal transport",
+    "interpretable factors",
+    "S&P 500",
+    "CSI 300"
+  ]
+}
