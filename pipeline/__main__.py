@@ -188,6 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--finish-minutes", type=float, default=None,
                    help="be pushed by this many minutes: run.py is cut short to fit (default: no limit)")
     c.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
+    c.add_argument("--anywhere", action="store_true",
+                   help="run even if pipeline/host.txt names the other host (GitHub vs this computer)")
+    h = sub.add_parser("host", help="show or switch where the scheduled work runs: github or pc (pipeline/host.py)")
+    h.add_argument("target", nargs="?", choices=["github", "pc"])
+    dl = sub.add_parser("daily", help="the PC's daily ledger run (track.py, commit, push); used when the host is pc")
+    dl.add_argument("--force", action="store_true", help="run even if the host is github")
     sub.add_parser("status", help="funnel metrics")
     dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, npm, queue)")
     dr.add_argument("--live", action="store_true", help="also send one tiny test message to Claude")
@@ -226,7 +232,16 @@ def main(argv: list[str] | None = None) -> int:
         from pipeline import cycle
         return cycle.main(limit=args.limit, backlog=args.backlog, do_push=not args.no_push,
                           model=args.model or None, max_minutes=args.max_minutes,
-                          finish_minutes=args.finish_minutes)
+                          finish_minutes=args.finish_minutes, anywhere=args.anywhere)
+    if args.cmd == "host":
+        from pipeline import host
+        if args.target is None:
+            print(f"scheduled work runs on: {host.current()}  (switch: python -m pipeline host github|pc)")
+            return 0
+        return host.switch(args.target)
+    if args.cmd == "daily":
+        from pipeline import host
+        return host.daily(force=args.force)
     if args.cmd == "status":
         print(metrics.report(paths))
         return 0
