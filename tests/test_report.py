@@ -10,12 +10,14 @@ import pandas as pd
 import pytest
 
 import track
+from engine import calendar as cal
 from engine import config, metrics, report
 from engine.data import make_market
 from engine.loader import discover
 from helpers import strategy_code, synth_prices, valid_meta, write_strategy
 
-INDEX_KEYS = {"generated_at", "oos_start", "data_start", "data_end", "n_trials", "benchmark_id", "config", "strategies"}
+INDEX_KEYS = {"generated_at", "oos_start", "data_start", "data_end", "n_trials", "benchmark_id", "backtests",
+              "config", "strategies"}
 ROW_KEYS = {"id", "name", "status", "status_reason", "origin", "verified", "is_benchmark", "category",
             "asset_class", "instruments", "rebalance", "calendar", "summary", "paper", "backtest", "live", "decay",
             "deflated_sharpe", "turnover", "breakeven_bps", "cluster"}
@@ -132,6 +134,25 @@ def test_a_new_ticker_or_one_changed_series_reruns_only_the_strategies_that_read
     other_factors.iloc[0, 0] += 0.001                                 # shared data: everyone again
     report.run_library(library, make_market(revised, 0.00005, other_factors), cache_dir=cache, workers=1)
     assert len(calls) == len(library)
+    assert report.LAST_REUSE == {"reused": 0, "rerun": len(library), "why": {"data": len(library)}}
+
+
+def test_another_markets_new_day_does_not_rerun_this_markets_strategies(tmp_path, library, monkeypatch):
+    """An NYSE strategy reads only the NYSE market: a new crypto day leaves its key as it was."""
+    cache = tmp_path / "runs-cache"
+    mkt = market_until("2019-03-29")
+
+    def with_crypto(end):
+        btc = synth_prices(("BTC-USD",), start="2016-06-01", end=end, seed=3, calendar=cal.CRYPTO)
+        return make_market(mkt.prices, 0.00005, mkt.factors, crypto=make_market(btc, 0.0, calendar=cal.CRYPTO))
+
+    report.run_library(library, with_crypto("2019-03-29"), cache_dir=cache, workers=1)
+    calls = []
+    real = report.run_one
+    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    report.run_library(library, with_crypto("2019-03-30"), cache_dir=cache, workers=1)
+    assert calls == []
+    assert report.LAST_REUSE == {"reused": len(library), "rerun": 0, "why": {}}
 
 
 def test_run_library_in_parallel_gives_the_same_runs(library, caplog):

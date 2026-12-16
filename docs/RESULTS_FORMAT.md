@@ -24,6 +24,9 @@ General rules
   "data_end": "2026-11-20",         // last session with data
   "n_trials": 8,                    // strategies counted for the deflated Sharpe ratio
   "benchmark_id": "spy-buy-hold",
+  "backtests": {"reused": 380, "rerun": 4, "why": {"new": 4}},   // run.py / track.py: backtests reused from
+                                   // data/runs-cache and why the others ran again (first changed part of the
+                                   // key: new, engine, data, code, meta); null when nothing was cached
   "config": {                       // copied from engine/config.py so the Methodology page never drifts
     "oos_start": "2018-01-01", "exec_lag": 1, "default_cost_bps": 5.0,
     "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": null,   // null: cash earns nothing; "^IRX": cash earns the T-bill rate

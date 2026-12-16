@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         passed = bool((target.validation or {}).get("passed"))
         return 0 if passed and (target.ok or target.status == "not_replicable") else 1
 
+    print(f"backtests: {report.LAST_REUSE}")
     rows = report.write_results(runs, market)
     report.print_summary(runs, rows)
     print(f"\nwrote {config.RESULTS_DIR}")
