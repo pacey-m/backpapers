@@ -1,0 +1,74 @@
+{
+  "id": "silver-crash-avoid-vol-qi-2026",
+  "name": "Silver Crash-Risk Avoidance with a Volatility Percentile Gate",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "SLV"
+  ],
+  "instrument_description": "iShares Silver Trust ETF, a liquid proxy for the silver spot price.",
+  "rebalance": "D",
+  "summary": "Hold silver through the SLV ETF, but step into cash whenever conditional volatility is in its top 15% of the recent past, a proxy for high crash risk.",
+  "rationale": "Crash probability in silver is driven mainly by conditional volatility and recent realised volatility, because volatility clusters and extreme moves cluster with it. Skipping the most turbulent days should cut exposure to tail losses, and so should lift the risk-adjusted return, if the savings are not eaten by trading costs.\n\nThe paper's own result is that break-even costs are below 1 bp in its intraday setting. This daily version trades far less often, so it tests whether the idea survives realistic costs out of sample.",
+  "rules": [
+    "Each session, compute SLV daily log returns from adjusted closes.",
+    "Compute an EWMA conditional volatility with decay 0.94 as sigma2_t = 0.94*sigma2_{t-1} + 0.06*r_t^2. Seed it with the variance of the first 20 returns.",
+    "Compute the percentile rank of today's EWMA volatility within its own last 500 sessions, using the available history if shorter but at least 250 sessions.",
+    "If the rank is above 85%, the target weight is 0 (cash). Otherwise the target weight is 1.0 (long SLV).",
+    "Decide at each daily close. Trades fill at the next session's close under the engine's standard timing. Expect to be out of the market about 15% of the time."
+  ],
+  "paper": {
+    "title": "Flash crash early warning in the silver spot market: a GARCH-EVT-ML framework with SHAP interpretability",
+    "authors": [
+      "Yuanyuan Qi"
+    ],
+    "year": 2026,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2026.2774388",
+    "url": "https://doi.org/10.1080/13504851.2026.2774388",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2009,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 1-minute silver spot prices, a skewed-t GARCH filter, a GPD tail model and a Logistic Regression classifier predicting crashes within 15 minutes. We use a daily EWMA volatility percentile gate on SLV as a proxy.",
+      "The P85 threshold applies to our volatility percentile, not to a calibrated crash probability.",
+      "SLV replaces silver spot.",
+      "The paper calls the framework a risk monitor rather than a standalone trading rule, so this is a loose test of its avoidance rule.",
+      "The EWMA decay of 0.94 and the 500-session window are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SLV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "silver",
+    "crash risk",
+    "volatility gate",
+    "tail risk"
+  ]
+}

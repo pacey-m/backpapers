@@ -1,0 +1,79 @@
+{
+  "id": "hetero-ensemble-xs-sp500-li-2026",
+  "name": "Heterogeneous Linear/Nonlinear Ensemble Cross-Sectional Stock Ranking (S&P 500 proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; long the top-scored 50 stocks and short the bottom-scored 50 each week.",
+  "rebalance": "W",
+  "summary": "Each week, an ensemble of bootstrapped linear (OLS, ridge, lasso, elastic net) and small neural-network predictors scores S&P 500 stocks from price-based features; go long the top 50 and short the bottom 50.",
+  "rationale": "Daily stock returns have a very low signal-to-noise ratio. Linear models underfit nonlinear structure, while neural networks overfit noise. Averaging many predictors with weakly correlated errors, built from different model families, bootstrap samples and feature subsets, should cut forecast variance and improve cross-sectional ranking.\n\nA long-short portfolio on the ensemble's ranking isolates this cross-sectional predictive signal from market direction.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (last session of each week). Use only the adjusted close history provided (up to about 500 sessions).",
+    "Features per stock and date t: close returns over 1, 2, 5, 10, 20 and 60 sessions; 20-session and 60-session standard deviation of daily returns; close divided by its 5-, 10-, 20- and 60-session simple moving average minus 1; close divided by the 20-session maximum and by the 20-session minimum, each minus 1. This gives 14 features. Transform each feature to its cross-sectional rank scaled to [-0.5, 0.5] on each date.",
+    "Target: the cross-sectional rank (scaled to [-0.5, 0.5]) of the stock's 5-session forward return.",
+    "Training set at each decision date T: use dates t = T-5-k*5, spaced 5 sessions apart, going back about 400 sessions. Each target uses data up to t+5 <= T-0 (no lookahead). Include only stocks that are members on date T and have complete features and target.",
+    "Ensemble of N=20 predictors with a fixed random seed (deterministic). Types cycle round-robin: OLS, ridge (alpha 1e-3 times n_samples), lasso (L1 via ISTA, alpha 1e-3), elastic net (L1+L2), a one-hidden-layer MLP (width 16, tanh, trained by full-batch gradient descent for 200 steps with weight decay 1e-4), and a second MLP type with width 8. Each predictor trains on a bootstrap sample of 88% of the training rows drawn with replacement and a random 50% subset of the 14 features, resampled for each predictor, ensuring every feature is used by at least one predictor.",
+    "IC filter: hold out the most recent 20% of training dates as validation. Compute each predictor's mean daily cross-sectional rank IC on validation. Drop predictors whose mean IC is below (mean IC across predictors - 1.5 * std of IC across predictors).",
+    "Score today's cross-section as the equal-weight average of the surviving predictors' outputs.",
+    "Portfolio: long the 50 highest-scored stocks at +0.01 each (+0.5 total) and short the 50 lowest-scored at -0.01 each (-0.5 total). Gross exposure is 1.0, net is 0. Hold until the next weekly rebalance, then recompute everything."
+  ],
+  "paper": {
+    "title": "Diversification Across Predictors: Heterogeneous Ensemble Learning for Cross-Sectional Return Prediction",
+    "authors": [
+      "Danning Li"
+    ],
+    "year": 2026,
+    "journal": "Proceedings of the 7th ACM International Conference on AI in Finance (ICAIF '26)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1145/3858063.3858743",
+    "url": "https://arxiv.org/abs/2611.12389",
+    "ssrn_id": null,
+    "arxiv_id": "2611.12389",
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper uses the Alpha158 price-and-volume factors on CSI300 stocks; we use 14 price-only features on the S&P 500 (no volume available).",
+      "The paper's training period is 2008-2014, with fixed train/validation/test splits; we retrain on a rolling window of at most about 400 sessions each week.",
+      "The paper has N=50 experts, including soft decision trees and unregularized, ridge, lasso and elastic-net linear models, with 8000 Adam steps; we use N=20 with small numpy MLPs and a simple optimizer, and no soft trees.",
+      "The paper's target and rebalancing are daily; we use a 5-session forward rank target and weekly rebalancing to keep costs and compute manageable.",
+      "The paper tests a long-only top-50 equal-weight portfolio; we use a long-short top 50 / bottom 50 portfolio.",
+      "The paper's long-only portfolio has no costs; we pay the engine's 5 bps per unit traded.",
+      "The paper's ensemble-level early stopping is replaced by fixed training steps."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "machine learning",
+    "ensemble",
+    "cross-sectional",
+    "long-short",
+    "S&P 500"
+  ]
+}
