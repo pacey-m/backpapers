@@ -1,0 +1,79 @@
+{
+  "id": "triple-ema-trend-spy-borole-2026",
+  "name": "Triple EMA Trend Following (hourly, SPY proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, used as a US proxy for the NIFTY 50 index, traded long or short on 60-minute bars.",
+  "rebalance": "I",
+  "summary": "Go long or short SPY when a fast double EMA of closes crosses a smoothed EMA of opens and a 5-period EMA filter agrees, reverse on the opposite signal, and take profit at 2%.",
+  "rationale": "Crossovers of smoothed price averages capture persistent intraday and multi-day trends. A short-EMA filter removes crossovers that go against the immediate price direction. Reversing on opposite signals keeps the strategy aligned with the prevailing trend, and a take-profit locks in large moves. The paper's results are in-sample on the NIFTY 50 and gross of costs, so out-of-sample persistence is doubtful.",
+  "rules": [
+    "Use 60-minute SPY bars (regular hours). Decision times are the closes of the hourly bars: 10:30, 11:30, 12:30, 13:30, 14:30 and 15:30 US Eastern, using only completed bars. Orders fill one minute later.",
+    "Compute on the 60-minute bar series (continuous across days): DEMA = 2*EMA(close,9) - EMA(EMA(close,9),9); OPENEMA = EMA(open,21); TREND = EMA(close,5).",
+    "Long signal: DEMA crosses above OPENEMA on the latest bar (DEMA > OPENEMA now and DEMA <= OPENEMA on the previous bar) and the bar close is above TREND.",
+    "Short signal: DEMA crosses below OPENEMA on the latest bar and the bar close is below TREND.",
+    "On a long signal, target weight +1.0 (short if reversing from long, and vice versa); on a short signal, target weight -1.0. A signal opposite to the current position reverses it. Without a signal, keep the current position (return no change).",
+    "Take profit: if a position's gain relative to its entry price reaches 2% at a decision time, close it to 0 and stay flat until the next signal. There is no stop loss.",
+    "The position is held overnight. Size is 100% of NAV, so profits compound. The strategy is flat only before the first signal and after take-profits; it is otherwise always long or short."
+  ],
+  "paper": {
+    "title": "A Triple EMA Trend Following Strategy on the NIFTY 50 Index",
+    "authors": [
+      "Danish Borole"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7781382",
+    "url": "https://doi.org/10.2139/ssrn.7781382",
+    "ssrn_id": "7781382",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "SPY instead of the NIFTY 50 index and futures.",
+      "EMA lengths (DEMA 9, open EMA 21, trend EMA 5 on closes) are assumptions; the abstract does not give the fast and smooth lengths.",
+      "The trend filter is assumed to be close above or below the 5-period EMA.",
+      "Signals are evaluated at hourly decision times only, so the take-profit is checked at those times and not on every minute.",
+      "60-minute bars only, not the 15-minute version. Signals use closed bars with a one-minute fill delay instead of the next bar's open.",
+      "Fixed 100% NAV sizing instead of lot-based sizing that scales with the balance; the paper's costs were zero and ours are not.",
+      "The 2% take-profit is measured on the entry fill price."
+    ],
+    "data_needed": [
+      "SPY 1-minute bars aggregated to 60-minute bars"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "EMA",
+    "DEMA",
+    "trend following",
+    "intraday",
+    "take profit"
+  ]
+}

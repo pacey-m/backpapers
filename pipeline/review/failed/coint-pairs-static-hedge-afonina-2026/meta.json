@@ -1,0 +1,76 @@
+{
+  "id": "coint-pairs-static-hedge-afonina-2026",
+  "name": "Cointegrated Stock Pairs with Static Hedge Ratio",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the rules freeze each year's pairs (a, b, and the spread's mean and std) from the 500 sessions ending at the first session of the year, and every later day of that year needs those values. A stateless `weights` would have to rebuild them from `prices`, which takes up to about 500 + 252 ≈ 755 rows, but S&P 500 prices start in 2016 and cap `lookback` at about 500. Caching the selection on `self` is ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; four cointegrated pairs chosen each year, traded market-neutral.",
+  "rebalance": "D",
+  "summary": "Pick four cointegrated stock pairs from a two-year formation window, then trade the z-score of each spread with a fixed hedge ratio, entering at wide deviations and exiting near the mean.",
+  "rationale": "If two stock prices share a long-run equilibrium, their spread tends to revert, so a market-neutral position in the spread can earn a return unrelated to the market. A hedge ratio fixed at formation avoids the noise of re-estimating it constantly. Stops protect against a broken relationship.",
+  "rules": [
+    "Pair selection happens on the first session of each calendar year (a decision date is a selection date if its year differs from the previous session's year). Use the last 500 sessions of adjusted closes of that day's S&P 500 members, dropping stocks with missing data in the window. Pairs stay fixed until the next selection date.",
+    "Candidate screening: compute daily log-return correlations over the window and take the 40 pairs with the highest correlation, each stock used in at most one candidate pair.",
+    "For each candidate, regress log price A on log price B with OLS (A = a + b*B + e) over the window, giving a static hedge ratio b and the spread e. Run an Engle-Granger test with an ADF test (no lag, constant, on e). Keep pairs whose ADF t-statistic is below -3.34. Also require the half-life of the spread, from an AR(1) fit, to be between 3 and 60 sessions. Rank the survivors by ADF t-statistic and keep the 4 most negative. If fewer than 4 qualify, trade fewer. The Johansen test is skipped.",
+    "Spread z-score on each later day: z = (e_t - mean of e over the formation window) / (std of e over the formation window), with a, b, mean and std all frozen at the selection date.",
+    "Entry: if no position is open in the pair and z > 2, short A and long B; if z < -2, long A and short B. Exit when |z| < 0.5. Stop-loss: close when |z| > 4 and do not re-enter the pair until the next selection date. If a pair is open at a selection date and is no longer selected, close it.",
+    "Sizing: each pair has gross exposure 0.4 of NAV, split by the hedge ratio: leg weights proportional to 1 for A and |b| for B, scaled so the absolute weights sum to 0.4 (long leg positive, short leg negative). Total gross is at most 1.6. Cash earns nothing.",
+    "The strategy is in the market only when spreads are stretched, so it is flat much of the time. Positions are held between signals."
+  ],
+  "paper": {
+    "title": "Developing a Statistical Arbitrage Trading Strategy Based On Cointegrated Stock Pairs",
+    "authors": [
+      "Vera Afonina",
+      "Zakhar Pilshchikov"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7756859",
+    "url": "https://doi.org/10.2139/ssrn.7756859",
+    "ssrn_id": "7756859",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2023,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 22 liquid Moscow Exchange issuers; we use S&P 500 members, with pairs chosen by an automated correlation screen followed by an Engle-Granger test.",
+      "The Johansen test is omitted; the entry, exit and stop thresholds (2, 0.5, 4), the half-life bounds and the sizing are assumed standard values.",
+      "Pairs are reselected yearly on a 500-session window instead of a single 2023-2024 selection.",
+      "Short-selling fees and slippage beyond the engine's 5 bps cost are not modelled."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-16",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "market neutral"
+  ]
+}
