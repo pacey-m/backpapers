@@ -5,7 +5,7 @@
  * in the browser using data-* attributes (works without JavaScript, minus filtering).
  */
 import Base from '../layouts/Base.astro';
-import { loadIndex, loadDetail, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, shortAuthors } from '../lib/data';
+import { loadIndex, loadDetail, benchmarkCorrelation, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, shortAuthors } from '../lib/data';
 import { pct, num, signed, sortVal, DASH } from '../lib/format';
 
 const index = loadIndex();
@@ -20,6 +20,24 @@ const categories = uniq(rows.map((s) => s.category));
 const assetClasses = uniq(rows.flatMap((s) => s.asset_class));
 const rebalances = ['I', 'D', 'W', 'M'].filter((r) => rows.some((s) => s.rebalance === r));
 const statuses = uniq(rows.map((s) => s.status));
+/** What a strategy trades, from its calendar (results: "nyse" covers stocks and ETFs). */
+const MARKET_LABEL: Record<string, string> = { nyse: 'Stocks & ETFs', futures: 'Futures', crypto: 'Crypto', forex: 'Forex' };
+const market = (s: (typeof rows)[number]) => s.calendar ?? 'nyse';
+const markets = Object.keys(MARKET_LABEL).filter((m) => rows.some((s) => s.status === 'active' && market(s) === m));
+/** Correlation with the strategy's benchmark (S&P 500, Bitcoin or dollar basket); null if unknown. */
+const corr = (s: (typeof rows)[number]) => (s.is_benchmark ? null : benchmarkCorrelation(s.id));
+
+/** Checkbox filters: several values may be ticked; none ticked means all. [value, label] pairs. */
+type Multi = { name: string; label: string; options: [string, string][] };
+const multisBefore: Multi[] = [
+  { name: 'category', label: 'Category', options: categories.map((c) => [c, c]) },
+  { name: 'asset', label: 'Asset class', options: assetClasses.map((c) => [c, c]) },
+  { name: 'market', label: 'Traded with', options: markets.map((m) => [m, MARKET_LABEL[m]]) },
+];
+const multisAfter: Multi[] = [
+  { name: 'rebalance', label: 'Rebalance', options: rebalances.map((r) => [r, REBALANCE_LABEL[r] ?? r]) },
+  { name: 'status', label: 'Status', options: statuses.map((s) => [s, STATUS_LABEL[s] ?? s]) },
+];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-11-20" -> "Nov 2026" (full date is in the cell's title). */
@@ -52,34 +70,39 @@ function searchText(s: (typeof rows)[number]): string {
       <span>Search</span>
       <input type="search" name="q" placeholder="Name, author, tag, ticker or keyword" autocomplete="off" />
     </label>
+    {multisBefore.map((m) => (
+      <div class="field multi" data-name={m.name}>
+        <span id={`f-${m.name}`}>{m.label}</span>
+        <details>
+          <summary aria-describedby={`f-${m.name}`}>All</summary>
+          <div class="opts" role="group" aria-labelledby={`f-${m.name}`}>
+            {m.options.map(([v, l]) => <label><input type="checkbox" name={m.name} value={v} /> {l}</label>)}
+            <button type="button" class="clear">Clear</button>
+          </div>
+        </details>
+      </div>
+    ))}
     <label class="field">
-      <span>Category</span>
-      <select name="category">
-        <option value="">All</option>
-        {categories.map((c) => <option value={c}>{c}</option>)}
+      <span title="Correlation of daily returns with the strategy's benchmark (S&P 500, Bitcoin or the dollar basket). High means it mostly tracks that market.">Corr. to benchmark</span>
+      <select name="corr">
+        <option value="">Any</option>
+        <option value="0.8">Below 0.8</option>
+        <option value="0.5">Below 0.5</option>
+        <option value="0.3">Below 0.3</option>
       </select>
     </label>
-    <label class="field">
-      <span>Asset class</span>
-      <select name="asset">
-        <option value="">All</option>
-        {assetClasses.map((c) => <option value={c}>{c}</option>)}
-      </select>
-    </label>
-    <label class="field">
-      <span>Rebalance</span>
-      <select name="rebalance">
-        <option value="">All</option>
-        {rebalances.map((r) => <option value={r}>{REBALANCE_LABEL[r]}</option>)}
-      </select>
-    </label>
-    <label class="field">
-      <span>Status</span>
-      <select name="status">
-        <option value="">All</option>
-        {statuses.map((s) => <option value={s}>{STATUS_LABEL[s] ?? s}</option>)}
-      </select>
-    </label>
+    {multisAfter.map((m) => (
+      <div class="field multi" data-name={m.name}>
+        <span id={`f-${m.name}`}>{m.label}</span>
+        <details>
+          <summary aria-describedby={`f-${m.name}`}>All</summary>
+          <div class="opts" role="group" aria-labelledby={`f-${m.name}`}>
+            {m.options.map(([v, l]) => <label><input type="checkbox" name={m.name} value={v} /> {l}</label>)}
+            <button type="button" class="clear">Clear</button>
+          </div>
+        </details>
+      </div>
+    ))}
     <label class="check"><input type="checkbox" name="bench" checked /> Show benchmarks</label>
     <span class="count" id="count" aria-live="polite">{rows.length} of {rows.length} shown</span>
   </form>
@@ -98,6 +121,7 @@ function searchText(s: (typeof rows)[number]): string {
           <th aria-sort="none" class="n" data-key="oos" data-type="num"><button type="button" title="Sharpe ratio after the paper's publication only (out of sample), net of costs">OOS Sharpe</button></th>
           <th aria-sort="none" class="n" data-key="cagr" data-type="num"><button type="button">CAGR</button></th>
           <th aria-sort="none" class="n" data-key="mdd" data-type="num"><button type="button" title="Maximum drawdown">Max DD</button></th>
+          <th aria-sort="none" class="n" data-key="corr" data-type="num"><button type="button" title="Correlation of daily returns with the strategy's benchmark (S&P 500, Bitcoin or the dollar basket) since 2018. Near 1: it mostly tracks that market.">Corr.</button></th>
           <th aria-sort="none" class="n" data-key="live" data-type="num"><button type="button" title="Sharpe ratio of the live ledger once it has 20 sessions">Live</button></th>
           <th aria-sort="none" class="n" data-key="decay" data-type="num"><button type="button" title="OOS Sharpe minus paper Sharpe">Decay Δ</button></th>
           <th aria-sort="none" class="n" data-key="dsr" data-type="num"><button type="button" title="Deflated Sharpe ratio: probability the Sharpe is above zero after allowing for the number of strategies tried">DSR</button></th>
@@ -118,6 +142,8 @@ function searchText(s: (typeof rows)[number]): string {
               data-category={s.category}
               data-assets={s.asset_class.join(' ')}
               data-rebalance={s.rebalance}
+              data-market={market(s)}
+              data-corr={sortVal(corr(s))}
               data-status={s.status}
               data-benchmark={s.is_benchmark ? '1' : '0'}
             >
@@ -134,6 +160,7 @@ function searchText(s: (typeof rows)[number]): string {
               <td class="n" data-v={sortVal(s.is_benchmark ? null : s.decay?.oos_sharpe)} title={s.decay?.oos_start ? `out of sample since ${s.decay.oos_start}` : 'no out-of-sample data yet'}>{s.is_benchmark ? DASH : num(s.decay?.oos_sharpe)}</td>
               <td class="n" data-v={sortVal(s.backtest?.cagr)}>{pct(s.backtest?.cagr)}</td>
               <td class="n" data-v={sortVal(s.backtest?.max_drawdown)}>{pct(s.backtest?.max_drawdown)}</td>
+              <td class="n" data-v={sortVal(corr(s))}>{num(corr(s))}</td>
               <td class:list={['n', { 'live-since': liveSince }]} data-v={sortVal(live?.sharpe)} title={live ? `${live.days} ledger sessions since ${live.start}` : 'not live-tracked'}>{liveText}</td>
               <td class="n" data-v={sortVal(s.decay?.delta)}>{signed(s.decay?.delta)}</td>
               <td class="n" data-v={sortVal(s.deflated_sharpe)}>{num(s.deflated_sharpe)}</td>
@@ -161,24 +188,58 @@ function searchText(s: (typeof rows)[number]): string {
   const rows = Array.from(tbody.rows);
   const count = document.getElementById('count')!;
 
+  // Checkbox filters (.multi): a <details> dropdown; none ticked means all.
+  const multis = Array.from(form.querySelectorAll<HTMLElement>('.multi'));
+  const boxes = (m: HTMLElement) => Array.from(m.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
+  /** The dropdown's text: "All", the one ticked value, or "3 selected". */
+  function summarise(m: HTMLElement) {
+    const ticked = boxes(m).filter((b) => b.checked);
+    m.querySelector('summary')!.textContent =
+      ticked.length === 0 ? 'All' : ticked.length === 1 ? ticked[0].parentElement!.textContent!.trim() : `${ticked.length} selected`;
+  }
+  for (const m of multis) {
+    m.querySelector('.clear')!.addEventListener('click', () => {
+      boxes(m).forEach((b) => (b.checked = false));
+      summarise(m);
+      applyFilters();
+    });
+    // One dropdown open at a time.
+    m.querySelector('details')!.addEventListener('toggle', (e) => {
+      const d = e.target as HTMLDetailsElement;
+      if (d.open) form.querySelectorAll('details[open]').forEach((o) => o !== d && o.removeAttribute('open'));
+    });
+  }
+  const closeAll = () => form.querySelectorAll('details[open]').forEach((o) => o.removeAttribute('open'));
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest?.('.multi')) closeAll();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAll();
+  });
+
   function applyFilters() {
     const f = new FormData(form);
     const q = String(f.get('q') ?? '').trim().toLowerCase();
     const terms = q ? q.split(/\s+/) : [];
-    const cat = String(f.get('category') ?? '');
-    const asset = String(f.get('asset') ?? '');
-    const reb = String(f.get('rebalance') ?? '');
-    const status = String(f.get('status') ?? '');
+    const picked = (name: string) => new Set(f.getAll(name).map(String));
+    const cat = picked('category');
+    const asset = picked('asset');
+    const reb = picked('rebalance');
+    const mkt = picked('market');
+    const status = picked('status');
+    const maxCorr = f.get('corr') ? Number(f.get('corr')) : null;
     const bench = f.get('bench') !== null;
     let shown = 0;
     for (const r of rows) {
       const d = r.dataset;
       const ok =
         terms.every((t) => (d.search ?? '').includes(t)) &&
-        (!cat || d.category === cat) &&
-        (!asset || (d.assets ?? '').split(' ').includes(asset)) &&
-        (!reb || d.rebalance === reb) &&
-        (!status || d.status === status) &&
+        (!cat.size || cat.has(d.category ?? '')) &&
+        (!asset.size || (d.assets ?? '').split(' ').some((a) => asset.has(a))) &&
+        (!reb.size || reb.has(d.rebalance ?? '')) &&
+        (!mkt.size || mkt.has(d.market ?? '')) &&
+        (maxCorr === null || (d.corr !== '' && d.corr !== undefined && Number(d.corr) < maxCorr)) &&
+        (!status.size || status.has(d.status ?? '')) &&
         (bench || d.benchmark !== '1');
       r.hidden = !ok;
       if (ok) shown++;
@@ -186,7 +247,11 @@ function searchText(s: (typeof rows)[number]): string {
     count.textContent = `${shown} of ${rows.length} shown`;
   }
   form.addEventListener('input', applyFilters);
-  form.addEventListener('change', applyFilters);
+  form.addEventListener('change', (e) => {
+    const m = (e.target as Element).closest<HTMLElement>('.multi');
+    if (m) summarise(m);
+    applyFilters();
+  });
 
   // Sorting: click a header; nulls (empty data-v) always go last.
   const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));
@@ -212,15 +277,19 @@ function searchText(s: (typeof rows)[number]): string {
     });
   });
 
-  // Linkable filters: /?q=trend+following&category=trend&asset=equity&rebalance=M&status=active
-  // (strategy pages link their tags and category here). Unknown select values are ignored.
+  // Linkable filters: /?q=trend+following&category=trend&asset=equity,commodity&market=futures&corr=0.5&rebalance=M&status=active
+  // (strategy pages link their tags and category here). Several values: repeat the name or
+  // separate them with commas. Unknown values are ignored.
   const params = new URLSearchParams(location.search);
   const q = params.get('q');
   if (q !== null) (form.elements.namedItem('q') as HTMLInputElement).value = q;
-  for (const name of ['category', 'asset', 'rebalance', 'status']) {
-    const v = params.get(name);
-    const sel = form.elements.namedItem(name) as HTMLSelectElement;
-    if (v !== null && Array.from(sel.options).some((o) => o.value === v)) sel.value = v;
+  for (const m of multis) {
+    const wanted = new Set(params.getAll(m.dataset.name!).flatMap((v) => v.split(',')));
+    boxes(m).forEach((b) => (b.checked = wanted.has(b.value)));
+    summarise(m);
   }
+  const corrSel = form.elements.namedItem('corr') as HTMLSelectElement;
+  const c = params.get('corr');
+  if (c !== null && Array.from(corrSel.options).some((o) => o.value === c)) corrSel.value = c;
   applyFilters();
 </script>

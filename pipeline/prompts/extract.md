@@ -27,6 +27,15 @@ Choose exactly one:
 2. `not_replicable`: the paper describes a tradable strategy, but its core signal needs data that no free daily price series can provide, even approximately (analyst forecasts, accounting data, text or news, order books or intraday data, options data, fund holdings, a long training history the engine cannot supply...). Missing details are **not** a reason for this decision: fill them in and choose `replicate`. The strategy is still listed on the site for reference, so fill in the description fields, with `status_reason` explaining in one or two sentences what data is missing.
 3. `reject`: the paper does not describe a trading strategy at all (pure theory, option pricing, market microstructure models, risk measurement, a survey, a dataset paper...). Nothing is added to the library.
 
+# Strategies that mostly repeat their benchmark
+
+Many rules end up long the stock market (or Bitcoin) nearly all the time and only change how much: volatility targeting or scaling, risk parity, mean-variance or minimum-variance weights over equity ETFs, sectors or stocks, equal-weight baskets, or a timing rule that leaves the market only in rare regimes. Their returns mostly repeat the benchmark and add little: the owner wants strategies whose returns differ from simply holding the market. So:
+
+- If the paper tests a long-short, market-neutral, cross-sectional or hedged version (winners minus losers, a spread between two assets, a portfolio hedged with the index), describe **that** one in `meta`, not the long-only version.
+- If the paper's signal can trade something other than the stock market (bonds, commodities, currencies, crypto{{FUTURES_WORD}}), prefer that.
+- A pure allocation or risk-weighting scheme with no trading signal (weights set only by volatility, covariance or an optimiser, always fully invested in the same market) is not a trading strategy for this library: choose `reject`, and say in the reason that it is an allocation scheme without a trading signal.
+- A long-only timing rule on one market is still welcome when its signal takes the position out of the market (or short) a substantial part of the time, roughly a third of the time or more. Say in `rules` how often it is expected to be out.
+
 # Papers with several strategies
 
 If the paper tests several **distinct** strategies (different signals or effects, for example a January effect, a sell-in-May rule and a turn-of-month rule; not the same rule with different parameters), describe the main or best-documented one in `meta` (prefer an **active** rule that trades on a signal, such as reversal, momentum, trend, carry, a calendar effect or a long-short spread, over a passive allocation, rotation or rebalancing scheme), and list each of the others in `other_strategies`. Do not list variants that are only a static allocation, a buy-and-hold benchmark or a rebalancing schedule. List each with a short name and a one- or two-sentence description of its signal, instruments and rebalancing. Each will be processed separately later. Leave `other_strategies` empty if there is only one.
