@@ -249,6 +249,46 @@ export function returnShards(): string[][] {
   return out;
 }
 
+/** Fewest shared days for a correlation to the benchmark to be shown. */
+const MIN_CORR_DAYS = 60;
+let benchCorr: Map<string, number> | null = null;
+
+/** Pearson correlation of two return series over the days both have a value. */
+function pearson(a: (number | null)[], b: (number | null)[]): number | null {
+  const xs: number[] = [], ys: number[] = [];
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i], y = b[i];
+    if (x !== null && y !== null && Number.isFinite(x) && Number.isFinite(y)) { xs.push(x); ys.push(y); }
+  }
+  if (xs.length < MIN_CORR_DAYS) return null;
+  const mx = xs.reduce((s, v) => s + v, 0) / xs.length, my = ys.reduce((s, v) => s + v, 0) / ys.length;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const dx = xs[i] - mx, dy = ys[i] - my;
+    sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+  }
+  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+}
+
+/**
+ * Correlation of a strategy's daily returns with its own benchmark's (the S&P 500, Bitcoin or
+ * the dollar basket, from its result file), over the backtest days both have, from
+ * returns.json. Near 1 means the strategy mostly tracks its benchmark; null if unknown.
+ */
+export function benchmarkCorrelation(id: string): number | null {
+  if (!benchCorr) {
+    benchCorr = new Map();
+    const ret = loadReturns();
+    for (const sid of Object.keys(ret.series)) {
+      const bid = loadDetail(sid)?.backtest?.benchmark_id ?? loadIndex().benchmark_id;
+      if (!bid || bid === sid || !ret.series[bid]) continue;
+      const c = pearson(ret.series[sid], ret.series[bid]);
+      if (c !== null) benchCorr.set(sid, c);
+    }
+  }
+  return benchCorr.get(id) ?? null;
+}
+
 /** results/correlation.json, or null if missing. */
 export function loadCorrelation(): Correlation | null {
   return readJson<Correlation>('correlation.json', false);

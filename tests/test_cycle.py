@@ -73,6 +73,7 @@ def paths(tmp_path, monkeypatch):
 def run(paths, batch, git=None, **kw):
     found = []
     kw.setdefault("track", lambda log: None)
+    kw.setdefault("chain", lambda log: None)
     code = cycle.run(paths, batch=batch, run_git=git or FakeGit(), find=lambda p: found.append(1),
                      log=lambda m: None, **kw)
     return code, found
@@ -177,6 +178,40 @@ def test_cycle_starts_no_paper_once_its_time_budget_is_used(paths):
     no_budget = FakeBatch(new=2)
     run(paths, no_budget)
     assert no_budget.budgets == [None]
+
+
+def test_a_full_run_starts_the_next_one_while_papers_wait(paths):
+    chained = []
+    clock = FakeClock()
+    run(paths, FakeBatch(new=10, old=50, clock=clock), backlog=50, max_minutes=150, clock=clock,
+        chain=chained.append)
+    assert len(chained) == 1                                      # time ran out with papers waiting
+    chained.clear()
+    run(paths, FakeBatch(new=2, old=1), backlog=50, max_minutes=150, clock=FakeClock(), chain=chained.append)
+    assert chained == []                                          # queue ran dry in time: no next run
+    clock = FakeClock()
+    run(paths, FakeBatch(new=10, old=50, stop_after=4, clock=clock), backlog=50, max_minutes=150, clock=clock,
+        chain=chained.append)
+    assert chained == []                                          # usage limit: wait for the schedule
+
+
+def test_start_next_run_dispatches_the_pipeline_only_when_switched_on(monkeypatch):
+    calls, logs = [], []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/backpapers")
+    monkeypatch.setattr(cycle.shutil, "which", lambda name: "/usr/bin/gh")
+    monkeypatch.delenv("CHAIN_RUNS", raising=False)
+    cycle.start_next_run(logs.append, fake)
+    assert calls == []                                            # off unless the owner switches it on
+    monkeypatch.setenv("CHAIN_RUNS", "Yes")
+    cycle.start_next_run(logs.append, fake)
+    assert calls == [["gh", "workflow", "run", "pipeline.yml", "--repo", "owner/backpapers"]]
 
 
 def test_cycle_stops_when_it_cannot_pull(paths):

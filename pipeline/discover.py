@@ -114,6 +114,9 @@ PASSIVE_TERMS = [
     r"portfolio (optimi[sz]ation|construction|selection)", r"mean[- ]variance", r"60/40", r"buy[- ]and[- ]hold",
     r"diversification", r"strategic allocation", r"life[- ]?cycle", r"glide ?path", r"retirement",
     r"minimum[- ]variance", r"equal[- ]weight\w*", r"rebalancing",
+    # rules that stay long the market and only change how much (benchmark look-alikes; owner 2026-12-16)
+    r"volatility[- ](target\w*|managed|scal\w*|timing)", r"risk[- ]budget\w*", r"maximum diversification",
+    r"black[- ]litterman", r"hierarchical risk", r"kelly",
 ]
 
 

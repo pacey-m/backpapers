@@ -44,6 +44,7 @@ Batch = Callable[..., list[dict]]
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
 PUSH_TRIES = 3
 TRACKING_WORKFLOW = "daily.yml"   # .github/workflows/daily.yml: track.py, the only writer of ledger/
+PIPELINE_WORKFLOW = "pipeline.yml"   # this run's own workflow (start_next_run)
 
 
 class Busy(RuntimeError):
@@ -188,15 +189,51 @@ def start_tracking(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess]
     GitHub Actions with a token (GH_TOKEN, permission ``actions: write``); elsewhere it does
     nothing. A failure is logged, never fatal.
     """
-    if os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("GH_TOKEN") or not shutil.which("gh"):
+    p = _dispatch(TRACKING_WORKFLOW, run_cmd)
+    if p is None:
         return
-    repo = os.environ.get("GITHUB_REPOSITORY")
-    p = run_cmd(["gh", "workflow", "run", TRACKING_WORKFLOW, *(["--repo", repo] if repo else [])],
-                capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode == 0:
         log(f"started {TRACKING_WORKFLOW}, so the new strategies enter the live ledger")
     else:
         log(f"could not start {TRACKING_WORKFLOW} (the next scheduled run registers the new strategies): {_tail(p)}")
+
+
+def _dispatch(workflow: str, run_cmd: Callable[..., subprocess.CompletedProcess]) -> subprocess.CompletedProcess | None:
+    """``gh workflow run <workflow>`` on GitHub Actions with a token; None elsewhere (nothing done)."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("GH_TOKEN") or not shutil.which("gh"):
+        return None
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    return run_cmd(["gh", "workflow", "run", workflow, *(["--repo", repo] if repo else [])],
+                   capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def chaining_on() -> bool:
+    """Self-chaining switch: OFF unless the environment says CHAIN_RUNS=yes.
+
+    The workflow does not pass CHAIN_RUNS yet: turning chaining on is the owner's decision
+    (pipeline.yml's Cycle step would need ``CHAIN_RUNS: ${{ vars.CHAIN_RUNS }}`` and the
+    repository variable CHAIN_RUNS = yes).
+    """
+    return os.environ.get("CHAIN_RUNS", "").strip().lower() == "yes"
+
+
+def start_next_run(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
+    """Start the next pipeline run now (PIPELINE_WORKFLOW), instead of waiting for the schedule.
+
+    GitHub starts the hourly schedule only once or twice a day. With chaining on
+    (:func:`chaining_on`), a run that used its whole time budget with papers still waiting
+    starts the next one itself; GitHub queues it behind this run (one at a time). Otherwise
+    nothing happens and the schedule carries on. A failure is logged, never fatal.
+    """
+    if not chaining_on():
+        return
+    p = _dispatch(PIPELINE_WORKFLOW, run_cmd)
+    if p is None:
+        return
+    if p.returncode == 0:
+        log(f"papers are still waiting: started the next {PIPELINE_WORKFLOW} run")
+    else:
+        log(f"could not start the next {PIPELINE_WORKFLOW} run (the schedule carries on): {_tail(p)}")
 
 
 def _stopped(recs: list[dict]) -> bool:
@@ -239,23 +276,27 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
         max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic,
-        track: Callable[[Log], None] = start_tracking, finish_minutes: float | None = None) -> int:
+        track: Callable[[Log], None] = start_tracking, finish_minutes: float | None = None,
+        chain: Callable[[Log], None] = start_next_run) -> int:
     """One cycle (see the module docstring). Returns a process exit code (0 = fine).
 
     ``max_minutes``: start no paper after this many minutes (GitHub Actions jobs end at 6 hours).
     ``finish_minutes``: be done (pushed) by then: run.py is cut short to fit (process.FINISH_BY).
     ``track``: called after a push that brought new strategies (start_tracking).
+    ``chain``: called at the end when the time budget ran out while Claude still answered
+    (papers are waiting): start_next_run.
     """
     process.FINISH_BY = None if finish_minutes is None else time.monotonic() + finish_minutes * 60
     try:
-        return _run(paths, limit, backlog, do_push, model, log, run_git, batch, find, max_minutes, clock, track)
+        return _run(paths, limit, backlog, do_push, model, log, run_git, batch, find, max_minutes, clock, track,
+                    chain)
     finally:
         process.FINISH_BY = None
 
 
 def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, model: str | None, log: Log,
          run_git: Git, batch: Batch, find: Callable[[Paths], object] | None, max_minutes: float | None,
-         clock: Callable[[], float], track: Callable[[Log], None]) -> int:
+         clock: Callable[[], float], track: Callable[[Log], None], chain: Callable[[Log], None]) -> int:
     """The body of :func:`run`."""
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
@@ -323,6 +364,10 @@ def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, mo
                 process.git_commit(paths, [], log)
             publish()
             log(f"cycle finished in {(clock() - started) / 60:.0f} min")
+            # A full run whose papers Claude still answered: more are waiting, so start the next
+            # run now (never after the usage limit, an empty queue or a short run: no loop).
+            if not stopped and answered[0] and out_of_time() and do_push:
+                chain(log)
             if stopped and not answered[0] and refusals and not any(_is_usage_limit(r) for r in refusals):
                 # Not the usage limit, and nothing got through: most likely the login (the
                 # CLAUDE_CODE_OAUTH_TOKEN secret lasts a year). Fail the run so GitHub emails the owner.
