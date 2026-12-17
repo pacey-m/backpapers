@@ -1,0 +1,79 @@
+{
+  "id": "aimd-trend-voltarget-qqq-chadeffaud-2026",
+  "name": "Trend-Gated Volatility-Targeted Nasdaq-100 with AIMD Throttle",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "QQQ (Nasdaq-100 ETF), long only or flat, traded as a proxy for the Nasdaq-100 CFD used in the paper.",
+  "rebalance": "D",
+  "summary": "Hold QQQ only while it is above its 200-day average, size it to a fixed daily volatility target, and scale the size up or down with a congestion-control-style rule on recent winning and losing days.",
+  "rationale": "A 200-day trend filter keeps the position out of long bear markets, while volatility targeting keeps the risk per day roughly constant. The paper builds this to maximise the chance of passing a prop-firm evaluation. Its own analysis says the result mostly harvests the equity premium and predicts nothing. The additive-increase, multiplicative-decrease throttle grows the size slowly after non-losing days and cuts it fast after consecutive losing days, trading speed against drawdown.\n\nThe test is whether this envelope around the equity premium adds anything out of sample relative to holding the index. The rule is expected to be flat roughly a quarter of the time.",
+  "rules": [
+    "Decide each day at the close of day t using closes up to and including t; trades execute at the next session's close.",
+    "Trend filter: on = QQQ close at t is above the simple average of its last 200 closes, including t. If off, target weight = 0 (flat).",
+    "Volatility estimate v = standard deviation of the last 60 daily log returns of QQQ, up to t.",
+    "Volatility gate: g = 0.5 if v exceeds the 70th percentile of its own past values (expanding window, requires at least 120 past observations); otherwise g = 1.",
+    "AIMD multiplier m starts at 1. Each day, compute the strategy's own return r = (weight held during that day) * (QQQ simple return of that day). If the weight was 0 or r >= 0: reset the loss counter k to 0 and set m = min(1.25, m + 0.25). If r < 0: k = k + 1, and if k >= 2 set m = max(0.25, 0.5*m); k is not reset after a cut. A single losing day leaves m unchanged.",
+    "Drawdown de-risking: compute the strategy's compounded equity from the start of the history (replayed from the simulated daily returns). If equity is more than 7% below its running peak, the volatility target is 1.0% per day; otherwise it is 1.6% per day.",
+    "Target weight = trend_on * (target / v) * m * g, capped at 2.0 (and at least 0). Never short.",
+    "Remaining capital stays in cash earning nothing."
+  ],
+  "paper": {
+    "title": "Passing a Two-Phase Capital Evaluation as a First-Passage Problem: Sizing-Invariant Ceilings, a Path-Exact Judge, and Machine Learning as a Hypothesis Generator",
+    "authors": [
+      "Mahé Chadeffaud"
+    ],
+    "year": 2026,
+    "journal": "Zenodo preprint",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25088621",
+    "url": "https://doi.org/10.5281/zenodo.25088621",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2021,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's objective is the probability of passing a two-phase prop-firm evaluation, with +10%/+5% targets, a 9% floor and a 4% daily limit, measured on hourly CFD bars. Here the same sizing and trend rules are run as an ordinary daily strategy and judged by return.",
+      "QQQ daily closes replace the Nasdaq-100 CFD hourly bars.",
+      "The paper's HMM, early-warning and jump-model regime gates are omitted. Only the volatility-percentile gate is kept.",
+      "The intraday stop (1.2% of capital), the take-profit at the phase target, the catch-up factor and the flat-across-rollover rule are omitted, because they need intraday data or the evaluation structure.",
+      "Phase resets of the AIMD multiplier are not modelled; it evolves continuously.",
+      "The drawdown de-risking rule is measured against the running equity peak, replacing the paper's equity relative to the phase start.",
+      "The paper says all parameters were chosen in-sample on 2021-2026."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "trend following",
+    "volatility targeting",
+    "AIMD",
+    "prop firm",
+    "Nasdaq-100"
+  ]
+}
