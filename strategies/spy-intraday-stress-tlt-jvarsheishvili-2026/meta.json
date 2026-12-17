@@ -1,0 +1,80 @@
+{
+  "id": "spy-intraday-stress-tlt-jvarsheishvili-2026",
+  "name": "SPY Intraday Volatility-Stress Trigger, Long Treasuries",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT"
+  ],
+  "instrument_description": "SPY is used only as the stress signal (weight always 0); TLT (20+ year Treasuries) is the traded instrument.",
+  "rebalance": "I",
+  "summary": "When SPY's realized volatility so far today jumps far above its recent norm for the same time of day (a stressed regime), hold long-term Treasuries overnight; otherwise stay in cash.",
+  "rationale": "Markets switch between calm and stressed regimes, and a switch can show up within a session as a jump in realized variance. The paper's second half asks whether such SPY switches carry information for Treasuries, among other assets, and finds no significant consistent move. This entry is an out-of-sample test of the flight-to-quality version of that hypothesis, using a simple volatility-ratio detector, which the paper found matches regime-switching models.\n\nThe strategy is out of the market on most days, so its returns should differ from simply holding equities.",
+  "rules": [
+    "Decision time: 15:30 US Eastern each session, using 5-minute SPY bars. Each order fills one minute later.",
+    "Stress measure: sum of squared 5-minute SPY log returns from the 09:30 open to the 15:30 decision time today (the bar ending at 15:30 is included, overnight gap excluded). Call this RV_today.",
+    "Baseline: the median of the same measure (open to 15:30) over the previous 60 sessions. Skip the day, staying flat, until 60 sessions of history exist.",
+    "Stress regime: RV_today divided by the baseline is greater than 2.0 (variance at least doubled), and SPY's return from the open to 15:30 is also below 0.",
+    "If stressed, target weight is +1.0 TLT and 0 SPY. If not stressed, target weights are 0 for both (cash).",
+    "The position is re-evaluated at 15:30 on every session, so it is held overnight until the next 15:30 decision and extends if stress persists.",
+    "Expected to be in the market only on a small share of days, roughly 5-15%. Never short, gross exposure at most 1."
+  ],
+  "paper": {
+    "title": "Is SPY an Intraday Tripwire? Detecting Volatility Regime Shifts and Testing Their Cross-Market Reach",
+    "authors": [
+      "Akaki Jvarsheishvili",
+      "Cagla Yildirim"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24512826",
+    "url": "https://doi.org/10.5281/zenodo.24512826",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2003,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper evaluates detectors (HMM, HSMM, Bayesian change-point) and does not describe a trading rule. We use a simple realized-volatility ratio instead, which the abstract says matched the regime detectors.",
+      "The paper finds no significant Treasury response to SPY switches, so this test is expected to be weak. The trade (long TLT overnight after stress) is our assumption.",
+      "The 2.0 ratio, the 60-session baseline, the 15:30 decision time and the negative-return condition are our choices.",
+      "Detector updates every 5 minutes in the paper; we decide once a day at 15:30."
+    ],
+    "data_needed": [
+      "SPY 5-minute bars",
+      "TLT intraday bars"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "volatility regime",
+    "intraday",
+    "flight to quality",
+    "SPY",
+    "TLT"
+  ]
+}
