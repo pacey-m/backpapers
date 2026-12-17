@@ -1,0 +1,74 @@
+{
+  "id": "btc-ridge-15min-forecast-zeng-2026",
+  "name": "Ridge Forecast of 15-Minute Bitcoin Returns",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only btc-ridge-15min-forecast-zeng-2026 did not finish within 1800 s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, Coinbase 1-minute bars aggregated to 15-minute bars (the paper uses Binance BTCUSDT).",
+  "rebalance": "I",
+  "summary": "Every 15 minutes, forecast the next 15-minute Bitcoin return with a ridge regression on causal candle features, and go long or short according to the forecast's sign.",
+  "rationale": "Past candles may carry a small amount of information about the next few minutes' return, through short-term momentum, reversal, volatility and volume effects. The paper finds this information statistically detectable but economically tiny, with a break-even cost of 0.2-0.3 bps per side. This test checks whether it survives realistic crypto trading costs out of sample; it is expected to lose to costs.",
+  "rules": [
+    "Use 15-minute bars built from BTC-USD 1-minute bars (open, high, low, close, volume). Decisions are made at every 15-minute boundary in UTC (00:15, 00:30, ..., 23:45 and 'close'); each order fills one minute later.",
+    "Target of the regression: the log return of the next 15-minute bar.",
+    "Features, all computed only from data up to the decision time (14 features): log returns of the last 1, 2, 4, 8, 16, 32 and 96 bars (7 features); realised volatility (standard deviation of 1-bar returns) over the last 8, 32 and 96 bars (3 features); the last bar's (high-low)/close range; the last bar's close position within its high-low range, minus 0.5; the ratio of the last bar's volume to its 96-bar average volume, minus 1; and the signed volume of the last bar (sign of its return times that volume ratio). Standardise each feature using the training sample's mean and standard deviation.",
+    "Model: ridge regression (intercept, penalty lambda = 10 on standardised features) fitted on all complete (features, next-bar return) pairs available in the history window supplied to the strategy, using only pairs whose target bar has completely finished before the decision time. Refit once per day at the first decision of the UTC day and reuse the coefficients for the other decisions of that day. If fewer than 2000 training pairs are available, hold no position.",
+    "Signal: forecast = fitted prediction for the next 15-minute return at the decision time. If forecast > 0 target weight +1.0 BTC-USD; if forecast < 0 target weight -1.0. Never use leverage above 1.",
+    "Positions are re-evaluated every 15 minutes; hold until the next decision. There is no stop-loss. Cash earns nothing."
+  ],
+  "paper": {
+    "title": "Statistically Detectable, Economically Small: A Pre-Registered Out-of-Sample Test of Minute-Level Bitcoin Return Predictability",
+    "authors": [
+      "Gaoshan Zeng"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24330978",
+    "url": "https://doi.org/10.5281/zenodo.24330978",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2021,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the 14 features, the ridge penalty, the 15-minute bar aggregation, the sign-based trading rule and the training schedule are our assumptions.",
+      "Coinbase BTC-USD instead of Binance BTCUSDT.",
+      "Training uses only the history window the engine supplies, not an expanding window from 2021, and the model is refit daily rather than monthly.",
+      "The paper's own trading rule is a non-overlapping 15-minute rule with a break-even of 0.2-0.3 bps per side; the engine charges 25 bps per unit traded, so strong losses are expected."
+    ],
+    "data_needed": [
+      "BTC-USD Coinbase 1-minute bars with volume"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "bitcoin",
+    "intraday",
+    "ridge regression",
+    "predictability",
+    "high frequency"
+  ]
+}
