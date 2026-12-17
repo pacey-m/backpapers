@@ -123,6 +123,11 @@ def validate_subprocess(folder: Path, timeout: float = settings.VALIDATE_TIMEOUT
     return report
 
 
+def _timed_out(problems: list[str]) -> bool:
+    """True if a validation failed because it did not finish in time."""
+    return any("did not finish within" in p for p in problems)
+
+
 def problems_of(report: dict) -> list[str]:
     """Failing check details, without the 'skipped' ones (fix the first failure first)."""
     return [f"{c['name']}: {c['detail']}" for c in report.get("checks", [])
@@ -157,6 +162,10 @@ def run(meta: dict, notes: str, llm: LLM, folder: Path, validator: Validator = v
             return CodeResult(True, code, report, attempt, attempt == 1, history=history)
         problems = problems_of(report) or ["validation failed without details"]
         history.append(problems)
-    return CodeResult(False, code, report if code else None, rounds + 1, False,
+        # Two timeouts in a row: more repairs rarely help and each costs VALIDATE_TIMEOUT_S
+        # (2026-12-17: four timeouts took 3 hours of a scheduled run for one paper).
+        if len(history) >= 2 and all(_timed_out(h) for h in history[-2:]):
+            break
+    return CodeResult(False, code, report if code else None, attempt, False,
                       reason="validation still failing after repairs: " + " | ".join(problems)[:600],
                       history=history)
