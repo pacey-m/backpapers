@@ -834,6 +834,23 @@ def test_classics_are_queued_once_and_processed_last(paths):
     assert "# A classic paper" in prompt and "classic: momentum" in prompt
 
 
+def test_volatility_dial_papers_wait_until_everything_else_is_done(paths):
+    dial = cand("arxiv:8", title="Volatility Targeting for Equity Investors", priority=99.0,
+                abstract="We scale an equity index position by its inverse realised volatility (volatility targeting).")
+    hedged = cand("arxiv:9", title="Volatility-managed momentum", priority=1.0,
+                  abstract="Volatility scaling of a long-short momentum portfolio.")      # has a signal: normal place
+    classic = cand("doi:10.1/x", title="An old classic paper", classic=True, priority=1.0,
+                   published="1993-01-01", year=1993)
+    append_jsonl(paths.candidates, [dial, hedged, classic, cand("arxiv:10", title="Plain new paper", priority=1.0)])
+    assert discover.is_vol_dial(dial) and not discover.is_vol_dial(hedged)
+    order = [c["key"] for c in process.pending(paths, backlog=True, today=TODAY)]
+    assert order[-2:] == ["doi:10.1/x", "arxiv:8"]                 # after the classics too
+    new_only = [c["key"] for c in process.pending(paths, backlog=False, today=TODAY)]
+    assert "arxiv:8" not in new_only and "arxiv:9" in new_only     # a new dial paper does not count as new
+    append_jsonl(paths.candidates, [dict(dial, key="arxiv:11", added_by_hand=True)])
+    assert process.pending(paths, backlog=True, today=TODAY)[0]["key"] == "arxiv:11"   # by hand: first
+
+
 def test_a_failed_data_download_is_retried_later_not_dropped(paths):
     append_jsonl(paths.candidates, [cand("arxiv:5", title="Intraday paper title")])
     data_err = {"key": "arxiv:5", "outcome": "error", "stage": "data", "reason": "Alpaca minute data download failed"}
