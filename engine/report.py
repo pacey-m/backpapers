@@ -279,8 +279,13 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 
 
 def _engine_fingerprint() -> str:
-    """Hash of the engine's code, the meta.json schema and the versions of Python and the numeric packages."""
-    h = hashlib.sha256(f"{sys.version}|{pd.__version__}|{np.__version__}".encode())
+    """Hash of the engine's code, the meta.json schema and the versions of Python and the numeric packages.
+
+    Python counts by major.minor only: GitHub's machines carry different patch releases
+    (3.14.10 / 3.14.11), which do not change results but made daily #52 rerun everything.
+    """
+    py = f"{sys.version_info.major}.{sys.version_info.minor}"
+    h = hashlib.sha256(f"{py}|{pd.__version__}|{np.__version__}".encode())
     files = sorted(Path(__file__).resolve().parent.glob("*.py")) + sorted(Path(config.SCHEMA_DIR).glob("*.json"))
     for p in files:
         h.update(p.name.encode())
