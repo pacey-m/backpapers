@@ -162,7 +162,7 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
 3. **Code** (Claude, `prompts/code.md`)
    - Input: `engine/interface.py`, the validator rules (copied from `docs/ADDING_A_STRATEGY.md` section 3), the draft `meta.json` and two hand-written strategies as examples.
    - Output: `strategy.py` implementing `meta.rules` exactly, or `IMPOSSIBLE: <reason>`.
-   - Validation: `python -m engine.validate pipeline/staging/<id> --json` in a child process with a timeout and without secrets in its environment. On failure, the failing check `detail` strings (not the `skipped` ones) go back to Claude for up to 3 repair rounds; after that the attempt is marked `failed`.
+   - Validation: `python -m engine.validate pipeline/staging/<id> --json` in a child process with a timeout and without secrets in its environment. On failure, the failing check `detail` strings (not the `skipped` ones) go back to Claude for up to 3 repair rounds; after that the attempt is marked `failed`. Two validation timeouts in a row end the repairs early (each costs the full timeout, 15 minutes).
 4. **Publish**
    - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass (the strategy tests for the new strategy only, `BACKPAPERS_TEST_ONLY=<id>`, so the gate stays fast as the library grows). On failure the folder is moved to `pipeline/review/failed/<id>/`.
    - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).

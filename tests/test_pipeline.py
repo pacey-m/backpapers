@@ -571,6 +571,16 @@ def test_code_stage_first_try_and_failure(tmp_path, market):
     assert not cr.passed and "volume" in cr.reason
 
 
+def test_code_stage_stops_after_two_timeouts_in_a_row(tmp_path):
+    meta = _meta()
+    folder = _work(tmp_path, meta)
+    slow = {"passed": False, "checks": [{"name": "validation", "passed": False,
+                                         "detail": "validation did not finish within 900 s; weights() is too slow"}]}
+    llm = FakeLLM(code_answers=[py(GOOD_CODE)] * 4)
+    cr = coder.run(meta, "", llm, folder, validator=lambda f: slow)
+    assert not cr.passed and cr.attempts == 2 and len(llm.calls) == 2 and "did not finish" in cr.reason
+
+
 def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
     def slow(*a, **kw):
         raise subprocess.TimeoutExpired(a[0], 1)
