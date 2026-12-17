@@ -149,6 +149,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
            if c["key"] not in done
            and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
+           and not discover.is_junk(c)
            # a variant shares its paper's identity with the parent entry already in the library
            and (c.get("variant") or not (record_identities(c) & lib))
            # volatility-dial papers never count as new: they wait until everything else is done

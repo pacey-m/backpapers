@@ -120,6 +120,17 @@ PASSIVE_TERMS = [
 ]
 
 
+# Not papers: automatic log dumps deposited as "research" (2026-12-17: Zenodo "LAB #5481 ... TG AUTO:
+# CHAMPION PIPELINE" records forwarded from a trading bot's chat; one took 3 hours of a run).
+JUNK_PATTERNS = [r"^lab #\d+", r"auto-forwarded from the telegram", r"\btg auto:"]
+
+
+def is_junk(rec: dict) -> bool:
+    """A record that is an automatic log dump rather than a paper (never queued or processed)."""
+    text = f"{rec.get('title') or ''}\n{rec.get('abstract') or ''}".lower()
+    return bool(_hits(JUNK_PATTERNS, text))
+
+
 # "Volatility dial" papers: stay in the market and only change how much (owner, 2026-12-17:
 # "always moved to the end of the queue ... only done if they're still there after EVERYTHING
 # is processed"). See is_vol_dial.
@@ -183,6 +194,8 @@ def assess(title: str, abstract: str, strict: bool = False) -> dict:
         rep = "unknown"
     if not (abstract or "").strip():
         kept, reason = False, "no abstract"
+    elif is_junk({"title": title, "abstract": abstract}):
+        kept, reason = False, "automatic log dump, not a paper"
     elif not keep:
         kept, reason = False, "no tradable-rule keywords"
     elif theory and len(keep) < THEORY_OVERRIDE:
