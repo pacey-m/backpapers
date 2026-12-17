@@ -1,0 +1,85 @@
+{
+  "id": "isotropic-mean-trend-futures-jeannerod-2026",
+  "name": "Isotropic-Mean Trend Allocation on Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "ZB=F",
+    "GC=F",
+    "CL=F",
+    "6E=F",
+    "6J=F",
+    "HG=F",
+    "ZC=F",
+    "NG=F"
+  ],
+  "instrument_description": "Ten liquid futures across equity index, Treasuries, metals, energy, currencies and grains. Each one gets an exponential moving-average trend predictor of its own past returns.",
+  "rebalance": "W",
+  "summary": "Trade EMA-of-returns trend signals across ten futures, with positions set by the polar factor (Isotropic-Mean) of the whitened signal-to-return predictability matrix, so every canonical mode gets equal risk.",
+  "rationale": "Mean-variance weights built from correlated signals amplify errors along the few most predictable directions. The Isotropic-Mean replaces the spectrum of the whitened predictability matrix with a flat one. It keeps the canonical directions but gives equal risk to each, which is robust to misjudged signal strength. Equal risk across canonical modes also guards against concentrating bets on a few estimated modes.\n\nOn trend predictors the effect should be a diversified trend-following book across asset classes, whose returns differ from the stock market. The paper itself claims nothing out of sample, so this is a test of whether the construction survives with estimated inputs.",
+  "rules": [
+    "Universe: 10 futures (ES=F, ZN=F, ZB=F, GC=F, CL=F, 6E=F, 6J=F, HG=F, ZC=F, NG=F). Use daily returns from the back-adjusted close series.",
+    "Decide on the last session of each week using the most recent 500 sessions of returns (fewer if unavailable, but at least 300). Compute the predictor for each asset and session t: p_t = sqrt(1-a^2) * sum_{j>=0} a^j r_{t-j}, with a = 0.95, truncated at 60 lags. It includes the return of day t.",
+    "Over the window, estimate with uncentered second moments: Omega = mean of r_{t+1} r_{t+1}', Xi = mean of p_t p_t', Pi = mean of r_{t+1} p_t' (sample pairs are the predictor at t and the return at t+1).",
+    "Whiten with symmetric inverse square roots from eigendecompositions (floor eigenvalues at 1e-12 times the largest): Pit = Omega^{-1/2} Pi Xi^{-1/2}. Take the SVD Pit = B S U'. The polar factor is T = B U'.",
+    "Raw weights: w = Omega^{-1/2} T Xi^{-1/2} p_now, where p_now is the current predictor vector.",
+    "Scale w so the estimated annualised volatility sqrt(252 * w' Omega w) equals 10%. If the sum of absolute weights exceeds 2, scale down to 2. Positions may be long or short; the rest is cash."
+  ],
+  "paper": {
+    "title": "On the Geometry of Signal-Driven Allocations: Between Mean-Variance and Isotropy",
+    "authors": [
+      "Louis Jeannerod",
+      "Maxime Lapides",
+      "Florent Segonne"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.26674",
+    "ssrn_id": null,
+    "arxiv_id": "2612.26674",
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is population theory with known covariances and makes no backtest; the covariances and the predictability matrix are here estimated on a rolling 500-session window, which the paper explicitly leaves untreated.",
+      "The universe (10 futures), the EMA decay of 0.95, the weekly rebalance, the 10% volatility target and the 2x gross cap are our choices.",
+      "The worked example uses simulated data; this tests the Isotropic-Mean on real futures trend signals.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME futures daily settlement prices for the 10 listed contracts"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "isotropic mean",
+    "canonical portfolios",
+    "principal portfolios",
+    "trend following",
+    "polar decomposition"
+  ]
+}
