@@ -1,0 +1,76 @@
+{
+  "id": "sweep-reversal-fx-caldin-2026",
+  "name": "Liquidity Sweep Reversal on G10 FX Hourly Bars",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "GBP_USD",
+    "EUR_JPY",
+    "AUD_USD"
+  ],
+  "instrument_description": "Three G10 currency pairs traded on 60-minute bars, the FX markets named in the abstract (GBPUSD, EURJPY, AUDUSD).",
+  "rebalance": "I",
+  "summary": "Fade a brief spike through the recent hourly high or low that closes back inside the range, expecting a reversal after the stop-run.",
+  "rationale": "Price often pokes through an obvious prior high or low, triggering stops and breakout orders, then snaps back once that liquidity is used up. Fading such failed breakouts is a common retail technical idea. The source note reports the engine failing its own profitability bar after costs on every market tested, so a negative result is the expected outcome.",
+  "rules": [
+    "Use 60-minute bars for each pair. Decision times are every full hour from 02:00 to 15:00 New York time.",
+    "At each decision, take the last completed bar. Compute H = highest high and L = lowest low of the 24 bars before it.",
+    "Short signal: the last bar's high is above H and its close is below H. Long signal: its low is below L and its close is above L. If both occur, do nothing.",
+    "On a short signal with no open position in that pair, go short at weight -0.3. On a long signal, go long at +0.3. Orders fill one minute after the decision.",
+    "Exit at the first decision where either condition holds. (a) The position is 8 bars old. (b) A stop is hit: the last close is beyond the sweep extreme, i.e. above the sweep bar's high for a short or below its low for a long. Flat positions stay flat.",
+    "Close all positions at the 16:00 decision so nothing is held overnight. Each pair is handled independently. Gross exposure is at most 0.9."
+  ],
+  "paper": {
+    "title": "LAB #5486 NEUTRAL: TG AUTO: CHAMPION PIPELINE v2 #5485: FAILS_BENCH — TG AUTO: BASE 44 ORDER: Prepare WP-248 based on r — E8 Intelligence Research",
+    "authors": [
+      "Andrew Stewart Caldin"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24361017",
+    "url": "https://doi.org/10.5281/zenodo.24361017",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the sweep definition, 24-bar lookback, 8-bar holding period, stop, weights and decision times are our assumptions.",
+      "XAUUSD is dropped (not available in the FX universe). Pairs are traded on 60-minute bars, not on the 15m, 30m and 4h bars the paper lists.",
+      "The paper's engine uses R-multiple stops and targets and retail costs; we use fixed-weight sizing and the engine's costs.",
+      "The paper reports the strategy failing its bar."
+    ],
+    "data_needed": [
+      "Free 1-minute forex bars aggregated to 60-minute for GBP_USD, EUR_JPY, AUD_USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "sweep reversal",
+    "liquidity sweep",
+    "forex",
+    "intraday",
+    "failed breakout"
+  ]
+}

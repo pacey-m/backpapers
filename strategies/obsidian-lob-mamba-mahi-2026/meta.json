@@ -1,0 +1,68 @@
+{
+  "id": "obsidian-lob-mamba-mahi-2026",
+  "name": "Obsidian RYZ-Quant INT8 Mamba-LOB Microstructure Regime Trading",
+  "status": "not_replicable",
+  "status_reason": "The signal needs Level-3 order book data (10 levels, order arrivals and cancellations), VPIN buckets from tick data and Hawkes intensities fed into a trained INT8 state-space network on FPGA hardware. No free daily or 1-minute price series can supply this, even approximately.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [],
+  "instrument_description": "US large-cap equities, EUR/USD spot and BTC/USDT perpetual futures at event-level limit order book resolution (not available in the engine).",
+  "rebalance": "I",
+  "summary": "A neural state-space model classifies limit-order-book episodes into four microstructure regimes (balanced, directional surge, toxic vacuum, spoofing) and switches between market making, liquidity taking and quote withdrawal, behind a hardware risk gate.",
+  "rationale": "Order-book imbalance, flow toxicity and self-exciting order arrivals carry short-horizon information about price drift and adverse selection. A model that separates benign from toxic or manipulated regimes can quote passively when it is safe and withdraw or take liquidity otherwise. The paper's reported results come from simulated episodes and a hardware latency design, so they are not verifiable out of sample.",
+  "rules": [
+    "Build a 32-event-step feature tensor with 24 features per step: exponentially depth-weighted imbalance over 10 book levels, micro-price displacement, VPIN over 50 volume buckets, and bivariate Hawkes intensities for order arrivals and cancellations.",
+    "Feed the tensor to a 2-layer INT8 selective state-space model (d_model 32, state dim 16) that classifies the state as M0 balanced, M1 directional surge, M2 flash toxicity or M3 spoofing.",
+    "In M0, quote two-sided passively with inventory-skewed offsets around the micro-price; in M1, take liquidity in the direction of the imbalance; in M2, cancel resting quotes and widen the spread; in M3, ignore the spoofed levels.",
+    "Before every order, a hardware gate permits it only if inventory, intraday drawdown and the M2/M3 probabilities (below 0.75) are within limits."
+  ],
+  "paper": {
+    "title": "Obsidian RYZ-Quant: A Sub-Microsecond Quantized State-Space Architecture for Limit Order Book Microstructure Alpha, Hardware-Enforced PreTrade Risk Gating, and Ed25519 Cryptographic Trade Attestation",
+    "authors": [
+      "Abdullah S.M Mahi"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24561174",
+    "url": "https://doi.org/10.5281/zenodo.24561174",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Level-3 limit order book data (10 levels)",
+      "Tick-level trades and cancellations for VPIN and Hawkes intensities",
+      "A trained quantized neural network"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "limit order book",
+    "microstructure",
+    "VPIN",
+    "Hawkes",
+    "state-space model",
+    "market making"
+  ]
+}
