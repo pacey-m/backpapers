@@ -120,6 +120,31 @@ PASSIVE_TERMS = [
 ]
 
 
+# "Volatility dial" papers: stay in the market and only change how much (owner, 2026-12-17:
+# "always moved to the end of the queue ... only done if they're still there after EVERYTHING
+# is processed"). See is_vol_dial.
+VOL_DIAL_TERMS = [
+    r"volatility[- ](target\w*|managed|scal\w*|timing)", r"vol[- ]target\w*", r"target(ed|ing)? volatility",
+    r"risk[- ]parity", r"risk[- ]budget\w*", r"maximum diversification", r"minimum[- ]variance",
+    r"hierarchical risk", r"kelly", r"black[- ]litterman", r"leverage (timing|management)",
+]
+# Signals that make a paper more than a volatility dial (any one of them keeps it in its normal place).
+_SIGNAL_TERMS = [t for t in ACTIVE_TERMS if not t.startswith(r"volatility")] + [
+    r"momentum", r"\bvalue (premium|stocks?|factor|strateg\w*)", r"factor (investing|premi\w*|timing)",
+    r"predictab\w*", r"sentiment", r"earnings",
+]
+
+
+def is_vol_dial(rec: dict) -> bool:
+    """A paper whose rule is mainly a volatility / risk dial on a portfolio (volatility
+    targeting, risk parity, Kelly, ...) with no trading signal of its own.
+
+    These go to the very end of the queue (process.pending), after classics and new papers.
+    """
+    text = f"{rec.get('title') or ''}\n{rec.get('abstract') or ''}".lower()
+    return bool(_hits(VOL_DIAL_TERMS, text)) and not _hits(_SIGNAL_TERMS, text)
+
+
 def style_score(title: str, abstract: str) -> float:
     """Ranking adjustment for active vs passive papers: +1.5 per active term (max +4.5),
     -2 per passive term (max -4)."""

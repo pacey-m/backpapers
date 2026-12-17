@@ -33,7 +33,7 @@ Many rules end up long the stock market (or Bitcoin) nearly all the time and onl
 
 - If the paper tests a long-short, market-neutral, cross-sectional or hedged version (winners minus losers, a spread between two assets, a portfolio hedged with the index), describe **that** one in `meta`, not the long-only version.
 - If the paper's signal can trade something other than the stock market (bonds, commodities, currencies, crypto{{FUTURES_WORD}}), prefer that.
-- A pure allocation or risk-weighting scheme with no trading signal (weights set only by volatility, covariance or an optimiser, always fully invested in the same market) is not a trading strategy for this library: choose `reject`, and say in the reason that it is an allocation scheme without a trading signal.
+- A pure allocation or risk-weighting scheme with no trading signal (weights set only by volatility, covariance or an optimiser, always fully invested in the same market) is processed only after every other paper; when one reaches you, still build it (do not reject it for that reason), preferring a version on several asset classes or hedged against the market if the paper allows one.
 - A long-only timing rule on one market is still welcome when its signal takes the position out of the market (or short) a substantial part of the time, roughly a third of the time or more. Say in `rules` how often it is expected to be out.
 
 # Real trading strategies, on many markets
