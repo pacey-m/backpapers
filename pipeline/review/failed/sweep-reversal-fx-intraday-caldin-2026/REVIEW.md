@@ -1,10 +1,10 @@
-# Intraday Liquidity-Sweep Reversal on G10 FX Pairs (`sweep-reversal-fx-intraday-caldin-2026`)
+# Liquidity Sweep Reversal on G10 FX (Intraday) (`sweep-reversal-fx-intraday-caldin-2026`)
 
 - Outcome: **failed** on 2026-12-17 (AI-generated, unverified)
-- Paper: LAB #5481 NEUTRAL: TG AUTO: CHAMPION PIPELINE v2 #5480: FAILS_BENCH — TG AUTO: CHAMPION PIPELINE v2 #5476: IMPROVES — T — E8 Intelligence Research (Andrew Stewart Caldin, 2026). https://doi.org/10.5281/zenodo.24360654
-- Found by: openalex (`doi:10.5281/zenodo.24360654`); text used: abstract only (no open full text)
+- Paper: LAB #5488 NEUTRAL: TG AUTO: CHAMPION PIPELINE v2 #5487: FAILS_BENCH — TG AUTO: BASE 44 ORDER: Analyse Video Insights fo — E8 Intelligence Research (Andrew Stewart Caldin, 2026). https://doi.org/10.5281/zenodo.24361122
+- Found by: openalex (`doi:10.5281/zenodo.24361122`); text used: abstract only (no open full text)
 - Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: replicate. The abstract describes a liquidity-sweep reversal rule on G10 forex pairs in intraday bars. It gives no exact parameters, so I implemented a standard version with assumed values. The abstract's own figures are all negative net of costs, so this is a test of a rule that has not been shown to work.
+- Decision: replicate. The abstract is only a failed lab log of a 'sweep_reversal' engine on intraday forex, with no rules given. A liquidity-sweep reversal can still be written as a testable intraday FX rule, so I implemented it from the abstract at low confidence.
 
 ## Figures the AI says the paper reports
 Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
@@ -13,14 +13,12 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - Where: not given
 
 ## Notes from extraction to coding
-Aggregate to 15-minute bars in New York time. Use bar high/low/close for the sweep test. Exits take precedence over entries on the same bar. Flat all positions at 16:45. The 48-bar lookback can span the previous session; skip a bar if fewer than 48 prior bars exist.
+Intraday FX data starts 2017-12-01, so the 2018 start is fine. Decision times are 09:00 and 16:00 NY, plus optional hourly checks for the stop; a decision-time order fills one minute later. The 17:00-02:00 window crosses midnight, so build it from the previous evening's bars. If the range bars are missing, stay flat. Only enter at 09:00; never re-enter later in the day.
 
 ## Validation
-- Code attempts: 4 (passed on the first try: no)
+- Code attempts: 2 (passed on the first try: no)
 - Attempt 1 failed: validation: validation did not finish within 900 s; weights() is too slow or never returns
 - Attempt 2 failed: validation: validation did not finish within 900 s; weights() is too slow or never returns
-- Attempt 3 failed: validation: validation did not finish within 900 s; weights() is too slow or never returns
-- Attempt 4 failed: validation: validation did not finish within 900 s; weights() is too slow or never returns
 
 ## Human review checklist
 

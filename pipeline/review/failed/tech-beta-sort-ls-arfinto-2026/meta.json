@@ -1,0 +1,78 @@
+{
+  "id": "tech-beta-sort-ls-arfinto-2026",
+  "name": "Technology-Factor Beta Sort (Long Low, Short High) on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need 31 month-end closes (30 monthly returns, at least 24 valid per stock), but the SP500 universe allows a lookback of at most 502 sessions, which holds only about 24 month-end closes, so 23 monthly returns at most. No stock could ever reach the 24-return minimum and the portfolio would never trade. Changing meta.rules to fit the data would make this implementable, for example a beta wi",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "XLK",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short legs; XLK and SPY are used only to build the technology factor and the market factor, and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, rank S&P 500 stocks on their rolling beta to a technology-minus-market factor, then go long the lowest-beta quintile and short the highest-beta quintile, dollar neutral.",
+  "rationale": "Investment-specific technology shock theory says that stocks whose returns rise with the technology producers' return hedge a bad state and should earn lower expected returns, so the technology beta should carry a negative price. The paper tests this in Indonesia and finds the right sign but no significant spread, because betas compress after formation. This entry re-tests the idea on US large caps with a sector-ETF proxy for the factor.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. XLK and SPY serve as signals only and always get weight 0.",
+    "At each month-end, build monthly returns from month-end closes for the last 30 months, using the available daily history of up to 700 sessions.",
+    "Market factor MKT = SPY monthly return. Technology factor TECH = XLK monthly return minus SPY monthly return.",
+    "For each stock with at least 24 valid monthly returns in the window, regress its monthly return on MKT and TECH with OLS and an intercept. The slope on TECH is its technology beta. No risk-free rate is subtracted (a deviation).",
+    "Drop stocks with missing data. Rank the remaining stocks on the technology beta and form quintiles.",
+    "Go long the lowest-beta quintile with equal weights summing to +1.0, and short the highest-beta quintile with equal weights summing to -1.0. All other stocks get weight 0.",
+    "Hold for one month and rebalance at the next month-end. The position is always long and short, so the portfolio is dollar neutral with gross exposure 2."
+  ],
+  "paper": {
+    "title": "A Technology Factor in the Indonesian Cross Section: Sector Return, Beta Compression and the Price of Technology Risk, 2010 to 2025",
+    "authors": [
+      "Erman Denny Arfinto"
+    ],
+    "year": 2026,
+    "journal": "Prosiding Seminar Nasional Forum Manajemen Indonesia",
+    "volume": "4",
+    "pages": null,
+    "doi": "10.47747/snfmi.v4i1.3843",
+    "url": "https://doi.org/10.47747/snfmi.v4i1.3843",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Indonesian stocks are replaced by S&P 500 members, which is a different market with a much larger and older technology sector.",
+      "The paper's TECH factor (technology firms against a size-matched benchmark) is replaced by XLK minus SPY.",
+      "The beta window is 30 months (minimum 24) instead of 36, because of the 700-session history limit.",
+      "The paper has no microcap screen; the S&P 500 universe is already large-cap.",
+      "Quintiles are equal weighted and dollar neutral, with the long leg on the lowest beta, following the paper's negative-price hypothesis.",
+      "The paper finds no significant premium, so the test is exploratory."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members, XLK, SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "technology factor",
+    "beta sort",
+    "long-short",
+    "cross-section"
+  ]
+}

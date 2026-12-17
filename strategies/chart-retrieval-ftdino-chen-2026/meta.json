@@ -1,0 +1,72 @@
+{
+  "id": "chart-retrieval-ftdino-chen-2026",
+  "name": "Historical Visual Chart Retrieval (FT-DINO) Weekly Long-Short",
+  "status": "not_replicable",
+  "status_reason": "The signal depends on a vision encoder fine-tuned on decades of CRSP open-high-low-close-volume chart images, plus an expanding library of millions of historical charts searched by similarity. The engine has only daily adjusted closes over a short window, no volume or intraday bars, and no externally trained model, so this cannot be reproduced even approximately.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "All US common stocks (NYSE, AMEX, Nasdaq) in the paper; not tradable in the engine.",
+  "rebalance": "W",
+  "summary": "Each week, stocks are ranked by the average subsequent 5-day return of the 1,000 historical charts most visually similar to their last 20 days, using a return-aligned vision-transformer embedding, and the top decile is bought against the bottom decile.",
+  "rationale": "Visually similar price paths tend to be followed by similar returns, and a model can learn which aspects of a chart matter for what follows. The resulting signal picks out recent losers hit by temporary selling pressure that partly reverts, and it works best in stocks that are costly to arbitrage (small, illiquid, hard to short).\n\nThe forecast is transparent because it rests on identifiable dated historical charts and their realized returns, which links rule-based technical analysis with machine-learning chart reading.",
+  "rules": [
+    "Each week, on the last trading day, render each stock's last 20 trading days as a colored chart image with open-high-low-close bars, a 20-day moving average line and volume bars. Normalize the first close to one, scale prices within the window and scale volume by its in-window maximum.",
+    "Encode each chart with DINOv2-S (CLS token, 384 dimensions, L2-normalized). Fine-tune it on 1993-1999 charts so that charts followed by closer cross-sectional percentile ranks of the next 5-day return become closer neighbours (KL divergence between a rank-based target distribution and the cosine-similarity distribution). Validate on 2000 and freeze before 2001.",
+    "Keep a library of all daily historical charts whose full subsequent 5-day return has already been realized by the query date. For each query chart, find the K=1,000 nearest library charts by cosine similarity.",
+    "The signal is the equal-weighted mean of those neighbours' realized subsequent 5-day returns.",
+    "Sort stocks into deciles by the signal. Go long decile 10 and short decile 1 with equal weights, hold for five trading days, then re-form weekly. The paper also reports capped value-weighted versions."
+  ],
+  "paper": {
+    "title": "When Price Charts Rhyme: Historical Visual Retrieval for Stock Return Prediction",
+    "authors": [
+      "Hui Chen",
+      "Haoyu Liu",
+      "Ke Wu",
+      "Dexin Zhou"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.23723",
+    "ssrn_id": null,
+    "arxiv_id": "2611.23723",
+    "first_public": "2026-11",
+    "sample_start": 1993,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "CRSP daily open, high, low, close and volume for all US common stocks since 1993",
+      "A fine-tuned vision-transformer encoder trained on stock chart images",
+      "A library of millions of historical chart embeddings with realized returns"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-17",
+  "tags": [
+    "computer vision",
+    "chart patterns",
+    "retrieval",
+    "short-term reversal",
+    "machine learning",
+    "DINOv2"
+  ]
+}
