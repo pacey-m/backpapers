@@ -861,6 +861,14 @@ def test_volatility_dial_papers_wait_until_everything_else_is_done(paths):
     assert process.pending(paths, backlog=True, today=TODAY)[0]["key"] == "arxiv:11"   # by hand: first
 
 
+def test_automatic_log_dumps_are_never_processed(paths):
+    junk = cand("doi:10.5281/zenodo.1", title="LAB #5488 NEUTRAL: TG AUTO: CHAMPION PIPELINE v2 #5487: FAILS_BENCH",
+                abstract="IDEA: AUTO-FORWARDED from the Telegram/breakthrough stream: a forex sweep reversal engine.")
+    append_jsonl(paths.candidates, [junk, cand("arxiv:12", title="A real momentum paper")])
+    assert [c["key"] for c in process.pending(paths, backlog=True, today=TODAY)] == ["arxiv:12"]
+    assert discover.assess(junk["title"], junk["abstract"])["kept"] is False
+
+
 def test_a_failed_data_download_is_retried_later_not_dropped(paths):
     append_jsonl(paths.candidates, [cand("arxiv:5", title="Intraday paper title")])
     data_err = {"key": "arxiv:5", "outcome": "error", "stage": "data", "reason": "Alpaca minute data download failed"}
