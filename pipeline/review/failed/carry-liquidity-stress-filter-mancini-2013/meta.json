@@ -1,0 +1,84 @@
+{
+  "id": "carry-liquidity-stress-filter-mancini-2013",
+  "name": "G10 FX Carry with a Liquidity-Stress Filter",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar.",
+  "rebalance": "M",
+  "summary": "Go long the three highest-yielding G10 currencies and short the three lowest-yielding ones against the dollar, and stand aside when a market-wide FX volatility proxy for illiquidity is extreme.",
+  "rationale": "High-yield investment currencies lose value when liquidity dries up, while low-yield funding currencies act as insurance. Carry returns are therefore partly compensation for liquidity risk, and they crash in stress episodes. Cutting the position when a liquidity-stress proxy is high tries to keep the premium and avoid those episodes.",
+  "rules": [
+    "Universe: the nine USD pairs listed. For each pair, define the currency's carry score s as its interest rate minus the USD rate. For X_USD pairs (EUR, GBP, AUD, NZD) s = the pair's annual rate difference. For USD_X pairs (JPY, CHF, CAD, NOK, SEK) s = minus the pair's rate difference.",
+    "On the last weekday of each month, rank the nine currencies by s.",
+    "Liquidity-stress proxy: for each pair, compute the standard deviation of its daily log returns over the last 20 sessions, then average across the nine pairs. Compute the same proxy for every day of the past 260 sessions. Stress is on if today's value is above the 80th percentile of those values.",
+    "If stress is off: go long the 3 currencies with the highest s and short the 3 with the lowest s, each at 0.25 of NAV, so gross exposure is 1.5. Express long currency X as long X_USD or short USD_X, and short currency X as the opposite.",
+    "If stress is on: all weights are 0 (flat) until the next month-end decision.",
+    "Hold the positions until the next monthly rebalance."
+  ],
+  "paper": {
+    "title": "Liquidity in the Foreign Exchange Market: Measurement, Commonality, and Risk Premiums",
+    "authors": [
+      "Loriano Mancini",
+      "Angelo Ranaldo",
+      "Jan Wrampelmeyer"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Finance",
+    "volume": "68(5)",
+    "pages": "1805-1841",
+    "doi": "10.1111/jofi.12053",
+    "url": "https://doi.org/10.1111/jofi.12053",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper measures liquidity from high-frequency quotes and builds a liquidity risk factor; we use average 20-day realised FX volatility as a liquidity-stress proxy.",
+      "The paper analyses carry returns with liquidity-risk factor regressions; we turn this into a stress filter that goes flat, which is our own trading rule.",
+      "Top-3 versus bottom-3 sorting, monthly rebalancing and the 80th-percentile threshold over 260 sessions are standard choices, not from the paper.",
+      "G10 currencies only, with no emerging-market currencies."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest-rate differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "fx carry",
+    "liquidity risk",
+    "stress filter",
+    "G10"
+  ]
+}

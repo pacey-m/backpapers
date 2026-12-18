@@ -1,0 +1,84 @@
+{
+  "id": "fx-carry-trend-reversion-chernov-2022",
+  "name": "G10 Currency Portfolio on Carry, Trend and Mean-Reversion Signals",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar.",
+  "rebalance": "M",
+  "summary": "Each month, combine three standardised signals for each G10 currency (interest differential, 12-month trend, long-term mean reversion) into a score and hold a dollar-neutral long-short portfolio sized by score.",
+  "rationale": "Currency expected returns vary with a few observable signals: high-yielding currencies tend to earn more (carry), recent winners tend to keep winning (trend), and currencies far above their long-run level tend to revert. Combining the three gives a conditional expected return for each currency, and the portfolio loads on the currencies with the best combined outlook.\n\nThe paper builds a mean-variance efficient portfolio. This simplified version uses a signal-weighted portfolio with volatility scaling instead of the full covariance estimation.",
+  "rules": [
+    "Universe: the nine USD pairs listed. For each pair define the currency's return versus USD: log change of the pair, sign-flipped for USD_xxx pairs so a positive value means the foreign currency strengthened.",
+    "At each month-end (last weekday session), compute for each currency three signals: (1) carry = the annual interest-rate difference of the currency versus USD, in the direction of a long position in the currency (positive when its rate exceeds the USD rate); (2) trend = cumulative return versus USD over the past 260 weekdays; (3) mean reversion = minus the cumulative return versus USD over the past 700 weekdays (as far as the history allows; use 650 if 700 is not available).",
+    "Cross-sectionally standardise each signal across the nine currencies (subtract the mean, divide by the standard deviation). The combined score is the equal-weighted average of the three standardised signals.",
+    "Target position in each currency (long means long the foreign currency against USD, so for USD_xxx pairs the weight on the pair is the negative of the currency weight) = score divided by the sum of absolute scores, scaled so gross exposure across the nine pairs is 2.0 (sum of absolute weights = 2). Because scores are demeaned, the portfolio is roughly net-neutral across currencies, with USD absorbing the residual.",
+    "Hold until the next month-end, then recompute. No stops. Rebalance monthly."
+  ],
+  "paper": {
+    "title": "Pricing Currency Risks",
+    "authors": [
+      "Mikhail Chernov",
+      "Magnus Dahlquist",
+      "Lars A. Lochstoer"
+    ],
+    "year": 2022,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13190",
+    "url": "https://doi.org/10.1111/jofi.13190",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds an ex ante mean-variance efficient portfolio with estimated conditional moments; we use an equal-weighted composite of three cross-sectionally standardised signals with no covariance estimation.",
+      "Signal definitions (12-month trend, roughly 700-weekday mean reversion, equal signal weights) are the standard choices, not the paper's.",
+      "Monthly rebalancing and gross exposure of 2 are our assumptions.",
+      "G10 only, nine pairs against USD; the paper's wider cross-section is not available."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "currency",
+    "carry",
+    "trend",
+    "mean reversion",
+    "G10"
+  ]
+}

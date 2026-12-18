@@ -1,0 +1,98 @@
+{
+  "id": "commodity-roll-yield-ls-fuertes-2015",
+  "name": "Commodity Term-Structure (Roll-Yield) Long-Short Quintiles",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 2 averages each commodity's roll yield over the past 252 sessions (at least 60), but the contract gives only the decision-date value in `ctx.carry`, and that history cannot be rebuilt: `prices` has no next-contract series, front-vs-next price comparisons are forbidden, and state on `self` is forbidden. A decision-date-only signal would break rule 2's 60-observation minimum, so meta.rules shou",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
+  ],
+  "instrument_description": "22 CME commodity futures across energy, metals, grains, softs and livestock, front contract, with roll yield read from the engine.",
+  "rebalance": "M",
+  "summary": "Each month, buy the commodity futures with the highest average roll yield (backwardation) and short those with the lowest (contango), holding for one month.",
+  "rationale": "Under the theory of storage, backwardated markets (low inventories, high convenience yield) tend to earn positive returns as the curve rolls up, while contangoed markets (high inventories) tend to earn negative returns. A long-short sort on roll yield harvests this commodity risk premium with little exposure to the overall commodity market.\n\nThe paper reports that this signal is only moderately correlated with momentum and idiosyncratic volatility signals, so it is a distinct source of return.",
+  "rules": [
+    "Universe: the 22 listed commodity futures (front contract, back-adjusted returns).",
+    "At each month-end session, read each future's annualised roll yield (front vs next contract; positive = backwardation) for each of the past 252 sessions available (about 12 months) and average these values per commodity. If fewer than 252 observations exist, use the available ones, with a minimum of 60.",
+    "Rank the commodities with a valid signal by this average roll yield.",
+    "Let k = round(0.2 * N), at least 1 (N = number of commodities with valid signals; about 4 of 22). Go long the top k, equally weighted, with total long weight +0.5. Go short the bottom k, equally weighted, with total short weight -0.5. All other weights are 0, so gross exposure is 1.",
+    "Hold for one month and then repeat the sort at the next month-end. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Commodity Strategies Based on Momentum, Term Structure, and Idiosyncratic Volatility",
+    "authors": [
+      "Ana-María Fuertes",
+      "Joëlle Miffre",
+      "Adrián Fernández-Pérez"
+    ],
+    "year": 2015,
+    "journal": "Journal of Futures Markets",
+    "volume": "35(3)",
+    "pages": "274-297",
+    "doi": "10.1002/fut.21656",
+    "url": "https://doi.org/10.1002/fut.21656",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-02",
+    "sample_start": 1985,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper averages roll yields (log front/second price differential) over R = 1, 3, 6 and 12 months; we use only R = 12 months (our choice) and the engine's annualised roll yield.",
+      "22 of the paper's 27 commodities: electricity, oats, rough rice, orange juice, pork bellies and lumber are not available, and some contracts are CME look-alikes. Brent is excluded to keep a long history.",
+      "The paper holds the nearest contract and rolls the month before maturity. The engine uses its own front-contract roll rules.",
+      "Fully collateralised long-short (0.5 long, 0.5 short) with no interest on cash, whereas the paper's excess returns exclude collateral interest.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME futures daily settlement prices and roll yields for 22 commodities"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "commodities",
+    "term structure",
+    "roll yield",
+    "backwardation",
+    "futures carry",
+    "long-short"
+  ]
+}

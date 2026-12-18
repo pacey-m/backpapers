@@ -1,0 +1,76 @@
+{
+  "id": "low-beta-spread-baker-2015",
+  "name": "Low-Beta Minus High-Beta Stock Spread (Low Risk Anomaly)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members ranked by trailing market beta, with SPY used as a beta hedge.",
+  "rebalance": "M",
+  "summary": "Each month, go long the lowest-beta third of S&P 500 stocks and short the highest-beta third, with SPY adjusting the net market exposure toward zero.",
+  "rationale": "The paper shows that within bank stocks, and across all stocks, higher-beta and higher-idiosyncratic-risk names have not earned higher returns. Low-beta stocks have had equal or better raw and risk-adjusted returns. Proposed explanations are leverage constraints, benchmark-relative incentives for managers, and a preference for lottery-like stocks, all of which push investors toward high-beta names and make them overpriced.\n\nA long-short portfolio built on this spread isolates the anomaly from market direction. The paper's own tests are on banks, but its robustness table shows the same pattern for all CRSP stocks, so the test here uses a broader and survivorship-free stock universe.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date (point-in-time), plus SPY as a hedge.",
+    "At each month-end, compute each stock's beta as the OLS slope of its daily returns on SPY daily returns over the last 252 sessions. Require at least 200 valid return observations; otherwise exclude the stock.",
+    "Rank the eligible stocks by beta. The long leg is the lowest 30% by beta and the short leg is the highest 30%.",
+    "Weights: each long stock gets +0.5/N_long and each short stock gets -0.5/N_short, so each leg is 50% of NAV.",
+    "Beta hedge: compute the long leg's average beta bL and the short leg's average beta bH. The net portfolio beta is 0.5*(bL - bH), which is typically negative. Set SPY weight = 0.5*(bH - bL), clipped to the range [-0.5, 0.5]. This leaves the portfolio close to market-neutral.",
+    "Hold until the next month-end rebalance. Total gross exposure is at most 1.5. The rest is cash earning nothing."
+  ],
+  "paper": {
+    "title": "Do Strict Capital Requirements Raise the Cost of Capital? Bank Regulation, Capital Structure, and the Low-Risk Anomaly",
+    "authors": [
+      "Malcolm P. Baker",
+      "Jeffrey A. Wurgler"
+    ],
+    "year": 2015,
+    "journal": "American Economic Review (Papers & Proceedings)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1257/aer.p20151092",
+    "url": "https://doi.org/10.1257/aer.p20151092",
+    "ssrn_id": "2233906",
+    "arxiv_id": null,
+    "first_public": "2013-03",
+    "sample_start": 1971,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper sorts only bank stocks from CRSP. Bank membership can't be identified from prices, so this uses all S&P 500 members; a hand-picked bank list would be survivorship-biased.",
+      "The paper uses 24-60 months of monthly returns for beta and value-weighted 30/40/30 portfolios. This uses 252 daily sessions and equal weights within the legs.",
+      "The paper's long-short is an unhedged top-minus-bottom spread. This version adds an SPY beta hedge, which is our addition.",
+      "The paper's main contribution is a cost-of-capital calibration, not a trading strategy; the trading rule is derived from its beta-sorted portfolio tests."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time) and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "low risk anomaly",
+    "betting against beta",
+    "long-short",
+    "banks",
+    "beta-sorted"
+  ]
+}
