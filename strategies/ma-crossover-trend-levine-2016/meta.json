@@ -1,0 +1,98 @@
+{
+  "id": "ma-crossover-trend-levine-2016",
+  "name": "Volatility-Scaled Moving-Average Crossover Trend on Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "RTY=F",
+    "ZN=F",
+    "ZB=F",
+    "ZF=F",
+    "CL=F",
+    "NG=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "LE=F",
+    "KT=F",
+    "CJ=F"
+  ],
+  "instrument_description": "22 CME futures across equity indices, Treasuries, energy, metals, grains, currencies, livestock and softs.",
+  "rebalance": "W",
+  "summary": "Go long or short each futures market according to the sign of a short-versus-long moving-average crossover of its price, sized to equal volatility.",
+  "rationale": "Trend followers use moving-average crossovers and time-series momentum, and the paper shows these are different representations of the same linear filter on past returns. Prices under-react to information and trend through herding and slow-moving capital, so past trend predicts returns in many markets. Diversifying across asset classes with vol-scaled positions makes the returns differ from equity beta.",
+  "rules": [
+    "For each futures market, build a synthetic price index from daily returns of the back-adjusted series: P_t = cumulative product of (1 + daily return), starting at 1.",
+    "Each Friday (last session of the week), compute the 16-session simple moving average (short) and the 64-session simple moving average (long) of P, including the current day.",
+    "Compute daily return volatility as the standard deviation of daily returns over the last 60 sessions.",
+    "Signal s = (MA16 - MA64) / (P * daily_vol * sqrt(64)), clipped to [-1, 1] (continuous, vol-normalised crossover). If a market has insufficient history or zero vol, its signal is 0.",
+    "Raw weight_i = s_i * (0.10 / (daily_vol_i * sqrt(260))) / N, where N is the number of markets with data; this targets about 10% annualised vol per market, diversified across N markets.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2. Capital not allocated is uninvested.",
+    "Positions are long when the short average is above the long average and short when below; held until the next weekly rebalance. Expected to be short or flat in a substantial share of the markets over time."
+  ],
+  "paper": {
+    "title": "Which Trend Is Your Friend?",
+    "authors": [
+      "Ari Levine",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2016,
+    "journal": "Financial Analysts Journal",
+    "volume": "72(3)",
+    "pages": null,
+    "doi": "10.2469/faj.v72.n3.3",
+    "url": "https://doi.org/10.2469/faj.v72.n3.3",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper shows many equivalent filters; we pick one MA crossover (16 vs 64 sessions) with a vol-normalised, clipped signal.",
+      "Weekly rebalancing, 60-day vol and 10% per-market vol target are standard CTA choices, not from the paper.",
+      "Market list limited to available CME futures; the paper's universe is wider.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for the 22 listed markets"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "moving average crossover",
+    "time-series momentum",
+    "trend following",
+    "managed futures",
+    "CTA"
+  ]
+}

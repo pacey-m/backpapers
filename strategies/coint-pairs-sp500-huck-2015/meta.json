@@ -1,0 +1,80 @@
+{
+  "id": "coint-pairs-sp500-huck-2015",
+  "name": "Cointegration Pairs Trading on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; dollar-neutral long/short pairs chosen by distance pre-screen and cointegration test.",
+  "rebalance": "D",
+  "summary": "Every six months, pick the 20 most cointegrated S&P 500 stock pairs over the past year, then trade each spread's divergence of two standard deviations back to its mean with dollar-neutral long/short legs.",
+  "rationale": "Stocks with similar fundamentals share common factors, so the spread between closely related names is mean-reverting. Temporary relative mispricings from liquidity demand or overreaction tend to close. A cointegration test selects pairs whose spread is statistically stationary, which should be more robust than raw price distance. The return is dollar-neutral and has low market exposure.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (adjusted daily closes). Rebalance daily (D).",
+    "Formation dates: the first session of January and of July. On a formation date, use the previous 252 sessions of closes for stocks with complete history in that window. Any open positions are closed on the formation date and the pair list is replaced.",
+    "Pre-screen: normalise each stock's price to 1.0 at the window start. For all pairs compute the sum of squared differences of the normalised prices, and keep the 200 pairs with the smallest value.",
+    "Cointegration test (Engle-Granger): for each of the 200 pairs regress log price A on log price B with an intercept over the window, giving beta and the residual spread. Compute the Dickey-Fuller t-statistic of the residual (regress diff(resid) on lagged resid without a constant, no augmentation lags). Keep the 20 pairs with the most negative t-statistic, requiring t < -3.0. If fewer than 20 qualify, trade only those that do. Store each pair's beta, spread mean and spread standard deviation from the formation window.",
+    "Trading period: until the next formation date. Each day compute the pair's z-score = (current spread - formation mean) / formation std, with the spread = log A - beta*log B.",
+    "Entry when flat: if z > 2, short A and long B; if z < -2, long A and short B. Entry is only allowed while the pair's z-score has not already been beyond 2 at the previous close, otherwise it counts as the same signal.",
+    "Exit: close the pair when z crosses 0 (mean reversion), or when |z| > 4 (stop loss), or at the end of the trading period. After a stop-out, the pair stays closed until the next formation.",
+    "Sizing: each open pair uses 4% of NAV per leg (long leg +0.04, short leg -0.04), so the pair is dollar-neutral. Maximum gross exposure is 20 pairs x 0.08 = 1.6. If a stock appears in several open pairs, its weights are summed. Idle capital is cash earning nothing.",
+    "Between signals, hold existing positions unchanged (return the weights of the open pairs). Delisted or missing stocks cause the pair to be closed."
+  ],
+  "paper": {
+    "title": "Pairs trading: does volatility timing matter?",
+    "authors": [
+      "Nicolas Huck"
+    ],
+    "year": 2015,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2015.1068923",
+    "url": "https://doi.org/10.1080/00036846.2015.1068923",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Formation 252 sessions, trading 6 months, 2-sigma entry, exit at zero, 20 pairs and a t < -3.0 threshold are standard choices, not the paper's.",
+      "A distance pre-screen (200 pairs) is added before the Engle-Granger test for computational feasibility; the test uses a simple Dickey-Fuller t-statistic against a fixed threshold rather than exact MacKinnon critical values.",
+      "The VIX volatility-timing variant is not implemented; the paper finds it has no economic value for cointegration.",
+      "The paper uses a 10-year sample including S&P 500 and Nikkei 225 components; we use only the S&P 500.",
+      "Stop-loss at |z| > 4 and the per-leg weight of 4% are our assumptions.",
+      "Trades execute at the next close and cost 5 bps per unit, which are the engine's rules."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "market neutral",
+    "S&P 500"
+  ]
+}

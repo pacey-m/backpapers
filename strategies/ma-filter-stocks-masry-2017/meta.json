@@ -1,0 +1,74 @@
+{
+  "id": "ma-filter-stocks-masry-2017",
+  "name": "Price vs 50-Day Moving Average with 1% Band, Applied to Each Stock",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; each stock is held long or kept in cash according to its own moving-average signal.",
+  "rebalance": "D",
+  "summary": "Each stock is held long while its price is above its 50-day moving average (with a 1% filter band to cut whipsaws) and otherwise left in cash, with an equal weight per index member.",
+  "rationale": "Simple moving-average rules assume that prices trend and that information is absorbed slowly, so a stock above its average tends to keep rising and one below tends to keep falling. The paper argues this works best in inefficient markets. A band around the average reduces false signals and trading costs. Because every stock is timed separately, the portfolio is often partly in cash and its returns differ from simply holding the index.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Let N be the number of members on that date.",
+    "Each day, for every member with at least 50 closes, compute MA50, the simple average of the last 50 daily closes including today. This is the paper's (1,50,1) rule: the short average is the 1-day average, i.e. the close itself.",
+    "Signal per stock: it becomes long when close*(1-0.01) > MA50. It becomes flat (cash) when close*(1+0.01) < MA50. Otherwise it keeps its previous state.",
+    "Reconstruct the previous state by running this state machine day by day over the available history window (about 300 sessions of warm-up). Start every stock flat, using the first date with a valid MA50.",
+    "Target weights: each stock in the long state gets weight 1/N, where N is the total number of current members, not only the long ones. All other stocks get 0. The remainder is held as cash, earning nothing. No shorting, gross exposure at most 1.",
+    "Rebalance daily. Expect the portfolio to be partly in cash, typically 30-50% of the time per stock."
+  ],
+  "paper": {
+    "title": "The Impact of Technical Analysis on Stock Returns in an Emerging Capital Markets (ECM’s) Country: Theoretical and Empirical Study",
+    "authors": [
+      "Mohamed Masry"
+    ],
+    "year": 2017,
+    "journal": "International Journal of Economics and Finance",
+    "volume": "9(3)",
+    "pages": "91-107",
+    "doi": "10.5539/ijef.v9n3p91",
+    "url": "https://doi.org/10.5539/ijef.v9n3p91",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-02",
+    "sample_start": 2008,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of 46 Egyptian EGX70 stocks.",
+      "The paper's buy-and-hold benchmark and returns are averages across stocks; here the strategy is an equal-weight portfolio at 1/N per member, with cash for stocks in the flat state.",
+      "The paper does not give a position-sizing or transaction-cost scheme; the engine's 5 bps per unit traded applies.",
+      "Only the (1,50,1) rule is implemented, not all six rules.",
+      "The paper's wording of the filter is ambiguous; the symmetric 1% band around the 50-day average is our reading."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "moving average",
+    "trend following",
+    "filter rule",
+    "individual stocks"
+  ]
+}

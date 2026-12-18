@@ -1,0 +1,89 @@
+{
+  "id": "floating-carry-regime-accominotti-2019",
+  "name": "Floating-Regime G10 Currency Carry Trade",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK",
+    "EUR_CHF"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar. EUR_CHF is used only to detect when the franc is pegged to the euro, so its weight is always 0.",
+  "rebalance": "M",
+  "summary": "A dollar-neutral G10 carry trade, long high-yielding and short low-yielding currencies in proportion to interest-rate differentials, applied only to currencies whose exchange rate floats (volatility of at least 4% a year).",
+  "rationale": "Carry earns a premium when exchange rates float, as compensation for losses when pegs collapse and funding currencies surge in flight-to-safety episodes. In pegged regimes the interest-rate gain is cancelled by devaluations, so the paper finds no premium there. Dropping currencies that are effectively pegged keeps the part of carry that was rewarded.",
+  "rules": [
+    "At each month-end (last NYSE-session-based month-end decision date), work with the 10 G10 currencies: USD and the nine non-USD currencies EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK.",
+    "For each non-USD currency i, take its interest-rate differential versus USD from the engine's pair carry: for pairs quoted CCY_USD (EUR, GBP, AUD, NZD) fd_i = pair rate difference (r_CCY - r_USD); for pairs quoted USD_CCY (JPY, CHF, CAD, NOK, SEK) fd_i = -(pair rate difference). fd_USD = 0.",
+    "Regime filter: for each USD pair compute the EWMA annualised volatility of daily log returns, sigma = 100*sqrt(260*(1-0.99)*sum_{u>=0} 0.99^u * |r_{t-u}|) (using absolute daily returns, over the available history, up to the decision date). A currency is floating if its USD-pair sigma is at least 4 (percent a year); otherwise exclude it. Also compute the same sigma for EUR_CHF; if it is below 4, exclude CHF as well (franc pegged to euro). USD is always included.",
+    "Among included currencies (including USD with fd=0), compute the cross-sectional mean of fd. Raw weight of currency i = fd_i - mean. Scale all raw weights by one factor so that the positive weights sum to 1 and the negative weights sum to -1 (gross 2 including the implied USD leg).",
+    "Trade the USD pairs: for pairs quoted CCY_USD the pair weight equals the currency weight; for pairs quoted USD_CCY the pair weight equals minus the currency weight. USD's own weight is implicit (the residual) and is not traded. Excluded currencies and EUR_CHF get weight 0. If fewer than 3 currencies are included, hold no position.",
+    "Hold the weights until the next month-end. Cash earns nothing; positions need no cash. Expected to be fully invested almost always."
+  ],
+  "paper": {
+    "title": "Currency Regimes and the Carry Trade",
+    "authors": [
+      "Olivier Accominotti",
+      "Jason Cen",
+      "David Chambers",
+      "Ian W. Marsh"
+    ],
+    "year": 2019,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "54(5)",
+    "pages": "2233-2260",
+    "doi": "10.1017/s002210901900019x",
+    "url": "https://doi.org/10.1017/s002210901900019x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-03",
+    "sample_start": 1919,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Uses the engine's G10 pairs and interest-rate differences instead of one-month forwards against GBP, and the USD as the reference currency.",
+      "The paper conditions every currency pair (i,j) on its own regime. We only condition the nine USD pairs plus EUR_CHF (to flag the franc peg), which approximates the pair-level filter.",
+      "The paper's G10 universe includes Danish krone and others over its long history; we use the ten engine currencies.",
+      "Scaling is long leg = 1 and short leg = 1 including the implied USD leg, as in the paper's linear weights.",
+      "Monthly rebalance at month-end; 4% volatility threshold and 0.99 decay are the paper's, applied to daily data with 260 weekdays a year.",
+      "Exchange-rate regimes since 2018 are mostly floating for G10 USD pairs, so the filter binds rarely (mainly the franc-euro peg); the test is nearly the plain linear carry trade.",
+      "The paper's costs use bid-ask spreads; the engine's own cost model is used."
+    ],
+    "data_needed": [
+      "Daily G10 currency pair rates and interest-rate differences from the engine"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "carry",
+    "FX",
+    "currency regimes",
+    "G10",
+    "linear carry"
+  ]
+}
