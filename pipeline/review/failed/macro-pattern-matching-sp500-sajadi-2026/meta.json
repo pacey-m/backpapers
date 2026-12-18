@@ -1,0 +1,83 @@
+{
+  "id": "macro-pattern-matching-sp500-sajadi-2026",
+  "name": "Macro Pattern-Matching Stock Selection (long-short S&P 500)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 829784\\n2019-06-28    1.856201\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  S02  S03       S04  S05  ...  S16  S17  S18  S19\\n2018-01-02  0.500000  0.0  0.500000  0.0  ...  0.0  ...0.0  ...  0.0  0.0  0.0  0.0\\n2019-06-28  0.450388  0.0  0.463867  0.0  ...  0.0  0.0  0.0  0.0\\n\\n[375 rows x 16 columns].sum\n +          where                  S02  S03       S04  S05  ...  S16  S17  S18  S19\\n2018-01-02  0.500000  0.0  0.500000  0.0  ...  0.0  ...0.0  ...  0.0  0.0  0.0  0.0\\n2019-06-28  0.450388  0.0  0.463867  0.0  ...  0.0  0.0  0.0  0.0\\n\\n[375 rows x 16 columns] = abs()\n +            where abs =                  S02  S03       S04  S05  ...  S16  S17  S18  S19\\n2018-01-02 -0.500000  0.0  0.500000  0.0  ...  0.0  ...0.0  ...  0.0  0.0  0.0  0.0\\n2019-06-28 -0.450388  0.0  0.463867  0.0  ...  0.0  0.0  0.0  0.0\\n\\n[375 rows x 16 columns].abs\n +              where                  S02  S03       S04  S05  ... ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "TLT",
+    "USO",
+    "UUP",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded; TLT, USO, UUP and ^VIX are used only as macro-state proxies (weight always 0).",
+  "rebalance": "M",
+  "summary": "Each month, find past periods whose macro-proxy state resembles today's, then go long the stocks that did best after those analogs and short those that did worst, after screening for macro asymmetry and correlation diversification.",
+  "rationale": "Stocks react differently to macro shocks depending on the regime, so average behaviour over the whole sample can hide what matters now. Matching the current macro state to similar historical states and looking at what stocks did next conditions the forecast on comparable environments. Screening for asymmetric sensitivity to up and down macro moves and diversifying across correlation clusters aims to focus on stocks whose behaviour truly changes across regimes while limiting idiosyncratic risk.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Use the trailing 500 sessions of adjusted closes. Macro proxies: daily returns of TLT (rates), USO (oil), UUP (dollar) and the daily change in ln(^VIX) (risk/uncertainty).",
+    "Decide on the last session of each month. Require stocks to have a full 500-session history; drop others.",
+    "Step 1 (asymmetry screen): for each stock, regress its daily returns on the four macro series with a separate coefficient for each series' positive-day part and negative-day part (x+ = max(x,0), x- = min(x,0)). Asymmetry score = sum over factors of |beta+ - beta-|. Keep the 50% of stocks with the highest score.",
+    "Step 2 (clustering): rank the kept stocks by asymmetry score. Sequentially accept a stock only if its daily-return correlation (over the 500 sessions) with every already accepted stock is below 0.6. Stop at 60 accepted stocks or when the list is exhausted. These are the candidates.",
+    "Step 3a (macro analog search): define the macro state at day t as the vector of trailing 21-session cumulative returns of TLT, USO, UUP and the 21-session change in ln(^VIX), each divided by its standard deviation over the window. Compute this state for every day t in the window with at least 21 sessions of forward data and not within the last 42 sessions. Find the 40 days with the smallest Euclidean distance to today's state.",
+    "Step 3b (stock behaviour in analogs): for each candidate, compute the average forward 21-session return starting at each analog day (entry at close of the analog day). Score = that mean divided by the standard deviation of those forward returns across analogs (floor 1e-6).",
+    "Portfolio: long the 20 candidates with the highest score at +1/20 NAV each, short the 20 with the lowest score at -1/20 NAV each (gross 2, dollar neutral). If fewer than 40 candidates exist, use the top and bottom quarter of candidates, equal weighted, gross 2. Macro tickers always have weight 0. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Online Portfolio Selection Using Macroeconomic Pattern Matching",
+    "authors": [
+      "Seyed Mehrzad Asaad Sajadi",
+      "Sasan Barak",
+      "Ali Fereydooni"
+    ],
+    "year": 2026,
+    "journal": "Journal of Economic Dynamics and Control",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.jedc.2026.105480",
+    "url": "https://doi.org/10.1016/j.jedc.2026.105480",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Macro variables are replaced by tradable price proxies (TLT, USO, UUP, ^VIX); the paper likely uses macroeconomic series such as inflation, industrial production or rates.",
+      "Asymmetric beta is implemented as a split positive/negative-part regression; the paper's exact definition is unknown.",
+      "Clustering is a greedy correlation-threshold filter instead of the paper's grouping method.",
+      "The paper's online portfolio weight update is replaced by a monthly long-short equal-weight selection (our choice, to differ from the market).",
+      "The S&P 500 universe is used, which may differ from the paper's stock universe; the 500-session history window limits the analog search."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "TLT, USO, UUP, ^VIX daily closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "pattern matching",
+    "macro regimes",
+    "long-short",
+    "analog forecasting"
+  ]
+}

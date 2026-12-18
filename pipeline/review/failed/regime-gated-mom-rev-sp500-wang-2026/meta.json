@@ -1,0 +1,79 @@
+{
+  "id": "regime-gated-mom-rev-sp500-wang-2026",
+  "name": "Volatility-Regime-Gated Momentum/Reversal Long-Short on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 2 needs SPY's 21-session volatility at each of the previous 500 sessions, which takes 522 rows of history, but the SP500 index universe allows a lookback of at most 502 (member prices start 2016-01-04), and `prices` for SPY is capped at the same lookback. To fix it, change meta.rules to a median over at most the previous 480 sessions (21 + 480 + 1 = 502 rows).",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short book; SPY only as a signal (market volatility regime), weight always 0.",
+  "rebalance": "M",
+  "summary": "A market-volatility gate picks between two stock-selection agents each month, 12-1 momentum in calm regimes and 1-month reversal in turbulent ones, and trades a dollar-neutral quintile long-short book.",
+  "rationale": "Signal effectiveness depends on the market state: momentum tends to work in calm markets and suffers in turbulent rebounds, while short-term reversal is stronger when volatility and liquidity demand are high. Gating between the two agents by regime should beat a static equal mix only if the regime dependence is large enough to outweigh the cost of regime information and of trading. This is a test of that idea on US large caps.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). Decide on the last session of each month; trades execute at the next session's close.",
+    "Regime: compute SPY's 21-session realized volatility (standard deviation of daily returns) on the decision date. Compare it with the median of SPY's 21-session realized volatility, computed at every session over the previous 500 sessions. If the current value is above that median, the regime is 'high-vol'; otherwise it is 'low-vol'.",
+    "Momentum agent (low-vol regime): for each member with a full price history, score = close 21 sessions ago divided by close 252 sessions ago, minus 1 (12-1 momentum, skipping the latest month).",
+    "Reversal agent (high-vol regime): score = minus the stock's return over the last 21 sessions (losers score high).",
+    "Rank stocks by the active agent's score. Go long the top quintile in equal weights, totalling +0.5 of NAV, and short the bottom quintile in equal weights, totalling -0.5 of NAV. Gross exposure is 1 and net exposure is 0. SPY weight is always 0.",
+    "Drop stocks with missing prices over the needed window. Positions not in either quintile are closed. There is no stop loss. The expected time in each regime is roughly half and half."
+  ],
+  "paper": {
+    "title": "Multi-Agent Quantitative Investment Strategies",
+    "authors": [
+      "Yile Wang",
+      "Mingyu Fan"
+    ],
+    "year": 2026,
+    "journal": "Preprints.org",
+    "volume": null,
+    "pages": null,
+    "doi": "10.20944/preprints202611.3057.v1",
+    "url": "https://doi.org/10.20944/preprints202611.3057.v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2014,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 868 Chinese A-shares with its own agents and a three-regime gate; we use S&P 500 stocks, two price-only agents (momentum and reversal) and a two-regime volatility gate.",
+      "The paper's gated portfolio is long-only, measured as active return against equal weighting; we trade a dollar-neutral long-short book.",
+      "The gate is hard switching between agents rather than a soft weighting.",
+      "Regime definition is our choice (SPY 21-day volatility against its 500-session median); the paper says results are sensitive to this definition."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time)",
+      "SPY daily adjusted close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "gating",
+    "regime",
+    "momentum",
+    "reversal",
+    "long-short",
+    "multi-agent"
+  ]
+}
