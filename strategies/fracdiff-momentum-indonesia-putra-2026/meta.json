@@ -1,0 +1,73 @@
+{
+  "id": "fracdiff-momentum-indonesia-putra-2026",
+  "name": "Fractionally Differenced Momentum Timing on Indonesian Equities",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EIDO"
+  ],
+  "instrument_description": "iShares MSCI Indonesia ETF, a proxy for the Jakarta Composite Index.",
+  "rebalance": "W",
+  "summary": "Hold Indonesian equities only while a fractionally differenced, memory-preserving momentum signal forecasts a positive next-quarter return; otherwise stay in cash.",
+  "rationale": "Fractional differencing makes the price series closer to stationary while keeping its long memory, so momentum computed from it may forecast returns better than raw prices. The paper claims high directional accuracy for quarterly returns using such features in retail-dominated Indonesian markets. We test a simplified, rule-based version of that idea, since the paper's ensemble cannot be reproduced.",
+  "rules": [
+    "Each week, on the last session of the week, take the log adjusted close of EIDO for the available history (about 700 sessions at most).",
+    "Compute the fixed-window fractionally differenced series with d=0.4. The weights are w_0=1 and w_k=-w_{k-1}*(d-k+1)/k, truncated once |w_k|<1e-4. Apply them to the log prices.",
+    "Compute three signals, each +1 if positive and -1 otherwise. S1 is the latest fracdiff value minus its 63-session-ago value. S2 is the latest fracdiff value minus its 252-day rolling mean. S3 is the 126-session log return of the price.",
+    "Score = S1 + S2 + S3. If the score is at least 1 (at least two of the three signals positive), the target weight is +1.0 EIDO. Otherwise the weight is 0 and the capital stays in cash.",
+    "Cash earns nothing. No shorts and no leverage. The strategy is expected to be out of the market roughly 30-40% of the time."
+  ],
+  "paper": {
+    "title": "Endogenous Signal Extraction, Fractional Differencing, and Ensemble Machine Learning for Cross-Asset Expected Return Forecasting",
+    "authors": [
+      "Cevin Andreas Niti Putra"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7796963",
+    "url": "https://doi.org/10.2139/ssrn.7796963",
+    "ssrn_id": "7796963",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "EIDO (US-listed MSCI Indonesia ETF) replaces the proprietary IHSG index data.",
+      "The 66 features and the RF/GB ensemble are replaced by a 3-signal vote built on the fractionally differenced series (d=0.4 is an assumed value).",
+      "The paper forecasts 63-day return direction; we trade a long-or-cash position rebalanced weekly.",
+      "Fixed Income and Mid Cap indices are not tested."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EIDO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "fractional differencing",
+    "Indonesia",
+    "momentum",
+    "machine learning proxy"
+  ]
+}
