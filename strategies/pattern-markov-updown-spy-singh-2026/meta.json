@@ -1,0 +1,77 @@
+{
+  "id": "pattern-markov-updown-spy-singh-2026",
+  "name": "Pattern-Conditioned Markov Probability of Upward Movement (SPY, daily)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, traded long, short or flat depending on an empirical probability that the next day is up, given the pattern of the last three daily moves.",
+  "rebalance": "D",
+  "summary": "Estimate from a rolling window the probability that the next day is up given the last three daily up/down moves, and go long, short or flat on SPY depending on how far that probability is from 50%.",
+  "rationale": "The paper found that Markov transition probabilities combined with pattern information ranked among the strongest predictive features in its engineered state. A simple version of this idea estimates conditional up-move probabilities from recent history and trades only when the estimate is clearly skewed. Any edge would come from short-horizon serial dependence in index returns, which is likely weak and may vanish after costs. This is a loose proxy of one feature, not of the reinforcement-learning system.",
+  "rules": [
+    "Each session, compute the sign of each daily close-to-close return (up = 1 if the return is above 0, otherwise 0) over the last 500 sessions of SPY.",
+    "Define the current pattern as the tuple of the last 3 daily signs (8 possible patterns).",
+    "Look at all earlier days within the window whose preceding 3 signs match the current pattern, and for each take the sign of the following day's return. Only use days whose following day is already known, so there is no look-ahead.",
+    "Let n be the number of such matches and k the number that were followed by an up day. Estimate P_up = (k + 1) / (n + 2) (Laplace smoothing).",
+    "If n < 30, hold flat (weight 0).",
+    "Otherwise, if P_up > 0.55, target weight +1.0 in SPY. If P_up < 0.45, target weight -1.0. If P_up is between 0.45 and 0.55, target weight 0.",
+    "Rebalance daily. Trades execute at the next session's close. The rest of the capital is in cash, which earns nothing.",
+    "Expected to be flat or short a substantial part of the time, because the 0.45-0.55 dead zone and the minimum-count filter both leave the position at 0 or negative."
+  ],
+  "paper": {
+    "title": "State-Reward Alignment and Rich State Representations in Financial Reinforcement Learning",
+    "authors": [
+      "Yash Singh"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7707598",
+    "url": "https://doi.org/10.2139/ssrn.7707598",
+    "ssrn_id": "7707598",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper trains reinforcement-learning agents on minute-level data with 89 features. We test only a simplified proxy of one feature type, a pattern-conditioned Markov probability of an upward move, as a rule-based daily strategy.",
+      "Patterns come from the signs of the last 3 daily closes, not from candlestick or chart-pattern recognition on OHLC data.",
+      "Window (500 sessions), pattern length (3), thresholds (0.55/0.45) and minimum count (30) are our assumptions.",
+      "The paper itself reports negative net profitability after costs for most configurations, so a poor result is expected.",
+      "SPY is our choice of market; the paper's instrument is not known from the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "markov",
+    "pattern",
+    "probability of upward movement",
+    "reinforcement learning proxy"
+  ]
+}
