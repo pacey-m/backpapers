@@ -1,0 +1,87 @@
+{
+  "id": "fx-value-longterm-reversal-menkhoff-2016",
+  "name": "Currency Value via Long-Horizon Spot Reversal (G10 proxy)",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, traded as long-short rank-weighted pairs.",
+  "rebalance": "M",
+  "summary": "Each month, go long the G10 currencies that depreciated most against the dollar over a roughly 2.7-year window and short those that appreciated most, using rank weights.",
+  "rationale": "Currencies that have become cheap in real terms tend to earn higher excess returns than currencies that have become expensive, which is the currency value premium. Real exchange rates cannot be built from free daily data, but most of the five-year real-rate change comes from the nominal spot move. Betting on reversal of the long-run spot move therefore captures a large share of the value signal.",
+  "rules": [
+    "Universe: the nine USD pairs EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK. Each pair is one 'foreign currency' j against USD.",
+    "At each month-end (last session of the month), compute for each currency the log change of its USD value over the past 690 weekday sessions. For BASE_USD pairs (EUR, GBP, AUD, NZD) this is ln(P_t/P_{t-690}). For USD_BASE pairs (JPY, CHF, CAD, NOK, SEK) it is the negative of that, -ln(P_t/P_{t-690}).",
+    "The value signal for currency j is the negative of that change: currencies that depreciated most against USD get the highest value score.",
+    "Rank the nine signals (1 = lowest, 9 = highest). Raw weight w_j = rank_j minus the mean rank. Scale all weights so the sum of absolute weights equals 1.0.",
+    "Map weights to pairs: for BASE_USD pairs the pair weight is w_j. For USD_BASE pairs the pair weight is -w_j, because long the foreign currency means short the pair.",
+    "Hold until the next month-end, then recompute. The strategy is always fully invested long-short and dollar-neutral in the cross-section. Positions need no cash, and carry accrues through the engine's rollover."
+  ],
+  "paper": {
+    "title": "Currency Value",
+    "authors": [
+      "Lukas Menkhoff",
+      "Lucio Sarno",
+      "Maik Schmeling",
+      "Andreas Schrimpf"
+    ],
+    "year": 2017,
+    "journal": "Review of Financial Studies",
+    "volume": "30(2)",
+    "pages": "416-441",
+    "doi": "10.1093/rfs/hhw067",
+    "url": "https://doi.org/10.1093/rfs/hhw067",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013",
+    "sample_start": 1976,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's signal is the five-year change in the CPI-based real exchange rate, optionally purged of productivity, export quality, net foreign assets and output gaps. None of that data is available, so only the nominal spot-change component (the paper's -Δ5y s portfolio) is used.",
+      "The engine sees at most about 700 sessions, so the lookback is 690 weekdays (about 2.65 years) instead of 5 years.",
+      "Universe is nine G10 pairs against USD instead of 22 currencies including emerging markets.",
+      "Monthly rebalancing instead of quarterly.",
+      "Rank weights only, scaled to gross exposure 1.",
+      "The paper's excess returns are forward-rate based; here carry comes from the engine's rollover, less the broker's 1% haircut."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest rates (engine-provided)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "currency value",
+    "FX",
+    "long-term reversal",
+    "cross-sectional",
+    "PPP"
+  ]
+}
