@@ -1,0 +1,82 @@
+{
+  "id": "ma-band-futures-masry-2017",
+  "name": "1%-Band Price vs 50-Day MA Long/Short on Multi-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F"
+  ],
+  "instrument_description": "Six liquid CME futures: E-mini S&P 500, E-mini Nasdaq-100, 10-year T-note, gold, WTI crude oil and the euro.",
+  "rebalance": "D",
+  "summary": "Go long each future when its price is more than 1% above its 50-day moving average and short when it is more than 1% below; otherwise keep the existing position.",
+  "rationale": "Simple moving-average rules capture trends that persist because investors under-react to and herd after news. A percentage band around the average filters out small crossings that often reverse (whipsaws) and cuts turnover. The paper found such rules profitable in an inefficient emerging stock market. Applying the same rule to futures across several asset classes tests whether the trend effect holds in other markets and gives returns that differ from a single stock market.",
+  "rules": [
+    "Universe: ES=F, NQ=F, ZN=F, GC=F, CL=F, 6E=F (front contracts, back-adjusted daily closes). Decide daily at each session close.",
+    "For each future compute P, the latest close, and MA50, the simple average of the last 50 daily closes including today. Skip a future until it has 50 closes.",
+    "Buy signal: P*(1-0.01) > MA50, i.e. P is more than 1% above MA50 approximately. Sell signal: P*(1+0.01) < MA50. These two conditions are the paper's rule with the 1-day average equal to the price.",
+    "State per future: +1 (long), -1 (short) or 0 (flat). On a buy signal set the state to +1, on a sell signal set it to -1. If neither signal is active (price inside the band), keep the previous state (return no change). The state starts at 0 and stays 0 until the first signal.",
+    "Weights: each future's target weight is state/6 (equal weights, gross exposure at most 1.0). Futures with state 0 get weight 0 and the remaining capital stays unallocated.",
+    "Expected to be flat only until the first band breach, then always in a long or short position, since inside-band days keep the previous position."
+  ],
+  "paper": {
+    "title": "The Impact of Technical Analysis on Stock Returns in an Emerging Capital Markets (ECM’s) Country: Theoretical and Empirical Study",
+    "authors": [
+      "Mohamed Masry"
+    ],
+    "year": 2017,
+    "journal": "International Journal of Economics and Finance",
+    "volume": "9(3)",
+    "pages": "91-107",
+    "doi": "10.5539/ijef.v9n3p91",
+    "url": "https://doi.org/10.5539/ijef.v9n3p91",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-02",
+    "sample_start": 2008,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests 46 Egyptian EGX70 stocks (long or out of the market, with no shorting); we apply the rule to six CME futures across asset classes, long and short, as a different market.",
+      "The market and sample differ completely from the paper's 2008-2015 Egyptian data.",
+      "The paper's rule uses the 1-day average, which is the closing price. A buy needs the price to exceed MA50 by the 1% band and a sell needs it to fall below by 1%; we hold the position inside the band.",
+      "Selling is implemented as going short, whereas the paper's rule alternates between holding the stock and being out.",
+      "Prices are back-adjusted futures series, so the band is a ratio test on adjusted prices; CL's 2020 negative-price episode may distort the ratio.",
+      "Equal weights of 1/6 per future and the choice of the six markets are our assumptions.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for ES, NQ, ZN, GC, CL and 6E futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "moving average",
+    "band filter",
+    "trend following",
+    "futures",
+    "long-short"
+  ]
+}
