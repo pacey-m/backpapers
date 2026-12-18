@@ -41,7 +41,9 @@ CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minut
 # scheduled `cycle` on the owner's computer has no limit: it takes every new paper. Volume
 # matters (few strategies survive out of sample), and a run stops cleanly when the subscription's
 # usage limit is hit: the paper in progress stays queued for the next run.
-DAILY_LIMIT = 10
+# It is also the cycle's batch size: results/ is rebuilt and pushed after each batch, and that
+# rebuild took most of a 10-paper batch's time, so batches are 30 (owner, 2026-12-17).
+DAILY_LIMIT = 30
 # New papers only: by default `process` and `cycle` take only NEW papers: those published at most
 # NEW_PAPERS_DAYS days before discovery first found them (plus papers queued by hand with
 # `python -m pipeline add`). "New" is fixed when a paper is found, so a new paper stays new until it

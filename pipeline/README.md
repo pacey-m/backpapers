@@ -36,7 +36,7 @@ The repo is public, so GitHub Actions minutes are unlimited and the scheduled pi
 Each cycle (`pipeline/cycle.py`):
 1. `git pull` (on a computer it first tidies up after an interrupted run);
 2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
-3. processes every new paper (see point 5 below) in batches of 10, committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
+3. processes every new paper (see point 5 below) in batches of 30 (`settings.DAILY_LIMIT`), committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
 4. then up to `--backlog N` older papers, still taking newly found papers first.
 
 - **Backlog per run:** repository variable `BACKLOG_PER_RUN` (Settings → Secrets and variables → Actions → Variables), default 100, which means as many as fit. `0` = new papers only.
