@@ -1,0 +1,81 @@
+{
+  "id": "supertrend-flip-crypto-mowrey-2026",
+  "name": "Supertrend Flip Long/Short on Major Crypto Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD",
+    "BCH-USD"
+  ],
+  "instrument_description": "Five large, long-listed USD crypto pairs traded in equal weight, each long or short according to its own Supertrend state.",
+  "rebalance": "D",
+  "summary": "Go long or short each coin according to the direction of its daily Supertrend, flipping on each band break.",
+  "rationale": "Trend-following chart indicators such as Supertrend aim to capture persistent crypto moves by flipping position when price breaks an ATR-based band. The source paper finds no such signal survives a 1.6% round-trip cost with confidence, so this entry tests whether a simple daily version has any out-of-sample edge under much lower crypto trading costs.\n\nMost apparent skill in the paper came from exposure to a falling market, so a symmetric long/short implementation is a fair test of the rule itself.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, LTC-USD, XRP-USD, BCH-USD. Decide daily at the UTC close, using daily closes only.",
+    "For each coin compute a close-based true range: TR_t = |close_t - close_{t-1}|. ATR is the 10-day Wilder-smoothed average of TR (seeded with the simple mean of the first 10 TR values).",
+    "Basic bands: upper = close_t + 3*ATR_t and lower = close_t - 3*ATR_t. Because only closes are available, the midpoint is the close itself (not (high+low)/2).",
+    "Final bands (standard Supertrend recursion): final_upper_t = basic_upper_t if basic_upper_t < final_upper_{t-1} or close_{t-1} > final_upper_{t-1}, else final_upper_{t-1}. final_lower_t = basic_lower_t if basic_lower_t > final_lower_{t-1} or close_{t-1} < final_lower_{t-1}, else final_lower_{t-1}.",
+    "Trend state: the state flips to long when close_t > final_upper_{t-1}, and flips to short when close_t < final_lower_{t-1}. Otherwise it keeps the prior state. Initialise from the first valid bar as long if close is above the 10-day mean, otherwise short.",
+    "Target weight per coin is +1/5 if the state is long and -1/5 if short, so gross exposure is 1.0 and net exposure varies. The position is held until the opposite flip (never flat).",
+    "Run the recursion over the whole available history (up to about 700 days) so that the state is warmed up before 2018.",
+    "Expected to be in the market 100% of the time, with roughly half of the exposure short on average."
+  ],
+  "paper": {
+    "title": "Signals as a Swarm: Walk-Forward Validation of an Open Chart's Signals with Capability-Weighted Convergence",
+    "authors": [
+      "Adrian Mowrey"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25247764",
+    "url": "https://doi.org/10.5281/zenodo.25247764",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 1-hour, 4-hour and daily Kraken candles with high/low data; we use daily closes only, so the ATR is close-to-close and the midpoint is the close.",
+      "Supertrend parameters (ATR 10, multiplier 3) are the standard defaults, not taken from the paper.",
+      "The paper evaluates 18 Kraken USD pairs and counts hit rate 20 bars after each call; we hold until the opposite flip and trade five Yahoo coins in equal weight.",
+      "The paper charges a 1.6% round-trip taker cost; the engine's crypto costs (25 bps per unit traded) apply instead.",
+      "Only coins that exist today are used, which introduces survivorship bias."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XRP-USD, BCH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "supertrend",
+    "crypto",
+    "trend following",
+    "technical analysis"
+  ]
+}

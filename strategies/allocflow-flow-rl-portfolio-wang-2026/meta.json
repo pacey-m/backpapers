@@ -1,0 +1,76 @@
+{
+  "id": "allocflow-flow-rl-portfolio-wang-2026",
+  "name": "AllocFlow: Flow-Matching Portfolio Policy with Imitation and Group-Relative RL",
+  "status": "not_replicable",
+  "status_reason": "The strategy is a trained 1B-parameter neural policy on a frozen foundation-model encoder, refined by reinforcement learning on hourly OHLCV and volume of the top-20 rotating crypto perpetuals. It needs a trained model, volume and an hourly multi-asset universe, none of which the engine provides.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [],
+  "instrument_description": "Top-20 Binance USD-margined crypto perpetual futures by trailing 60-day traded amount, reconstituted weekly, traded on hourly bars.",
+  "rebalance": "I",
+  "summary": "A neural policy turns raw hourly histories of 20 crypto perpetuals into dollar-neutral long-short target weights each hour, trained by imitating an alpha-based teacher and then refined with group-relative reinforcement learning.",
+  "rationale": "Separate forecasting and portfolio construction steps can be misaligned with the final trading objective. Generating all positions jointly from learned market representations, and optimising portfolio-level reward directly, is meant to capture cross-asset relative opportunities while accounting for costs. Imitating a teacher gives reinforcement learning a sensible starting region that pure exploration would not find.",
+  "rules": [
+    "Every Sunday, select the 20 perpetual futures with the highest cumulative traded amount over the preceding 60 days.",
+    "Every hour, feed each asset's recent normalised OHLCV history into a frozen Kronos encoder and pool the last 8 steps of its coarse and fine hidden states into one token pair per asset.",
+    "A 32-layer cross-asset flow Transformer takes these tokens and generates a joint latent vector through 4 Euler steps from seeded Gaussian noise. Subtract the cross-sectional mean and divide by 10 to get dollar-neutral signed target weights, with no hard gross cap.",
+    "Stage 1 trains the head by conditional flow matching plus auxiliary losses to imitate a teacher book built from mined formulaic alphas. The teacher smooths signals over 24 hours, scales by volatility, clips each name to plus or minus 2 units and caps gross at 10 units on a notional of 10.",
+    "Stage 2 samples 8 candidate books per context, rescales each to 0.85 gross, and scores it by the annualised Sharpe of its next 24 hourly returns. Flow-GRPO then updates the head, anchored to the frozen imitation policy.",
+    "Targets are applied one bar later, with a fee of 5 bps per unit of absolute weight change."
+  ],
+  "paper": {
+    "title": "AllocFlow: End-to-End Portfolio Trading Action Generation from Raw Market Data",
+    "authors": [
+      "Annan Wang",
+      "Yuchen Xie",
+      "Yu Cen",
+      "Leon Liangyu Chen",
+      "Qianyu Julie Zhu",
+      "Xin Li",
+      "Tianyi Wei",
+      "Weisi Lin"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.19937",
+    "ssrn_id": null,
+    "arxiv_id": "2611.19937",
+    "first_public": "2026-11",
+    "sample_start": 2020,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Hourly OHLCV and volume for the top-20 Binance perpetual futures",
+      "Pretrained Kronos-base weights and a trained 1B-parameter flow head",
+      "Training pipeline for imitation and Flow-GRPO"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "reinforcement learning",
+    "flow matching",
+    "crypto perpetuals",
+    "long-short",
+    "imitation learning"
+  ]
+}

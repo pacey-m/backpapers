@@ -1,0 +1,80 @@
+{
+  "id": "vix-forecast-har-timing-dudek-2026",
+  "name": "VIX Forecast (HAR) Timing of the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "SPY is the only traded asset; the VIX index is used only as a signal (weight always 0).",
+  "rebalance": "D",
+  "summary": "Forecast tomorrow's VIX with a rolling heterogeneous-autoregressive regression and hold SPY only when the forecast says volatility will not rise.",
+  "rationale": "Volatility is very persistent and mean-reverting, so a good VIX forecast tells you whether risk is about to rise. Equity returns tend to be weaker and more volatile when implied volatility is rising, so holding stocks only when the VIX is forecast not to rise can improve the risk-adjusted return and shrink drawdowns compared with buy-and-hold.",
+  "rules": [
+    "Decision daily at the close, using the VIX close and the SPY close of that session.",
+    "Let x_t = ln(VIX_t). Build the features x_t, the mean of x over the last 5 sessions, and the mean of x over the last 22 sessions.",
+    "Every day, fit an OLS regression on the most recent 500 sessions of available history (about 478 usable observations): x_{s+1} = a + b1*x_s + b2*mean5_s + b3*mean22_s. Use only pairs fully known by the decision date.",
+    "Forecast x_{t+1} with the latest features and compute the predicted log change d = forecast - x_t.",
+    "If d < 0 (the VIX is forecast to fall or stay flat), the target weight in SPY is 1.0; otherwise the target weight is 0 (cash, earning nothing).",
+    "The weight on ^VIX is always 0. Expected to be out of the market roughly 35-50% of the time.",
+    "If fewer than 300 observations are available, hold SPY at 1.0."
+  ],
+  "paper": {
+    "title": "Forecasting the VIX index: a comprehensive benchmark of statistical and machine learning paradigms with feature attribution diagnostics",
+    "authors": [
+      "Grzegorz Dudek",
+      "Radosław Pietrzyk",
+      "Paweł Pełka",
+      "Mateusz Kasprzyk",
+      "Piotr Fiszeder"
+    ],
+    "year": 2026,
+    "journal": "Information Sciences",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.ins.2026.124540",
+    "url": "https://doi.org/10.1016/j.ins.2026.124540",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": 2020,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's trading rule, traded asset and execution fees are not specified in the abstract; we assume SPY versus cash.",
+      "The paper uses 18 models and 118 predictors; we use only a HAR regression on the VIX.",
+      "Forecast-to-position mapping (long if the VIX is forecast to fall) is our choice.",
+      "Cash earns nothing."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "VIX forecasting",
+    "HAR",
+    "volatility timing",
+    "SPY"
+  ]
+}
