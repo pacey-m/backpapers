@@ -1,0 +1,86 @@
+{
+  "id": "gradual-aim-trend-etf-li-2026",
+  "name": "Gradual Trading Toward a Trend Aim Portfolio (multi-asset ETFs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "TLT",
+    "IEF",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC",
+    "VNQ"
+  ],
+  "instrument_description": "Ten liquid ETFs covering US, developed and emerging equities, Treasuries, credit, gold, commodities and real estate.",
+  "rebalance": "M",
+  "summary": "Each month, compute a long-short volatility-scaled trend aim portfolio across ten ETFs and move only part of the way from current weights toward it.",
+  "rationale": "With quadratic transaction costs, the optimal policy trades gradually toward an aim portfolio instead of jumping to it. The speed of adjustment balances rebalancing cost against how persistent the return signal is. Trend in returns gives a persistent signal, so partial adjustment toward a trend-based aim should capture it while limiting turnover.\n\nThis is a loose proxy: the paper's multifactor, stochastic-rate optimal solution is replaced by a simple trend aim and a fixed trading speed.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted closes.",
+    "For each ETF compute r = total return over the last 252 sessions, skipping nothing. Compute vol = standard deviation of daily returns over the last 60 sessions times sqrt(252).",
+    "Aim weight for ETF i: sign(r_i) * 0.10 / vol_i / 10 * 10 / sqrt(10), that is sign(r_i) * 0.10/(vol_i*sqrt(10)), with each absolute value capped at 0.30.",
+    "If the sum of absolute aim weights exceeds 1.5, scale all aim weights down proportionally so the gross is 1.5.",
+    "Target weights = current weights + 0.35 * (aim - current weights), a fixed trading speed of 35% of the gap per month. Current weights are the weights the strategy held after the previous decision; on the first decision they are 0.",
+    "Remaining capital stays in cash (no interest). Long and short positions are allowed. The expected time out of the market is small, and shorts are held whenever an ETF's 12-month return is negative."
+  ],
+  "paper": {
+    "title": "Optimal Investment with Quadratic Transaction Costs in a Multifactor and Stochastic Interest Rate Environment",
+    "authors": [
+      "Lingfei Li",
+      "Qianyu Liu",
+      "Chen Yang"
+    ],
+    "year": 2026,
+    "journal": "SIAM Journal on Financial Mathematics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1137/26m1889473",
+    "url": "https://doi.org/10.1137/26m1889473",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's optimal mean-quadratic-variation solution (PDEs, factors, stochastic rates, deep learning) is replaced by a time-series trend aim portfolio.",
+      "Trading speed is a fixed 35% per month instead of a state-dependent speed derived from costs and liquidity.",
+      "No interest-rate hedging demand is modelled.",
+      "Asset universe and lookbacks (252 and 60 sessions) are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the ten ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "trading speed",
+    "aim portfolio",
+    "transaction costs",
+    "time-series momentum",
+    "partial adjustment"
+  ]
+}
