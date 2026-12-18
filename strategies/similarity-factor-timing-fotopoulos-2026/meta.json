@@ -1,0 +1,85 @@
+{
+  "id": "similarity-factor-timing-fotopoulos-2026",
+  "name": "Factor Timing by Economic-State Similarity with Significance Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "MTUM",
+    "QUAL",
+    "USMV",
+    "VLUE",
+    "IWM",
+    "HYG",
+    "LQD",
+    "^VIX",
+    "^TNX"
+  ],
+  "instrument_description": "Five factor ETFs (momentum, quality, low volatility, value, size via IWM) traded as spreads against SPY. HYG, LQD, ^VIX and ^TNX serve only as economic state variables; the two indices are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, find past dates whose economic state resembles today's, predict each factor spread's next-month return from those dates, and go long, short or flat on it depending on a significance test.",
+  "rationale": "Factor returns vary with the economic environment, so periods that look like the present may indicate how factors will behave next. Averaging factor returns over the most similar historical states gives a conditional forecast. A statistical test filters out weak forecasts, so the portfolio holds a factor only when the evidence is significant. Because the positions are spreads against the market, the returns should differ from simply holding equities.",
+  "rules": [
+    "Factor spreads: for each factor ETF F in {MTUM, QUAL, USMV, VLUE, IWM}, the spread is the daily return of F minus the daily return of SPY.",
+    "State vector on each day t (all computed from closes): (a) the ^VIX level; (b) the 63-session change in ^TNX; (c) the 63-session log change of the HYG/LQD price ratio; (d) the 63-session SPY return. Standardise each variable using its mean and standard deviation over the available window.",
+    "At each month-end decision date T, take the available history of at most 700 sessions. The candidate dates are all dates s such that s+21 sessions is at or before T (no overlap with the future). For each, the target is the cumulative spread return over the next 21 sessions.",
+    "Compute the Euclidean distance between the state at T and the state at each candidate date. For each factor, select the most similar 20% of candidate dates (fixed percentile, as the paper's statistical percentile selection cannot be reproduced). The predicted return is the mean forward 21-session spread return over these dates.",
+    "Significance test: compute a t-statistic of that mean, using an effective sample of the selected dates divided by 21 to account for overlapping windows. If |t| < 1.5 the position is zero; otherwise the sign of the mean sets long (+1) or short (-1) of the spread.",
+    "Weights: for each factor with sign s, add +0.2*s to the factor ETF and -0.2*s to SPY. Sum the SPY weights across factors. Maximum gross is 2.0. Unused capital stays in cash. Weights on ^VIX and ^TNX are always 0.",
+    "Hold until the next month-end. Rebalance monthly. Expect each factor to be flat a substantial part of the time."
+  ],
+  "paper": {
+    "title": "Factor Timing Portfolio Construction Based On Economic Similarity",
+    "authors": [
+      "ANGELOS FOTOPOULOS"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7798779",
+    "url": "https://doi.org/10.2139/ssrn.7798779",
+    "ssrn_id": "7798779",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Factors are ETF-minus-SPY spreads instead of the paper's long-short factor portfolios.",
+      "Economic state variables are price-based proxies (VIX, 10-year yield change, HYG/LQD ratio, SPY momentum) instead of macro series.",
+      "The history window is limited to about 700 sessions, far shorter than the paper's.",
+      "Fixed 20% similarity percentile and |t|>=1.5 threshold instead of the paper's hypothesis-test-based percentile selection.",
+      "Mean-variance optimisation is not implemented; equal weights are used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, MTUM, QUAL, USMV, VLUE, IWM, HYG, LQD, ^VIX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "factor timing",
+    "similarity",
+    "factor ETFs",
+    "long-short"
+  ]
+}
