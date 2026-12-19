@@ -1,0 +1,77 @@
+{
+  "id": "sp500-value-mom-blend-ls-asness-2013",
+  "name": "S&P 500 Value-Momentum Rank Blend Long-Short (Long-Term Reversal as Value)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 3 requires at least 600 sessions of price history per stock (up to 650), but SP500 prices start on 2016-01-04 and the engine caps `lookback` at 502 rows; no stock could ever meet the requirement, so meta.rules must be revised (e.g. a reversal window from about 500 sessions ago to 126 sessions ago, requiring that history) before it can be coded.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long top decile and short bottom decile of a combined momentum and long-term-reversal score, dollar-neutral.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks that score best on an equal blend of 12-1 momentum and long-term reversal (a price-based value proxy) and short the worst, dollar-neutral.",
+  "rationale": "Value and momentum premia are negatively correlated, so combining them gives a steadier long-short return than either alone. Without book values, the past 5-year loser is used as a price-based value proxy, since cheap stocks tend to be those that have fallen for years.\n\nThe pairing diversifies across sources of return: momentum reflects under-reaction to news, while long-term reversal reflects overreaction and mean reversion toward fundamentals.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date, using adjusted daily closes. Drop stocks lacking the history needed.",
+    "Momentum signal: the return from 252 sessions ago to 21 sessions ago (12-1 months, skipping the latest month). Higher is better.",
+    "Value proxy (long-term reversal): the return from about 650 sessions ago to 126 sessions ago, i.e. the past roughly 2.5 years excluding the latest 6 months. Lower is better, so use its negative as the score. Because the history window is about 700 sessions, use whatever lookback of up to 650 sessions is available, requiring at least 600 sessions of data.",
+    "At each month-end, cross-sectionally rank the stocks on each signal (percentile ranks 0 to 1), then average the two ranks with equal 50/50 weights to get the composite score.",
+    "Go long the top decile by composite score, equal-weighted, with total long weight 1.0. Go short the bottom decile, equal-weighted, with total short weight -1.0. Gross exposure is 2, net is 0.",
+    "Rebalance monthly at the last session of the month; the trade executes at the next close. Stocks that leave the index are dropped at the next rebalance."
+  ],
+  "paper": {
+    "title": "Value and Momentum Everywhere",
+    "authors": [
+      "Clifford S. Asness",
+      "Tobias J. Moskowitz",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Finance",
+    "volume": "68(3)",
+    "pages": "929-985",
+    "doi": "10.1111/jofi.12021",
+    "url": "https://doi.org/10.1111/jofi.12021",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract and the task description only; the details listed here are our assumptions.",
+      "Value is proxied by long-term price reversal instead of book-to-market, since no accounting data is available.",
+      "Universe is the S&P 500, not all US stocks, so the large-cap bias differs from the paper.",
+      "Decile cutoffs, equal weights within legs, and the 650-session window (limited by the roughly 700-session history) are our choices.",
+      "The paper's version scales each leg differently and covers eight markets; this entry covers US stocks only."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "value",
+    "momentum",
+    "long-short",
+    "S&P 500",
+    "long-term reversal"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "liquidity-stress-carry-abankwa-2021",
+  "name": "G10 Carry Trade with a Liquidity-Stress Filter",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar, used to build a long-high-yield, short-low-yield carry portfolio.",
+  "rebalance": "M",
+  "summary": "Go long the three highest-yielding G10 currencies and short the three lowest-yielding ones against the dollar, and stand aside when an FX liquidity-stress proxy (the carry basket's own realized volatility) is unusually high.",
+  "rationale": "Carry trade returns compensate investors for bearing liquidity and market risk. High-yield currencies lose value when FX liquidity dries up, while safe-haven currencies such as the yen and Swiss franc gain. Stepping aside when stress is elevated aims to keep the carry premium and avoid the crash episodes.",
+  "rules": [
+    "Universe: the nine USD pairs listed in instruments. For each pair, read the annual interest-rate difference earned by being long the pair on the decision date (the carry score).",
+    "At each month-end, rank the nine pairs by carry score. Go long the 3 pairs with the highest score and short the 3 pairs with the lowest score. Each leg has weight magnitude 1/6, so gross exposure is 1.0 and the book is dollar-neutral in count. The middle 3 pairs get weight 0.",
+    "Stress proxy: build the daily return series of the carry portfolio, using the current month's long and short selections applied to the past 260 weekdays of pair returns. Compute its 20-weekday realized volatility and compare it with the distribution of the same 20-day volatility over the previous 520 weekdays (or all available history if shorter).",
+    "If the current 20-day volatility is above the 80th percentile of that distribution, set all weights to 0 (flat) until the next month-end. Otherwise hold the carry weights.",
+    "The strategy is expected to be flat roughly 20% of the time. Positions are held unchanged between month-ends."
+  ],
+  "paper": {
+    "title": "Measuring liquidity risk effects on carry trades across currencies and regimes",
+    "authors": [
+      "Samuel Abankwa",
+      "Lloyd P. Blenman"
+    ],
+    "year": 2021,
+    "journal": "Journal of Multinational Financial Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.mulfin.2021.100683",
+    "url": "https://doi.org/10.1016/j.mulfin.2021.100683",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's low-frequency market-wide FX liquidity measure and its mimicking factor are not available; the carry basket's own realized volatility is used as a stress proxy.",
+      "The paper studies carry portfolios and their liquidity exposure; the trading filter, the 3-long/3-short sort, monthly rebalancing and the 80th-percentile threshold are our choices.",
+      "G10 currencies only, with USD as the base currency, so there are 9 pairs and no emerging-market currencies."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest-rate differences from the engine"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "carry",
+    "FX",
+    "liquidity risk",
+    "G10",
+    "volatility filter"
+  ]
+}

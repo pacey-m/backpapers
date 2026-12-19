@@ -1,0 +1,78 @@
+{
+  "id": "hurst-pairs-sp500-bui-2021",
+  "name": "Hurst Exponent Pair Trading on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded as dollar-neutral long-short pairs.",
+  "rebalance": "D",
+  "summary": "Each month, pick the highly correlated stock pairs whose log-price spread has the lowest Hurst exponent (most mean-reverting), then trade spread z-score deviations market-neutrally.",
+  "rationale": "If the spread between two related stocks is mean-reverting (Hurst exponent below 0.5), temporary divergences should close. Ranking pairs by the Hurst exponent of the spread tries to find the pairs whose divergences revert most reliably. The paper found the Hurst selection did not beat its benchmark, so this is a test of a likely weak effect.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. Run daily (D). Pairs are re-formed on the first session of each calendar month; positions in pairs dropped from the list are closed.",
+    "Formation window: the last 252 sessions of adjusted closes. Use only stocks with complete data over the window.",
+    "Candidate pairs: compute the correlation of daily returns over the window for all stock pairs. Keep the 300 most correlated pairs.",
+    "For each candidate pair, regress log price of A on log price of B over the window (OLS with intercept) to get the hedge ratio beta. The spread is logA - beta*logB.",
+    "Hurst exponent: estimate the generalised Hurst exponent H(q=1) of the spread. Use tau from 1 to 19 and the mean absolute increment K(tau)=mean|S(t+tau)-S(t)|. H is the slope of log K(tau) against log tau. Select the 10 pairs with the lowest H, requiring H < 0.5 and no stock used twice. Skip any pair whose H is not below 0.5.",
+    "Signal: for each selected pair, the z-score is the spread's current value minus its formation-window mean, divided by its formation-window standard deviation. Beta and the mean and standard deviation stay fixed until the next monthly formation.",
+    "Entry: if z > 2, short the spread (short A, long beta*B). If z < -2, long the spread (long A, short beta*B). Exit when |z| < 0.5, when the pair is dropped at the monthly re-formation, or when the pair has been held for 60 sessions.",
+    "Sizing: each pair gets 10% of NAV gross when open. The A leg is ±5% and the B leg is the opposite sign with |weight| = 5% * beta / (1+beta), normalised so that the two legs' gross sum is 10% of NAV. Beta is floored at 0.2 and capped at 5. Gross exposure is at most 100%, and cash is idle otherwise.",
+    "Return 'no change' to the engine on days with no entry or exit signal."
+  ],
+  "paper": {
+    "title": "Applying Hurst Exponent in pair trading strategies on Nasdaq 100 index",
+    "authors": [
+      "Quynh Bui",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2021,
+    "journal": "Physica A: Statistical Mechanics and its Applications",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.physa.2021.126784",
+    "url": "https://doi.org/10.1016/j.physa.2021.126784",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-12",
+    "sample_start": 2000,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 point-in-time members instead of Nasdaq 100 stocks.",
+      "Formation window, number of pairs, z-score thresholds, holding limit and the use of generalised Hurst exponent q=1 are standard choices, not the paper's.",
+      "Candidate pairs are pre-filtered to the 300 most correlated, to keep the computation tractable.",
+      "No comparison against the correlation or cointegration selection methods."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "pairs trading",
+    "Hurst exponent",
+    "statistical arbitrage",
+    "mean reversion"
+  ]
+}
