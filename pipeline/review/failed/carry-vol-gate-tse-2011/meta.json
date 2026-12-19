@@ -1,0 +1,81 @@
+{
+  "id": "carry-vol-gate-tse-2011",
+  "name": "G10 Currency Carry with a High-Volatility Gate",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "NZD_USD",
+    "GBP_USD",
+    "EUR_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar. They form a long-short carry basket that is closed when the basket's own volatility is high.",
+  "rebalance": "W",
+  "summary": "Go long the three highest-yielding G10 currencies and short the three lowest-yielding ones, but stay flat when the carry basket's recent realised volatility is in the top quartile of its own history.",
+  "rationale": "Carry trades behave like leveraged risk assets. The paper finds that they co-move strongly with US stocks, that the co-movement is stronger in high-volatility periods, and that volatility transmits from stocks to carry returns, with negative shocks raising it more. Carry returns therefore tend to crash when volatility spikes.\n\nStaying out of the carry trade when volatility is elevated is a simple way to use that finding. Stock volatility (VIX) cannot be mixed into a forex universe, so the basket's own realised volatility stands in for the stock-market stress signal.",
+  "rules": [
+    "Universe: AUD_USD, NZD_USD, GBP_USD, EUR_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK. Decide on the last weekday session of each week.",
+    "For each pair, read the annual interest-rate difference (base minus quote). Define each non-USD currency's carry versus USD as that difference when it is the base, and minus that difference when it is the quote (USD_xxx pairs).",
+    "Rank the nine currencies by carry. The target portfolio is long the top 3 currencies and short the bottom 3. To go long a currency in a USD_xxx pair, take a short position in the pair, and vice versa. Each of the six positions has weight 1/6 in absolute value (gross exposure 1).",
+    "Gate: compute the daily returns of the hypothetical basket (the same long-short weights, held with the latest weights) over the past 700 sessions. Compute its 20-weekday realised volatility. If the current 20-day volatility exceeds the 75th percentile of the rolling 20-day volatility over the available history (at least 250 sessions), hold all weights at 0 (flat). Otherwise hold the carry weights.",
+    "Expect the strategy to be flat roughly 25% of the time. No cash interest is assumed."
+  ],
+  "paper": {
+    "title": "The relationship between currency carry trades and U.S. stocks",
+    "authors": [
+      "Yiuman Tse",
+      "Lin Zhao"
+    ],
+    "year": 2011,
+    "journal": "Journal of Futures Markets",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/fut.20516",
+    "url": "https://doi.org/10.1002/fut.20516",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-03",
+    "sample_start": 1995,
+    "sample_end": 2010,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only. The paper is an empirical study of carry-trade and stock co-movement, not a trading rule, so the strategy is our own derivation.",
+      "The gate uses the carry basket's own realised volatility, because VIX or stock indices cannot be mixed into a forex universe.",
+      "Weekly rebalancing, top and bottom 3 of 9 currencies, a 20-day volatility window and a 75th percentile threshold are our assumptions.",
+      "The paper's carry trade is a daily-return index; we construct our own G10 carry basket."
+    ],
+    "data_needed": [
+      "G10 daily FX rates and interest-rate differences"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "carry",
+    "forex",
+    "volatility gate",
+    "risk-on"
+  ]
+}

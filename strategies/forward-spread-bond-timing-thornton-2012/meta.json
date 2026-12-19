@@ -1,0 +1,79 @@
+{
+  "id": "forward-spread-bond-timing-thornton-2012",
+  "name": "Forward-Rate Spread Timing of Treasury Bonds",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "^IRX",
+    "^FVX",
+    "^TNX"
+  ],
+  "instrument_description": "IEF (7-10 year Treasury ETF) is the only traded instrument. The 13-week, 5-year and 10-year Treasury yield indices (^IRX, ^FVX, ^TNX) are used as signals only and carry zero weight.",
+  "rebalance": "M",
+  "summary": "Go long or short intermediate Treasuries each month depending on whether the forward-rate spread over the short rate is above or below its recent median.",
+  "rationale": "Forward rates above the short rate are said to forecast higher bond excess returns, as in Cochrane-Piazzesi style regressions. A dynamic allocation can use this forecast to take or avoid duration risk. The paper itself finds that this predictability does not reliably add economic value out of sample, and that it deteriorates over time. This entry therefore tests that claim on post-publication data.",
+  "rules": [
+    "At each month-end, read the closes of ^IRX (3-month yield), ^FVX (5-year yield) and ^TNX (10-year yield), all in percent.",
+    "Compute the implied 5-to-10-year forward rate f = (10*TNX - 5*FVX)/5.",
+    "Compute the forward spread s = f - IRX.",
+    "Compute s on every session in the window, then take the median of the last 500 sessions of s, including the current one. If fewer than 250 sessions are available, hold no position.",
+    "If the current s is above the rolling median, set the IEF weight to +1.0, meaning the model predicts a positive excess return, so take duration. Otherwise set the IEF weight to -1.0.",
+    "The weights of all yield indices are always 0. Cash earns nothing.",
+    "The strategy is expected to be short roughly half of the time."
+  ],
+  "paper": {
+    "title": "Out-of-Sample Predictions of Bond Excess Returns and Forward Rates: An Asset Allocation Perspective",
+    "authors": [
+      "Daniel L. Thornton",
+      "Giorgio Valente"
+    ],
+    "year": 2012,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhs069",
+    "url": "https://doi.org/10.1093/rfs/hhs069",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses Fama-Bliss zero-coupon forward rates for 1-5 year maturities with regression forecasts. We use a single forward spread built from CMT yield indices (3m, 5y, 10y) and a rolling-median threshold instead of a regression forecast.",
+      "The paper allocates between bonds and a risk-free asset using mean-variance utility. We use a simple +1/-1 position in IEF.",
+      "IEF (7-10 year ETF) replaces constant-maturity zero-coupon bond excess returns.",
+      "The paper's out-of-sample results find no value; this entry tests only a naive signal."
+    ],
+    "data_needed": [
+      "Daily closes for IEF, ^IRX, ^FVX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "bonds",
+    "forward rates",
+    "term structure",
+    "bond return predictability"
+  ]
+}

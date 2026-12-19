@@ -1,0 +1,83 @@
+{
+  "id": "chf-funded-carry-volfilter-hoffmann-2012",
+  "name": "CHF-Funded G10 Carry with a Volatility Filter",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "USD_CHF",
+    "EUR_CHF",
+    "GBP_CHF",
+    "CAD_CHF",
+    "AUD_CHF",
+    "NZD_CHF",
+    "CHF_NOK",
+    "CHF_SEK",
+    "CHF_JPY"
+  ],
+  "instrument_description": "G10 currencies quoted against the Swiss franc, the funding currency. CHF_NOK, CHF_SEK and CHF_JPY have CHF as the base, so a long position in the foreign currency is a short position in those pairs.",
+  "rebalance": "M",
+  "summary": "Borrow Swiss francs and hold the three highest-yielding G10 currencies, but step aside when currency volatility is abnormally high.",
+  "rationale": "High-yield currencies tend to earn the interest differential because they do not depreciate by as much as UIP implies. The paper finds that this works in calm, liquid periods with low exchange-rate volatility, and that it breaks down when risk aversion and volatility jump, as after 2007. A carry position funded in CHF that is switched off when volatility is elevated tries to capture the first regime and avoid the second.",
+  "rules": [
+    "Universe: USD, EUR, GBP, CAD, AUD, NZD, NOK, SEK and JPY, each held long against CHF as the funding currency. Use the pairs USD_CHF, EUR_CHF, GBP_CHF, CAD_CHF, AUD_CHF, NZD_CHF, CHF_NOK, CHF_SEK and CHF_JPY. Being long a currency against CHF means a positive weight in an xxx_CHF pair and a negative weight in a CHF_xxx pair.",
+    "At each month-end, compute each currency's annual interest rate minus the CHF rate, taking the sign from the pair's interest-rate difference (for a CHF_xxx pair, the foreign differential is the negative of the pair's base-minus-quote difference).",
+    "Select the 3 currencies with the highest differential, and only those whose differential is above 0.",
+    "Volatility filter: build an equal-weight basket of the daily returns of the 3 selected long-currency-vs-CHF positions (sign-adjusted for CHF_xxx pairs), using pair prices over the last 60 weekdays. Compute the basket's realised daily volatility over those 60 weekdays. Compute the same measure at each earlier date in the available history, up to about 500 weekdays. If the current value is above the 80th percentile of that history, hold no positions this month.",
+    "If the filter does not trigger, give each selected currency a weight of 1/3 of NAV, long that currency against CHF (weight +1/3 in an xxx_CHF pair, -1/3 in a CHF_xxx pair). Gross exposure is at most 1. If fewer than 3 currencies qualify, give each 1/3 and leave the rest in cash.",
+    "Hold until the next month-end. The strategy is expected to be flat during high-volatility months, roughly 20% of the time."
+  ],
+  "paper": {
+    "title": "Determinants of carry trades in Central and Eastern Europe",
+    "authors": [
+      "A. Hoffmann"
+    ],
+    "year": 2012,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2012.663470",
+    "url": "https://doi.org/10.1080/09603107.2012.663470",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-11",
+    "sample_start": 1999,
+    "sample_end": 2009,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is an econometric study of CEE carry returns and does not define a trading rule. The strategy is our own construction from its findings: interest differentials predict returns, and rising volatility or VIX hurts them.",
+      "CEE currencies (HUF, PLN, CZK, RON and others) are not available, so G10 currencies against CHF are used.",
+      "The paper's risk measure is the change in the VIX and exchange-rate volatility. The engine cannot mix the VIX into a currency universe, so a realised-volatility filter on the carry basket replaces it.",
+      "Top 3 selection, monthly rebalancing, equal weights and the 80th percentile threshold are our assumptions.",
+      "Only the CHF funding currency is tested, and EUR funding is not."
+    ],
+    "data_needed": [
+      "Daily G10 currency pair prices and interest-rate differentials against CHF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "carry",
+    "forex",
+    "CHF funding",
+    "volatility filter",
+    "G10"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "intermediary-leverage-beta-ls-adrian-2014",
+  "name": "Broker-Dealer Factor Beta Long-Short (price proxy for intermediary leverage)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "IAI",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked on their sensitivity to the broker-dealer ETF (IAI) return net of the market (SPY). IAI and SPY are used only to compute the signal and are never traded.",
+  "rebalance": "M",
+  "summary": "Go long stocks with the highest exposure to a broker-dealer sector factor (a price proxy for intermediary leverage shocks) and short those with the lowest, dollar-neutral.",
+  "rationale": "In the paper, intermediaries' funding conditions drive their marginal value of wealth, so assets that pay off badly when broker-dealers deleverage should earn a higher expected return. Broker-dealer leverage is not observable at daily frequency from free data. The return of the broker-dealer sector, net of the market, is used as a market-based stand-in for those funding shocks. Stocks with high beta to this factor should earn a premium for bearing intermediary funding risk.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. IAI (iShares U.S. Broker-Dealers ETF) and SPY are used only for the signal and always get weight 0.",
+    "Decision date: last session of each month.",
+    "Take the last 250 sessions of daily simple returns for each stock, IAI and SPY. Require at least 240 valid observations for a stock, otherwise skip it.",
+    "Factor: f = IAI return minus SPY return (broker-dealer return net of the market).",
+    "For each stock, run an OLS regression of the stock's daily return on a constant, the SPY return and f over the window. The stock's signal is the coefficient on f.",
+    "Rank stocks by this coefficient. Go long the top 20% (equal weight, total +0.5 of NAV) and short the bottom 20% (equal weight, total -0.5 of NAV). Gross exposure is 1 and net exposure is 0.",
+    "Hold until the next month-end, when the ranking is recomputed and weights are reset. No other cash use."
+  ],
+  "paper": {
+    "title": "Financial Intermediaries and the Cross‐Section of Asset Returns",
+    "authors": [
+      "Tobias Adrian",
+      "Erkko M. Etula",
+      "Tyler Muir"
+    ],
+    "year": 2014,
+    "journal": "The Journal of Finance",
+    "volume": "69(6)",
+    "pages": "2557-2596",
+    "doi": "10.1111/jofi.12189",
+    "url": "https://doi.org/10.1111/jofi.12189",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's factor is quarterly shocks to securities broker-dealer leverage from Flow of Funds data. It is replaced by the daily IAI-minus-SPY return, a loose market-based proxy.",
+      "The paper prices test-asset portfolios with a factor model. It does not describe a trading rule, so the long-short beta-sort is our own construction.",
+      "The 250-session lookback, the market control, the quintile cut-offs and the monthly rebalance are standard choices we made.",
+      "The universe is S&P 500 members, not all stocks and not the paper's size, book-to-market, momentum and bond portfolios.",
+      "Whether the premium is positive for high-beta stocks is assumed from the SDF logic."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members, IAI, SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "intermediary asset pricing",
+    "broker-dealer leverage",
+    "factor beta",
+    "long-short"
+  ]
+}

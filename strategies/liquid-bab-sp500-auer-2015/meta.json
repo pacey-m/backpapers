@@ -1,0 +1,77 @@
+{
+  "id": "liquid-bab-sp500-auer-2015",
+  "name": "Liquid Betting Against Beta in Large-Cap Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members (stand-in for the 30 Dow Jones stocks), with SPY used only as the market return for beta estimation (weight 0).",
+  "rebalance": "M",
+  "summary": "Each month, go long low-beta and short high-beta liquid large-cap stocks, with each leg scaled by its beta so the portfolio is roughly beta-neutral.",
+  "rationale": "Low-beta stocks have historically earned higher risk-adjusted returns than the CAPM predicts, possibly because leverage-constrained investors overpay for high-beta stocks. Betting against beta captures this by buying low-beta stocks and shorting high-beta ones, scaled to be market-neutral. Restricting it to highly liquid large caps keeps trading costs low, which is the paper's point.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date (last session of each month). SPY is used only as the market proxy and always has weight 0.",
+    "For each stock with at least 252 sessions of valid history, compute daily simple returns over the last 252 sessions and estimate beta as cov(stock, SPY)/var(SPY). Shrink it: beta_s = 0.6*beta + 0.4.",
+    "Rank stocks by beta_s. Let z be the rank (1 = lowest beta) and k = z - mean(z). Long-leg raw weights are the positive k values divided by their sum; short-leg raw weights are the absolute negative k values divided by their sum (so each leg sums to 1).",
+    "Beta-neutral scaling: long leg weight = raw / beta_L, where beta_L is the raw-weighted average beta_s of the long leg. Short leg weight = -raw / beta_H, where beta_H is the same average for the short leg.",
+    "If gross exposure (sum of absolute weights) exceeds 2, scale all weights down proportionally so gross = 2. Do not use leverage beyond that. Any remainder stays in cash.",
+    "Hold until the next month-end rebalance, when all weights are recomputed."
+  ],
+  "paper": {
+    "title": "Liquid Betting against Beta in Dow Jones Industrial Average Stocks",
+    "authors": [
+      "Benjamin Rainer Auer",
+      "Frank Schuhmacher"
+    ],
+    "year": 2015,
+    "journal": "Financial Analysts Journal",
+    "volume": "71(6)",
+    "pages": null,
+    "doi": "10.2469/faj.v71.n6.4",
+    "url": "https://doi.org/10.2469/faj.v71.n6.4",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": 1926,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Point-in-time S&P 500 members are used instead of the 30 Dow Jones stocks, because a hand-picked Dow list would be survivorship-biased. The universe is therefore about 500 stocks, not 30.",
+      "Beta is estimated from 252 daily returns against SPY, shrunk with 0.6/0.4 weights, and weights are rank-based (Frazzini-Pedersen style). The paper's estimation window is unknown.",
+      "Monthly rebalancing is assumed.",
+      "Gross exposure is capped at 2, which may leave the portfolio slightly short of exact beta neutrality.",
+      "The paper's mixed portfolios with the S&P 500 are not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "long-short",
+    "beta-neutral"
+  ]
+}

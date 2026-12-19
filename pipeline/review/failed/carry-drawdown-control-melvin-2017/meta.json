@@ -1,0 +1,83 @@
+{
+  "id": "carry-drawdown-control-melvin-2017",
+  "name": "G10 Currency Carry with Drawdown/Stress Control",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies traded against the US dollar.",
+  "rebalance": "M",
+  "summary": "Long the three highest-yielding G10 currencies and short the three lowest-yielding, with exposure cut when the carry portfolio is in a stress regime (deep drawdown or high volatility).",
+  "rationale": "Currency carry earns a premium for bearing crash risk, but its losses arrive in sharp, prolonged unwinds that occur when funding conditions tighten and positioning is crowded. The paper's abstract says carry drawdown duration depends on the expected carry return at the onset, on stress indicators, and on deviations from fundamental value. Cutting exposure when the carry portfolio's own drawdown and volatility signal stress aims to keep the carry premium while avoiding part of the unwinds.",
+  "rules": [
+    "Universe: the nine USD pairs listed in instruments, covering EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK against USD.",
+    "At each month-end, get each pair's annual interest-rate difference (base minus quote). Convert it to each currency's rate relative to USD: for X_USD pairs use the difference as given; for USD_X pairs use its negative.",
+    "Rank the nine currencies by rate relative to USD. Go long the top 3 and short the bottom 3 currencies, each at 1/3 of NAV. In an X_USD pair, long currency X means a pair weight of +1/3 and short means -1/3. In a USD_X pair, long X means -1/3 and short X means +1/3. Base gross exposure is 2.0.",
+    "Stress overlay: build a synthetic carry return series by applying the new target weights to the pairs' daily returns over the last 260 sessions. Compute the cumulative level of that series.",
+    "Scale all weights by 0.5 if either condition holds: (a) the current level is more than 4% below its 120-session maximum; (b) the 20-session realized volatility of the synthetic series exceeds its 80th percentile over the last 260 sessions. Otherwise scale by 1.0.",
+    "The scaled weights are held until the next month-end. Gross exposure is therefore 2.0 normally and 1.0 under stress."
+  ],
+  "paper": {
+    "title": "When Carry Goes Bad: The Magnitude, Causes, and Duration of Currency Carry Unwinds",
+    "authors": [
+      "Michael T. Melvin",
+      "Duncan D. Shand"
+    ],
+    "year": 2017,
+    "journal": "Financial Analysts Journal",
+    "volume": "73(1)",
+    "pages": null,
+    "doi": "10.2469/faj.v73.n1.4",
+    "url": "https://doi.org/10.2469/faj.v73.n1.4",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's duration model (expected carry return, financial stress indicators, deviation from a fundamental value portfolio) is replaced by a simple rule based on the carry portfolio's own drawdown and volatility, because external stress indices and fundamental values are unavailable.",
+      "Top 3 / bottom 3 carry sorting, monthly rebalancing, a 4% drawdown trigger, an 80th-percentile volatility trigger and a 0.5 scale are our choices.",
+      "Only G10 currencies are used; the paper's wider set may include other currencies.",
+      "Weights are fixed and not volatility-weighted."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest-rate differences"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "currency carry",
+    "drawdown control",
+    "G10",
+    "stress overlay"
+  ]
+}
