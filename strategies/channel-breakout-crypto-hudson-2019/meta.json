@@ -1,0 +1,84 @@
+{
+  "id": "channel-breakout-crypto-hudson-2019",
+  "name": "Channel Breakout Long-Short on Major Cryptocurrencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD"
+  ],
+  "instrument_description": "Four large cryptocurrencies against the US dollar, each traded on its own signal with an equal 25% slice.",
+  "rebalance": "D",
+  "summary": "Go long or short each coin when its daily close breaks out of a 25-day channel for two days in a row, and hold until the opposite breakout.",
+  "rationale": "Cryptocurrencies have no fundamentals to anchor prices, so traders lean on past price behaviour and strong trends persist. A breakout of the recent trading range signals that a new trend is starting, and holding until the opposite breakout rides it.\n\nThe paper found this family profitable across coins in sample, though Bitcoin's out-of-sample edge disappeared in early 2018. Testing it from 2018 onward shows whether the effect survives.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, LTC-USD, XRP-USD. Decide daily at the UTC-day close; trades fill at the next close, which the engine handles.",
+    "Parameters: j = 25 days, channel width c = 50%, breakout threshold x = 1%, confirmation d = 2 consecutive days.",
+    "For each coin on day t, take the previous 25 daily closes (t-25..t-1, excluding day t). Let H be their maximum and L their minimum.",
+    "A channel exists if H <= L*(1+c). Upper bound = L*(1+c). Lower bound = H*(1-c).",
+    "Long breakout signal on day t: a channel exists and close_t > upper bound*(1+x). Short breakout signal on day t: a channel exists and close_t < lower bound*(1-x).",
+    "A signal is confirmed once it has held on d=2 consecutive days (day t and day t-1, each evaluated with its own previous 25 closes). On confirmed long set the coin's state to long; on confirmed short set it to short. Otherwise keep the previous state.",
+    "The state is held until the opposite confirmed signal. The initial state is flat.",
+    "Weights: +0.25 for a long coin, -0.25 for a short coin, 0 when flat. Gross exposure is at most 1. The rest is cash earning nothing.",
+    "Expected to be flat for a substantial share of the time, mainly before the first signal, since the channel condition is restrictive."
+  ],
+  "paper": {
+    "title": "Technical trading and cryptocurrencies",
+    "authors": [
+      "Robert S. Hudson",
+      "Andrew Urquhart"
+    ],
+    "year": 2019,
+    "journal": "Annals of Operations Research",
+    "volume": "297",
+    "pages": "191-220",
+    "doi": "10.1007/s10479-019-03357-1",
+    "url": "https://doi.org/10.1007/s10479-019-03357-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 2010,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests about 4,500 channel-breakout parameter sets and averages them; we implement one set (j=25, c=50%, x=1%, d=2) chosen from the grid. It is not the paper's best in-sample set.",
+      "The paper's c grid is written 0.05 to 0.5 (a 50% channel is at the top of the grid, and whether values are fractions or percent is ambiguous). We use c=50% so that channels exist often enough in volatile crypto.",
+      "The paper's wording of the channel bounds is ambiguous; we use upper = low*(1+c) and lower = high*(1-c), as stated in its appendix.",
+      "The d-day confirmation is implemented as a confirmed breakout on two consecutive days.",
+      "The paper's prices (CoinDesk, Bitstamp, CoinMarketCap) differ from Yahoo's -USD pairs. We use Yahoo.",
+      "The paper assumed zero costs for most results. We apply the engine's 25 bps per unit traded, and shorts pay 10% a year.",
+      "Four coins in equal slices, not each coin separately. Current coins are survivors of the market."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XRP-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "channel breakout",
+    "technical analysis",
+    "crypto",
+    "trend following",
+    "long-short"
+  ]
+}

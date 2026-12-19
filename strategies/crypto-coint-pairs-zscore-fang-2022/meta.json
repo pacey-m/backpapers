@@ -1,0 +1,91 @@
+{
+  "id": "crypto-coint-pairs-zscore-fang-2022",
+  "name": "Cointegration Pairs Trading on Large Crypto Coins",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD",
+    "BCH-USD",
+    "XLM-USD",
+    "ETC-USD",
+    "DASH-USD",
+    "XMR-USD",
+    "ZEC-USD"
+  ],
+  "instrument_description": "Ten large legacy crypto coins quoted in USD, with daily history from late 2017 or earlier.",
+  "rebalance": "D",
+  "summary": "Each day, trade the mean-reverting spread of the most cointegrated pairs of large coins: long one leg and short the other when the spread z-score is beyond 2, exit near 0.",
+  "rationale": "Coins that share common drivers (market-wide flows, similar technology) can have log prices that move together, so the spread between them tends to revert. Surveyed studies report that cointegrated crypto pairs gave arbitrage-like profits, rejecting weak-form efficiency in that market. The position is market-neutral, so its returns should differ from simply holding crypto.",
+  "rules": [
+    "Universe: the 10 listed coins. Use daily closes (UTC) of log prices.",
+    "Pair selection: every 30 days (and on the first decision date), use the trailing 250 days of log prices. For every pair (A,B), regress logA on logB with OLS (intercept plus hedge ratio beta). Compute the residual spread and run an Augmented Dickey-Fuller style test on it: regress the spread's daily change on its lagged level (no lags, with constant) and take the t-statistic of the lagged level coefficient. Keep pairs with t-stat below -3.0 (approximate Engle-Granger 5% critical value). Rank by t-stat (most negative first) and keep at most the 4 best pairs, no coin used in more than one pair. Freeze each pair's beta, spread mean and spread std from this window until the next selection.",
+    "Signal: each day compute z = (spread - mean)/std for each selected pair, with spread = logA - beta*logB using the current closes.",
+    "Entry: if z > 2, short A and long B (spread rich). If z < -2, long A and short B. Entry only if the pair is flat.",
+    "Exit: close the pair when |z| < 0.5 (price crossing back near the mean), or if |z| > 4 (stop-loss), or after 30 days in the trade. A pair dropped at reselection is closed unless it is selected again.",
+    "Sizing: each active pair gets gross exposure of 0.4 of NAV in total: weight on A = +/-0.4/(1+|beta|) and on B = -/+0.4*|beta|/(1+|beta|), with the sign of beta clipped to positive (discard pairs with beta <= 0). Maximum gross exposure is 1.6 with 4 pairs. Remaining capital is cash.",
+    "On days with no signal change, return no change. Expect to be flat in a good fraction of days."
+  ],
+  "paper": {
+    "title": "Cryptocurrency trading: a comprehensive survey",
+    "authors": [
+      "Fan Fang",
+      "Carmine Ventre",
+      "Michail Basios",
+      "Leslie Kanthan",
+      "David Martínez‐Rego",
+      "Fan Wu",
+      "Lingbo Li"
+    ],
+    "year": 2022,
+    "journal": "Financial Innovation",
+    "volume": "8",
+    "pages": "13",
+    "doi": "10.1186/s40854-021-00321-6",
+    "url": "https://doi.org/10.1186/s40854-021-00321-6",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-02",
+    "sample_start": 2013,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The survey only describes pairs trading qualitatively (cointegration pairs, z-score spread); window lengths, thresholds, pair count and sizing are our assumptions.",
+      "Implemented from a survey description only; the details listed here are our assumptions.",
+      "Coin list is today's survivors of large coins (survivorship bias).",
+      "Simplified Engle-Granger test with fixed critical value instead of exact MacKinnon values.",
+      "Crypto costs of 25 bps per unit traded and 10% a year on shorts apply; these may erase the gains."
+    ],
+    "data_needed": [
+      "Daily closes for the 10 crypto USD pairs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "crypto",
+    "market neutral",
+    "mean reversion"
+  ]
+}

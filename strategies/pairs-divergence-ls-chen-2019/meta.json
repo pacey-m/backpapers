@@ -1,0 +1,79 @@
+{
+  "id": "pairs-divergence-ls-chen-2019",
+  "name": "Equity Pairs Trading: Divergence from Correlated Peers (Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short deciles ranked by the divergence between a stock's last-month return and that of its most correlated peers.",
+  "rebalance": "M",
+  "summary": "Each month, buy stocks that lagged their 50 most correlated peers in the past month and short stocks that outran them, holding for one month.",
+  "rationale": "Stocks that co-move should earn similar returns. When one lags its peers, the gap tends to close in the following month. The signal combines short-term reversal in the stock itself with momentum in its peer group (the paper links this to industry momentum). Slow diffusion of information across related firms and short-term liquidity pressure are the usual explanations.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (last session of each month). Only stocks with a full close history over the correlation window are eligible.",
+    "Compute daily simple returns over the last 480 sessions up to and including the decision date. For each eligible stock i, compute the Pearson correlation of its daily returns with every other eligible stock, and take the 50 stocks with the highest correlation as its peers.",
+    "Ret_i is stock i's return from the previous month-end close to the current month-end close (about 21 sessions back). Cret_i is the equal-weighted average of the same one-month return across its 50 peers.",
+    "Divergence_i = Cret_i - Ret_i (the paper's beta scaling is dropped, i.e. beta = 1).",
+    "Rank stocks by divergence. Go long the top decile (largest divergence) with equal weights summing to +1.0. Go short the bottom decile with equal weights summing to -1.0. All other stocks get weight 0.",
+    "Rebalance monthly at month-end. Trades execute at the next session's close, as in the engine. Fully replace the portfolio each month. Gross exposure is 2 and net exposure is about 0."
+  ],
+  "paper": {
+    "title": "Empirical Investigation of an Equity Pairs Trading Strategy",
+    "authors": [
+      "Huafeng Chen",
+      "Shaojun Chen",
+      "Zhuo Chen",
+      "Feng Li"
+    ],
+    "year": 2019,
+    "journal": "Management Science",
+    "volume": "65(1)",
+    "pages": null,
+    "doi": "10.1287/mnsc.2017.2825",
+    "url": "https://doi.org/10.1287/mnsc.2017.2825",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, based on the standard pairs-trading specification.",
+      "Pairs are chosen from daily-return correlations over about 480 sessions instead of 60 months of monthly returns, because the engine's history is limited.",
+      "The beta scaling of the peer return is dropped (beta = 1).",
+      "Universe is the S&P 500 instead of all NYSE/AMEX/Nasdaq stocks, so there are fewer small caps and a weaker effect is likely.",
+      "Equal-weighted deciles over about 50 stocks per side, with the paper's exact portfolio construction assumed.",
+      "Peers are required to have a full history over the window, so recently added members are excluded."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "pairs trading",
+    "short-term reversal",
+    "pairs momentum",
+    "long-short",
+    "cross-sectional"
+  ]
+}
