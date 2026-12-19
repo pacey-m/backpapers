@@ -1,0 +1,95 @@
+{
+  "id": "bl-commodity-carrymom-views-jimenez-2026",
+  "name": "Black–Litterman Commodity Futures with Carry and Momentum Views",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "ZM=F",
+    "LE=F",
+    "HE=F",
+    "PL=F"
+  ],
+  "instrument_description": "Fifteen CME commodity futures: energy (WTI, Brent, natural gas, RBOB, heating oil), metals (gold, silver, copper, platinum), grains and oilseeds (corn, soybeans, wheat, soybean meal) and livestock (live cattle, lean hogs).",
+  "rebalance": "M",
+  "summary": "Start from an inverse-volatility commodity portfolio and tilt it with Black–Litterman views drawn from a cross-sectional carry plus momentum score.",
+  "rationale": "Commodity futures with high roll yield (backwardation) and positive trailing returns have tended to keep outperforming, but raw forecasts are noisy. Blending them into an inverse-volatility prior with Black–Litterman limits the tilts and turnover, keeping the portfolio close to the prior unless the views are strong.\n\nThe paper uses XGBoost forecasts and geopolitical-risk indices. This version replaces the learned model with a transparent carry and momentum score, which is a loose proxy.",
+  "rules": [
+    "Universe: the 15 futures listed. Rebalance at each month-end session (target weights are held until the next month-end).",
+    "Prior: compute each asset's daily return standard deviation over the last 252 sessions. Prior weights w0_i are proportional to 1/vol_i and sum to 1 (long-only).",
+    "Covariance: Sigma is the 252-session sample covariance of daily returns, multiplied by 21 to make it monthly.",
+    "Equilibrium returns: pi = delta * Sigma * w0 with delta = 2.5.",
+    "Signals per asset: carry = the annualised roll yield on the decision date; mom = the 252-session return, skipping the last 21 sessions. Compute cross-sectional z-scores of each across the 15 assets and set score_i = 0.5*z_carry + 0.5*z_mom, clipped to [-2, 2].",
+    "Views: absolute view on every asset, q_i = pi_i + 0.25 * score_i * sqrt(Sigma_ii), with P = identity. View uncertainty Omega = diag(tau * Sigma_ii) with tau = 0.05, scaled by 1/(0.5 + 0.5*|score_i|) so that stronger views are more certain.",
+    "Posterior: mu = pi + tau*Sigma*(tau*Sigma + Omega)^-1 (q - pi).",
+    "Weights: raw = inverse(delta*Sigma) * mu. Set negative raw weights to 0 (long-only) and normalise the rest to sum to 1. If all are non-positive, hold the prior weights.",
+    "Execution: the engine fills trades at the next session's close. Expect the portfolio to be fully invested in commodities at all times, tilted away from the prior only moderately."
+  ],
+  "paper": {
+    "title": "Machine-Learning Views, Geopolitical Risk and Black–Litterman Allocation in Commodity Futures",
+    "authors": [
+      "Ana Lorena Jiménez Preciado",
+      "Ambrosio Ortiz-Ramírez",
+      "Josué Alan Cantú-Esquivel"
+    ],
+    "year": 2026,
+    "journal": "Preprints.org",
+    "volume": null,
+    "pages": null,
+    "doi": "10.20944/preprints202612.1761.v1",
+    "url": "https://doi.org/10.20944/preprints202612.1761.v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2003,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "XGBoost forecasts are replaced by a rule-based carry plus momentum z-score; geopolitical-risk indices, value and dollar signals are not used.",
+      "View uncertainty is a fixed rule (tau and score scaling), not the model's recent out-of-sample errors.",
+      "The paper's 15 commodities are unknown; we chose a plausible list among the available CME futures.",
+      "Long-only clipping of the posterior weights is our assumption.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME futures daily prices and roll yields for the 15 contracts"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "Black-Litterman",
+    "commodity futures",
+    "carry",
+    "momentum",
+    "inverse volatility"
+  ]
+}

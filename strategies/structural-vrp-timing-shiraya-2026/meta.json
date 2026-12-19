@@ -1,0 +1,81 @@
+{
+  "id": "structural-vrp-timing-shiraya-2026",
+  "name": "Variance Risk Premium Proxy Timing of the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "SPY is traded; the ^VIX index is read as a signal only and always has weight 0.",
+  "rebalance": "W",
+  "summary": "Hold SPY only in weeks when a simple variance risk premium proxy (VIX-implied variance minus recent realized variance) is high relative to its own recent history.",
+  "rationale": "The paper argues that the variance risk premium, which is implied variance in excess of expected realized variance, is positively related to future equity excess returns. It is also the signal used to trade variance swaps. Investors pay up for protection when risk is elevated, so a large premium should mark periods when compensation for bearing equity risk is high.\n\nThe structural measure needs option-implied moments that are not available here. We therefore use the VIX against trailing realized variance as a crude stand-in. The rule steps out of the market when the proxy is low, which should be a substantial fraction of the time.",
+  "rules": [
+    "Decide on the last session of each week, using data up to and including that day.",
+    "Compute the implied variance IV = (VIX close / 100)^2.",
+    "Compute the realized variance RV = 252 times the mean of squared SPY daily log returns over the last 21 sessions.",
+    "The proxy is VRP = IV - RV, computed for every session in the last 504 sessions of history.",
+    "Compute the percentile rank of today's VRP within the last 504 daily VRP values, today's included.",
+    "If the percentile rank is at least 0.5, hold SPY at weight +1.0. Otherwise hold cash (SPY weight 0).",
+    "The ^VIX weight is always 0, and there are no short positions.",
+    "No position is taken until 504 sessions of history are available.",
+    "The strategy is expected to be in cash about 40-50% of the time, since a median threshold is used."
+  ],
+  "paper": {
+    "title": "Forecasting Realized Volatility from Option Prices: A Structural Approach",
+    "authors": [
+      "Kenichiro Shiraya",
+      "Tomohisa Yamakami",
+      "Akira Yamazaki"
+    ],
+    "year": 2026,
+    "journal": "Review of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rof/rfag061",
+    "url": "https://doi.org/10.1093/rof/rfag061",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The structural (CRRA) implied variance risk premium needs the full option surface and is replaced by VIX^2 minus trailing 21-day realized variance.",
+      "Variance swap trading is replaced by a long-SPY/cash timing rule, using the paper's finding that the premium predicts excess returns.",
+      "The 504-session percentile window and the 0.5 threshold are our own choices.",
+      "Only the S&P 500 is tested, not the international markets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily ^VIX closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "variance risk premium",
+    "VIX",
+    "volatility timing",
+    "S&P 500"
+  ]
+}

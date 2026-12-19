@@ -1,0 +1,80 @@
+{
+  "id": "opening-range-regime-qqq-albanez-2026",
+  "name": "Opening Range Width Regime Model (QQQ proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "QQQ ETF as a proxy for E-mini Nasdaq-100 futures (NQ), traded intraday only.",
+  "rebalance": "I",
+  "summary": "Classify each session by the width of its 9:30-10:00 opening range relative to recent history, then follow the opening direction on narrow-range days, stay out on middling days and fade it on wide-range days, exiting at the close.",
+  "rationale": "The size of the opening range reflects how much information and order imbalance arrived overnight. On narrow-range days the opening move may mark the start of a trend, while on very wide days it may be an overreaction that partly reverses. Conditioning the trade rule on the width regime lets one framework hold both continuation and reversal behaviour. The paper reports that the regime classification itself drives the result, and that it is concentrated in recent years.",
+  "rules": [
+    "Use 30-minute bars on QQQ, regular hours only. Decisions are at 10:00 ET (fills one minute later) and at close-1 (exit).",
+    "At 10:00 on each session, compute the opening range width W = (high of 9:30-10:00 minus low of 9:30-10:00) / close at 10:00, as a fraction of price.",
+    "Compute the percentile rank of today's W within the previous 250 sessions' W values (no look-ahead). Skip trading until 250 prior values exist.",
+    "Assign one of nine regimes by percentile: regime k covers the percentile range [(k-1)/9, k/9) for k=1..9.",
+    "Opening direction d = sign(close at 10:00 minus open at 9:30). If d is 0, stay flat.",
+    "Regimes 1-3 (narrowest): trade with the opening direction, weight = d * 1.0 in QQQ.",
+    "Regimes 4-6 (middle): stay flat.",
+    "Regimes 7-9 (widest): fade the opening direction, weight = -d * 1.0 in QQQ.",
+    "Exit any open position at the close-1 decision (weight 0), so the strategy is flat overnight. Expect it to be in the market roughly 6 hours on about two thirds of the days.",
+    "No stops or targets. A single position, at most 1.0 gross."
+  ],
+  "paper": {
+    "title": "The Opening Range Regime Model",
+    "authors": [
+      "Manolo Albañez"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7799218",
+    "url": "https://doi.org/10.2139/ssrn.7799218",
+    "ssrn_id": "7799218",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2012,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's nine width regimes, their boundaries (index points) and the fixed trade rule for each regime are not disclosed. We use equal-count percentile buckets of a trailing 250-session distribution, and assume trend-following in the narrow buckets, flat in the middle and fading in the wide buckets.",
+      "QQQ is traded instead of NQ futures, because the intraday engine does not support futures.",
+      "Trades are decided at 10:00 and close-1, with a fill one minute later, and use fixed 1.0 notional rather than one contract.",
+      "The paper's stops and targets are unknown and omitted."
+    ],
+    "data_needed": [
+      "QQQ 1-minute/30-minute intraday bars"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "opening range",
+    "intraday",
+    "regime",
+    "Nasdaq-100",
+    "breakout",
+    "reversal"
+  ]
+}
