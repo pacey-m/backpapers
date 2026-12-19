@@ -1,0 +1,86 @@
+{
+  "id": "g10-fx-value-mom-blend-asness-2013",
+  "name": "G10 Currency Value and Momentum Blend",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, which together cover all ten G10 currencies.",
+  "rebalance": "M",
+  "summary": "Each month, go long the G10 currencies ranking best on an equal blend of 12-month momentum and 5-year reversal (value) and short those ranking worst.",
+  "rationale": "Value and momentum premia appear in currencies and are negatively correlated with each other, so a blend of the two gives a steadier cross-sectional signal than either alone. Momentum is thought to reflect under-reaction and slow-moving capital. Value reflects mean reversion of prices toward long-run fundamentals, here proxied by a 5-year price reversal.",
+  "rules": [
+    "Universe: the ten G10 currencies, traded through the nine USD pairs listed. Every pair is converted into a value of each currency in USD terms: for pairs quoted with USD as base (USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK), the currency's USD value is the inverse of the pair price.",
+    "At each month-end, for each non-USD currency compute momentum as the log change of its USD value over the past 12 months (about 252 weekdays), skipping nothing.",
+    "Value proxy: minus the log change of the currency's USD value over the past 5 years (about 1300 weekdays, using the last 5 years of data available to the engine; if less than 1300 weekdays are available, use the longest available window of at least 700 weekdays, which is the window limit). Higher value means a cheaper currency.",
+    "For each signal, cross-sectionally rank the nine currencies and convert ranks to z-scores (subtract the mean rank and divide by the standard deviation of the ranks). Blend score = 0.5 * momentum z-score + 0.5 * value z-score.",
+    "Go long the top three currencies by blend score and short the bottom three, each with weight 1/3 of the long leg's 0.5 of NAV (long total +0.5, short total -0.5, so gross exposure is 1.0), expressed as positions in the USD pairs: long a currency means long EUR_USD (base) or short USD_JPY (inverted pairs), and so on. The remaining three currencies get zero weight.",
+    "Rebalance monthly and hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Value and Momentum Everywhere",
+    "authors": [
+      "Clifford S. Asness",
+      "Tobias J. Moskowitz",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Finance",
+    "volume": "68(3)",
+    "pages": "929-985",
+    "doi": "10.1111/jofi.12021",
+    "url": "https://doi.org/10.1111/jofi.12021",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": 1972,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract and metadata only; the details listed here are our assumptions.",
+      "Value is proxied by the negative 5-year price change, not the paper's real-exchange-rate measure.",
+      "The 5-year lookback exceeds the roughly 700-session history window, so the engine may need a shorter window of about 700 weekdays (about 2.7 years); the value proxy is then a loose one.",
+      "G10 currencies only, no emerging markets, and the paper also trades other asset classes.",
+      "Rank-based top-3 versus bottom-3 weights with gross exposure 1.0 are our choice.",
+      "Blend of 50/50 rank z-scores is assumed."
+    ],
+    "data_needed": [
+      "Daily G10 currency pair prices and interest rates"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "currency",
+    "value",
+    "momentum",
+    "G10",
+    "long-short"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "g10-carry-tercile-stathopoulos-2016",
+  "name": "G10 Currency Carry Terciles (interest-rate sorted)",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar (euro standing in for Germany), traded as spot pairs with rollover.",
+  "rebalance": "M",
+  "summary": "Each month, go long the third of G10 currencies with the highest short-term interest rates and short the third with the lowest.",
+  "rationale": "Uncovered interest parity fails in the cross-section: high-rate currencies do not depreciate enough to offset their rate advantage, so a long high-rate, short low-rate portfolio earns a currency risk premium. The paper uses this short-maturity carry trade as its benchmark (about 3% a year, Sharpe about 0.4 in its sample). It then shows the premium disappears at long bond maturities, because the local-currency term premium offsets it.",
+  "rules": [
+    "Universe: the nine G10 currencies against USD (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), traded through the pairs listed in instruments.",
+    "At each month-end (last session of the month), compute each currency's interest rate relative to USD from the engine's annual rate difference of its pair. For BASE_USD pairs this is the pair's difference as given. For USD_QUOTE pairs (JPY, CHF, CAD, NOK, SEK) it is the negative of the pair's difference.",
+    "Rank the nine currencies by this relative rate. The top 3 form the long bucket and the bottom 3 the short bucket.",
+    "Target currency exposure: +1/3 NAV in each long-bucket currency and -1/3 NAV in each short-bucket currency, so gross exposure is 2 and net exposure is 0.",
+    "Convert exposure to pair weights. For BASE_USD pairs the pair weight equals the currency exposure. For USD_QUOTE pairs the pair weight is the negative of the currency exposure (long JPY means short USD_JPY). Pairs of the middle bucket get weight 0.",
+    "Hold until the next month-end, then re-sort and rebalance. Trades execute at the next session close as the engine specifies."
+  ],
+  "paper": {
+    "title": "Nominal Exchange Rate Stationarity and Long-Term Bond Returns",
+    "authors": [
+      "Andreas Stathopoulos",
+      "Adrien Verdelhan",
+      "Hanno N. Lustig"
+    ],
+    "year": 2016,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://red-files-public.s3.amazonaws.com/meetpapers/2017/paper_1633.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-05",
+    "sample_start": 1950,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Tests only the short-maturity currency carry benchmark (Table 1, rxFX), not the paper's long-bond dollar-return parity result: foreign 10-year bond returns are not available from free daily data.",
+      "Spot pairs with rollover, not Treasury-bill-based currency excess returns; the rollover is reduced by a 1% broker haircut.",
+      "Germany is represented by EUR, and Switzerland, Sweden, Norway, Canada, Australia, New Zealand, Japan and the UK by their G10 pairs.",
+      "The paper holds for 3 months with monthly sorting and averages log returns; we rebalance monthly with a +/-1/3 weight per currency.",
+      "Interest-rate sorting uses the engine's central-bank and money-market rate differences, not the paper's T-bill data.",
+      "Similar to the existing fx-carry-lustig-2011 entry."
+    ],
+    "data_needed": [
+      "Daily G10 FX rates and interest-rate differences from the engine's forex feed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "currency carry",
+    "G10",
+    "uncovered interest parity",
+    "interest-rate sort"
+  ]
+}
