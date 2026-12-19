@@ -1,0 +1,75 @@
+{
+  "id": "hmm-filter-trend-spy-nguyen-2026",
+  "name": "Hidden-Regime Filter Trend Following on the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, traded all-in or all-out of cash.",
+  "rebalance": "D",
+  "summary": "Run a two-state (bull/bear drift) Bayesian filter on SPY daily returns and hold SPY only while the filtered probability of the bull state is high, using hysteresis buy and sell thresholds.",
+  "rationale": "If the stock's drift switches between a favourable and an unfavourable value and only prices are observed, the best response to the filtered probability of a bull regime is a threshold rule: buy when confidence in the bull state is high, sell when it falls. The filter smooths noisy returns, which cuts the number of trades and avoids many whipsaws. The paper's value-function and exploration analysis is not needed here.",
+  "rules": [
+    "Instrument: SPY only, long or flat (weight 1.0 or 0.0). Cash earns nothing.",
+    "Model parameters, fixed in the code: annual bull drift mu1=+0.15, annual bear drift mu0=-0.25, switching intensities bull-to-bear 0.5 per year and bear-to-bull 2.0 per year. These imply a stationary bull probability of 0.8.",
+    "Each day, take the last 700 sessions of SPY adjusted closes and compute daily log returns r_t. Estimate volatility sigma as the standard deviation of the last 250 daily returns, annualised by sqrt(252).",
+    "Run the filter on the daily returns from the start of the window. Initialise p=0.8 (bull probability). For each return: (1) predict, p_pred = p*(1-0.5/252) + (1-p)*(2.0/252). (2) Update with Gaussian likelihoods L1 = N(r; mu1/252, sigma^2/252) and L0 = N(r; mu0/252, sigma^2/252), p = p_pred*L1 / (p_pred*L1 + (1-p_pred)*L0).",
+    "Decide on the final p of each day. If currently flat and p > 0.7, go long 100% SPY. If currently long and p < 0.4, go to 100% cash. Otherwise keep the current position (return no change). Start flat.",
+    "Execution is at the next session's close, per the engine. The strategy is expected to be out of the market a modest share of the time, probably 10-25%, mainly in sustained declines."
+  ],
+  "paper": {
+    "title": "Exploratory Trend Following under a Hidden Regime Switching Model",
+    "authors": [
+      "Duy Nguyen"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7671642",
+    "url": "https://doi.org/10.2139/ssrn.7671642",
+    "ssrn_id": "7671642",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's soft randomised trading policy is replaced by the classical deterministic threshold (buy/sell) rule.",
+      "Drift values, switching intensities and thresholds are our own choices; the paper's calibration is unknown.",
+      "The paper's thresholds come from solving a double-obstacle problem with transaction costs; we use fixed hysteresis levels (0.7 / 0.4) on the filtered probability.",
+      "Discrete daily filter instead of the continuous-time Wonham filter.",
+      "SPY is used as the S&P 500 proxy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "hidden Markov",
+    "Wonham filter",
+    "trend following",
+    "regime switching"
+  ]
+}
