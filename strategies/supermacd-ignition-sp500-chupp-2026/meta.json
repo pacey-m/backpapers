@@ -1,0 +1,76 @@
+{
+  "id": "supermacd-ignition-sp500-chupp-2026",
+  "name": "SuperMACD Histogram Ignition on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short individually on a multi-horizon MACD ensemble signal.",
+  "rebalance": "D",
+  "summary": "Go long a stock when the MACD histograms of five fast/slow EMA pairs are all positive and rising together, go short on the mirror condition, and hold until the ensemble loses agreement.",
+  "rationale": "A single MACD setting trades off speed against reliability. Requiring several non-overlapping horizons to accelerate in the same direction should filter out short-lived whipsaws while still catching trends early. Momentum persistence in individual stocks is the underlying premium, and the multi-scale agreement acts as a confirmation filter.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date, rebalanced daily (D). Use the available daily adjusted closes (up to about 700 sessions).",
+    "For each stock compute five MACD histograms on closes with (fast, slow) EMA pairs (4,10), (8,18), (12,26), (18,40), (24,52). Each MACD line is EMA(fast) - EMA(slow); the signal line is its 9-period EMA; the histogram is the MACD line minus the signal line. EMAs use span alpha = 2/(n+1) and are warmed up on all available history.",
+    "Ignition up: all five histograms are > 0 and each is greater than its value on the previous session. Ignition down: all five histograms are < 0 and each is lower than on the previous session.",
+    "Entry: go long a flat stock on ignition up; go short a flat stock on ignition down.",
+    "Exit: close a long when fewer than 3 of the 5 histograms are positive; close a short when fewer than 3 of the 5 histograms are negative. A long can be reversed to short only after being closed, and the entry condition is checked on the same day.",
+    "Weights: each open position gets weight +/-0.02 of NAV (1/50, mirroring the paper's 50-stock test). If the sum of absolute weights exceeds 1.5, scale all weights proportionally down to a gross of 1.5. Unused capital stays in cash earning nothing.",
+    "Positions whose stock leaves the index are closed. Stocks with fewer than 100 sessions of history are skipped."
+  ],
+  "paper": {
+    "title": "SuperMACD: Eliminating Oscillator Whipsaws via Continuous Multi-Horizon Histogram Ignition",
+    "authors": [
+      "Richard Chupp"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7798579",
+    "url": "https://doi.org/10.2139/ssrn.7798579",
+    "ssrn_id": "7798579",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper gives only the fast range 4-24 and slow range 10-52 for five pairs; the pairs (4,10),(8,18),(12,26),(18,40),(24,52) and the signal span 9 are our choice.",
+      "The exact definition of Histogram Ignition and the exit rule are not available; we use all-five-positive-and-rising to enter and fewer than 3 positive to exit.",
+      "Short side added as the mirror of the long rule, so the strategy differs from the market; the paper appears to be long-only.",
+      "Test on S&P 500 point-in-time members instead of the paper's 50 hand-picked US equities; equal fixed weights of 2% per position."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "MACD",
+    "momentum oscillator",
+    "multi-horizon",
+    "trend following",
+    "long-short stocks"
+  ]
+}

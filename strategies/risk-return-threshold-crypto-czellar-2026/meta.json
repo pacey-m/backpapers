@@ -1,0 +1,78 @@
+{
+  "id": "risk-return-threshold-crypto-czellar-2026",
+  "name": "Threshold Risk-Return Trading on Intraday Crypto",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Three large cryptocurrencies with Coinbase 1-minute history, traded on hourly decision times.",
+  "rebalance": "I",
+  "summary": "Go long or short each coin when its recent return per unit of forecast volatility passes a threshold, and stay flat otherwise.",
+  "rationale": "The paper argues that crypto volatility has multifractal, multi-state dynamics. It uses a forecast of the risk-return trade-off to trigger trades only when the expected reward relative to risk is large enough. This proxy replaces the multifractal volatility forecast with an EWMA volatility estimate and the expected return with recent drift. Thresholding avoids trading on weak signals, which limits fee drag. Whether short-horizon drift scaled by volatility persists out of sample is the open question.",
+  "rules": [
+    "Use 60-minute bars for BTC-USD, ETH-USD and LTC-USD. The function is called every hour at UTC times 01:00 to 23:00 plus 'close' (24 decisions per day). Orders fill one minute later.",
+    "For each coin compute hourly log returns from bar closes.",
+    "Drift = mean of the last 24 hourly returns. Vol = EWMA standard deviation of hourly returns, with lambda 0.97 over the last 500 hours, as a forecast of the next-hour volatility.",
+    "Score z = Drift / Vol * sqrt(24).",
+    "If z > 1.0 the target is long, if z < -1.0 the target is short, otherwise flat. In between, hold nothing.",
+    "Each coin gets weight sign * (1/3) of NAV, so gross exposure is at most 1. Unused capital stays in cash.",
+    "Positions are recomputed every decision time. Expect the strategy to be flat in a substantial fraction of hours."
+  ],
+  "paper": {
+    "title": "Multifractal Cryptocurrencies",
+    "authors": [
+      "Veronika Czellar",
+      "Engin Iyidogan"
+    ],
+    "year": 2026,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2026.2776107",
+    "url": "https://doi.org/10.1080/07350015.2026.2776107",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The multifractal model is replaced by an EWMA volatility forecast and a 24-hour mean-return drift.",
+      "The paper works at 5-minute frequency; we use hourly bars.",
+      "Threshold of 1.0, lambda of 0.97 and equal weights are assumed.",
+      "Our own sample of three coins differs from the paper's five-asset sample."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute bars aggregated to 60 minutes for BTC-USD, ETH-USD, LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "crypto",
+    "intraday",
+    "volatility forecast",
+    "threshold trading"
+  ]
+}
