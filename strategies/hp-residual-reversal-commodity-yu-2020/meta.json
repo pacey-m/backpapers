@@ -1,0 +1,91 @@
+{
+  "id": "hp-residual-reversal-commodity-yu-2020",
+  "name": "Commodity Futures HP-Filter Residual Reversal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "HO=F",
+    "RB=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F"
+  ],
+  "instrument_description": "Twelve CME commodity futures across energy, metals, grains and livestock.",
+  "rebalance": "M",
+  "summary": "Each month, long the commodity futures whose price sits furthest below its smooth Hodrick-Prescott trend and short those furthest above it, treating the gap as a temporary 'irrational' deviation.",
+  "rationale": "The paper strips trend, seasonal and cyclical parts out of commodity futures returns and treats what remains as the abnormal, non-fundamental component. If that residual reflects temporary demand pressure or sentiment, it should partly reverse, so a cross-sectional bet against it is a plausible test of the decomposition idea. The result is a market-neutral commodity spread that does not depend on the direction of equities.",
+  "rules": [
+    "At each month-end, for each of the 12 futures, build the log price index by cumulating daily log returns of the back-adjusted front contract over the last ~660 sessions (about 30 months).",
+    "Sample the index at month-ends to get about 30 monthly observations.",
+    "Apply a two-sided Hodrick-Prescott filter with lambda=14400 (the monthly convention) to this monthly log index.",
+    "The 'irrational' residual is the last observation minus its fitted trend, divided by the standard deviation of the residual series for that future.",
+    "Rank the 12 futures by this standardized residual.",
+    "Go long the 4 futures with the lowest residuals at weight +1/4 each.",
+    "Go short the 4 futures with the highest residuals at weight -1/4 each.",
+    "Gross exposure is 2 and net exposure is 0. Hold until the next month-end, then recompute.",
+    "Skip any future with fewer than 24 monthly observations. If fewer than 6 futures are valid, hold no position."
+  ],
+  "paper": {
+    "title": "Effects of commodity exchange-traded note introductions: Adjustment for seasonality",
+    "authors": [
+      "Jinyoung Yu",
+      "Doojin Ryu"
+    ],
+    "year": 2020,
+    "journal": "Borsa Istanbul Review",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.bir.2020.04.001",
+    "url": "https://doi.org/10.1016/j.bir.2020.04.001",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an event study on Korean commodity ETN introductions, not a trading strategy; this is a loosely derived reversal rule on the HP residual.",
+      "The seasonal component is not separated out: the history window is too short to estimate seasonal factors, so the residual includes seasonality and the cycle.",
+      "The filter is two-sided, so the last point is end-point sensitive; lambda=14400 and the 4/4 long-short split are standard choices.",
+      "US CME futures replace Korean futures.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME daily settlement prices of 12 commodity futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "Hodrick-Prescott",
+    "commodity futures",
+    "reversal",
+    "seasonality",
+    "long-short"
+  ]
+}

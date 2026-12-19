@@ -1,0 +1,78 @@
+{
+  "id": "regime-stock-bond-vol-nystrup-2015",
+  "name": "Regime-Based Stock/Bond Allocation (volatility-regime proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ACWI",
+    "IEF"
+  ],
+  "instrument_description": "ACWI is the global equity ETF and IEF the 7-10 year US Treasury ETF, used as a proxy for a global government bond index.",
+  "rebalance": "W",
+  "summary": "Detect a calm or turbulent equity regime from smoothed volatility with hysteresis, and tilt between global stocks and government bonds accordingly.",
+  "rationale": "Financial markets switch abruptly between calm and turbulent regimes, and each new regime tends to persist. In turbulent regimes equities have lower expected return per unit of risk and bonds often act as a haven. Shifting weights with the detected regime can therefore beat a static mix, even without forecasting skill, because the regime persists after it is detected.",
+  "rules": [
+    "Each week-end, compute ACWI daily simple returns over the available history (up to about 700 sessions).",
+    "Compute an EWMA volatility series with lambda 0.94 (variance recursion, initialised with the variance of the first 20 returns).",
+    "Compute the benchmark volatility as the median of the EWMA volatility over the last 500 sessions.",
+    "Run a two-state regime filter over the history. The state starts as calm. It switches to stress when EWMA vol exceeds 1.25 times the benchmark, and back to calm when it falls below 1.0 times the benchmark. Between the two thresholds the state does not change. The current state is the final value after the loop.",
+    "Calm state: weight ACWI 0.8 and IEF 0.2. Stress state: weight ACWI 0.2 and IEF 0.8. Weights sum to 1 and there is no leverage or shorting.",
+    "Expect the stress state roughly 20-30% of the time."
+  ],
+  "paper": {
+    "title": "Regime-Based Versus Static Asset Allocation: Letting the Data Speak",
+    "authors": [
+      "Peter Nystrup",
+      "Bo William Hansen",
+      "Henrik Madsen",
+      "Erik Lindström"
+    ],
+    "year": 2015,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "42(1)",
+    "pages": "103-109",
+    "doi": "10.3905/jpm.2015.42.1.103",
+    "url": "https://doi.org/10.3905/jpm.2015.42.1.103",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a regime-switching model with time-varying parameters (an online-estimated hidden Markov model). We use an EWMA volatility threshold rule with hysteresis as a proxy.",
+      "The weights in each regime (80/20 and 20/80) are our assumption, not optimised weights from the paper.",
+      "ACWI and IEF stand in for the global stock and global government bond indices; IEF is US-only.",
+      "Weekly rebalancing is our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ACWI and IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "regime switching",
+    "asset allocation",
+    "volatility regime",
+    "stocks and bonds"
+  ]
+}
