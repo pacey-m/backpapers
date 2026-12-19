@@ -1,0 +1,81 @@
+{
+  "id": "hidden-regime-filter-futures-nguyen-2026",
+  "name": "Hidden-Regime Bayesian Trend Filter on Multi-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F",
+    "ES=F"
+  ],
+  "instrument_description": "Futures on 10-year Treasury notes, gold, WTI crude, the euro and the E-mini S&P 500, each traded long or flat at 1/5 of NAV.",
+  "rebalance": "D",
+  "summary": "Run a two-state (bull/bear) hidden-drift Bayesian filter on each future's daily returns and hold it long while the filtered bull probability sits above a buy threshold, with hysteresis before exiting.",
+  "rationale": "If a market's drift alternates between a positive and a negative value that cannot be observed, the posterior probability of the bull state can be updated from returns alone. Trading only when that probability is clearly high or low, with separate buy and sell thresholds, avoids whipsaw and the cost of frequent trades. This is a Bayesian version of trend following. Applying it per market, with drift scaled to each market's volatility, diversifies across rates, metals, energy, currencies and equities.",
+  "rules": [
+    "Universe: ZN=F, GC=F, CL=F, 6E=F, ES=F. Decide daily on each session close. Each market is independent.",
+    "For each market, compute daily log returns of the back-adjusted front future from the available history (up to about 700 sessions).",
+    "Volatility: sigma_t is the standard deviation of the last 250 daily returns, annualised (x sqrt(252)). Where fewer than 250 returns exist, use all available but require at least 60.",
+    "Hidden states: bull drift mu1 = +0.5*sigma and bear drift mu0 = -0.5*sigma (annual units, scaled per market). The switching intensity is 1 per year in each direction, so the daily switch probability is q = 1/252.",
+    "Filter: set p = 0.5 at the start of the return window. For each daily return r in order: (a) predict p_pred = p*(1-q) + (1-p)*q; (b) compute the log likelihood ratio LLR = ((mu1-mu0)/sigma^2) * (r - ((mu1+mu0)/2)*dt) with dt = 1/252, and since the two drifts are symmetric, LLR = ((mu1-mu0)/sigma^2)*r; (c) update the posterior p = p_pred*exp(LLR) / (p_pred*exp(LLR) + (1-p_pred)). Clip LLR to [-20, 20]. Use the current sigma_t for the whole recursion.",
+    "Hysteresis: replay the recursion over the window starting flat. When flat, go long if p > 0.80. When long, go flat if p < 0.40. The state on the decision date is the replay's final state.",
+    "Weights: each market that is long gets +0.20 of NAV, and flat markets get 0. The rest stays in cash, so gross exposure is at most 1. No shorts.",
+    "Expected to be flat in a market a substantial part of the time (roughly 30-50%, depending on the market)."
+  ],
+  "paper": {
+    "title": "Exploratory Trend Following under a Hidden Regime Switching Model",
+    "authors": [
+      "Duy Nguyen"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7671642",
+    "url": "https://doi.org/10.2139/ssrn.7671642",
+    "ssrn_id": "7671642",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a stock-versus-cash problem with log utility and an entropy-regularised randomised policy. We use a deterministic hysteresis rule on the filtered bull probability instead.",
+      "The drift values (+/-0.5 sigma), switching intensity (1 per year), thresholds (0.80 buy, 0.40 sell) and 250-day volatility window are our choices, not calibrated by the paper's optimal-control solution.",
+      "Futures instead of a single stock. ZN, GC, CL, 6E and ES are our choice of five markets.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME daily settlement prices for ZN=F, GC=F, CL=F, 6E=F, ES=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "hidden Markov",
+    "Bayesian filter",
+    "trend following",
+    "futures",
+    "hysteresis"
+  ]
+}

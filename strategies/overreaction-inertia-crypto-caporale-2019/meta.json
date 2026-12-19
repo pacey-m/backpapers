@@ -1,0 +1,81 @@
+{
+  "id": "overreaction-inertia-crypto-caporale-2019",
+  "name": "Crypto Volatility-Spike Inertia (Next-Day Continuation)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum and Litecoin against USD, the three coins with Coinbase intraday data.",
+  "rebalance": "I",
+  "summary": "After a day whose high-low range is abnormally large versus the last 30 days, trade the next UTC day in the direction of that day's move, then exit at the end of the day.",
+  "rationale": "Days with abnormal ranges signal a volatility burst, and the paper finds that next-day moves are larger than after normal days. Slow information absorption or herding may make the burst continue in the same direction. The paper finds the continuation rule profitable in every year of its Bitcoin sample, but not statistically different from random trading. This is therefore a low-expectation out-of-sample test.",
+  "rules": [
+    "Use 60-minute or one-per-day bars for BTC-USD, ETH-USD and LTC-USD, built from UTC calendar days. For each coin and each completed UTC day i, compute range R_i = (High_i - Low_i) / Low_i * 100.",
+    "The single daily decision time is 'close' (24:00 UTC). The order fills one minute later, about the next day's open.",
+    "At each decision, compute the mean and the sample standard deviation of R over the previous 30 completed UTC days, excluding the day that just ended. Flag the day that just ended as an overreaction if its R > mean + 1.0 * std.",
+    "If the day is flagged, the direction is up when Close > Open for that UTC day and down otherwise. Go long the coin if up and short it if down, with weight 1/3 of NAV per coin. Maximum gross exposure is 1.",
+    "If the day is not flagged, the target weight for that coin is 0.",
+    "The decision runs every day, so any position opened is closed at the next day's 'close' decision, i.e. held for one UTC day, unless the new day is flagged again, in which case the position is re-set to the new direction. Unflagged coins stay in cash.",
+    "No stop-loss or profit target, as in the paper. Expect to be flat in roughly 80% of coin-days."
+  ],
+  "paper": {
+    "title": "Price overreactions in the cryptocurrency market",
+    "authors": [
+      "Guglielmo Maria Caporale",
+      "Alex Plastun"
+    ],
+    "year": 2019,
+    "journal": "Journal of Economic Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/jes-09-2018-0310",
+    "url": "https://doi.org/10.1108/jes-09-2018-0310",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-11",
+    "sample_start": 2013,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades Bitcoin only (MetaTrader, broker spread); we use BTC, ETH and LTC with equal weights and Coinbase data.",
+      "The paper's price source is CoinMarketCap volume-weighted prices; we use Coinbase bars with UTC days.",
+      "The paper's 30-day mean and sigma window is not specified exactly (whether it includes the current day); we use the previous 30 days excluding the overreaction day.",
+      "Overreaction direction is defined by close versus open of the day, since the paper does not say how it is defined.",
+      "Fixed lot size in the paper versus fractional NAV weights here; the paper's costs are the broker spread, ours are 25 bps per unit traded plus 10% a year on shorts.",
+      "The paper reports Strategy 2 as profitable but not significantly different from random, so we do not expect a strong result."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute (or 60-minute) bars for BTC-USD, ETH-USD, LTC-USD, aggregated to UTC daily open/high/low/close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "overreaction",
+    "inertia",
+    "crypto",
+    "volatility spike",
+    "intraday",
+    "bitcoin"
+  ]
+}

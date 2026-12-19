@@ -1,0 +1,28 @@
+# Stock-Bond Correlation and VIX Regime Rotation (`stock-bond-corr-vix-regime-ohmi-2015`)
+
+- Outcome: **published** on 2026-12-19 (AI-generated, unverified)
+- Paper: Trends in stock-bond correlations (Harumi Ohmi, Tatsuyoshi Okimoto, 2015). https://doi.org/10.1080/00036846.2015.1083088
+- Found by: openalex (`doi:10.1080/00036846.2015.1083088`); text used: abstract only (open-access PDF unreadable or too short)
+- Model: extract claude-sonnet-5-5, code claude-opus-5-5
+- Decision: replicate. The paper models stock-bond correlation as a function of stock-market volatility (VIX) and a time trend. Only the abstract is available, so I turned this into a correlation-and-VIX regime rotation between SPY and TLT. This is a loose proxy.
+
+## Figures the AI says the paper reports
+Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+
+- Sharpe: None, annual return: None, annual vol: None
+- Where: not given
+
+## Notes from extraction to coding
+Use simple returns for the correlation. ^VIX must have weight 0. If fewer than 252 VIX observations are available, stay in cash. Align dates on NYSE sessions and forward-fill VIX gaps.
+
+## Validation
+- Code attempts: 1 (passed on the first try: yes)
+
+## Human review checklist
+
+- [ ] `rules` in meta.json match the paper's strategy, and every difference is in `replication.deviations`
+- [ ] strategy.py does exactly what `rules` say
+- [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
+- [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
+- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+      `python -m pipeline review stock-bond-corr-vix-regime-ohmi-2015 --match yes` (or `--match no --note "..."`)
