@@ -1,0 +1,78 @@
+{
+  "id": "lasso-price-factor-ls-li-2026",
+  "name": "LASSO-Selected Price Factors Long-Short Ranking",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked monthly on LASSO-predicted next-month return built from price-only characteristics.",
+  "rebalance": "M",
+  "summary": "Each month, fit a LASSO regression of next-month stock returns on price-based factors over a rolling window, rank stocks by predicted return, and go long the top decile and short the bottom decile.",
+  "rationale": "Many candidate factors overlap, and including all of them adds estimation noise. LASSO shrinks weak or redundant factors to zero and keeps a sparse set. The paper finds that such a model forecasts return levels poorly but ranks stocks with positive rank information coefficient. A long-short portfolio sorted on the predicted ranking tests that ranking ability directly.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (month-end, last session of the month).",
+    "Factors, computed per stock from adjusted daily closes at a given month-end t: mom_1m (return over the last 21 sessions), mom_3m (63 sessions), mom_6m (126 sessions), mom_6m_skip1 (return from 126 to 21 sessions ago), vol_3m (std of daily returns over 63 sessions), vol_6m (126 sessions), max_ret (max daily return over 21 sessions), min_ret (min daily return over 21 sessions), skew_3m (skewness of daily returns over 63 sessions), dist_high (close divided by max close over 126 sessions, minus 1), ma_gap (close divided by its 50-session mean, minus 1), beta_6m (beta of daily returns against the equal-weighted average return of the current members over 126 sessions).",
+    "At each date, winsorize each factor cross-sectionally at the 1st and 99th percentiles, then z-score it across stocks. Replace missing values with 0.",
+    "Training set: the previous 12 month-ends before t (t-12 to t-1, spaced 21 sessions apart). For each, the factors are known at that month-end and the target is the stock's return over the following 21 sessions, demeaned across stocks. Only stocks with complete data are used.",
+    "Fit a LASSO (L1-penalised least squares, no intercept after demeaning) on the pooled training rows by coordinate descent. Choose the penalty alpha by 4-fold blocked cross-validation by month, over the grid alpha in {1e-4, 3e-4, 1e-3, 3e-3, 1e-2} (target in decimal returns, z-scored features). Refit on all training rows with the chosen alpha.",
+    "Predict each current stock's next-month return as the dot product of the fitted coefficients and its z-scored factors at t.",
+    "If all coefficients are zero, hold no position (all weights 0).",
+    "Otherwise rank stocks by predicted return. Go long the top 10% in equal weight, summing to +0.5, and short the bottom 10% in equal weight, summing to -0.5. Gross exposure is 1.0, net exposure is about 0, and no cash is needed.",
+    "Rebalance monthly at the month-end close, with execution at the next session per the engine."
+  ],
+  "paper": {
+    "title": "LASSO Regression on Asset Pricing Factor Selection",
+    "authors": [
+      "Shuangqi Li"
+    ],
+    "year": 2026,
+    "journal": "Advances in Economics Management and Political Sciences",
+    "volume": null,
+    "pages": null,
+    "doi": "10.54254/2754-1169/2026.ab38913",
+    "url": "https://doi.org/10.54254/2754-1169/2026.ab38913",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses Chinese A-shares and 29 factors, mostly fundamental (accounting, size, liquidity). Only price-based factors on S&P 500 members are possible here.",
+      "The paper evaluates forecast quality (out-of-sample R-squared and rank IC) and does not describe a trading portfolio. The decile long-short portfolio is our assumption.",
+      "The rolling training window is 12 months because history is limited to about 500 sessions. The LASSO penalty grid and the cross-validation scheme are our choices.",
+      "The factor set is a standard price-only choice of 12 factors, not the paper's 29."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "LASSO",
+    "factor selection",
+    "machine learning",
+    "long-short",
+    "cross-sectional"
+  ]
+}

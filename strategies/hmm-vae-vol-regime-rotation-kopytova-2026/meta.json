@@ -1,0 +1,79 @@
+{
+  "id": "hmm-vae-vol-regime-rotation-kopytova-2026",
+  "name": "Volatility Regime Detection: Equities in Calm Regimes, Treasuries in Turbulent Ones",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT"
+  ],
+  "instrument_description": "SPY (US equities) held in the calm regime and TLT (20+ year Treasuries) held in the high-volatility regime.",
+  "rebalance": "D",
+  "summary": "Classify SPY's realized volatility into a calm or a turbulent regime with a two-cluster split of its recent history, hold SPY when calm and TLT when turbulent.",
+  "rationale": "Volatility moves between persistent regimes: calm periods, and turbulent ones in which equity returns are worse and risk is clustered. The paper separates the two regimes with a two-state HMM and flags anomalous states with a VAE trained on calm data. A simple proxy for the same idea is to identify the turbulent regime from realized volatility and move out of equities into Treasuries, which have often held up when equities were stressed.",
+  "rules": [
+    "Decide each session using SPY closes only (daily rebalance, trades execute at the next close).",
+    "Compute rv_t = standard deviation of the last 10 daily SPY log returns, times sqrt(252). Take x_t = ln(rv_t). Build the series x over the available history (up to about 700 sessions).",
+    "Regime split: run a deterministic 2-means clustering (Lloyd's algorithm) on the one-dimensional series x over the trailing history. Initialise the centres at the 10th and 90th percentiles of x and iterate up to 50 times or until stable. Call the lower centre c_low and the higher centre c_high, and set the threshold to the midpoint (c_low + c_high)/2.",
+    "To damp flips, use hysteresis around the midpoint with half-width equal to 0.25*(c_high - c_low). The state switches to turbulent when x_t is above the midpoint plus half-width, and back to calm when x_t is below the midpoint minus half-width. Otherwise the previous state is kept (return no change). Initial state: calm.",
+    "Weights: calm state = 100% SPY. Turbulent state = 100% TLT. No leverage and no shorts.",
+    "Warm-up: need at least 250 sessions of history before the first signal; hold cash until then.",
+    "SPY is expected to be out of the market (replaced by TLT) roughly 15-25% of the time."
+  ],
+  "paper": {
+    "title": "Гибридная модель HMM-VAE для кластеризации временных рядов волатильности",
+    "authors": [
+      "Копытова Надежда Андреевна",
+      "Dmitry Patlasov"
+    ],
+    "year": 2026,
+    "journal": "Higher School of Economics Economic Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.17323/ej.2026.44797",
+    "url": "https://doi.org/10.17323/ej.2026.44797",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2003,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a regime-classification study (F1 and ROC-AUC) and gives no trading rule. The trading rule (SPY in calm, TLT in turbulent) is our own construction.",
+      "Realized volatility from 5-minute intraday returns is replaced by 10-day volatility of daily log returns.",
+      "The Gaussian HMM and the VAE anomaly detector are replaced by a 2-means clustering of log-volatility with hysteresis.",
+      "Only SPY is used. EWH and EWU are omitted.",
+      "The 10-day window, the hysteresis width, the TLT choice for the turbulent regime and the 700-session history are our choices.",
+      "The 2-means clustering uses the trailing window including the current day, so the regime boundary adapts over time."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and TLT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "volatility regime",
+    "HMM",
+    "regime switching",
+    "risk-off rotation"
+  ]
+}
