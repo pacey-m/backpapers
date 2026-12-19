@@ -1,0 +1,81 @@
+{
+  "id": "hara-floor-decomposition-shen-2025",
+  "name": "HARA Decomposition: CRRA Stocks on Excess Wealth plus Financing Bond",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF"
+  ],
+  "instrument_description": "US equities (SPY) as the risky asset and 7-10 year Treasuries (IEF) as the financing bond for the subsistence level.",
+  "rebalance": "M",
+  "summary": "Keep a bond holding that funds a subsistence floor and put a leveraged CRRA stock fraction on the wealth above that floor, so the stock weight rises after gains and falls after losses.",
+  "rationale": "A HARA investor needs a minimum wealth level. The optimal portfolio splits into a bond portfolio that finances that level and a constant-relative-risk-aversion portfolio applied to the remaining wealth. The stock position is therefore procyclical: it grows when wealth is far above the floor and shrinks as wealth approaches it.\n\nThis is CPPI-like insurance with a time-varying effective risk aversion. It differs from a fixed-weight mix because it cuts stocks after declines and adds after rallies.",
+  "rules": [
+    "At each month-end, take month-end closes of SPY and IEF from the available history (at most about 500 sessions).",
+    "Simulate a synthetic wealth path W starting at 1.0 at the first month-end in the window, using the same rule below each month. Monthly returns of SPY and IEF are used with the weights chosen at the previous month-end.",
+    "The subsistence floor F starts at 0.6 and grows each month by the IEF return, because the financing bond portfolio holds exactly F in IEF.",
+    "Excess-wealth ratio e = max(0, (W - F) / W).",
+    "Target stock weight = 1.5 * e, capped at 1.5. The 1.5 is an assumed Merton fraction (risk premium divided by gamma times variance).",
+    "Target IEF weight = min(1, F / W). If W <= F, the stock weight is 0 and IEF is 1.0.",
+    "Set the weights at the latest month-end. Total gross exposure is at most 2.5, so scale both weights proportionally so that gross is at most 2.",
+    "Weights may sum above 1 (leverage). The strategy is expected to hold fewer stocks and more bonds only after large drawdowns, so it is mostly long equities."
+  ],
+  "paper": {
+    "title": "Dynamic Portfolio Allocation Under Market Incompleteness and Wealth Effects",
+    "authors": [
+      "Yiwen Shen",
+      "Chenxu Li",
+      "Olivier Scaillet",
+      "Yueting Jiang"
+    ],
+    "year": 2025,
+    "journal": "Operations Research",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/opre.2024.0976",
+    "url": "https://doi.org/10.1287/opre.2024.0976",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's closed-form policy under stochastic rates and volatility is replaced by a simple CPPI-style version of the decomposition.",
+      "The floor of 0.6, the Merton fraction of 1.5 and the synthetic wealth path started in the window are assumptions.",
+      "SPY and IEF are used as proxies for the stock and the financing bond portfolio.",
+      "The simulated wealth depends on the start of the history window, so it is only a proxy for the investor's actual wealth."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "HARA",
+    "CPPI",
+    "wealth effect",
+    "procyclical allocation",
+    "portfolio insurance"
+  ]
+}
