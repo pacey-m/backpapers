@@ -1,0 +1,80 @@
+{
+  "id": "vrp-timing-spy-bollerslev-2014",
+  "name": "Variance Risk Premium Timing of the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "SPY is the traded asset. The ^VIX index is used only as a signal and always has weight 0.",
+  "rebalance": "M",
+  "summary": "Each month-end, hold SPY only when the variance risk premium (VIX-implied variance minus trailing realized variance) is above its own trailing median; otherwise hold cash.",
+  "rationale": "The variance risk premium measures the compensation investors demand for bearing volatility risk, and the paper reports that it predicts aggregate stock returns, most strongly at horizons of about a quarter. When it is high, expected equity returns tend to be higher. When it is low or negative, the expected equity premium is smaller, so stepping aside is a sensible way to use the signal.\n\nThe rule turns this predictive relation into a simple in-or-out timing rule. It is out of the market roughly half the time by construction.",
+  "rules": [
+    "Decision on the last session of each month, using SPY and ^VIX daily closes up to and including that day.",
+    "Implied variance IV = (VIX close / 100)^2, an annualised variance.",
+    "Realized variance RV = 252 times the mean of squared SPY daily log returns over the last 21 sessions. This is a trailing proxy for the variance expected over the next month.",
+    "VRP = IV - RV, computed for every session in the available history.",
+    "Compute the median of the daily VRP series over the last 500 sessions, including today. If fewer than 250 sessions are available, hold cash.",
+    "If today's VRP is greater than that median, set SPY weight to 1.0. Otherwise set SPY weight to 0 (cash, no interest). ^VIX weight is always 0.",
+    "Hold the position until the next month-end. The strategy is expected to be out of the market roughly 40-50% of the time."
+  ],
+  "paper": {
+    "title": "Stock Return Predictability and Variance Risk Premia: Statistical Inference and International Evidence",
+    "authors": [
+      "Tim Bollerslev",
+      "James Marrone",
+      "Lai Xu",
+      "Hao Zhou"
+    ],
+    "year": 2014,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109014000453",
+    "url": "https://doi.org/10.1017/s0022109014000453",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper runs predictive regressions (monthly to quarterly horizons) and does not trade a rule. The in/out rule based on the trailing median is our construction.",
+      "Realized variance is a 21-day trailing estimate from SPY daily returns, not the intraday high-frequency realized variance used in the literature.",
+      "The expected-variance leg is the VIX-squared, with no adjustment for expected variance.",
+      "Only the US is tested. The country-specific and global variance risk premia in the paper need foreign implied volatility indices, which are not available.",
+      "SPY is used instead of the total-return index, and cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily closes for SPY and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "variance risk premium",
+    "VIX",
+    "market timing",
+    "return predictability"
+  ]
+}

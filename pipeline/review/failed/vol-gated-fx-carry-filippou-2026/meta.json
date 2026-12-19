@@ -1,0 +1,87 @@
+{
+  "id": "vol-gated-fx-carry-filippou-2026",
+  "name": "G10 FX Carry Switched Off in High Global FX Volatility",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: validation: validation did not finish within 900 s; weights() is too slow or never returns",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar; the strategy goes long high-yielding and short low-yielding currencies against the dollar.",
+  "rebalance": "M",
+  "summary": "Run a dollar-neutral G10 carry trade (long the three highest-yielding currencies, short the three lowest) but hold cash whenever global FX volatility is in its top quartile of the past two years.",
+  "rationale": "The paper finds that the link between interest differentials and currency moves changes with global FX volatility. In calm markets the carry trade earns its premium, but when volatility spikes the dollar tends to appreciate against high-yielders, so the premium disappears or reverses (a 'flight to fundamentals'). Carry returns are known to be crash-prone in turbulent periods and weak after 2008.\n\nA simple price-based global FX volatility gate is a transparent way to test whether switching carry off in stress improves it. This is only a loose proxy: the paper's actual forecasts come from a machine-learning model on macro data that we cannot reproduce.",
+  "rules": [
+    "Universe: nine USD pairs. For each pair, read the annual interest-rate difference on the decision date. Convert it to each foreign currency's yield minus the US yield: for pairs quoted XXX_USD this is the pair's difference; for pairs quoted USD_XXX it is the negative of the pair's difference.",
+    "Rebalance on the last weekday session of each month.",
+    "Global FX volatility (GVOL): on each weekday compute the cross-sectional mean of the absolute daily log price changes of the nine pairs. Take its average over the last 21 weekdays as the current GVOL.",
+    "Gate: compute the 75th percentile of the daily series of this 21-day average GVOL over the previous 520 weekdays, using only data up to the decision date, with at least 260 weekdays of history required. If current GVOL is above that percentile, hold all-cash (all weights 0) for the next month. This is expected to leave the strategy out of the market roughly 25% of the time.",
+    "Otherwise, rank the nine foreign currencies by yield differential versus the USD. Go long the top three currencies and short the bottom three, each leg with weight 1/6 of NAV, giving gross exposure of 1.0.",
+    "Implement a long position in a currency as long XXX_USD or short USD_XXX; a short position in a currency is the reverse. The middle three currencies get 0.",
+    "Weights are held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Economic Fundamentals and Short-Run Exchange Rate Prediction: A Machine-Learning Perspective",
+    "authors": [
+      "Ilias Filippou",
+      "David E. Rapach",
+      "Mark Taylor",
+      "Guofu Zhou"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103391",
+    "url": "https://doi.org/10.1017/s0022109026103391",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019",
+    "sample_start": 1985,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's ML (elastic net, deep network) forecasts use 10 macro characteristics and 6 global state variables, including policy-uncertainty indices and bid-ask spreads. These are not available, so the strategy is a simple carry rule gated by a price-based GVOL proxy, a loose test of the 'flight to fundamentals' finding.",
+      "The paper uses mean-variance optimisation (risk aversion 5, EWMA covariance, weights capped at +/-0.5) over the forecast excess returns. We use equal-weight top-3 / bottom-3 carry sorting instead.",
+      "The gating rule (top quartile of the trailing 520-weekday GVOL distribution, then cash) is our own choice, taken from the direction of the paper's finding and not from a specified rule.",
+      "GVOL is computed from ECB reference rates of the nine USD pairs, not from the paper's full currency set; Denmark and the Euro-area legacy currencies are omitted.",
+      "The paper's out-of-sample period is 1995-2020; ours is 2018 onward with engine costs."
+    ],
+    "data_needed": [
+      "Daily G10 currency pairs with interest-rate differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "fx carry",
+    "global fx volatility",
+    "flight to fundamentals",
+    "G10",
+    "regime gating"
+  ]
+}

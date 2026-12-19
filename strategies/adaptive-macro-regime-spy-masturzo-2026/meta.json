@@ -1,0 +1,93 @@
+{
+  "id": "adaptive-macro-regime-spy-masturzo-2026",
+  "name": "Adaptive Macro-Regime Timing of Equity Exposure (price-based proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "HYG",
+    "IEF",
+    "SHY",
+    "TLT",
+    "XLY",
+    "XLP",
+    "XLI",
+    "XLU",
+    "EEM",
+    "DBC",
+    "GLD",
+    "UUP"
+  ],
+  "instrument_description": "SPY is the only traded asset. The other ETFs are used only to build market-implied macro indicators (credit, curve, cyclical/defensive, global, commodity, dollar). Weight on non-SPY tickers is always 0.",
+  "rebalance": "M",
+  "summary": "Combine price-implied macro indicators, weighted by their recent ability to forecast SPY, into a four-regime signal, and hold SPY only when the current regime's historical average next-month SPY return is positive.",
+  "rationale": "Markets price growth, inflation and credit expectations before official macro data arrive, so risk-sensitive asset ratios carry much of the same information. Which indicators forecast equities changes over time, so weighting them by recent predictive evidence adapts the signal to the current environment. Equity returns and risk differ across expansion, slowdown, contraction and recovery phases, so conditioning exposure on the regime can cut downside exposure. Expected to be out of SPY perhaps 20-35% of the time.",
+  "rules": [
+    "Decision at the last session of each month using month-end adjusted closes. Only SPY gets non-zero weight; the rest is cash (no interest).",
+    "Build six risk-on indicator ratios from month-end closes: HYG/IEF (credit), TLT/SHY inverted, i.e. SHY/TLT (curve/rate-expectations proxy), XLY/XLP, XLI/XLU, EEM/SPY, and DBC/UUP (commodity strength versus dollar). Higher means risk-on.",
+    "For each indicator i, x_i,t = log change of the ratio over the last 2 months. Standardise to z_i,t = (x_i,t - mean) / std, using the trailing 12 month-end observations of x_i including t.",
+    "Adaptive weights: for each i, compute the correlation over the last 12 months between x_i,s and SPY's return over month s+1 (only pairs where s+1 <= t). Set w_i = max(corr, 0). Normalise the w_i to sum to 1; if all are zero use equal weights 1/6.",
+    "Composite level S_t = sum_i w_i * z_i,t. Change dS_t = S_t - S_{t-3}, where S_{t-3} is computed with the same current weights on z from three months earlier.",
+    "Regime: expansion if S>0 and dS>0; slowdown if S>0 and dS<=0; contraction if S<=0 and dS<=0; recovery if S<=0 and dS>0.",
+    "For every past month s in the available history (with SPY return known for s+1), classify the regime using the same procedure and the current weights. Expected return for the current regime = mean of SPY's next-month return over past months in the same regime.",
+    "If the current regime has at least 4 past observations and its mean next-month return is above 0, target SPY weight = 1.0. If the mean is at or below 0, target SPY weight = 0 (cash). If fewer than 4 observations, hold SPY at 0.5.",
+    "No shorting and no leverage. Hold the target until the next month-end."
+  ],
+  "paper": {
+    "title": "Adaptive Macro Regimes for Dynamic Equity Allocation",
+    "authors": [
+      "Jim Masturzo",
+      "Omid Shakernia",
+      "Alex Pickard"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.059",
+    "url": "https://doi.org/10.3905/jpm.2026.059",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a broad panel of macroeconomic data; we use six market-implied ETF-ratio indicators because macro series are not available as free daily prices.",
+      "Indicator weighting (positive 12-month correlation with next-month SPY return), the regime definitions (level and 3-month change of the composite), the 12-month windows and the 4-observation minimum are our assumptions.",
+      "The engine provides only about 700 sessions of history, so regime-conditional expected returns rest on a short sample (a few dozen months at most).",
+      "Exposure is binary (SPY or cash) rather than a continuous regime-based allocation; cash earns nothing.",
+      "The paper's allocation and benchmarks (static equity, time-series momentum) are not replicated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, HYG, IEF, SHY, TLT, XLY, XLP, XLI, XLU, EEM, DBC, GLD, UUP"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "macro regime",
+    "market timing",
+    "adaptive weights",
+    "equity allocation"
+  ]
+}

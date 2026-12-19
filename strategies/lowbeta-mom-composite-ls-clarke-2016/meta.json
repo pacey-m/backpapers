@@ -1,0 +1,79 @@
+{
+  "id": "lowbeta-mom-composite-ls-clarke-2016",
+  "name": "Low-Beta plus Momentum Composite Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; SPY is used only to estimate betas and is never traded.",
+  "rebalance": "M",
+  "summary": "Rank S&P 500 stocks each month on a security-level composite of low beta and 12-1 month momentum, then go long the top quintile and short the bottom quintile, dollar neutral.",
+  "rationale": "The paper argues that combining separate long-only factor subportfolios captures little of the available factor premium. Scoring each security on several factors at once and forming one portfolio is more efficient. Low beta and momentum are documented return predictors with different exposures, so a combined score should diversify between them.\n\nOnly price-based factors can be built from free daily data, so size and value are dropped. Going long-short removes the market exposure that a long-only portfolio would mostly repeat.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). SPY is used only as the market series for beta and always has weight 0.",
+    "Decide on the last session of each month, using the adjusted daily closes available.",
+    "Beta: for each stock with at least 240 sessions of history, take the last 252 sessions (or fewer if the stock has fewer, but at least 240) of daily returns. Beta = covariance(stock return, SPY return) / variance(SPY return).",
+    "Momentum: the return from the close 252 sessions ago to the close 21 sessions ago (12-1 month), skipping the latest month.",
+    "Drop stocks lacking either value. Compute cross-sectional z-scores of momentum and of negative beta. Composite score = 0.5*z(momentum) + 0.5*z(-beta).",
+    "Go long the top 20% of stocks by composite score at equal weights summing to +0.5, and short the bottom 20% at equal weights summing to -0.5. Gross exposure is 1, net exposure 0, and no cash is used beyond that.",
+    "Hold until the next month-end rebalance, then recompute everything and replace the whole book with the new targets."
+  ],
+  "paper": {
+    "title": "Fundamentals of Efficient Factor Investing (corrected May 2017)",
+    "authors": [
+      "Roger Clarke",
+      "Harindra de Silva",
+      "Steven R. Thorley"
+    ],
+    "year": 2016,
+    "journal": "Financial Analysts Journal",
+    "volume": "72(6)",
+    "pages": null,
+    "doi": "10.2469/faj.v72.n6.3",
+    "url": "https://doi.org/10.2469/faj.v72.n6.3",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-11",
+    "sample_start": 1968,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Size and value factors are dropped because market cap and accounting data are not available; only low beta and momentum are used.",
+      "The paper builds long-only mean-variance-optimised portfolios with a risk model on the largest 1,000 US stocks. We use an equal-weight, dollar-neutral long-short quintile sort on the S&P 500 instead.",
+      "The 252-session beta window, 12-1 momentum, equal factor weights and quintile cut-offs are standard choices, not the paper's."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "SPY daily adjusted close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "multi-factor",
+    "low beta",
+    "momentum",
+    "long-short",
+    "S&P 500"
+  ]
+}
