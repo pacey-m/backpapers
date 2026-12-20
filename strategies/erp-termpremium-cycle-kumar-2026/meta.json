@@ -1,0 +1,81 @@
+{
+  "id": "erp-termpremium-cycle-kumar-2026",
+  "name": "Equity Risk Premium vs Term Premium Cycle Rotation",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "SPY and TLT are traded as a dollar-neutral pair. The 10-year yield (^TNX) and 3-month yield (^IRX) are used as signals only.",
+  "rebalance": "M",
+  "summary": "Each month, go long equities and short long-duration Treasuries when the proxy equity risk premium has risen faster than the proxy term premium, and reverse the pair otherwise.",
+  "rationale": "Equity and bond risk premia move in persistent, interacting cycles. When compensation for equity risk rises faster than compensation for duration risk, later returns tend to favour growth assets. When the term premium rises faster, duration tends to dominate. A relative-premium signal therefore rotates between stocks and long bonds.\n\nFree daily data has no earnings yields, so the equity premium change is proxied by the negative of the equity price return (earnings treated as constant). The term premium change is proxied by the change in the 10y minus 3m yield slope.",
+  "rules": [
+    "Decide at each month-end (last NYSE session) using daily closes. Lookback L = 126 sessions.",
+    "Equity premium change: erp_chg(t) = -ln(SPY_t / SPY_{t-126}). This is the earnings-yield proxy, assuming earnings are constant.",
+    "Term premium change: slope_t = ^TNX_t - ^IRX_t, both in percent. tp_chg(t) = slope_t - slope_{t-126}.",
+    "Build the history of 126-session changes of each series over the available window (about 700 sessions, using all sessions at which a 126-day change exists). Divide each current change by the standard deviation of its own history, giving z_erp and z_tp. Do not demean.",
+    "spread = z_erp - z_tp.",
+    "If spread > 0 (equity premium rising relative to term premium): weight SPY +0.5 and TLT -0.5.",
+    "If spread <= 0 (term premium rising relative to equity premium): weight TLT +0.5 and SPY -0.5.",
+    "^TNX and ^IRX always have weight 0. Cash earns nothing. Gross exposure is 1.0. The position is always long one leg and short the other."
+  ],
+  "paper": {
+    "title": "Bond and Stock Risk Premium Cycles: Implications for Asset Allocation",
+    "authors": [
+      "Pravesh Kumar",
+      "Alexander Rudin"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.1.810",
+    "url": "https://doi.org/10.3905/jpm.2026.1.810",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Earnings yield is not available, so the equity premium change is proxied by the negative SPY price return.",
+      "The Treasury term premium (e.g. an ACM-type estimate) is proxied by the 10y-3m yield slope.",
+      "The 126-session change horizon, the z-score normalisation, the monthly rebalance and the dollar-neutral 50/50 SPY/TLT long-short are our choices; the paper's allocation mapping is unknown.",
+      "The sign mapping (which regime favours which asset) is our reading of the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and TLT",
+      "Daily ^TNX and ^IRX levels (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "risk premium",
+    "term premium",
+    "stock-bond rotation",
+    "regime"
+  ]
+}

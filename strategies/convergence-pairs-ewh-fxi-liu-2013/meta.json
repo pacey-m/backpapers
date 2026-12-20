@@ -1,0 +1,78 @@
+{
+  "id": "convergence-pairs-ewh-fxi-liu-2013",
+  "name": "Cointegrated Convergence Trade on Hong Kong vs China ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWH",
+    "FXI"
+  ],
+  "instrument_description": "iShares MSCI Hong Kong ETF (EWH) and iShares China Large-Cap ETF (FXI), used as a liquid stand-in for the same-company shares priced differently in Hong Kong and mainland China.",
+  "rebalance": "D",
+  "summary": "Trade the log-price spread between two related equity ETFs, buying the cheap one and shorting the dear one when the spread is far from its cointegrating mean, and exiting when it converges.",
+  "rationale": "When two assets share the same fundamentals, their prices should be tied together over the long run, so a large gap is temporary mispricing that is expected to close. A long-short position that bets on closure earns the convergence while staying roughly neutral to the market.\n\nThe paper shows the best position depends on whether the trade is closed on convergence, and that the trade is not always strictly market-neutral. This implementation uses the plain version with an explicit exit at convergence, a stop and a time limit.",
+  "rules": [
+    "Instruments: EWH (Hong Kong) and FXI (China large caps). Decide daily at the close; trades execute at the next close.",
+    "Each day, take the last 500 sessions of closes (or all history if shorter, but at least 300). Regress ln(EWH) on ln(FXI) by OLS to get intercept a and slope b. Spread s_t = ln(EWH_t) - a - b*ln(FXI_t).",
+    "Compute z = (s_today - mean(s over the same window)) / std(s over the same window).",
+    "Flat state: if z > 2.0, EWH is expensive: short EWH and long FXI. If z < -2.0, EWH is cheap: long EWH and short FXI. Otherwise stay flat.",
+    "Position sizing: the leg in the cheap asset has weight +w1 and the leg in the expensive asset has weight -w2, with ratio w2/w1 equal to |b| for the hedge ratio, normalised so that w1 + w2 = 1.0 (gross exposure 100% of NAV). When EWH is the long leg, EWH gets +w1 and FXI gets -w2; when EWH is the short leg, EWH gets -w2 and FXI gets +w1. The rest is cash.",
+    "While in a position, keep the entry weights (return no change) and do not re-estimate the hedge ratio. Exit to flat when z has crossed back to within 0.5 of zero (|z| < 0.5, using the current regression), or when |z| > 4.0 (stop-loss), or after 60 sessions in the trade (time stop).",
+    "After an exit, wait for a fresh |z| > 2.0 before re-entering. The strategy is flat most of the time and market-neutral when invested."
+  ],
+  "paper": {
+    "title": "Optimal Convergence Trade Strategies",
+    "authors": [
+      "Jun Liu",
+      "Allan Timmermann"
+    ],
+    "year": 2013,
+    "journal": "Review of Financial Studies",
+    "volume": "26(4)",
+    "pages": "1048-1086",
+    "doi": "10.1093/rfs/hhs130",
+    "url": "https://doi.org/10.1093/rfs/hhs130",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses Chinese bank shares dual-listed in Hong Kong and on the mainland, and an optimal-control position rule. We use the EWH/FXI ETF pair, a simple z-score entry/exit rule and a fixed hedge ratio from OLS.",
+      "Z-score thresholds (enter 2.0, exit 0.5, stop 4.0), the 500-session regression window and the 60-session time stop are our choices.",
+      "We use a conventional long-short hedged position, not the paper's optimal holdings, which can be long or short in both assets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWH and FXI"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "convergence trade",
+    "statistical arbitrage",
+    "China",
+    "Hong Kong"
+  ]
+}

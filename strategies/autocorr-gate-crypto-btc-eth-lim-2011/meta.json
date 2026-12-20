@@ -1,0 +1,78 @@
+{
+  "id": "autocorr-gate-crypto-btc-eth-lim-2011",
+  "name": "Significance-Gated Rolling Autocorrelation Rule on BTC and ETH",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ethereum daily USD pairs, each treated as its own sleeve.",
+  "rebalance": "D",
+  "summary": "Each day, estimate lag-1 return autocorrelation over a rolling 365-day window for BTC and ETH, and trade the last return's direction (momentum or reversal) only when the autocorrelation is statistically significant.",
+  "rationale": "The paper finds that return predictability in stock indices comes and goes over time and clusters around major events, consistent with the adaptive markets hypothesis. A rule that trades only when a rolling test shows significant serial dependence tries to capture those episodes and stay flat otherwise. Crypto markets are less efficient and have clear regimes of trending and mean reversion, so the same gate is applied there.",
+  "rules": [
+    "Each UTC day, for each coin separately, take the last 365 daily log returns up to and including today.",
+    "Compute the lag-1 sample autocorrelation rho of these returns and its z-statistic z = rho * sqrt(365).",
+    "If |z| <= 1.96, the coin's target weight is 0 (flat).",
+    "If z > 1.96 (significant positive autocorrelation), hold +0.5 if today's return is positive and -0.5 if it is negative (momentum).",
+    "If z < -1.96 (significant negative autocorrelation), hold -0.5 if today's return is positive and +0.5 if it is negative (reversal).",
+    "Each coin has a maximum absolute weight of 0.5, so gross exposure is at most 1. Remaining capital is cash earning nothing.",
+    "Rebalance daily; the engine executes at the next session's close."
+  ],
+  "paper": {
+    "title": "Are US stock index returns predictable? Evidence from automatic autocorrelation-based tests",
+    "authors": [
+      "Kian‐Ping Lim",
+      "Wei wei Luo",
+      "Jae Hwan Kim"
+    ],
+    "year": 2011,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2011.613782",
+    "url": "https://doi.org/10.1080/00036846.2011.613782",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper tests US stock indices with automatic Box-Pierce and wild bootstrapped variance ratio tests and does not define a trading rule; the rule here is our own construction.",
+      "Uses a simple lag-1 autocorrelation z-test with a 5% threshold instead of the automatic portmanteau test.",
+      "Applied to crypto (BTC-USD, ETH-USD) rather than stock indices; the 365-day window means the ETH backtest starts in 2018 only if ETH-USD history is long enough.",
+      "Position size 0.5 per coin and direction from the last day's return are assumptions."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "autocorrelation",
+    "adaptive markets",
+    "crypto",
+    "predictability gate"
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "id": "static-nco-multiasset-supriadi-2026",
+  "name": "Static Nested Clustered Optimization on a Multi-Asset ETF Set",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "EEM",
+    "TLT",
+    "GLD",
+    "UUP",
+    "DBC"
+  ],
+  "instrument_description": "Emerging-market equities, long Treasuries, gold, the US dollar and broad commodities, as liquid proxies for the paper's Indonesian equity, bond, gold, FX and crypto assets.",
+  "rebalance": "M",
+  "summary": "Each month-end, cluster five diverse ETFs by correlation and set long-only minimum-variance weights within clusters and then across clusters.",
+  "rationale": "Hierarchical clustering splits the asset set into groups of similar assets. Optimising inside each group and then across groups keeps covariance estimation noise in one group from spreading to the others. The paper found this regime-agnostic version delivered low drawdowns and stable weights in a small multi-asset universe, while conditioning on hidden-Markov regimes added turnover and noise.\n\nThe result is a defensive, low-volatility allocation that differs from holding equities alone, because it leans heavily on bonds, gold and the dollar.",
+  "rules": [
+    "Universe: EEM, TLT, GLD, UUP, DBC. Long-only, fully invested, no cash and no leverage (weights sum to 1).",
+    "At each month-end session, take the last 504 daily sessions of adjusted closes (about 24 months) and compute daily simple returns.",
+    "Estimate the covariance matrix from those returns, then shrink it toward its constant-correlation target with intensity 0.2 (our simple choice standing in for the paper's analytical shrinkage). Derive the correlation matrix C from the shrunk covariance.",
+    "Distance d_ij = sqrt(0.5*(1 - C_ij)). Run average-linkage (UPGMA) agglomerative clustering on d, written in plain numpy.",
+    "Choose the number of clusters M in 2..4 that maximises the mean silhouette score on d. If silhouette is undefined, use M=2.",
+    "Within each cluster, solve the long-only minimum-variance problem on the cluster's covariance (weights >= 0, summing to 1). Use projected gradient descent on the simplex for 500 iterations, deterministic, starting from equal weights. A single-asset cluster has weight 1.",
+    "Build the cluster return covariance as W^T Sigma W, where W holds the intra-cluster weights. Solve the long-only minimum-variance problem across clusters the same way.",
+    "Final asset weight = inter-cluster weight x intra-cluster weight. Set these as target weights, held until the next month-end.",
+    "The strategy is always fully invested (expected out of the market 0% of the time), so the return mainly comes from defensive diversification."
+  ],
+  "paper": {
+    "title": "Market Regime-Based Multi-Asset Portfolio Optimization Using Nested Clustered Optimization for Tactical Asset Allocation",
+    "authors": [
+      "Supriadi",
+      "Bambang Siswoyo"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.27751",
+    "ssrn_id": null,
+    "arxiv_id": "2610.27751",
+    "first_public": "2026-10",
+    "sample_start": 2019,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's universe is Indonesian (SBN yields, LQ45, XAU/IDR, CNY/IDR, BTC/IDR). We use US-listed ETF proxies: EEM, TLT, GLD, UUP and DBC.",
+      "Bitcoin is left out because crypto cannot be mixed with ETFs; DBC takes the fifth slot.",
+      "Our version is the regime-agnostic static NCO, not the regime-conditioned HMM version, which the paper shows performs worse.",
+      "Daily returns over 504 sessions replace the paper's 24 monthly returns.",
+      "A simple constant-correlation shrinkage replaces the paper's analytical shrinkage and random-matrix denoising.",
+      "The cluster range 2..4 and the projected-gradient solver are our choices.",
+      "Costs are 5 bps per unit traded, against 10 bps in the paper.",
+      "The paper's sovereign bond series is a yield-change proxy; we use TLT total returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EEM, TLT, GLD, UUP, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "nested clustered optimization",
+    "hierarchical clustering",
+    "minimum variance",
+    "multi-asset",
+    "allocation"
+  ]
+}
