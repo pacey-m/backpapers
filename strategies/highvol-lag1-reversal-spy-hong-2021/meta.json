@@ -1,0 +1,75 @@
+{
+  "id": "highvol-lag1-reversal-spy-hong-2021",
+  "name": "High-Volatility Regime Lag-1 Reversal on the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, the S&P 500 ETF, traded long or short only in high-volatility regimes.",
+  "rebalance": "D",
+  "summary": "Trade the S&P 500 against the previous day's move, using a rolling regression of daily returns on the lagged return, but only while volatility is elevated, as in the stressed regime after the paper's break.",
+  "rationale": "The paper finds that daily index returns react negatively to the prior day's return and that this predictability is much stronger once the market enters a crisis regime, with adjusted R-squared rising from under 1% to about 25%. Heavy trading and price pressure in stressed markets push prices past fair value, and they partly revert the next day.\n\nTrading this only in high-volatility regimes keeps the strategy out of the market most of the time, so its returns differ from simply holding the index.",
+  "rules": [
+    "Daily rebalance on SPY. Compute daily simple returns r_t from adjusted closes.",
+    "Regime filter: compute the 20-session standard deviation of r (vol20) and its median over the previous 250 sessions (vol_med). The regime is 'high volatility' if vol20 > 1.5 * vol_med. Otherwise the target weight is 0 (cash).",
+    "Forecast: in a high-volatility regime, fit an OLS regression over the last 120 sessions of r_t on a constant and r_{t-1}. Forecast tomorrow's return as a + b * r_today.",
+    "Position: if the forecast is positive, target weight +1.0; if negative, target weight -1.0. Never exceed gross exposure of 1.",
+    "Exit to 0 as soon as the regime filter turns off. Trades execute at the next session's close, per the engine."
+  ],
+  "paper": {
+    "title": "COVID-19 and instability of stock market performance: evidence from the U.S.",
+    "authors": [
+      "Hui Hong",
+      "Zhicun Bian",
+      "Chien‐Chiang Lee"
+    ],
+    "year": 2021,
+    "journal": "Financial Innovation",
+    "volume": "7",
+    "pages": "12",
+    "doi": "10.1186/s40854-021-00229-1",
+    "url": "https://doi.org/10.1186/s40854-021-00229-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": 2019,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper tests for structural breaks and reports no trading strategy; this rule is our own trading translation of its predictive regression.",
+      "The default-spread predictor (Moody's Baa-Aaa) is not available from Yahoo and is dropped; only the lagged-return term is used.",
+      "The regime filter (vol20 above 1.5 times the 250-day median vol) and the 120-day rolling window are our assumptions, replacing the paper's estimated Feb 2020 break date.",
+      "SPY adjusted closes are used instead of the S&P 500 index level."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "reversal",
+    "volatility regime",
+    "S&P 500",
+    "return predictability",
+    "COVID-19"
+  ]
+}

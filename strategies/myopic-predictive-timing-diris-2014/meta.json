@@ -1,0 +1,80 @@
+{
+  "id": "myopic-predictive-timing-diris-2014",
+  "name": "Myopic Predictive-Regression Timing of Stocks, Bonds and Bills",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "SHY"
+  ],
+  "instrument_description": "US large-cap stocks (SPY), 7-10 year Treasuries (IEF) and 1-3 year Treasuries as the bill proxy (SHY).",
+  "rebalance": "W",
+  "summary": "Each week, forecast the excess returns of stocks and bonds over bills with a rolling predictive regression on a trailing-return predictor, then hold single-period mean-variance weights, with the remainder in short Treasuries.",
+  "rationale": "Return predictability implies that a short-horizon investor should vary exposure with forecast expected returns. The paper finds that the myopic rule captures nearly all the benefit of the full dynamic strategy, so only one-period forecasts are needed. Weights follow forecast risk premia, which makes the rule differ from holding the market.",
+  "rules": [
+    "Decide on the last session of each week. Build weekly closes from the available history by taking every 5th session counting back from the decision date, and compute weekly simple returns for SPY, IEF and SHY. Require at least 100 weekly observations.",
+    "Excess return of asset i in week t is r_i,t minus the SHY return for the same week, for i in {SPY, IEF}.",
+    "Predictor for asset i at week t is its own trailing 26-week return, computed from the weekly closes.",
+    "For each asset, run an OLS regression over all available weekly pairs of (predictor at t-1, excess return at t), then forecast mu_i = a + b * (latest predictor).",
+    "Estimate the 2x2 covariance matrix S of the two assets' weekly excess returns over the same window.",
+    "Myopic mean-variance weights are w = (1/gamma) * inverse(S) * mu with gamma = 5.",
+    "Clip each weight to [-0.5, 1.0]. If the sum of SPY and IEF weights exceeds 1.5, scale both down proportionally to a sum of 1.5. The SHY weight is 1 minus the sum of the SPY and IEF weights, floored at 0.",
+    "Hold the targets until the next weekly decision. Trades fill at the next session's close."
+  ],
+  "paper": {
+    "title": "Long-Term Strategic Asset Allocation: An Out-of-Sample Evaluation",
+    "authors": [
+      "Bart Franciscus Diris",
+      "Franz C. Palm",
+      "Peter C. Schotman"
+    ],
+    "year": 2014,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2014.1924",
+    "url": "https://doi.org/10.1287/mnsc.2014.1924",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-10",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses macro and valuation predictors (dividend yield, term spread, etc.) with a long monthly history; we use only a trailing 26-week own-return predictor, because only prices are available.",
+      "Weekly frequency and a window of about 700 sessions (roughly 140 weeks) instead of a long monthly expanding window.",
+      "The dynamic intertemporal hedging strategy and the Bayesian shrinkage are not implemented, only the myopic rule.",
+      "ETFs (SPY, IEF, SHY) stand in for the paper's stock, bond and bill indices; gamma, weight bounds and cap are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "market timing",
+    "predictive regression",
+    "myopic allocation",
+    "mean-variance"
+  ]
+}

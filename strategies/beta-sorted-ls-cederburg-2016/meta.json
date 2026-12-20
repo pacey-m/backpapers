@@ -1,0 +1,79 @@
+{
+  "id": "beta-sorted-ls-cederburg-2016",
+  "name": "Beta-Sorted Long-Short (Betting Against Beta), S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, sorted on trailing market beta estimated against SPY (SPY is used only for beta estimation and never traded).",
+  "rebalance": "M",
+  "summary": "Each month, buy the lowest-beta S&P 500 stocks and short the highest-beta ones, with legs scaled so that the portfolio's market beta is about zero.",
+  "rationale": "Low-beta stocks have historically earned more than the CAPM predicts, perhaps because leverage-constrained investors overpay for high-beta stocks. The paper argues that the high-minus-low beta spread has a time-varying market exposure, so an unconditional test can overstate the anomaly. Testing a beta-neutral low-minus-high spread out of sample shows whether the premium persists.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. SPY is used only as the market proxy and always has weight 0.",
+    "At each month-end session, compute each stock's beta as the OLS slope of its daily returns on SPY daily returns over the last 252 sessions. Require at least 200 valid return observations; otherwise exclude the stock.",
+    "Shrink each beta toward 1 (Vasicek-style): beta_adj = 0.6*beta + 0.4*1.",
+    "Rank stocks by beta_adj. The long leg is the lowest-beta quintile and the short leg is the highest-beta quintile.",
+    "Within each leg, weight stocks equally. Let bL and bS be the average beta_adj of the long and short legs.",
+    "Set the long leg total weight to +0.5/bL and the short leg total weight to -0.5/bS. Each leg then has a beta contribution of 0.5, so the net beta is about 0. Gross exposure is typically about 1.2.",
+    "If gross exposure exceeds 2, scale both legs down proportionally. Any capital not invested stays in cash, which earns nothing.",
+    "Hold until the next month-end, then recompute and rebalance fully."
+  ],
+  "paper": {
+    "title": "Does It Pay to Bet Against Beta? On the Conditional Performance of the Beta Anomaly",
+    "authors": [
+      "Scott Cederburg",
+      "Michael S. O’Doherty"
+    ],
+    "year": 2016,
+    "journal": "The Journal of Finance",
+    "volume": "71(2)",
+    "pages": "737-774",
+    "doi": "10.1111/jofi.12383",
+    "url": "https://doi.org/10.1111/jofi.12383",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's contribution is a conditional CAPM using instrumental variables. We only test the unconditional beta-sorted long-short trade, not the conditional-beta modelling.",
+      "The paper uses all CRSP stocks; we use S&P 500 members, which are large caps only.",
+      "The 252-day beta window, shrinkage, quintile cut, equal weights within legs and beta-neutral scaling are our choices (the paper's own portfolio is plain high-minus-low beta, not beta-neutral).",
+      "Trades execute at the next session's close with costs, unlike the paper's frictionless sorts."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "beta anomaly",
+    "betting against beta",
+    "long-short",
+    "low beta",
+    "S&P 500"
+  ]
+}
