@@ -1,0 +1,77 @@
+{
+  "id": "price-trend-factor-ls-liu-2024",
+  "name": "Moving-Average Trend Factor, Long-Short S&P 500 Stocks (price-only proxy of the China trend factor)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short in deciles.",
+  "rebalance": "W",
+  "summary": "Each week, forecast every stock's next-week return from rolling cross-sectional regressions on its moving-average-to-price ratios, then go long the top decile and short the bottom decile.",
+  "rationale": "Moving averages of different lengths summarise trends at several horizons, and investors who react slowly to information make those trends partly persistent. Combining the horizons through cross-sectional regressions gives a single expected-return signal. The paper adds volume-weighted averages, which matter especially in China because of heavy retail trading. Only the price part can be tested here, on US large caps.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Decide on the last session of each week.",
+    "For each stock and each date t, compute simple moving averages of the adjusted close over lags L = 3, 5, 10, 20, 50, 100, 200 sessions, each divided by the close on date t. This gives 7 ratios per stock.",
+    "For each of the previous 52 weekly decision dates s (needing about 460 sessions of history), run a cross-sectional OLS of each stock's return from s to the next weekly date on its 7 ratios at s, with an intercept. Winsorise ratios and returns at the 1st and 99th percentiles within each cross-section. Use only stocks with complete data.",
+    "Average the 52 weekly slope vectors (excluding the intercept) to get the expected-return coefficients. Do not use the regression for the current week, because its return is unknown.",
+    "Compute each current stock's expected return as the averaged coefficients times its current 7 ratios.",
+    "Rank stocks by expected return. Go long the top decile with equal weights summing to +1.0 and short the bottom decile with equal weights summing to -1.0. Gross exposure is 2, with no cash.",
+    "Trades execute at the next session's close. Stocks without full data for 200 sessions are excluded."
+  ],
+  "paper": {
+    "title": "Trend Factor in China: The Role of Large Individual Trading",
+    "authors": [
+      "Yang Liu",
+      "Guofu Zhou",
+      "Yingzi Zhu"
+    ],
+    "year": 2024,
+    "journal": "The Review of Asset Pricing Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rapstu/raae003",
+    "url": "https://doi.org/10.1093/rapstu/raae003",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's factor uses volume information (volume-weighted moving averages) and Chinese A-shares. We have neither volume nor Chinese stocks, so this is a price-only version on S&P 500 stocks.",
+      "The lags (3, 5, 10, 20, 50, 100, 200), the 52-week averaging window, weekly rebalancing and the decile long-short construction follow the standard price-based trend factor and are our assumptions.",
+      "The paper builds a factor portfolio; we trade an equal-weight decile long-short."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 point-in-time members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "trend factor",
+    "moving average",
+    "cross-sectional regression",
+    "long-short",
+    "China"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "sparse-ma-ls-multiasset-futures-chang-2018",
+  "name": "Sparse 600-Day Moving Average Long/Short on Multi-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500 (E-mini), 10-year Treasury notes, gold, WTI crude oil and the euro.",
+  "rebalance": "W",
+  "summary": "Go long or short each of five futures markets depending on whether its price is above or below a long moving average built from every 22nd daily observation over about 600 sessions.",
+  "rationale": "The paper finds that a trend rule whose moving average uses a long window sampled sparsely (monthly spacing) captures long-run stochastic trends better than a daily-sampled average. This suggests slow-moving trends exist in prices. Applying the same slow signal to uncorrelated futures markets and allowing shorts tests whether the long-horizon trend information is general across asset classes rather than a feature of one equity index.",
+  "rules": [
+    "Universe: ES=F, ZN=F, GC=F, CL=F, 6E=F. For each market build a continuous price index by compounding the daily returns of the back-adjusted series (start index at 1.0 at the beginning of the available window). Use this index, not raw price levels, for the signal.",
+    "Signal on each weekly decision date t (last session of the week): compute the sparse moving average X as the simple mean of the index at sessions t, t-22, t-44, ..., t-594 (28 observations, spanning about 600 sessions).",
+    "If the index at t is above X, the market's signal is +1 (long). If it is below or equal to X, the signal is -1 (short). If fewer than 595 sessions of history are available for any market, that market's weight is 0.",
+    "Weights: each market gets signal times 0.2 (equal weight of 1/5), so each weight is at most 0.4 in absolute value if the code scales up; use signal * 0.4 as the target weight, with gross exposure at most 2.0.",
+    "Rebalance weekly to these target weights; trades execute at the next session's close. No cash interest is assumed.",
+    "Expected to be short a substantial part of the time in each market, so returns differ from a long-only equity position."
+  ],
+  "paper": {
+    "title": "Long Run Returns Predictability and Volatility with Moving Averages",
+    "authors": [
+      "Chia‐Lin Chang",
+      "Jukka Ilomäki",
+      "Hannu Laurila",
+      "Michael J. McAleer"
+    ],
+    "year": 2018,
+    "journal": "Risks",
+    "volume": "6(4)",
+    "pages": "105",
+    "doi": "10.3390/risks6040105",
+    "url": "https://doi.org/10.3390/risks6040105",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-09",
+    "sample_start": 1988,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper tests only the DJIA, long or in T-bills; this entry applies the rule to five futures markets, an extension we chose.",
+      "Shorts are added when the price is below the average (the paper holds T-bills instead).",
+      "Rebalanced weekly rather than daily; the paper's 22-day sampling is kept.",
+      "Window of 28 observations spaced 22 sessions apart (about 600 sessions) chosen to match the paper's MA29 at the 600-day window; the current observation is included in the average.",
+      "Signal computed on a compounded-returns index of the back-adjusted series because price levels of back-adjusted futures are not reliable.",
+      "Weights of 0.4 per market are our choice; contracts are large, so a small account cannot hold the exact weights.",
+      "The paper's transaction cost of 0.1% is replaced by the engine's futures costs."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for ES=F, ZN=F, GC=F, CL=F, 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "moving average",
+    "sparse sampling",
+    "futures",
+    "trend following",
+    "long-short"
+  ]
+}

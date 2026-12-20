@@ -1,0 +1,78 @@
+{
+  "id": "conditional-voltarget-spy-bongaerts-2020",
+  "name": "Conditional Volatility Targeting on the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, the S&P 500 ETF, as the single risky asset. The remainder of capital is held in cash.",
+  "rebalance": "M",
+  "summary": "Hold SPY at full weight, but scale exposure down when trailing realized volatility is in its highest quintile and up (capped) when it is in its lowest quintile.",
+  "rationale": "Returns per unit of risk are not uniform across volatility states. Very high volatility tends to bring poor risk-adjusted returns and deep drawdowns, while very low volatility tends to bring good ones. Adjusting exposure only at the extremes captures these effects and avoids the turnover and leverage of continuous volatility targeting.",
+  "rules": [
+    "At each month-end session, compute daily SPY simple returns from the available history (about 700 sessions).",
+    "Define realized volatility on each day as the standard deviation of the previous 126 daily returns. Build the series of this volatility over all days in the window where it is defined.",
+    "Let v be the latest realized volatility, and let p be its percentile rank within that series, including the latest value. Let vmed be the median of the series.",
+    "If p >= 80% (high-volatility extreme): target SPY weight = max(0.25, min(1, vmed / v)).",
+    "If p <= 20% (low-volatility extreme): target SPY weight = min(1.5, vmed / v).",
+    "Otherwise the target SPY weight is 1.0.",
+    "The rest of the capital is held in cash (weight 0, no interest). Weights are never negative. Trades execute at the next session close.",
+    "Expected behaviour: fully invested about 60% of the time, reduced about 20% of the time, levered at most 1.5x about 20% of the time."
+  ],
+  "paper": {
+    "title": "Conditional Volatility Targeting",
+    "authors": [
+      "Dion Bongaerts",
+      "Xiaowei Kang",
+      "Mathijs A. van Dijk"
+    ],
+    "year": 2020,
+    "journal": "Financial Analysts Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/0015198x.2020.1790853",
+    "url": "https://doi.org/10.1080/0015198x.2020.1790853",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The 126-day volatility window, the 20/80 percentile thresholds, the scaling toward the median volatility, the 0.25 floor, the 1.5 cap and monthly rebalancing are our assumptions.",
+      "The percentile reference window is limited to the roughly 700 sessions available, not the full history.",
+      "Only SPY is used. The paper's global equity markets, momentum factors and multi-asset applications are not tested.",
+      "Cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "volatility targeting",
+    "conditional",
+    "risk management",
+    "equity timing"
+  ]
+}
