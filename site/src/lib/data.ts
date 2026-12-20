@@ -294,6 +294,14 @@ export function loadCorrelation(): Correlation | null {
   return readJson<Correlation>('correlation.json', false);
 }
 
+/** Rows of the correlation matrix per /data/correlation/<k>.json file. */
+export const CORR_ROWS_PER_PART = 50;
+
+/** How many /data/correlation/<k>.json files there are (0 without results/correlation.json). */
+export function corrPartCount(): number {
+  return Math.ceil((loadCorrelation()?.ids.length ?? 0) / CORR_ROWS_PER_PART);
+}
+
 // ------------------------------------------------------------------ small shared helpers
 
 export const REBALANCE_LABEL: Record<string, string> = { D: 'Daily', W: 'Weekly', M: 'Monthly', I: 'Intraday' };
