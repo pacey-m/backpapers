@@ -71,6 +71,9 @@ def split_pair(pair: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 # downloads
 # --------------------------------------------------------------------------- #
+FRED_RETRY_S = 2 * 3600       # after a failed FRED download, use the cached rates this long before asking again
+
+
 def _get(url: str, retries: int = 3) -> bytes:
     """GET with retries. FRED leaves requests from non-browser user agents hanging, hence the header."""
     last: Exception | None = None
@@ -173,13 +176,20 @@ def load_rates(refresh: bool = False) -> tuple[dict[str, pd.Series], dict[str, s
     if path.exists() and not refresh and (time.time() - path.stat().st_mtime) < 20 * 3600:
         df = pd.read_parquet(path)
         return {c: df[c].dropna() for c in df.columns}, freqs
+    failed_marker = CACHE / "rates.failed"
+    if path.exists() and failed_marker.exists() and (time.time() - failed_marker.stat().st_mtime) < FRED_RETRY_S:
+        df = pd.read_parquet(path)       # FRED failed a moment ago: do not wait for it again
+        return {c: df[c].dropna() for c in df.columns}, freqs
     raw, errors = {}, []
     for ccy, (sid, _) in config.FOREX_RATE_SERIES.items():
         try:
             raw[ccy] = parse_fred(_get(config.FRED_CSV_URL + sid).decode("utf-8"))
         except Exception as exc:
             errors.append(f"{ccy} ({sid}): {exc}")
+            break                        # FRED is down or blocking: the other series would fail the same way
     if errors:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        failed_marker.touch()
         if path.exists():
             log.warning("using cached interest rates: %s", "; ".join(errors)[:300])
             df = pd.read_parquet(path)
@@ -187,7 +197,21 @@ def load_rates(refresh: bool = False) -> tuple[dict[str, pd.Series], dict[str, s
         raise ForexError("interest rates unavailable from FRED: " + "; ".join(errors)[:300])
     CACHE.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(raw).to_parquet(path)
+    failed_marker.unlink(missing_ok=True)
     return raw, freqs
+
+
+def prefetch_daily() -> str | None:
+    """Download the daily forex data (ECB rates, FRED interest rates) now. Returns None when both
+    are usable (fresh or from the cache), else the reason. Used by the pipeline in the parent
+    process so a data outage is not mistaken for slow strategy code (2026-12-18..20: about 50
+    forex strategies each lost 30 minutes to validation timeouts)."""
+    try:
+        ecb_rates()
+        load_rates()
+    except Exception as exc:
+        return str(exc)[:300]
+    return None
 
 
 def carry_frame(pairs: list[str], sessions: pd.DatetimeIndex, rates: pd.DataFrame | None = None,

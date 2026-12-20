@@ -800,6 +800,17 @@ def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
     assert "waiting for Alpaca keys" in paths.register.read_text(encoding="utf-8-sig")
 
 
+def test_daily_forex_data_outage_is_a_data_error_not_a_failed_paper(paths, market, monkeypatch):
+    from engine import forex
+    monkeypatch.setattr(forex, "prefetch_daily", lambda: "FRED hanging")
+    append_jsonl(paths.candidates, [cand()])
+    llm = FakeLLM([envelope(instruments=["EUR_USD", "GBP_USD"])])
+    recs = run_batch(paths, market, llm)
+    assert recs[0]["outcome"] == "error" and recs[0]["stage"] == "data" and "FRED hanging" in recs[0]["reason"]
+    assert len(llm.calls) == 1                                    # extraction only: no code call, no 30 minutes lost
+    assert not process.counts_as_error(recs[0])                   # retried later, not the paper's fault
+
+
 def test_time_budget_stops_starting_papers(paths, market):
     append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
     recs = run_batch(paths, market, FakeLLM([envelope("reject")] * 2), max_minutes=0)

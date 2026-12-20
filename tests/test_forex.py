@@ -299,3 +299,28 @@ def test_fx_strategies_in_the_library_validate_on_synthetic_data():
         entry = next(e for e in discover() if e.id == sid)
         report_, cls = validate(entry, mkt)
         assert report_["passed"], (sid, report_)
+
+
+def test_a_failing_rates_download_stops_at_the_first_series_and_is_not_retried_for_hours(tmp_path, monkeypatch):
+    """FRED hanging cost 50 pipeline validations 30 minutes each (2026-12-18..20): fail fast, use the cache."""
+    monkeypatch.setattr(forex, "CACHE", tmp_path)
+    ccys = list(config.FOREX_RATE_SERIES)
+    cached = pd.DataFrame({c: [1.0, 1.1] for c in ccys}, index=pd.to_datetime(["2020-01-01", "2020-01-02"]))
+    cached.to_parquet(tmp_path / "rates.parquet")
+    old = pd.Timestamp.now().timestamp() - 30 * 3600           # older than the one-day cache
+    import os
+    os.utime(tmp_path / "rates.parquet", (old, old))
+    calls = []
+
+    def down(url, retries=3):
+        calls.append(url)
+        raise forex.ForexError("hanging")
+
+    monkeypatch.setattr(forex, "_get", down)
+    raw, _ = forex.load_rates()
+    assert len(calls) == 1 and set(raw) == set(ccys)           # one attempt, then the cache
+    forex.load_rates()
+    assert len(calls) == 1                                     # not asked again within FRED_RETRY_S
+    monkeypatch.setattr(forex, "_MEMO", {})
+    monkeypatch.setattr(forex, "ecb_rates", lambda *a, **k: None)
+    assert forex.prefetch_daily() is None                      # the cache is enough

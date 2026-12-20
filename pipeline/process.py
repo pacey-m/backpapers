@@ -40,7 +40,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
-from engine import alpaca, coinbase, dukascopy
+from engine import alpaca, coinbase, dukascopy, forex
 from engine import calendar as cal
 from engine import universe as uni
 from pipeline import coder, discover, extract, settings
@@ -326,6 +326,15 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         failed = uni.prefetch(names)
         if failed:
             rec.update(outcome="error", stage="data", reason=f"index universe could not be loaded: {failed}")
+            return rec
+    instruments = list(meta.get("instruments") or [])
+    if ex.decision == "replicate" and meta.get("rebalance") != "I" and instruments \
+            and all(cal.is_forex(t) for t in instruments):
+        # Daily forex: ECB and FRED data are downloaded here, once, in the parent process. A
+        # download that hangs inside the validation child only shows up as a 15-minute timeout.
+        why_not = forex.prefetch_daily()
+        if why_not:
+            rec.update(outcome="error", stage="data", reason=f"daily forex data could not be loaded: {why_not}")
             return rec
     if ex.decision == "replicate" and meta.get("rebalance") == "I":
         # Intraday: minute data is downloaded here, in the parent process (Alpaca needs the keys;
