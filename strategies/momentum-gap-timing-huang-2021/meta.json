@@ -1,0 +1,78 @@
+{
+  "id": "momentum-gap-timing-huang-2021",
+  "name": "Momentum Gap Timed Long-Short Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with a dollar-neutral long-short momentum portfolio of top versus bottom decile stocks.",
+  "rebalance": "M",
+  "summary": "Trade long-short stock momentum only in months when the formation-period return gap between winners and losers is below its trailing 80th percentile; otherwise stay in cash.",
+  "rationale": "When past winners have outrun past losers by an unusually wide margin, the paper argues that investor biases have pushed prices far from fundamentals. Subsequent momentum returns then tend to be weak or negative. Avoiding momentum after wide gaps is meant to dodge momentum crashes and reversals.",
+  "rules": [
+    "Universe: the S&P 500 members on each month-end decision date, using their adjusted daily closes.",
+    "At each month-end, compute each stock's formation return as the cumulative return from the close about 252 sessions ago to the close about 21 sessions ago (12-1 momentum). Skip stocks with missing data.",
+    "Rank stocks by formation return. Winners are the top 10% and losers the bottom 10% (deciles).",
+    "Momentum gap = the equal-weighted mean formation return of winners minus the equal-weighted mean formation return of losers, at this month-end.",
+    "Build the history of the gap: recompute the gap at each previous month-end for as long as the data window allows (members and prices at each past date, using the stocks available in the current window). Require at least 12 past values.",
+    "Signal: invest only if the current gap is below the 80th percentile of the past gap values, using an expanding window that excludes the current value and is capped at the most recent 60 monthly values. Otherwise hold cash (all weights 0).",
+    "When invested, weights are +1/N_w on each winner and -1/N_l on each loser, so gross exposure is 2 (long 100%, short 100%).",
+    "Rebalance monthly. Weights are held until the next month-end decision. The expected time out of the market is about 20% of months."
+  ],
+  "paper": {
+    "title": "The Momentum Gap and Return Predictability",
+    "authors": [
+      "Simon Huang"
+    ],
+    "year": 2021,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhab093",
+    "url": "https://doi.org/10.1093/rfs/hhab093",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Universe is the S&P 500 rather than all US stocks and 21 international markets.",
+      "The paper's momentum portfolio construction (e.g. deciles, value weighting, 12-1 formation) is assumed to be equal-weighted 12-1 deciles.",
+      "The gap history is rebuilt from the available price window (about 2016 onward), shorter than the paper's real-time percentile history, and it uses a capped rolling window.",
+      "The 80th percentile threshold comes from the abstract; the percentile window is our assumption.",
+      "Cash earns nothing."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "momentum",
+    "momentum gap",
+    "timing",
+    "long-short",
+    "momentum crashes"
+  ]
+}

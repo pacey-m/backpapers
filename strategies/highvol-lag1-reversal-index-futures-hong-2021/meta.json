@@ -1,0 +1,80 @@
+{
+  "id": "highvol-lag1-reversal-index-futures-hong-2021",
+  "name": "High-Volatility Lag-1 Reversal on US Equity Index Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F"
+  ],
+  "instrument_description": "CME E-mini S&P 500, Nasdaq-100 and Dow futures, traded in equal weight.",
+  "rebalance": "D",
+  "summary": "Only when an index future is in a high-volatility regime, fade yesterday's move using the sign of a rolling lag-1 regression forecast; otherwise stay flat.",
+  "rationale": "The paper finds that daily index returns show strong negative autocorrelation (price-pressure reversal) and that the predictability rose sharply after volatility jumped in early 2020. Heavy trading in stressed markets pushes prices away from fair value for a day, and part of the move tends to reverse.\n\nThe rule trades this only when volatility is elevated, where the paper finds predictability concentrated. It is flat in calm markets, so its returns should differ from simply holding equity futures.",
+  "rules": [
+    "Universe: ES=F, NQ=F, YM=F (front-contract back-adjusted futures). Use daily close-to-close simple returns r_t of each future. Decide daily on each session close.",
+    "Regime gate per future: compute vol21 = standard deviation of the last 21 daily returns, and volLong = median of the rolling 21-day standard deviation over the previous 250 sessions. The future is in the high-vol regime if vol21 > 1.25 * volLong (assume it needs at least 300 sessions of history, otherwise flat).",
+    "Prediction per future: over the last 120 sessions, run an OLS regression of r_t on a constant and r_{t-1}, giving alpha and beta. Forecast the next-day return as f = alpha + beta * r_today.",
+    "Signal: if the future is in the high-vol regime and beta < 0, go long when f > 0 and short when f < 0. In every other case (calm regime or beta >= 0) the signal is 0.",
+    "Weights: each future gets signal * (1/3). The sum of absolute weights is therefore at most 1, which is the gross exposure cap. Futures with signal 0 get weight 0 and the remaining capital is idle (no interest).",
+    "Rebalance daily. Orders fill at the next session's close, using the engine's standard execution."
+  ],
+  "paper": {
+    "title": "COVID-19 and instability of stock market performance: evidence from the U.S.",
+    "authors": [
+      "Hui Hong",
+      "Zhicun Bian",
+      "Chien‐Chiang Lee"
+    ],
+    "year": 2021,
+    "journal": "Financial Innovation",
+    "volume": "7",
+    "pages": "12",
+    "doi": "10.1186/s40854-021-00229-1",
+    "url": "https://doi.org/10.1186/s40854-021-00229-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": 2019,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is a structural-break study and gives no trading rule. The regime-gated reversal strategy is our own construction from its finding that lag-1 predictability (negative coefficient on the lagged return) rises in the post-break, high-volatility regime.",
+      "The regime gate (21-day vol versus 1.25 times the trailing 250-day median vol) and the 120-day rolling regression window are our assumptions. The paper uses full-sample Bai-Perron break detection, which cannot be done in real time.",
+      "The default spread predictor and the stepwise model selection are dropped. Only the lagged own return is used, because the other predictors are not available as free price data.",
+      "Futures (ES, NQ, YM) are used instead of the S&P 500 and DJIA index levels. A small account cannot hold the exact weights because contracts are large.",
+      "Execution lag: the signal is formed at the close of day t and filled at the close of day t+1, so the forecast of the t+1 return is only partly captured, which weakens a one-day reversal effect.",
+      "The paper's sample is 2019-2020 only, so the whole out-of-sample test is essentially a different period."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for ES=F, NQ=F, YM=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "short-term reversal",
+    "volatility regime",
+    "equity index futures",
+    "lag-1 autocorrelation",
+    "COVID-19"
+  ]
+}

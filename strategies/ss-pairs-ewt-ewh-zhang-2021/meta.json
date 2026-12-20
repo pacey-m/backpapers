@@ -1,0 +1,74 @@
+{
+  "id": "ss-pairs-ewt-ewh-zhang-2021",
+  "name": "State-Space Filtered Spread Pairs Trading (EWT vs EWH)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWT",
+    "EWH"
+  ],
+  "instrument_description": "Taiwan and Hong Kong country ETFs traded as a dollar-neutral pair.",
+  "rebalance": "D",
+  "summary": "Trade the log price spread between the Taiwan and Hong Kong ETFs, entering when a smoothed spread is stretched from its rolling mean and exiting when it reverts.",
+  "rationale": "Two closely related markets share common drivers, so the gap between their prices tends to drift back after temporary divergences caused by liquidity or sentiment. The paper models the spread as a hidden mean-reverting state and trades the filtered estimate. A rolling z-score of a smoothed spread is a simple stand-in for that filtered state.",
+  "rules": [
+    "Each day compute spread = ln(EWT close) - ln(EWH close).",
+    "Filtered spread: exponentially weighted moving average of the spread with span 5 (a stand-in for the Kalman/state-space filter).",
+    "Rolling mean and standard deviation of the filtered spread over the last 120 sessions; z = (filtered spread - mean) / std.",
+    "Entry: if flat and z > 2, short EWT (-0.5) and long EWH (+0.5); if flat and z < -2, long EWT (+0.5) and short EWH (-0.5). Weights are set on the decision date and executed at the next close.",
+    "Exit to flat when z crosses 0 (the sign of z flips relative to the entry side) or when |z| > 4 (stop-loss), or after 60 sessions in the trade.",
+    "Otherwise hold the existing position (no change). Cash earns nothing."
+  ],
+  "paper": {
+    "title": "Pairs trading with general state space models",
+    "authors": [
+      "Zhang Guang"
+    ],
+    "year": 2021,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2021.1890806",
+    "url": "https://doi.org/10.1080/14697688.2021.1890806",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The general state space model with non-Gaussian and heteroscedastic innovations, nonlinear mean reversion and Monte Carlo selection of optimal thresholds is replaced by an EWMA-smoothed spread and a rolling z-score with fixed thresholds (2 entry, 0 exit, 4 stop).",
+      "Only the EWT-EWH pair is traded; the bank-stock pairs are omitted.",
+      "Equal dollar weights of 0.5 per leg instead of a hedge ratio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWT and EWH"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "state space",
+    "mean reversion"
+  ]
+}

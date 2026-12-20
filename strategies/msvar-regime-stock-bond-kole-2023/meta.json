@@ -1,0 +1,77 @@
+{
+  "id": "msvar-regime-stock-bond-kole-2023",
+  "name": "Bear-Market Regime Stock-Bond Rotation (MSVAR-inspired)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF"
+  ],
+  "instrument_description": "US large-cap equities (SPY) and 7-10 year Treasuries (IEF).",
+  "rebalance": "D",
+  "summary": "Detect bull and bear stock-market regimes from drawdown with hysteresis, hold stocks in bull regimes, and in bear regimes hold Treasuries with a partial equity short.",
+  "rationale": "The paper shows that stock and bond means, volatilities and correlations depend on the regime, and that shocks have stronger and longer-lasting effects in bear markets. A strategy can exploit this by lowering equity exposure when the bear regime is likely and holding bonds instead, which tend to hold up when stocks fall.\n\nThe paper estimates a Markov-switching VAR, which the engine cannot do. A price-based bear-market indicator with hysteresis stands in for the regime probability.",
+  "rules": [
+    "Decide daily using SPY closes only. Reconstruct the regime state by running through the available history (up to about 700 sessions) in order.",
+    "Drawdown on each day = SPY close / maximum of SPY closes over the trailing 252 sessions (including that day) minus 1.",
+    "The state starts as bull. Switch to bear when drawdown is below -10%. Switch back to bull when drawdown is above -5%. Between those two levels the state does not change.",
+    "Bull state: target weights SPY +1.0, IEF 0.",
+    "Bear state: target weights SPY -0.5, IEF +1.0 (gross exposure 1.5).",
+    "Execution is at the next session's close, as the engine does. Bear state is expected to cover roughly 15-25% of sessions, mostly in 2020 and 2022."
+  ],
+  "paper": {
+    "title": "Moments, shocks and spillovers in Markov-switching VAR models",
+    "authors": [
+      "Erik Kole",
+      "Dick J.C. van Dijk"
+    ],
+    "year": 2023,
+    "journal": "Journal of Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.jeconom.2023.105474",
+    "url": "https://doi.org/10.1016/j.jeconom.2023.105474",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an econometric methodology paper, not a trading paper. The trading rule is our own derivation from its bull/bear regime idea.",
+      "A drawdown-hysteresis rule (-10% enter, -5% exit, 252-day high) replaces the estimated MSVAR regime probabilities.",
+      "SPY and IEF are used as the stock and bond return proxies.",
+      "The bear-state weights (-0.5 SPY, +1.0 IEF) are our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "regime switching",
+    "bear market",
+    "stock-bond rotation",
+    "drawdown"
+  ]
+}
