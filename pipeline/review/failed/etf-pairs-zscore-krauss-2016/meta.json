@@ -1,0 +1,87 @@
+{
+  "id": "etf-pairs-zscore-krauss-2016",
+  "name": "ETF Pairs Trading on Rolling-Hedge-Ratio Spread Z-Scores",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only exited 1: data: 13 tickers, sessions 2015-01-02..2026-12-18; factors to 2026-10-30\n\nvalidation for etf-pairs-zscore-krauss-2016:\n  [PASS] meta_schema: meta.json matches schemas/meta.schema.json\n  [PASS] imports: only allowed modules (__future__, dataclasses, engine.interface, math, numpy, pandas, typing)\n  [PASS] forbidden_calls: no I/O, dynamic code, clock, randomness, introspection or global state\n  [PASS] interface: Strategy(BaseStrategy): 12 tickers, rebalance D, lookback 250\n  [PASS] universe_matches_instruments: universe == instruments (12 tickers)\n  [PASS] data_coverage: all tickers priced from 2017-01-03 (warm-up start) to 2026-12-18\n  [PASS] weights_sane: 24 decision dates 2017-12-28..2026-12-18: finite weights, keys in universe, max gross 0.90\n  [PASS] deterministic: identical weights on repeated calls (3 dates)\n  [PASS] no_input_mutation: prices unchanged after weights()\n\nid                                     status              CAGR      ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "GLD",
+    "SLV",
+    "EWA",
+    "EWC",
+    "EWG",
+    "EWQ",
+    "XLE",
+    "XOP",
+    "KBE",
+    "KRE",
+    "LQD",
+    "HYG"
+  ],
+  "instrument_description": "Six economically related ETF pairs: gold/silver, Australia/Canada, Germany/France, energy sector/oil and gas exploration, bank/regional bank, investment-grade/high-yield credit.",
+  "rebalance": "D",
+  "summary": "Trade six related ETF pairs market-neutrally, entering when the hedged log-price spread is stretched against its recent mean and exiting when it reverts.",
+  "rationale": "Pairs of closely related securities share common drivers, so the spread between them tends to mean-revert (the cointegration and time-series approaches of the pairs trading literature). Temporary relative mispricing from liquidity demand or slow information diffusion is expected to close. Trading a hedged spread keeps market exposure near zero, so returns should differ from holding the market.",
+  "rules": [
+    "Pairs (Y, X): (GLD, SLV), (EWA, EWC), (EWG, EWQ), (XLE, XOP), (KBE, KRE), (LQD, HYG). Each pair is handled independently, once per session.",
+    "On each session close, for each pair, regress log(Y) on log(X) by OLS over the last 250 sessions to get slope b. Spread s_t = log(Y_t) - b*log(X_t).",
+    "Compute the z-score of the latest spread against the mean and standard deviation of the spread over the last 60 sessions (spread series computed with the current b).",
+    "Flat pair: if z > 2 open a short-spread position (short Y, long X); if z < -2 open a long-spread position (long Y, short X).",
+    "Open pair: close it when |z| < 0.5 (mean reversion), when |z| > 4 (stop-loss), or after 40 sessions held. Otherwise keep the position unchanged (no change on days without a signal).",
+    "Sizing: each open pair has gross exposure 0.30 of NAV. With |b| the hedge ratio, the Y leg weight is +/-0.30/(1+|b|) and the X leg weight is the opposite sign times |b| times that amount, so gross is 0.30. Maximum gross with six pairs open is 1.8. If a ticker appears in no open pair its weight is 0; capital not in positions stays in cash.",
+    "Hedge ratio is fixed at entry for the life of the trade (leg weights are set at entry and held unchanged until exit).",
+    "Orders execute at the next session's close at the engine's default cost."
+  ],
+  "paper": {
+    "title": "STATISTICAL ARBITRAGE PAIRS TRADING STRATEGIES: REVIEW AND OUTLOOK",
+    "authors": [
+      "Christopher Krauß"
+    ],
+    "year": 2016,
+    "journal": "Journal of Economic Surveys",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/joes.12153",
+    "url": "https://doi.org/10.1111/joes.12153",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a survey of many frameworks; we implement a single time-series/cointegration-style rule on ETF pairs rather than stock pairs.",
+      "Pair list, 250-day hedge window, 60-day z-score window, 2/0.5/4 thresholds, 40-day time stop and 0.30 gross per pair are our choices.",
+      "No formal cointegration test is run; pairs are chosen by economic similarity."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 12 ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "mean reversion",
+    "ETF",
+    "cointegration"
+  ]
+}

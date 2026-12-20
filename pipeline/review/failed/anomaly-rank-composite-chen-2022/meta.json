@@ -1,0 +1,77 @@
+{
+  "id": "anomaly-rank-composite-chen-2022",
+  "name": "Price-Based Anomaly Rank Composite, Long-Short Deciles",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 917521\\n2019-06-28    1.968917\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =             S00  S01       S02  S03  ...       S16  S17  S18       S19\\n2018-01-02  0.0  0.0  0.500000  0.0  ...  0.500...806  0.0  0.0  0.520524\\n2019-06-28  0.0  0.0  0.000000  0.0  ...  0.507187  0.0  0.0  0.529049\\n\\n[375 rows x 17 columns].sum\n +          where             S00  S01       S02  S03  ...       S16  S17  S18       S19\\n2018-01-02  0.0  0.0  0.500000  0.0  ...  0.500...806  0.0  0.0  0.520524\\n2019-06-28  0.0  0.0  0.000000  0.0  ...  0.507187  0.0  0.0  0.529049\\n\\n[375 rows x 17 columns] = abs()\n +            where abs =             S00  S01       S02  S03  ...       S16  S17  S18       S19\\n2018-01-02  0.0  0.0 -0.500000  0.0  ... -0.500...806  0.0  0.0  0.520524\\n2019-06-28  0.0  0.0  0.000000  0.0  ... -0.507187  0.0  0.0  0.529049\\n\\n[375 rows x 17 columns].abs\n +              where             S00  S01       S02  S03  ...      ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the top decile and short the bottom decile of a composite price-based anomaly score.",
+  "rebalance": "M",
+  "summary": "Each month, rank S&P 500 stocks on an equal-weighted average of price-based anomaly ranks (momentum, short-term reversal, 52-week-high proximity, low volatility), then go long the top decile and short the bottom decile.",
+  "rationale": "Many published cross-sectional predictors can be combined into one expected-return score, and a combined score diversifies away the noise of any single anomaly. The paper finds that such combinations earned large returns before 2006 but only small net returns afterwards, because of trading costs and the decay of predictability. This entry tests the price-only part of that idea out of sample on large, liquid stocks.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (last session of each month), using adjusted daily closes.",
+    "Compute four signals per stock. (1) Momentum: return from 252 sessions ago to 21 sessions ago (12-1 months). (2) Short-term reversal: minus the return over the last 21 sessions. (3) 52-week-high proximity: close divided by the maximum close of the last 252 sessions. (4) Low volatility: minus the standard deviation of daily returns over the last 126 sessions.",
+    "Drop stocks with missing values for any signal. For each signal, rank stocks cross-sectionally, divide by the number of stocks and subtract 0.5, so each score lies in [-0.5, 0.5].",
+    "Composite score = simple average of the four rank scores, with equal weights.",
+    "Go long the top decile by composite score at equal weight, totalling +1.0. Go short the bottom decile at equal weight, totalling -1.0. Gross exposure is 2.0.",
+    "Rebalance monthly to these target weights. Trades execute at the next session's close under the engine convention. Hold for one month."
+  ],
+  "paper": {
+    "title": "Zeroing In on the Expected Returns of Anomalies",
+    "authors": [
+      "Andrew Y. Chen",
+      "Mihail Velikov"
+    ],
+    "year": 2022,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "58(3)",
+    "pages": "968-1004",
+    "doi": "10.1017/s0022109022000874",
+    "url": "https://doi.org/10.1017/s0022109022000874",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1985,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper combines 58 anomalies, mostly accounting-based, using Fama-MacBeth, average-rank, IPCA and LASSO weights fitted on 120 months of history. Only four price-based anomalies are used here, with equal weights, because the engine has only about 500 sessions of history.",
+      "The universe is the S&P 500, not all NYSE/AMEX/Nasdaq stocks excluding the smallest 20%.",
+      "The paper's cost mitigation (banding, low-cost universe) is not applied. Engine costs of 5 bps per unit traded replace effective spreads.",
+      "Signal definitions, the 126-session volatility window and the equal weighting of the four signals are our assumptions.",
+      "The paper's main finding is that such strategies earn near-zero net returns after 2005, so weak results are expected.",
+      "Short positions in individual stocks incur borrow costs that the engine may not model."
+    ],
+    "data_needed": [
+      "Adjusted daily closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "anomaly combination",
+    "long-short",
+    "composite factor",
+    "decay of anomalies",
+    "S&P 500"
+  ]
+}

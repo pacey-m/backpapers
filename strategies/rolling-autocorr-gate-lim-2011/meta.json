@@ -1,0 +1,79 @@
+{
+  "id": "rolling-autocorr-gate-lim-2011",
+  "name": "Significance-Gated Rolling Autocorrelation Rule on US Index ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "DIA"
+  ],
+  "instrument_description": "ETF proxies for the S&P 500, Nasdaq and Dow Jones indices, each traded in its own sleeve.",
+  "rebalance": "D",
+  "summary": "Estimate each index ETF's lag-1 return autocorrelation over a rolling window; when it is significantly non-zero, bet on continuation or reversal of the last daily return according to its sign, otherwise stay flat.",
+  "rationale": "The paper's abstract says index return predictability is not constant: it appears in some windows, often around major exogenous events, and vanishes in others, consistent with the adaptive markets hypothesis. A rule that trades only when the recent autocorrelation is statistically significant tries to capture those pockets and stay out of the market the rest of the time.\n\nPositive autocorrelation means the last move tends to continue (momentum) and negative autocorrelation means it tends to reverse. Because the position depends on the estimated sign, it can profit from either regime and is not simply long the market.",
+  "rules": [
+    "Instruments: SPY, QQQ, DIA. Each gets an independent sleeve with a maximum absolute weight of 1/3.",
+    "On each session, compute for each ETF the daily simple returns over the last 250 sessions (the decision day included).",
+    "Compute the lag-1 sample autocorrelation rho of these 250 returns (demeaned within the window).",
+    "Significance test: the signal is active if |rho| > 1.96/sqrt(250), about 0.124. Otherwise the sleeve is flat (weight 0).",
+    "If active, the sleeve's weight is sign(rho) * sign(today's return) * (1/3), so it goes long after an up day when rho > 0, short after a down day when rho > 0, and the opposite when rho < 0. A zero return gives weight 0.",
+    "Weights are recomputed every session and executed at the next close. Uninvested capital stays in cash with no interest. Gross exposure is at most 1.",
+    "The strategy is expected to be flat in a substantial share of sessions, when autocorrelation is insignificant."
+  ],
+  "paper": {
+    "title": "Are US stock index returns predictable? Evidence from automatic autocorrelation-based tests",
+    "authors": [
+      "Kian‐Ping Lim",
+      "Wei wei Luo",
+      "Jae Hwan Kim"
+    ],
+    "year": 2011,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2011.613782",
+    "url": "https://doi.org/10.1080/00036846.2011.613782",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a predictability test study, not a trading strategy. The trading rule is derived from its finding of time-varying autocorrelation.",
+      "A simple lag-1 autocorrelation with a 1.96/sqrt(n) band replaces the automatic portmanteau and wild-bootstrapped variance-ratio tests.",
+      "A 250-session rolling window is assumed.",
+      "ETFs (SPY, QQQ, DIA) replace the indices (S&P 500, Nasdaq, DJIA)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, DIA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "autocorrelation",
+    "adaptive markets hypothesis",
+    "predictability",
+    "rolling window"
+  ]
+}
