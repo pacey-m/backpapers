@@ -1,0 +1,77 @@
+{
+  "id": "vix-etn-meanrev-allocation-mencia-2017",
+  "name": "VIX ETN Allocation from a Mean-Reverting VIX Signal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "VIXY",
+    "VIXM",
+    "^VIX"
+  ],
+  "instrument_description": "VIXY (short-term VIX futures ETF) and VIXM (mid-term VIX futures ETF) are traded. The VIX index is used only as a signal and never held.",
+  "rebalance": "W",
+  "summary": "When the VIX is far above its long-run average and so expected to mean-revert, short short-term VIX futures and hold a smaller long in mid-term VIX futures; otherwise stay in cash.",
+  "rationale": "Volatility is persistent but mean-reverting, and the paper builds a positive-valued time-series model whose conditional mean reverts slowly. Forecasts of VIX feed the allocation between short- and mid-term VIX futures ETNs. When VIX is high, short-term futures are expected to fall back by more than mid-term ones, which react less. The short-term ETN is also hurt by the roll cost in contango.\n\nThe abstract gives no detail of the model, so we use a transparent mean-reversion proxy based on the VIX level against its own long-run average.",
+  "rules": [
+    "Decide on the last session of each week using adjusted daily closes.",
+    "Compute s = ln(VIX close today) minus the mean of ln(VIX close) over the previous 500 sessions (use at least 250 if fewer are available).",
+    "If s > 0.15 (VIX clearly above its long-run mean, with expected reversion down): target weight -0.40 in VIXY and +0.20 in VIXM.",
+    "Otherwise hold nothing (cash, no interest). The ^VIX weight is always 0.",
+    "Gross exposure is at most 0.60. The strategy is expected to be in cash roughly 60-70% of the time.",
+    "Trades execute at the next session's close under the engine's standard cost."
+  ],
+  "paper": {
+    "title": "Volatility-Related Exchange Traded Assets: An Econometric Investigation",
+    "authors": [
+      "Javier Mencía",
+      "Enrique Sentana"
+    ],
+    "year": 2017,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2016.1216852",
+    "url": "https://doi.org/10.1080/07350015.2016.1216852",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-06",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's semi-nonparametric component multiplicative error model is replaced by a log-VIX deviation from its 500-session mean.",
+      "VIXY and VIXM replace the VXX and VXZ ETNs (the original VXX series was delisted in 2019); the thresholds and weights are our choices.",
+      "No portfolio optimisation over forecast moments is done; fixed weights are used instead.",
+      "Shorting these ETFs involves borrow costs and squeeze risk that the engine does not model."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VIXY, VIXM, ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "VIX",
+    "volatility ETN",
+    "mean reversion",
+    "VIX futures"
+  ]
+}

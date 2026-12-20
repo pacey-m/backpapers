@@ -1,0 +1,84 @@
+{
+  "id": "vol-corr-timing-commodities-pouliasis-2018",
+  "name": "Volatility and Correlation Timing Mean-Variance Allocation with Commodity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZB=F",
+    "GC=F",
+    "CL=F"
+  ],
+  "instrument_description": "CME futures on the E-mini S&P 500, the 30-year Treasury bond, gold and WTI crude oil. Cash is the remainder.",
+  "rebalance": "W",
+  "summary": "Each week, set long/short futures weights on stocks, bonds, gold and oil to maximise expected return at a 12% volatility target, using a conditional covariance matrix forecast from recent returns.",
+  "rationale": "Volatilities and correlations are much more predictable than expected returns. Updating the covariance matrix each period lets the portfolio shrink positions in turbulent regimes and exploit changing diversification across stocks, bonds and commodities. The paper finds a mean-variance investor gains economic value from timing volatility and correlation, and that adding commodities improves the risk-return trade-off. Because the weights come from an optimiser and can be long or short, the returns can differ from a stock-only portfolio.",
+  "rules": [
+    "Universe: ES=F, ZB=F, GC=F, CL=F. Use daily futures returns computed from the back-adjusted closes.",
+    "Decide on the last session of each week. Weights take effect at the next close.",
+    "Covariance forecast: take the last 700 sessions of daily returns. Estimate an exponentially weighted covariance matrix with decay lambda = 0.97, which approximates a conditional-correlation GARCH model. Do not annualise it before use; annualise with 252 sessions only for the target-volatility scaling.",
+    "Expected returns: the constant mean of each asset's daily returns over the same 700-session window (the paper assumes a constant mean).",
+    "Raw weights w = H^-1 mu, where H is the forecast covariance matrix and mu the mean vector. If mu'H^-1 mu <= 0, hold zero weights.",
+    "Scale the weights so the portfolio's forecast annualised volatility is 12%, i.e. w = 0.12 * H_ann^-1 mu / sqrt(mu' H_ann^-1 mu). Shorts are allowed.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2. The remainder is held in cash, which earns nothing.",
+    "No stops or filters. The strategy is always invested to some extent. Weights are fully recomputed each week."
+  ],
+  "paper": {
+    "title": "Volatility and correlation timing: The role of commodities",
+    "authors": [
+      "Panos K. Pouliasis",
+      "Nikos C. Papapostolou"
+    ],
+    "year": 2018,
+    "journal": "Journal of Futures Markets",
+    "volume": "38(11)",
+    "pages": "1407-1439",
+    "doi": "10.1002/fut.21939",
+    "url": "https://doi.org/10.1002/fut.21939",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 1994,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "EWMA (lambda 0.97) covariance replaces the paper's GARCH(1,1) volatilities with CCC/DCC/MIDAS-DCC/regime-switching correlations, since the engine cannot fit these models.",
+      "The paper builds a separate four-asset portfolio (stocks, bonds, cash, one commodity) for each commodity. We combine gold and crude oil in one portfolio.",
+      "The constant mean is estimated over a 700-session rolling window, because the paper does not say how the out-of-sample mean is estimated. This estimate is noisy.",
+      "The paper uses a 2,540-day estimation window. The engine allows about 700 sessions.",
+      "CME settlement futures with back-adjusted roll replace the paper's Datastream futures (and the GSCI index).",
+      "The paper's out-of-sample test covers 2005-2012. Ours is 2018 onward.",
+      "Contracts are large, so a small account cannot hold the exact weights. Transaction costs follow the engine (3 bps per unit traded) rather than the paper's 50 bps."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for ES=F, ZB=F, GC=F, CL=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "mean-variance",
+    "volatility timing",
+    "correlation timing",
+    "commodities",
+    "futures",
+    "dynamic asset allocation"
+  ]
+}

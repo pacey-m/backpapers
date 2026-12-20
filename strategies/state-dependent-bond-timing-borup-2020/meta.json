@@ -1,0 +1,84 @@
+{
+  "id": "state-dependent-bond-timing-borup-2020",
+  "name": "State-Dependent Bond Risk Premium Timing (term spread, uncertainty-gated)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "TLT",
+    "SHY",
+    "^TNX",
+    "^IRX",
+    "^VIX"
+  ],
+  "instrument_description": "TLT (20+ year Treasuries) and SHY (1-3 year Treasuries) are traded as a duration spread. The 10-year yield index (^TNX), the 13-week bill yield index (^IRX) and the VIX are signals only.",
+  "rebalance": "M",
+  "summary": "When uncertainty is low, go long long-duration against short-duration Treasuries if the term spread is above its trailing average and the reverse if it is below; stay flat when uncertainty is high.",
+  "rationale": "Bond excess returns are forecastable from yield-curve variables such as the term spread. The abstract says this predictability is strongest in periods of high activity and low uncertainty, and weak otherwise. The rule uses the signal only in the favourable state and stays out in the unfavourable one. Long-minus-short duration isolates the bond risk premium from the level of rates.",
+  "rules": [
+    "Decide on the last session of each month using daily closes of ^TNX, ^IRX, ^VIX (signals only, weight always 0) and trade TLT and SHY.",
+    "Term spread s(t) = ^TNX close minus ^IRX close, both as quoted by Yahoo (percent yield units).",
+    "Compute the trailing mean of s over the last 500 sessions, ending on the decision date. Signal is +1 if s(t) is above that mean and -1 otherwise.",
+    "Uncertainty state: compare the current ^VIX close to the median of ^VIX over the last 500 sessions. The state is low uncertainty if VIX is at or below the median, high uncertainty otherwise.",
+    "If the state is low uncertainty and the signal is +1: weight TLT +0.5 and SHY -0.5. If the signal is -1: weight TLT -0.5 and SHY +0.5.",
+    "If the state is high uncertainty, hold no position (all weights 0, cash earns nothing). The strategy is expected to be flat roughly half the time.",
+    "Weights are held until the next month-end decision. Gross exposure is at most 1.0."
+  ],
+  "paper": {
+    "title": "Predicting Bond Return Predictability",
+    "authors": [
+      "Daniel Borup",
+      "Jonas N. Eriksen",
+      "Mads Markvart Kjær",
+      "Martin Thyrsgaard"
+    ],
+    "year": 2020,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2023.4713",
+    "url": "https://doi.org/10.1287/mnsc.2023.4713",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper forecasts bond excess returns with many predictors (forward rates, macro factors) and a dynamic forecast-combination scheme. We use a single term-spread signal.",
+      "The state is proxied by VIX versus its trailing median instead of the paper's activity and uncertainty indicators.",
+      "ETFs (TLT vs SHY) instead of constant-maturity Fama-Bliss zero-coupon bond returns.",
+      "The 500-session lookbacks, the 0.5/0.5 weights and the month-end timing are our choices.",
+      "The paper's out-of-sample evaluation uses real-time updated forecasts; ours uses a fixed rule."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for TLT, SHY, ^TNX, ^IRX, ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "bond risk premium",
+    "term spread",
+    "state dependence",
+    "duration",
+    "forecast combination"
+  ]
+}

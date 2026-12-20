@@ -1,0 +1,79 @@
+{
+  "id": "variance-ratio-gold-switch-ntim-2015",
+  "name": "Gold Variance-Ratio Momentum/Reversal Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F"
+  ],
+  "instrument_description": "COMEX gold front-month futures (back-adjusted CME settlement prices).",
+  "rebalance": "W",
+  "summary": "Estimate gold's rolling variance ratio; follow last week's move when returns look positively autocorrelated, fade it when negatively autocorrelated, and stay flat when the ratio is near one.",
+  "rationale": "A variance ratio away from 1 signals a departure from a random walk. Above 1 means returns trend (positive serial correlation); below 1 means they mean-revert. The paper tests this efficiency hypothesis across gold markets and finds mixed evidence. A rule that trades in the direction implied by the measured departure, and stays out when gold looks like a random walk, is a direct way to test whether the predictability is exploitable out of sample.",
+  "rules": [
+    "At each week-end (last session of the week), take the last 500 sessions of GC=F daily closes and compute daily log returns r1.",
+    "Compute the overlapping 5-day log returns r5 from the same window.",
+    "Variance ratio VR = Var(r5) / (5 * Var(r1)), using sample variances (the simple Lo-MacKinlay ratio without bias correction).",
+    "Compute the signal return S = log(close_t / close_{t-5}), the most recent 5-session return.",
+    "If VR > 1.05, set the GC=F weight to +1 if S > 0 and to -1 if S < 0 (trend following).",
+    "If VR < 0.95, set the weight to -1 if S > 0 and to +1 if S < 0 (reversal).",
+    "If 0.95 <= VR <= 1.05, or S is exactly 0, set the weight to 0 (flat).",
+    "Hold the weight until the next week-end. Uninvested capital stays in cash earning nothing. Expected to be flat roughly 30-40% of the time."
+  ],
+  "paper": {
+    "title": "On the efficiency of the global gold markets",
+    "authors": [
+      "Collins Gyakari Ntim",
+      "John English",
+      "Jacinta C. Nwachukwu",
+      "Yan Wang"
+    ],
+    "year": 2015,
+    "journal": "International Review of Financial Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.irfa.2015.03.013",
+    "url": "https://doi.org/10.1016/j.irfa.2015.03.013",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-04",
+    "sample_start": 1968,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the paper tests efficiency and proposes no trading rule. The rule, the thresholds (0.95/1.05), the 5-day holding horizon and the 500-session window are our assumptions.",
+      "Uses COMEX gold futures instead of the 28 national spot gold markets.",
+      "Uses the plain variance ratio, not the rank- and sign-based non-parametric variants.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted closes for GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "variance ratio",
+    "gold",
+    "random walk",
+    "market efficiency",
+    "futures"
+  ]
+}

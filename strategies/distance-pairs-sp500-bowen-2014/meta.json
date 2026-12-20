@@ -1,0 +1,75 @@
+{
+  "id": "distance-pairs-sp500-bowen-2014",
+  "name": "Distance-Method Pairs Trading (S&P 500 Implementation of UK Pairs Study)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; pairs formed among them by minimum normalised price distance.",
+  "rebalance": "D",
+  "summary": "Each month, pair S&P 500 stocks whose normalised prices tracked each other most closely over the past year, then trade the spread long-short when it diverges by two standard deviations and close it on convergence.",
+  "rationale": "Stocks with close historical co-movement share fundamental exposures, so temporary relative mispricing from liquidity demand or overreaction tends to revert. The resulting market-neutral long-short spread has low exposure to standard equity factors and may do relatively well in turbulent periods.",
+  "rules": [
+    "Formation: on the first session of each month (and at the start), take the S&P 500 members on that date that have complete closes over the previous 252 sessions. Normalise each stock's close to 1.0 at the start of the window.",
+    "Compute for every pair the sum of squared differences of the normalised price series over the 252 sessions. Select the 20 pairs with the smallest sum, using each stock in at most one pair (greedy by smallest distance). For each selected pair record the standard deviation of the normalised spread (stock A minus stock B) over the formation window.",
+    "Trading period: the following 126 sessions or until the next monthly re-formation, whichever comes first; at re-formation, open pairs are closed and new pairs chosen (simplification: no overlapping portfolios).",
+    "Each day compute the spread from normalised prices (normalised with the formation-window starting prices). If the spread exceeds +2 formation standard deviations, go short A and long B; if it falls below -2, go long A and short B. Only enter when flat in that pair.",
+    "Exit a pair when the spread crosses zero (normalised prices cross), or when the pair is closed at re-formation. After a pair has been closed on a convergence it may be re-opened if the 2 SD trigger occurs again.",
+    "Sizing: each open pair gets gross 0.1 of NAV (+0.05 long leg, -0.05 short leg), so at most 20 pairs give gross 2.0 at full use; unused capital stays in cash. Total absolute weight must not exceed 2.",
+    "Since the engine acts on a signal at the next close, signals are computed from the close on the decision date and positions are held until an exit signal (return no change on days without a signal)."
+  ],
+  "paper": {
+    "title": "Pairs trading in the UK equity market: risk and return",
+    "authors": [
+      "David A. Bowen",
+      "Mark C. Hutchinson"
+    ],
+    "year": 2014,
+    "journal": "European Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/1351847x.2014.953698",
+    "url": "https://doi.org/10.1080/1351847x.2014.953698",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions (252-day formation, 2 SD entry, 20 pairs, zero-crossing exit, Gatev-style distance method).",
+      "S&P 500 US stocks instead of UK equities.",
+      "Monthly re-formation with no overlapping portfolios and no one-day delay beyond the engine's next-close execution.",
+      "Transaction cost estimates and liquidity controls from the paper not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "distance method",
+    "market neutral"
+  ]
+}

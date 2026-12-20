@@ -1,0 +1,81 @@
+{
+  "id": "adaptive-regime-futures-snapshot-masturzo-2026",
+  "name": "Adaptive Macro-Regime Equity Futures Allocation (Snapshot)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "HG=F",
+    "GC=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures are the only traded instrument. Treasury, crude oil, copper and gold futures supply price-based macro signals and are always held at weight 0.",
+  "rebalance": "M",
+  "summary": "Combine several price-based macro indicators into one score, weight each by how well it predicted the next month's equity return recently, and hold E-mini S&P futures long or short in proportion to the score.",
+  "rationale": "Macro indicators such as the copper/gold ratio, bond trend, oil momentum and equity trend or volatility carry information about the equity regime, but how useful each one is changes over time. Reweighting them by their recent predictive record lets the allocation follow whichever indicators currently work. The abstract claims this beats static equity and plain time-series momentum, with lower downside volatility and a smaller maximum drawdown. Going net short when the score is negative makes the returns differ from holding the market.",
+  "rules": [
+    "Universe: trade only ES=F. ZN=F, ZB=F, CL=F, HG=F and GC=F are signal inputs and always have weight 0.",
+    "Decide at each month-end. Month-end decision dates are the last session of each month in the available history.",
+    "Compute six indicator values s_i(t), each in {-1,+1}: (1) ES 252-session return > 0 gives +1, else -1. (2) HG/GC ratio 63-session change > 0 gives +1, else -1. (3) CL 126-session return > 0 gives +1, else -1. (4) ZN 63-session return < 0 gives +1 (rising yields mean growth), else -1. (5) ZB minus ZN 63-session return difference < 0 gives +1, else -1. (6) ES 21-session realized volatility below its median over the past 252 sessions gives +1, else -1.",
+    "Efficacy weights: for each indicator, take the past month-end dates inside the last 504 sessions whose next-month return (next month-end minus current month-end, ES return) is already known. Compute the Pearson correlation c_i between s_i at those dates and the following one-month ES return. Require at least 12 such observations, otherwise stay flat.",
+    "Set w_i = c_i, so an indicator with negative recent efficacy is flipped. Composite score S = sum(w_i * s_i(t)) / sum(|w_i|), which lies in [-1,1]. If sum(|w_i|) is 0, hold 0.",
+    "Target ES=F weight = S, so the position is long, short or partial. Gross exposure is at most 1. All other weights are 0.",
+    "Expected to be net short or well below fully long a substantial part of the time, when the score is negative or small."
+  ],
+  "paper": {
+    "title": "Snapshots of Adaptive Macro Regimes for Dynamic Equity Allocation",
+    "authors": [
+      "Derived from original PMR research written by Jim Masturzo, Omid Shakernia, and Alex Pickard using AI and an editor"
+    ],
+    "year": 2026,
+    "journal": "Practical Applications",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/snp.2026.jpm.068",
+    "url": "https://doi.org/10.3905/snp.2026.jpm.068",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the indicator set, lookbacks, efficacy measure and position mapping are our assumptions.",
+      "Indicators are restricted to futures price series because no macro series are available.",
+      "Efficacy is measured as a 504-session rolling correlation with the next month's ES return.",
+      "Trades ES futures long and short; the paper's allocation probably blends equity with cash or bonds.",
+      "A small account cannot hold the exact futures weights because contracts are large."
+    ],
+    "data_needed": [
+      "Daily futures prices for ES=F, ZN=F, ZB=F, CL=F, HG=F, GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "adaptive weighting",
+    "macro regime",
+    "equity futures",
+    "dynamic allocation"
+  ]
+}
