@@ -1,0 +1,79 @@
+{
+  "id": "tk-value-anomaly-ls-barberis-2021",
+  "name": "Prospect Theory Value Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the lowest and short the highest prospect-theory-value deciles.",
+  "rebalance": "M",
+  "summary": "Each month, score S&P 500 stocks by the Tversky-Kahneman prospect-theory value of their past return distribution, then go long the lowest-value decile and short the highest-value decile.",
+  "rationale": "Investors who evaluate risk with prospect theory, including probability weighting that overweights tails, overvalue stocks whose past return distribution looks like a lottery (high skewness, high prospect value). Demand pushes their prices up and their future returns down, while unattractive stocks are undervalued. Sorting on the prospect-theory value of a stock's historical returns should therefore capture a cluster of anomalies tied to skewness and volatility.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (the engine provides their adjusted daily closes). Rebalance on the last session of each month.",
+    "For each stock with a full history over the last 480 sessions, build overlapping 21-session simple returns r_t = P_t/P_{t-21} - 1, using the last 460 available such returns (about 480 sessions of prices). Drop stocks with missing data.",
+    "Compute the prospect-theory value TK of that empirical distribution, treating each of the n returns as equally likely (probability 1/n). Sort the returns ascending.",
+    "Value function: v(x)=x^0.88 for x>=0 and v(x)=-2.25*(-x)^0.88 for x<0. Weighting function: w(P)=P^d/(P^d+(1-P)^d)^(1/d), with d=0.61 for gains and d=0.69 for losses.",
+    "Gains: for the gain outcomes sorted descending, with decumulative probability G_i = (number of returns >= x_i)/n (including all better outcomes), the decision weight is pi_i = w+(G_i) - w+(G_{i-1}), with G_0 = 0. Losses: for the loss outcomes sorted ascending, with cumulative probability F_i = (number of returns <= x_i)/n, pi_i = w-(F_i) - w-(F_{i-1}), with F_0 = 0. TK = sum over all outcomes of pi_i * v(x_i).",
+    "Rank stocks by TK. Go long the decile with the lowest TK (equal weight, total +1.0) and short the decile with the highest TK (equal weight, total -1.0). Gross exposure is 2.",
+    "Hold until the next month-end rebalance; no other filters."
+  ],
+  "paper": {
+    "title": "Prospect Theory and Stock Market Anomalies",
+    "authors": [
+      "Nicholas Barberis",
+      "Lawrence J. Jin",
+      "BAOLIAN WANG"
+    ],
+    "year": 2021,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13061",
+    "url": "https://doi.org/10.1111/jofi.13061",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's model predicts average returns from volatility, skewness and past capital gain through an equilibrium model; we use the standard Tversky-Kahneman TK value of the historical return distribution as a simple proxy.",
+      "The paper's TK value likely uses a longer history (about 5 years of monthly returns); the engine only gives about 500 sessions, so we use overlapping 21-day returns.",
+      "The S&P 500 universe replaces all NYSE/AMEX/Nasdaq stocks.",
+      "The sign (long low TK, short high TK) is our inference that high-TK stocks are overpriced.",
+      "The paper's portfolios are probably value-weighted; we use equal-weighted deciles."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "prospect theory",
+    "skewness",
+    "anomalies",
+    "long-short",
+    "S&P 500"
+  ]
+}

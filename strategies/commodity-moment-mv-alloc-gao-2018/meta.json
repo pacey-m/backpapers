@@ -1,0 +1,81 @@
+{
+  "id": "commodity-moment-mv-alloc-gao-2018",
+  "name": "Quarterly Mean-Variance Allocation with Commodities and Trend-Based Moments",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "DBC",
+    "GLD"
+  ],
+  "instrument_description": "US equities (SPY), 7-10 year Treasuries (IEF), a broad commodity futures ETF (DBC) and gold (GLD). Cash is the residual and earns nothing.",
+  "rebalance": "M",
+  "summary": "Each quarter-end, size long-only positions in stocks, bonds and commodities by mean-variance utility, using trend-based expected returns and a rolling covariance; the unallocated remainder is cash.",
+  "rationale": "Asset returns are partly predictable in their means and variances. An investor who conditions on that predictability can hold commodities profitably, because they diversify stock and bond risk and have their own trends. With a trend-based mean forecast, assets in downtrends get little or no weight and the portfolio moves to cash, so the investor is not always fully invested.",
+  "rules": [
+    "Decisions are made only at the last session of March, June, September and December. On other month-ends, return no change to the existing weights. The strategy is called with M rebalancing.",
+    "Assets: SPY, IEF, DBC, GLD. Compute monthly returns from month-end adjusted closes.",
+    "Expected return forecast per asset: mu_i = 0.5 * (trailing 12-month return of the asset), clipped to the range [-0.10, +0.15] (annual units).",
+    "Covariance: sample covariance of monthly returns over the last 36 months, annualised (x12), blended 80/20 with its own diagonal (shrinkage).",
+    "Solve long-only mean-variance utility: maximise w'mu - (gamma/2) w'Sigma w with gamma = 5, subject to w_i >= 0 and sum(w) <= 1. The remainder is cash and earns nothing. Use a small projected-gradient or coordinate-ascent optimiser, deterministic.",
+    "Cap each single weight at 0.6. Set weights below 0.02 to zero.",
+    "Targets execute at the next session's close. There is no shorting and no leverage. The portfolio is expected to hold substantial cash when trends are negative, roughly 10-25% of the time fully in cash."
+  ],
+  "paper": {
+    "title": "Do Commodities Add Economic Value in Asset Allocation? New Evidence from Time-Varying Moments",
+    "authors": [
+      "Xin Gao",
+      "Federico Nardari"
+    ],
+    "year": 2018,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "53(1)",
+    "pages": null,
+    "doi": "10.1017/s002210901700103x",
+    "url": "https://doi.org/10.1017/s002210901700103x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's predictive model for time-varying moments (macro and financial predictors, higher moments) is replaced by a simple 12-month trend forecast and a rolling 36-month covariance.",
+      "ETFs (SPY, IEF, DBC, GLD) replace the paper's stock, bond and commodity index series; GLD is added as a second commodity.",
+      "The paper's non-mean-variance utility is not implemented; only mean-variance with gamma = 5 is used.",
+      "Cash earns nothing here, whereas the paper's cash asset earns the T-bill rate.",
+      "Quarterly rebalancing is implemented as month-end calls that act only in quarter-end months."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, DBC, GLD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "commodities",
+    "mean-variance",
+    "asset allocation",
+    "quarterly",
+    "time-varying moments"
+  ]
+}

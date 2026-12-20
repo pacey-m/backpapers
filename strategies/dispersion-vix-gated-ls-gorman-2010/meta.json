@@ -1,0 +1,81 @@
+{
+  "id": "dispersion-vix-gated-ls-gorman-2010",
+  "name": "Dispersion- and VIX-Gated Long-Short Stock Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short book; ^VIX is used only as a signal and never traded (weight 0).",
+  "rebalance": "M",
+  "summary": "Run a market-neutral winners-minus-losers portfolio of S&P 500 stocks only in months when cross-sectional return dispersion and the VIX are both high, and stay in cash otherwise.",
+  "rationale": "When stock returns are widely dispersed and volatility is high, the gap between the best and worst performing stock portfolios widens, so a long-short book has more alpha to capture. The abstract reports that both dispersion and the VIX forecast this alpha dispersion. Trading the spread only in those states concentrates risk in periods when the opportunity set is larger.\n\nThe paper finds that active risk rises by more than alpha in these periods, so information ratios do not improve. An absolute-return implementation is therefore the natural test.",
+  "rules": [
+    "Decide at each month-end. Universe: the S&P 500 members on that date, using adjusted daily closes.",
+    "Dispersion signal: for each of the last 250 sessions, compute the cross-sectional standard deviation of 1-day returns across current members. D_now is the mean of this series over the last 21 sessions. D_med is the median of the 21-session rolling means over the previous 250 sessions.",
+    "VIX signal: V_now is the mean of ^VIX closes over the last 5 sessions. V_med is the median of ^VIX closes over the last 250 sessions.",
+    "Active regime if D_now > D_med OR V_now > V_med. Otherwise hold cash (all weights 0). Expected to be active about 60-70% of months.",
+    "When active, rank members by 6-1 momentum: the return from 126 sessions ago to 21 sessions ago. Drop stocks with missing data.",
+    "Go long the top quintile at equal weights summing to +0.5, and short the bottom quintile at equal weights summing to -0.5. Gross exposure is 1.0 and the book is dollar-neutral.",
+    "^VIX always has weight 0. Hold until the next month-end decision."
+  ],
+  "paper": {
+    "title": "The Cross-Sectional Dispersion of Stock Returns, Alpha, and the Information Ratio",
+    "authors": [
+      "Larry R. Gorman",
+      "Steven G. Sapra",
+      "Robert A. Weigand"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Investing",
+    "volume": "19(3)",
+    "pages": "113-127",
+    "doi": "10.3905/joi.2010.19.3.113",
+    "url": "https://doi.org/10.3905/joi.2010.19.3.113",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies how dispersion and the VIX forecast alpha dispersion across high- and low-performing portfolios, not a trading rule. The gated momentum long-short book is our own tradable translation.",
+      "Portfolio formation (6-1 momentum quintiles), the OR gate, the median thresholds and the windows are assumed.",
+      "S&P 500 universe instead of all US stocks.",
+      "Dispersion is computed from current members only, so past dispersion slightly differs from the historical membership.",
+      "Short lookbacks are used because the data window is about 500-700 sessions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "^VIX daily close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "dispersion",
+    "VIX",
+    "long-short",
+    "momentum",
+    "regime timing"
+  ]
+}
