@@ -1,0 +1,81 @@
+{
+  "id": "factor-minvar-hedged-sp500-brechmann-2013",
+  "name": "Market-Factor Idiosyncratic-Risk Minimum-Variance Basket, Beta-Hedged (proxy of Vine Copula Market Sector model)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long basket, with SPY as a short market hedge.",
+  "rebalance": "M",
+  "summary": "Each month, buy the 30 S&P 500 stocks with the lowest residual variance after a one-factor market regression, weight them inversely to that variance, and short SPY against the basket's market beta.",
+  "rationale": "The paper builds a CAPM-style factor model that splits each stock's risk into a systematic part and an idiosyncratic part, and uses it for portfolio allocation. A factor-based covariance estimate lets a portfolio concentrate in stocks with little idiosyncratic risk. Hedging the market exposure leaves a market-neutral bet on low residual risk. Whether this beats the market out of sample is an empirical question.",
+  "rules": [
+    "At each month-end, take the current S&P 500 members that have at least 250 daily closes of history.",
+    "Compute daily simple returns over the last 250 sessions. The market factor is the equal-weighted average return of the members each day.",
+    "For each stock, regress its daily returns on the market factor (OLS with intercept). Take the slope as beta and the residual variance as idiosyncratic variance.",
+    "Select the 30 stocks with the lowest idiosyncratic variance.",
+    "Long weights are proportional to 1/idiosyncratic variance among the selected stocks, normalised to sum to 1.0, with no single stock above 10%. Redistribute any excess pro rata.",
+    "Compute the basket beta as the weighted sum of the stocks' betas to the equal-weight market factor. Clip it to the range [0, 1].",
+    "Short SPY with weight equal to the clipped basket beta. Gross exposure is therefore at most 2.",
+    "Hold until the next month-end rebalance. Non-selected stocks have weight 0."
+  ],
+  "paper": {
+    "title": "Risk management with high-dimensional vine copulas: An analysis of the Euro Stoxx 50",
+    "authors": [
+      "Eike Brechmann",
+      "Claudia Czado"
+    ],
+    "year": 2013,
+    "journal": "Statistics & Risk Modeling",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1524/strm.2013.2002",
+    "url": "https://doi.org/10.1524/strm.2013.2002",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "No GARCH margins, vine copulas, or Value-at-Risk forecasting; replaced by a simple one-factor OLS risk model on 250 days.",
+      "S&P 500 members instead of Euro Stoxx 50 stocks; no sector factor, because sector data is unavailable.",
+      "The market factor is the equal-weighted average of members, not a market index.",
+      "The 30-stock count, 10% cap, 250-day window and monthly rebalance are our assumptions.",
+      "The SPY short hedge is added to make the portfolio market-neutral; the paper's allocation is not described as hedged."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "factor model",
+    "low idiosyncratic risk",
+    "beta hedge",
+    "vine copula proxy",
+    "S&P 500"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "intraday-halfhour-continuation-heston-2010",
+  "name": "Same Half-Hour Continuation Across Sector ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Nine Select Sector SPDR ETFs, used as a cross-section of liquid US equity portfolios.",
+  "rebalance": "I",
+  "summary": "Each day, go long the sector ETFs whose 10:00-10:30 return was highest on average over the previous 20 days, short the lowest, and hold for that same half hour.",
+  "rationale": "Persistent trading flows, such as institutional orders split over days and recurring liquidity needs, make returns, volume and volatility in a given half-hour repeat at lags equal to whole trading days. A security that did well in a given half-hour on previous days therefore tends to do well in that half-hour again.\n\nThe effect is a short-lived intraday pattern. It is traded here as a market-neutral spread across sector ETFs, so its returns should differ from simply holding the equity market.",
+  "rules": [
+    "Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Use 30-minute bars. The strategy is called twice a day, at 10:00 and at 10:30 US Eastern.",
+    "Signal, computed at 10:00 on day t: for each ETF, take the 10:00-10:30 bar return (close of the 10:30 bar divided by close of the 10:00 bar, minus 1) on each of the previous 20 trading days (t-1 to t-20), and average these 20 values. Today's 10:30 bar is not yet known and is not used.",
+    "Demean the 20-day averages across the nine ETFs. Rank the demeaned values.",
+    "At 10:00, go long the 3 ETFs with the highest demeaned signal at weight +1/6 each (+0.5 in total). Go short the 3 with the lowest at weight -1/6 each (-0.5 in total). Gross exposure is 1. The other 3 ETFs have weight 0. Orders fill one minute later.",
+    "At 10:30, close all positions (all weights 0). The strategy holds nothing overnight.",
+    "Skip the day if fewer than 15 of the previous 20 days have data for an ETF's 10:00-10:30 bar. Early-close days are treated like normal days if both bars exist."
+  ],
+  "paper": {
+    "title": "Intraday Patterns in the Cross‐section of Stock Returns",
+    "authors": [
+      "Steven L. Heston",
+      "Robert A. Korajczyk",
+      "Ronnie Sadka"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Finance",
+    "volume": "65(4)",
+    "pages": "1369-1407",
+    "doi": "10.1111/j.1540-6261.2010.01573.x",
+    "url": "https://doi.org/10.1111/j.1540-6261.2010.01573.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses individual NYSE stocks. The intraday engine cannot use the S&P 500 point-in-time universe, so nine sector ETFs stand in. Sector ETFs are far more diversified and may show a much weaker effect.",
+      "The specific half-hour (10:00-10:30), the 20-day averaging window, the equal-weighted top/bottom-3 long-short construction and the 30-minute holding period are our choices. The paper tests every half-hour and lags up to 40 days.",
+      "Costs of 5 bps per unit traded are likely large relative to a half-hour edge, so net results may be negative."
+    ],
+    "data_needed": [
+      "1-minute / 30-minute bars for nine sector ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "intraday",
+    "continuation",
+    "sector ETFs",
+    "long-short",
+    "half-hour"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "conditional-voltarget-btc-bongaerts-2020",
+  "name": "Conditional Volatility Targeting on Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long only, with exposure between 0 and 1.5 times NAV.",
+  "rebalance": "D",
+  "summary": "Hold Bitcoin at full weight, but cut exposure when 126-day realized volatility is in its top quintile and raise it (up to 1.5x) when it is in its bottom quintile.",
+  "rationale": "Returns of risky assets behave differently across volatility states. Scaling exposure only in the extreme states leaves the position unchanged in the middle and avoids the constant rebalancing of conventional volatility targeting. Reducing exposure in turbulent periods tends to cut drawdowns and tail risk. Adding exposure in unusually calm periods can raise risk-adjusted returns. Bitcoin has large, persistent swings in volatility, so it is a natural place to test the idea.",
+  "rules": [
+    "Each day, at the close, compute the daily close-to-close simple returns of BTC-USD.",
+    "Realized volatility v_t is the standard deviation of the last 126 daily returns, annualized by multiplying by sqrt(365).",
+    "Build the reference distribution from the series of v values over all available days in the window (up to about 574 values, so about 700 days of prices). Require at least 250 v values before trading. Before that, hold weight 0.",
+    "Compute q20 and q80 as the 20th and 80th percentiles of that v history (including today), and m as its median.",
+    "High-volatility state (v_t >= q80): target weight = min(1, m / v_t). This scales exposure down.",
+    "Low-volatility state (v_t <= q20): target weight = min(1.5, m / v_t). This scales exposure up, with a cap of 1.5.",
+    "Otherwise (middle 60% of states): target weight = 1.0.",
+    "The weight is never negative (long-only) and never above 1.5. The remainder of the capital is held in cash earning nothing.",
+    "Rebalance daily. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Conditional Volatility Targeting",
+    "authors": [
+      "Dion Bongaerts",
+      "Xiaowei Kang",
+      "Mathijs A. van Dijk"
+    ],
+    "year": 2020,
+    "journal": "Financial Analysts Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/0015198x.2020.1790853",
+    "url": "https://doi.org/10.1080/0015198x.2020.1790853",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies equity markets and momentum factors, not Bitcoin.",
+      "The scaling formulas (median volatility divided by current volatility, with a 1.5 cap) are our assumptions.",
+      "The quintile thresholds come from a rolling history of about 570 days, not the paper's longer sample.",
+      "The 126-day volatility window is taken from the task description, with 365-day annualization.",
+      "Bitcoin's volatility regime is non-stationary, so the quintile thresholds drift."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "volatility targeting",
+    "conditional",
+    "bitcoin",
+    "crypto",
+    "volatility states"
+  ]
+}
