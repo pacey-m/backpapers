@@ -1,0 +1,79 @@
+{
+  "id": "fear-proxy-timing-bollerslev-2015",
+  "name": "Left-Tail Fear Proxy Market Timing (VIX x SKEW)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX",
+    "^SKEW"
+  ],
+  "instrument_description": "SPY is the only traded instrument. The VIX and SKEW indices are signals only, with weight always 0.",
+  "rebalance": "M",
+  "summary": "Hold SPY for the next month only when a VIX-and-SKEW proxy for left-tail jump variation is above its own trailing median; otherwise hold cash.",
+  "rationale": "The authors argue that the part of the variance risk premium that compensates investors for left jump tail risk (a market-fear measure) predicts aggregate market returns over the following months better than the VIX or the total variance premium does. When fear is elevated, expected returns are higher.\n\nThe original measure comes from deep out-of-the-money option prices, which are not available here. A proxy is the squared VIX scaled by how fat the left tail is according to the SKEW index. Buying only when this proxy is high is a contrarian fear-timing rule that keeps the portfolio out of the market a large share of the time.",
+  "rules": [
+    "At each month-end, compute for each of the last 500 sessions the proxy P = (VIX/100)^2 * (SKEW - 100) / 10, using that day's closes of ^VIX and ^SKEW.",
+    "Define the signal S as the average of P over the last 21 sessions, ending on the decision date.",
+    "Define the threshold T as the median of the 21-session rolling average of P over the previous 500 sessions. Skip any day where VIX or SKEW is missing.",
+    "If S > T, set SPY weight to +1.0 for the next month. Otherwise set SPY weight to 0 (cash).",
+    "Expected to be out of the market roughly half the time.",
+    "The ^VIX and ^SKEW weights are always 0. Rebalance monthly on the last session of each month."
+  ],
+  "paper": {
+    "title": "Tail risk premia and return predictability",
+    "authors": [
+      "Tim Bollerslev",
+      "Viktor Todorov",
+      "Lai Xu"
+    ],
+    "year": 2015,
+    "journal": "Journal of Financial Economics",
+    "volume": "118(1)",
+    "pages": "113-134",
+    "doi": "10.1016/j.jfineco.2015.02.010",
+    "url": "https://doi.org/10.1016/j.jfineco.2015.02.010",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-05",
+    "sample_start": 1996,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper estimates left jump tail variation (LJV) from the shape and level of out-of-the-money S&P 500 option prices. This is not available, so the proxy VIX^2 x SKEW is used.",
+      "The paper runs predictive regressions and does not specify a trading rule. The long-or-cash rule, the 21-day averaging, the median threshold and the 500-day window are our assumptions.",
+      "The paper's monthly values average weekly estimates; we average daily proxy values over 21 sessions instead.",
+      "The paper's market is the CRSP value-weighted portfolio; we trade SPY."
+    ],
+    "data_needed": [
+      "Daily closes for SPY, ^VIX and ^SKEW"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "jump tail risk",
+    "variance risk premium",
+    "VIX",
+    "SKEW",
+    "return predictability",
+    "market timing"
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "factor-diversif-ls-ilmanen-2012",
+  "name": "Cross-Asset Long-Short Momentum and Carry Factor Diversification",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "RTY=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "Twenty CME futures in four groups: equity indices, Treasuries, commodities and currencies.",
+  "rebalance": "M",
+  "summary": "Combine two long-short style factors, 12-month momentum and roll-yield carry, within each of four futures asset classes, and hold them in equal weight.",
+  "rationale": "Spreading risk across style factors (momentum, carry) and across asset classes should cut volatility and market directionality more than spreading across long-only asset classes. Long-short factor returns are only weakly correlated with each other and with the equity market, so combining them gives a smoother stream of returns.\n\nThe paper's own work was on a wider factor set (value and defensive factors too), which free price data cannot fully support. This test keeps the two factors that can be computed from futures prices and roll yields.",
+  "rules": [
+    "Groups: equity (ES, NQ, YM, RTY), bonds (ZT, ZF, ZN, ZB), commodities (CL, NG, GC, HG, ZC, ZS, ZW), currencies (6E, 6J, 6B, 6A, 6C).",
+    "At each month-end, for each instrument compute the momentum signal (return over the last 252 sessions, from the back-adjusted price series) and the carry signal (annualised roll yield on that date, positive = backwardation).",
+    "For each factor and each group, rank the instruments by the signal. Go long the top floor(n/2) and short the bottom floor(n/2); if n is odd, the middle one gets zero. Within a group, longs share +1 equally and shorts share -1 equally, so the group is dollar-neutral with gross 2 before scaling.",
+    "Each group gets 1/4 of a factor sleeve. Each factor sleeve has gross exposure 0.75, so an instrument weight is 0.75 * group_weight / 4 (the group's per-instrument weight is +/- 1/(2*floor(n/2))), multiplied by 1/2 for the signed gross-2 convention. In effect each factor sleeve has gross 0.75 and total gross is at most 1.5.",
+    "Final weight = momentum sleeve weight + carry sleeve weight (50/50 factor mix, built into the sleeve scaling above). Skip any instrument with missing data. Hold to the next month-end."
+  ],
+  "paper": {
+    "title": "The Death of Diversification Has Been GreatlyExaggerated",
+    "authors": [
+      "Antti S. Ilmanen",
+      "Jared Kizer"
+    ],
+    "year": 2012,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "38(3)",
+    "pages": "15-27",
+    "doi": "10.3905/jpm.2012.38.3.015",
+    "url": "https://doi.org/10.3905/jpm.2012.38.3.015",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-04",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only momentum and carry are used; value and defensive/low-beta factors need data not available here.",
+      "Factor definitions, universe, group ranking, 252-session lookback, monthly rebalancing and gross scaling are our choices.",
+      "Futures stand in for the paper's mix of asset classes and factors; the paper's factor sets are not reproduced.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME futures daily prices and roll yields"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "factor diversification",
+    "momentum",
+    "carry",
+    "long-short",
+    "futures"
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "regime-switch-trend-spy-dai-2010",
+  "name": "Trend Following on the Filtered Bull-Market Probability (Regime Switching)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, the S&P 500 ETF, held long or in cash.",
+  "rebalance": "D",
+  "summary": "Estimate each day the probability that the market is in a bull regime with a two-state Bayesian filter on returns, buy when it rises above an upper threshold and sell to cash when it falls below a lower threshold.",
+  "rationale": "If market drift switches between a positive bull state and a negative bear state that cannot be observed directly, the best guess of the current state is the conditional probability given past prices. Buying once this probability is high and selling once it is low catches the early stage of bull markets and exits at the first evidence of a bear market. The two separate thresholds give hysteresis, which cuts whipsaw trades.",
+  "rules": [
+    "Compute daily log returns r_t of SPY from the available history (about 700 sessions up to the decision date).",
+    "Run a two-state discrete Bayesian filter from the start of the window with initial bull probability 0.5. Bull drift is +20% a year and bear drift is -20% a year (daily mu = annual/252). Both states share the same daily volatility sigma, set to the standard deviation of the last 60 daily returns at each date (use the history available at that date).",
+    "Transition step each day: p_prior = p*(1-1/252) + (1-p)*(1/126). The bull-to-bear switch rate is about once a year and bear-to-bull about twice a year.",
+    "Update step: with Gaussian likelihoods L_bull = N(r; mu_bull, sigma^2) and L_bear = N(r; mu_bear, sigma^2), set p = p_prior*L_bull / (p_prior*L_bull + (1-p_prior)*L_bear). Clip p to [0.001, 0.999].",
+    "Position rule on each session (rebalance D): if flat and p > 0.70, go long SPY with weight 1.0. If long and p < 0.30, move to cash (weight 0). Otherwise keep the current position (no change). Never short.",
+    "Cash earns nothing. The strategy is expected to be out of the market roughly a quarter to a third of the time, mainly in prolonged declines."
+  ],
+  "paper": {
+    "title": "Trend Following Trading under a Regime Switching Model",
+    "authors": [
+      "Min Dai",
+      "Qi Zhang",
+      "Qiji Jim Zhu"
+    ],
+    "year": 2010,
+    "journal": "SIAM Journal on Financial Mathematics",
+    "volume": "1(1)",
+    "pages": null,
+    "doi": "10.1137/090770552",
+    "url": "https://doi.org/10.1137/090770552",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper derives optimal threshold curves, which depend on time and on the probability, from a stochastic control problem. We replace them with fixed thresholds of 0.70 and 0.30 on the filtered probability.",
+      "Drifts of +/-20% a year, switch rates and the 60-day volatility are fixed by us rather than estimated by maximum likelihood.",
+      "SPY is used as the stock index proxy; the probability filter is started fresh from 0.5 at the start of each 700-session window."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "regime switching",
+    "trend following",
+    "Bayesian filter",
+    "hysteresis thresholds"
+  ]
+}

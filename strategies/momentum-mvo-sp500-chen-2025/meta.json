@@ -1,0 +1,75 @@
+{
+  "id": "momentum-mvo-sp500-chen-2025",
+  "name": "Weekly Momentum Screen with Mean-Variance Weights on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; the top momentum stocks are selected each week and weighted by a long-only mean-variance optimisation.",
+  "rebalance": "W",
+  "summary": "Each week, pick the highest-momentum S&P 500 stocks and set their weights with a long-only mean-variance optimisation on trailing returns.",
+  "rationale": "Stocks that rose most over the past months tend to keep outperforming for a while, a well-documented momentum effect. Choosing weights by mean-variance optimisation instead of equal weights aims to concentrate on the winners with the best risk-return trade-off and to lower portfolio volatility and drawdowns.",
+  "rules": [
+    "Decide on the last session of each week, using the adjusted closes of the S&P 500 members on that date. Drop stocks with missing data in the lookback window.",
+    "Momentum score = total return from 126 sessions ago to 5 sessions ago (skip the most recent week), i.e. close[t-5]/close[t-126]-1.",
+    "Select the 15 stocks with the highest momentum score.",
+    "Estimate expected returns as each selected stock's mean daily return over the last 126 sessions, and the covariance matrix from the daily returns of the last 252 sessions, shrunk 50% towards its diagonal (to keep it well conditioned).",
+    "Find long-only weights summing to 1 that maximise mu'w - (risk_aversion/2) * w'Sw, using risk_aversion = 5 on annualised quantities (mu x 252, S x 252). Solve by projected gradient ascent on the simplex with 500 iterations, deterministic start at equal weights.",
+    "Cap each weight at 20% (re-normalise the excess among uncapped names iteratively). If the optimisation fails, use equal weights.",
+    "Hold the resulting weights until the next weekly decision. Gross exposure is 100%, no shorts, no leverage."
+  ],
+  "paper": {
+    "title": "Momentum-Driven Mean-Variance Optimization Strategy for Large-Cap U.S. Stocks",
+    "authors": [
+      "Siyan Chen"
+    ],
+    "year": 2025,
+    "journal": "Advances in Economics Management and Political Sciences",
+    "volume": null,
+    "pages": null,
+    "doi": "10.54254/2754-1169/2025.lh25530",
+    "url": "https://doi.org/10.54254/2754-1169/2025.lh25530",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-07",
+    "sample_start": 2015,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Momentum lookback (126 sessions, skipping 1 week), number of stocks (15), risk aversion, covariance shrinkage and 20% weight cap are assumed.",
+      "Universe is point-in-time S&P 500 members rather than the paper's 50 hand-picked large caps.",
+      "The paper's momentum score definition and optimiser objective (e.g. max Sharpe vs. risk-aversion utility) are not known.",
+      "The strategy is long-only and fully invested in equities, so returns will largely track the market."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "momentum",
+    "mean-variance optimization",
+    "S&P 500",
+    "weekly"
+  ]
+}
