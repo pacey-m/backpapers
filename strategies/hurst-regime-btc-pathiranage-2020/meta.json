@@ -1,0 +1,78 @@
+{
+  "id": "hurst-regime-btc-pathiranage-2020",
+  "name": "Bitcoin Hurst-Exponent Persistence Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, daily UTC closes.",
+  "rebalance": "D",
+  "summary": "Estimate Bitcoin's rolling R/S Hurst exponent and follow the 20-day trend when returns are persistent, fade it when they are anti-persistent, and stay flat otherwise.",
+  "rationale": "The paper reports that Bitcoin returns reject the random-walk hypothesis in several tests, including R/S Hurst, runs and autocorrelation tests. If returns are persistent, recent direction should continue. If they are anti-persistent, recent direction should reverse. A rolling Hurst estimate chooses between trend following and mean reversion, and stays out when the series looks like a random walk.",
+  "rules": [
+    "Each day (UTC close), take the last 256 daily BTC-USD log returns.",
+    "Compute the R/S Hurst exponent. For each block size n in {8,16,32,64,128}, split the 256 returns into non-overlapping blocks of length n, counting from the most recent return backwards.",
+    "In each block, compute the cumulative sum of demeaned returns, then R = max minus min of that sum and S = the block's standard deviation (ddof 0). Skip blocks with S = 0.",
+    "Average R/S over the blocks for each n. H is the slope of an OLS regression of log(average R/S) on log(n).",
+    "Compute the 20-day return as close[t]/close[t-20]-1 and its sign s.",
+    "If H > 0.55, target weight = +1 * s (trend following).",
+    "If H < 0.45, target weight = -1 * s (reversal).",
+    "Otherwise target weight = 0 (flat).",
+    "Weights are in {-1, 0, +1} of NAV. Cash earns nothing. The strategy is expected to be flat a large share of the time, because H often lies between 0.45 and 0.55."
+  ],
+  "paper": {
+    "title": "The inefficiencies of bitcoins in developing countries",
+    "authors": [
+      "Heshan Sameera Kankanam Pathiranage",
+      "Huilin Xiao",
+      "Weifeng Li"
+    ],
+    "year": 2020,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2020.1757610",
+    "url": "https://doi.org/10.1080/13504851.2020.1757610",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an efficiency-testing study and gives no trading rule. The Hurst-regime trend/reversal switch is our own derivation.",
+      "The 256-day window, block sizes, 0.45/0.55 thresholds and 20-day signal are standard choices, not from the paper.",
+      "Short positions in crypto pay 10% a year and trades cost 25 bps per unit traded."
+    ],
+    "data_needed": [
+      "Daily BTC-USD closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "bitcoin",
+    "hurst exponent",
+    "market efficiency",
+    "regime switch"
+  ]
+}

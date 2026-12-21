@@ -1,0 +1,77 @@
+{
+  "id": "dynhedged-momentum-sp500-geczy-2016",
+  "name": "Dynamically Market-Hedged Price Momentum on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short legs, plus SPY as the market hedge.",
+  "rebalance": "M",
+  "summary": "Go long the past-12-month winners and short the losers among S&P 500 stocks, then offset the portfolio's time-varying market beta with an SPY position.",
+  "rationale": "Winners-minus-losers momentum is a known premium, but its market beta changes with the trailing market state. In particular, right after market turning points the beta is opposite to the new market direction, and this hurts profits. Hedging the realised, time-varying beta removes this unrewarded market exposure and, per the paper, improves results.\n\nThe long-short structure makes returns differ from simply holding the market.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date, plus SPY for the hedge.",
+    "Momentum signal: for each stock, the return from the close 252 sessions ago to the close 21 sessions ago (12-1 months). Drop stocks with missing prices over the window.",
+    "Rank stocks by signal. Go long the top decile at equal weight, totalling +0.5 of NAV. Go short the bottom decile at equal weight, totalling -0.5 of NAV.",
+    "Hedge: build the daily return series of the stock leg over the last 126 sessions, using the new target weights applied to past stock returns. Regress it on SPY daily returns to get beta.",
+    "State-dependent adjustment: SPY weight = -beta, clipped to [-0.5, 0.5]. Because beta is re-estimated on a trailing window each month, it follows the market state. It tends to be negative after market rebounds, so the hedge then becomes a long SPY position.",
+    "Hold until the next month-end, then recompute everything. The remainder of capital stays in cash. Gross exposure is at most 1.5."
+  ],
+  "paper": {
+    "title": "Two Centuries of Price-Return Momentum",
+    "authors": [
+      "Christopher Charles Geczy",
+      "Mikhail Samonov"
+    ],
+    "year": 2016,
+    "journal": "Financial Analysts Journal",
+    "volume": "72(5)",
+    "pages": null,
+    "doi": "10.2469/faj.v72.n5.1",
+    "url": "https://doi.org/10.2469/faj.v72.n5.1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1801,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's dataset is 1801 onward and covers all US stocks; we use S&P 500 members from 2016.",
+      "The paper's dynamic hedge is conditional on the sign and duration of the market state; we use a trailing 126-session regression beta on SPY as a simple proxy.",
+      "Decile sorts with equal weights, a 12-1 signal and monthly rebalancing are standard choices, not taken from the paper.",
+      "The stock leg is scaled to 0.5 long and 0.5 short."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "momentum",
+    "dynamic hedging",
+    "market state",
+    "long-short",
+    "winners minus losers"
+  ]
+}

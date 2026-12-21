@@ -1,0 +1,77 @@
+{
+  "id": "btc-explosive-vol-switch-richter-2021",
+  "name": "Bitcoin Explosive-Volatility Switch (variance-ratio proxy for GARCH change epochs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, daily UTC closes on the 24/7 crypto calendar.",
+  "rebalance": "D",
+  "summary": "Stay long Bitcoin in normal volatility regimes and move to cash while short-term variance is abnormally high relative to its long-run level.",
+  "rationale": "The paper tests for periods in which GARCH parameters change so that volatility becomes integrated or mildly explosive. Such episodes mark market stress and bubble-like phases. A cheap price-only proxy compares recent squared returns with their long-run average. Stepping aside while this ratio is extreme, and returning only after it calms, avoids part of the turbulence and lets the bulk of the quiet-regime return be captured. The thresholds use hysteresis to limit whipsaw.",
+  "rules": [
+    "Use BTC-USD daily closes. Compute daily log returns r_t = ln(P_t / P_(t-1)).",
+    "On each daily decision date compute short = mean of r^2 over the last 21 days, and long = mean of r^2 over the last 250 days (both including today). Ratio = short / long.",
+    "State machine, initial state normal: if the state is normal and Ratio >= 2.0, switch to abnormal. If the state is abnormal and Ratio < 1.25, switch back to normal. Otherwise keep the state.",
+    "Target weight: +1.0 BTC-USD while the state is normal, 0 (cash) while abnormal. Never short.",
+    "Needs 251 days of history before the first decision; before that, hold 0. Expect to be out of the market roughly 10-20% of the time.",
+    "Signals are computed at the daily close (24:00 UTC); trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Testing for parameter change epochs in GARCH time series",
+    "authors": [
+      "Stefan Richter",
+      "Weining Wang",
+      "Wei Biao Wu"
+    ],
+    "year": 2021,
+    "journal": "Econometrics Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/ectj/utad006",
+    "url": "https://doi.org/10.1093/ectj/utad006",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper proposes a double-supremum GARCH QMLE change test, not a trading rule; a variance ratio of squared returns (21 against 250 days) stands in for the detector.",
+      "Thresholds of 2.0 to enter and 1.25 to exit, and the 21/250 windows, are our choices.",
+      "The paper applies its test to Bitcoin returns as a diagnostic; the long-or-flat trading rule is ours.",
+      "The strategy is long Bitcoin most of the time, so its returns will largely track Bitcoin."
+    ],
+    "data_needed": [
+      "Daily BTC-USD closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "GARCH",
+    "volatility regime",
+    "bitcoin",
+    "variance ratio",
+    "explosive volatility"
+  ]
+}
