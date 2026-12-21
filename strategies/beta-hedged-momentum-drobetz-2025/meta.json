@@ -1,0 +1,83 @@
+{
+  "id": "beta-hedged-momentum-drobetz-2025",
+  "name": "Beta-Hedged 12-2 Momentum on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short decile legs, plus SPY as the market hedge.",
+  "rebalance": "M",
+  "summary": "Go long the top decile and short the bottom decile of S&P 500 stocks by 12-2 month momentum, then neutralise the residual market exposure with an SPY position sized from estimated stock betas.",
+  "rationale": "Momentum winners and losers differ in market beta, so a plain winners-minus-losers portfolio carries time-varying market exposure that adds noise and crash risk. Hedging with accurate beta forecasts is meant to leave a cleaner momentum return. The paper finds that better beta estimators produce ex post market-neutral momentum portfolios with higher alphas.\n\nThe paper's machine-learning beta forecasts need fundamentals and long training windows. This version uses the most informative inputs the paper identifies, short- and medium-window rolling betas, shrunk toward the cross-sectional mean.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes of the S&P 500 members on that date and SPY, with about 400 sessions of history.",
+    "Momentum signal: return of each stock from 252 sessions ago to 21 sessions ago (12-2 month style). Drop stocks with missing prices over the window.",
+    "Beta estimate per stock: compute OLS_1Y = slope of daily stock returns on SPY daily returns over the last 252 sessions, and OLS_3M = the same over the last 63 sessions. Raw beta = 0.7*OLS_1Y + 0.3*OLS_3M. Final beta = 0.7*raw beta + 0.3*cross-sectional mean of raw betas (shrinkage). Require at least 200 valid return observations.",
+    "Rank stocks by momentum. Long the top decile and short the bottom decile, equal-weighted within each leg. The long leg has total weight +0.5 and the short leg -0.5.",
+    "Hedge: SPY weight = -(sum over stocks of weight * final beta), clipped to [-1, 1]. With a long-short portfolio this is usually a small long or short SPY position.",
+    "All other capital stays in cash, which earns nothing. Hold the weights until the next month-end. Gross exposure is about 1.0 plus the hedge."
+  ],
+  "paper": {
+    "title": "Estimating Stock Market Betas via Machine Learning",
+    "authors": [
+      "Wolfgang Drobetz",
+      "Fabian Hollstein",
+      "Tizian Otto",
+      "Marcel Prokopczuk"
+    ],
+    "year": 2025,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "60(3)",
+    "pages": "1074-1110",
+    "doi": "10.1017/s0022109024000036",
+    "url": "https://doi.org/10.1017/s0022109024000036",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-02",
+    "sample_start": 1970,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The ML beta forecasts (random forest, GBRT, neural networks on 81 predictors) are replaced by a shrunk blend of 1-year and 3-month rolling OLS betas, because only prices are available.",
+      "The 5-year monthly beta cannot be built within the 700-session history window.",
+      "The universe is S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks above the NYSE 20th percentile of size.",
+      "The market proxy is SPY instead of the CRSP value-weighted index.",
+      "Equal weights are used within each decile leg, whereas the paper's hedging exercises use market-cap-based weights.",
+      "The hedge uses a stock-level beta-weighted SPY position and ignores the paper's separate ex ante beta-1 weight optimisation.",
+      "The shrinkage weights (0.7/0.3 and 0.7/0.3) are our assumptions.",
+      "Momentum is defined as the return from month -12 to month -2, as in the paper's Table 1, but computed from daily sessions (252 to 21)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time)",
+      "Daily adjusted close of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "momentum",
+    "beta hedging",
+    "market neutral",
+    "long-short",
+    "S&P 500"
+  ]
+}

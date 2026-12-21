@@ -1,0 +1,76 @@
+{
+  "id": "hurst-herding-regime-spy-mnif-2019",
+  "name": "Rolling Hurst Herding Regime: Trend or Reversal on Equities",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY as a liquid proxy for a broad equity index (the paper uses the Dow Jones Islamic Market index, which has no long-history free ETF).",
+  "rebalance": "W",
+  "summary": "Estimate a rolling Hurst exponent of daily returns; follow the trend when returns are persistent (herding), fade moves when they are anti-persistent, and stay in cash when the series looks random.",
+  "rationale": "A Hurst exponent above 0.5 means returns are persistent, which is the signature of herding and delayed reaction; momentum should then work. Below 0.5 returns mean-revert, so short-term moves tend to be reversed. Near 0.5 the market is efficient and there is no edge, so the rule stays out. Time-varying efficiency is the paper's main finding, and this rule trades on it.",
+  "rules": [
+    "At each week's last session, take the last 250 daily log returns of SPY.",
+    "Estimate the Hurst exponent H by rescaled-range (R/S) analysis. Use non-overlapping block sizes n in {10, 15, 25, 50, 125, 250}. For each n, compute the average R/S over the blocks of length n. R/S is the range of the cumulative mean-adjusted returns divided by the block standard deviation. H is the OLS slope of log(avg R/S) on log(n).",
+    "If H > 0.55 (persistent, herding regime): compute the 20-session return. Go +100% long SPY if it is positive, otherwise -100% short.",
+    "If H < 0.45 (anti-persistent regime): compute the 5-session return. Go -100% short SPY if it is positive (fade), otherwise +100% long.",
+    "If 0.45 <= H <= 0.55 (efficient regime): hold cash (weight 0).",
+    "Weights are held until the next weekly decision. Expect to be in cash roughly a third to a half of the time."
+  ],
+  "paper": {
+    "title": "Herding behaviour and Islamic market efficiency assessment: case of Dow Jones and Sukuk market",
+    "authors": [
+      "Emna Mnif",
+      "Bassem Salhi",
+      "Anis Jarboui"
+    ],
+    "year": 2019,
+    "journal": "International Journal of Islamic and Middle Eastern Finance and Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/imefm-10-2018-0354",
+    "url": "https://doi.org/10.1108/imefm-10-2018-0354",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-11",
+    "sample_start": 2010,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the paper is an efficiency study with no trading rule, so the whole trading rule is our assumption.",
+      "SPY replaces the Dow Jones Islamic Market and Sukuk indices.",
+      "R/S estimator, 250-day window, thresholds 0.45/0.55, and the 20-day trend and 5-day reversal signals are standard choices, not from the paper.",
+      "Weekly rebalancing is assumed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "Hurst exponent",
+    "herding",
+    "market efficiency",
+    "regime",
+    "Islamic finance"
+  ]
+}

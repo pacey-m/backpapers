@@ -1,0 +1,76 @@
+{
+  "id": "attention-gated-momentum-jacobs-2016",
+  "name": "Momentum Gated by a Firm-Specific Inattention Proxy",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short on 12-1 month momentum only when the price-based inattention proxy is low.",
+  "rebalance": "M",
+  "summary": "Run a long-short 12-1 momentum strategy on S&P 500 stocks only in months when market-wide comovement (a proxy for inattention to firm-specific news) is low.",
+  "rationale": "The attention shift hypothesis says investors who focus on market-wide information neglect firm-specific news. That neglect slows the incorporation of firm news into prices, which should hurt momentum (which is driven by firm-specific information) and help drift and pairs-type convergence. A price-only proxy for inattention is how much of individual stock returns is explained by the market. When that share is high, attention is on the aggregate, so momentum is expected to be weaker and the rule stands aside.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (month-end). Use adjusted daily closes and daily simple returns.",
+    "Inattention proxy at date t: over the last 60 sessions, build the equal-weighted average return of all members that have full data. For each member, compute the R-squared of a regression of its daily returns on that average return. The proxy is the cross-sectional mean of these R-squared values.",
+    "Reference level: compute the same proxy at every 10th session over the previous 250 sessions (windows ending at those dates, using the members present at t with full data). The reference is the median of these values.",
+    "Regime: if the current proxy is at or below the reference median (low inattention), momentum is on. Otherwise hold no positions (all cash). Expect to be out roughly half the time.",
+    "Momentum signal when on: for each member with 252 sessions of history, compute the return from 252 sessions ago to 21 sessions ago (12-1 month).",
+    "Rank the signal and go long the top decile, equally weighted, with total long weight 0.5. Go short the bottom decile, equally weighted, with total short weight -0.5 (gross exposure 1.0, dollar neutral).",
+    "Rebalance monthly at the last session of each month; recompute everything each month. Trades execute at the next close."
+  ],
+  "paper": {
+    "title": "Losing sight of the trees for the forest? Attention allocation and anomalies",
+    "authors": [
+      "Heiko Jacobs",
+      "Martin Weber"
+    ],
+    "year": 2016,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2016.1169311",
+    "url": "https://doi.org/10.1080/14697688.2016.1169311",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-04",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's own attention proxy is not given in the abstract and probably needs news or announcement data. We substitute average market R-squared of stock returns as a price-only proxy of inattention to firm-specific information.",
+      "The paper's pairs trading and PEAD tests are not implemented; only the momentum implication is tested, as an on/off gate.",
+      "The universe is the S&P 500 rather than all US stocks.",
+      "Decile cut-offs, the 60-day window, the median threshold and the 0.5/-0.5 weights are standard choices of ours."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "momentum",
+    "investor attention",
+    "long-short",
+    "regime gate"
+  ]
+}

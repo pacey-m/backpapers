@@ -1,0 +1,80 @@
+{
+  "id": "tanker-switch-spread-adland-2017",
+  "name": "Product vs Crude Tanker Equity Spread with Entry-Exit Triggers",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "STNG",
+    "DHT",
+    "FRO",
+    "NAT"
+  ],
+  "instrument_description": "STNG (Scorpio Tankers, product tankers) against an equal-weight basket of crude tanker owners DHT, FRO and NAT.",
+  "rebalance": "D",
+  "summary": "Trade the log price ratio of a product tanker stock to a crude tanker basket as a stretched spread, entering at wide z-score triggers and exiting near the mean, like an entry-exit switching option.",
+  "rationale": "The paper models the product-versus-crude freight rate differential as a stochastic process with optimal switching triggers. A product tanker can earn the dirty rate or the clean rate, so the differential should be bounded by switching costs and tend to mean-revert. If the differential is mean-reverting, listed owners' relative valuations should reflect it and drift back after stretched moves.\n\nFreight rates are not available, so this is a loose equity proxy. The hysteresis band (wide entry, narrow exit) mirrors the entry-exit structure of the option model.",
+  "rules": [
+    "Each day, compute s = log(STNG) - log(average of the three crude tanker prices rebased to 1 at the start of each 250-session window). Equivalently, s = log(STNG) - mean(log(DHT), log(FRO), log(NAT)).",
+    "Compute z = (s - rolling mean of s over the last 250 sessions) / rolling standard deviation of s over the last 250 sessions, using data up to the decision date.",
+    "State is flat, long-spread or short-spread. If flat and z > 1.5, go short the spread (short STNG, long the crude basket). If flat and z < -1.5, go long the spread (long STNG, short the crude basket).",
+    "Exit to flat when z crosses back through 0.25 in absolute terms: for a short spread, when z < 0.25; for a long spread, when z > -0.25. Also exit after 120 sessions in the position (time stop). Otherwise return no change.",
+    "Long-spread weights: STNG +0.5, DHT -0.1667, FRO -0.1667, NAT -0.1667. Short-spread weights are the exact opposite. Flat means all weights are 0 (cash earns nothing). Gross exposure is 1.0.",
+    "Expected to be in a position roughly 40-60% of the time."
+  ],
+  "paper": {
+    "title": "Valuing cargo flexibility in oil transportation",
+    "authors": [
+      "Roar Ådland",
+      "David Hansson",
+      "Levin von der Wense"
+    ],
+    "year": 2017,
+    "journal": "Maritime Policy & Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/03088839.2017.1366079",
+    "url": "https://doi.org/10.1080/03088839.2017.1366079",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-08",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a real-options valuation of freight rate switching, not a trading strategy; we trade a loose equity proxy.",
+      "Freight rates are replaced by tanker equity price ratios.",
+      "The 250-day z-score, the 1.5 entry band, the 0.25 exit band and the 120-day time stop are our choices, not the paper's optimal triggers.",
+      "The ticker list is hand-picked, so there is survivorship bias; some tickers are weakly liquid shipping stocks."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for STNG, DHT, FRO, NAT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "tankers",
+    "pairs",
+    "mean reversion",
+    "real options",
+    "shipping"
+  ]
+}
