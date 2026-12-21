@@ -39,6 +39,7 @@ from __future__ import annotations
 import io
 import logging
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -71,20 +72,23 @@ def split_pair(pair: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 # downloads
 # --------------------------------------------------------------------------- #
-FRED_RETRY_S = 2 * 3600       # after a failed FRED download, use the cached rates this long before asking again
+FRED_PAUSE_S = 2.0            # between FRED series: it refuses (403) bursts of quick requests
+FRED_RETRY_S = 2 * 3600      # after a failed FRED download, use the cached rates this long before asking again
 
 
 def _get(url: str, retries: int = 3) -> bytes:
-    """GET with retries. FRED leaves requests from non-browser user agents hanging, hence the header."""
+    """GET with retries. FRED leaves requests with a browser-like user agent ("Mozilla/5.0 ...")
+    hanging (since about 2026-12-18; it answers plain agents at once), hence a plain one."""
     last: Exception | None = None
     for attempt in range(retries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; backpapers-engine)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "backpapers-engine/1.0"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return resp.read()
-        except Exception as exc:   # network errors: retry with backoff
+        except Exception as exc:   # network errors: retry with backoff (longer when refused: FRED throttles bursts)
             last = exc
-            time.sleep(2 * (attempt + 1))
+            refused = isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429)
+            time.sleep((10 if refused else 2) * (attempt + 1))
     raise ForexError(f"download failed for {url}: {last}")
 
 
@@ -181,8 +185,10 @@ def load_rates(refresh: bool = False) -> tuple[dict[str, pd.Series], dict[str, s
         df = pd.read_parquet(path)       # FRED failed a moment ago: do not wait for it again
         return {c: df[c].dropna() for c in df.columns}, freqs
     raw, errors = {}, []
-    for ccy, (sid, _) in config.FOREX_RATE_SERIES.items():
+    for k, (ccy, (sid, _)) in enumerate(config.FOREX_RATE_SERIES.items()):
         try:
+            if k:
+                time.sleep(FRED_PAUSE_S)
             raw[ccy] = parse_fred(_get(config.FRED_CSV_URL + sid).decode("utf-8"))
         except Exception as exc:
             errors.append(f"{ccy} ({sid}): {exc}")
