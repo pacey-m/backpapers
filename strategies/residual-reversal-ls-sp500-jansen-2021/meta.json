@@ -1,0 +1,77 @@
+{
+  "id": "residual-reversal-ls-sp500-jansen-2021",
+  "name": "Residual Reversal Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short in deciles.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks whose market-adjusted return over the last month was lowest and short those whose was highest.",
+  "rationale": "Stocks that moved sharply in the past month for stock-specific reasons tend to partly reverse, because of liquidity-driven price pressure and short-term overreaction. Using returns net of market movement removes the market-wide component and isolates the idiosyncratic part. The paper reports a strong residual reversal effect in China A-shares, and the same logic can be tested out of sample on US large caps.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. Decisions are made on the last session of each month.",
+    "Take daily simple returns over the last 252 sessions for members that have a full price history over that window. Drop the others.",
+    "Compute the market return each day as the equal-weighted cross-sectional mean of the daily returns of those stocks.",
+    "For each stock, run an OLS regression of its daily return on a constant and the market return over the 252 sessions. Compute the daily residuals, which include the intercept's contribution of zero.",
+    "The signal is the sum of the stock's residuals over the latest 21 sessions.",
+    "Rank stocks by signal. Go long the bottom decile (lowest signal) with equal weights totalling +0.5. Short the top decile with equal weights totalling -0.5.",
+    "Gross exposure is 1.0 and net exposure is 0. All other capital stays in cash. Rebalance monthly to fresh target weights."
+  ],
+  "paper": {
+    "title": "Anomalies in the China A-share market",
+    "authors": [
+      "Maarten Jansen",
+      "Laurens A. P. Swinkels",
+      "Weili Zhou"
+    ],
+    "year": 2021,
+    "journal": "Pacific-Basin Finance Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.pacfin.2021.101607",
+    "url": "https://doi.org/10.1016/j.pacfin.2021.101607",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": 2000,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract and the task description only; window lengths, decile weights and the regression specification are our assumptions.",
+      "US S&P 500 members instead of China A-shares, so the large-cap universe is much smaller and more efficient.",
+      "The market factor is the equal-weighted mean return of the current members, not a China market index.",
+      "Equal-weighted deciles, with no size or liquidity screens.",
+      "Short selling is assumed to be possible without borrow costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "residual reversal",
+    "short-term reversal",
+    "long-short",
+    "cross-sectional"
+  ]
+}
