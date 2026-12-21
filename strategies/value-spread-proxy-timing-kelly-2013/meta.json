@@ -1,0 +1,77 @@
+{
+  "id": "value-spread-proxy-timing-kelly-2013",
+  "name": "Value-Growth Price Spread Proxy for Market Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWD",
+    "IWF"
+  ],
+  "instrument_description": "SPY is traded. IWD (Russell 1000 Value) and IWF (Russell 1000 Growth) are used only as signal inputs and always have weight 0.",
+  "rebalance": "M",
+  "summary": "Hold the S&P 500 only when value stocks look cheap relative to growth stocks (a proxy for a wide cross-sectional value spread), otherwise stay in cash.",
+  "rationale": "The paper argues that the cross-section of value portfolios' book-to-market ratios carries information about expected aggregate market returns and cash flows. A wide value spread signals high expected returns. Without accounting data, the relative price of value versus growth ETFs relative to its own recent history is a rough price-only stand-in. When value has lagged growth, it looks cheap relative to history, and the rule treats expected market returns as high.",
+  "rules": [
+    "At each month-end, take the last ~500 sessions of adjusted closes for IWD and IWF (use all available if fewer than 400).",
+    "Compute the log ratio r_t = ln(IWD_t / IWF_t) over that window.",
+    "Compute z = (r_today - mean(r over window)) / std(r over window).",
+    "If z < 0 (value cheap relative to its own history, wide value spread), set SPY weight to 1.0. Otherwise set SPY weight to 0 (cash, no interest).",
+    "IWD and IWF always have weight 0. Expected to be out of the market roughly 40-50% of the time.",
+    "Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Market Expectations in the Cross‐Section of Present Values",
+    "authors": [
+      "Bryan Kelly",
+      "Seth Pruitt"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Finance",
+    "volume": "68(5)",
+    "pages": "1721-1756",
+    "doi": "10.1111/jofi.12060",
+    "url": "https://doi.org/10.1111/jofi.12060",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": 1930,
+    "sample_end": 2010,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper extracts a single partial-least-squares factor from the book-to-market ratios of 25 size/value portfolios. Book values are unavailable, so we use the relative price of IWD vs IWF versus its own history as a loose proxy.",
+      "The paper forecasts returns by regression. We use a simple sign rule: long when the z-score is below 0, otherwise cash.",
+      "The 500-session window and zero threshold are our own choices.",
+      "Long-only SPY timing, out of the market a large share of the time."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWD, IWF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "value spread",
+    "market timing",
+    "return predictability",
+    "book-to-market"
+  ]
+}

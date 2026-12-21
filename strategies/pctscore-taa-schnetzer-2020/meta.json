@@ -1,0 +1,80 @@
+{
+  "id": "pctscore-taa-schnetzer-2020",
+  "name": "Percentile-Score Tactical Allocation (Trend, Risk, Valuation Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EWU",
+    "EZU",
+    "EWJ",
+    "IEF",
+    "BWX"
+  ],
+  "instrument_description": "Four regional equity ETFs (US, UK, Eurozone, Japan) and two government bond ETFs (US 7-10y Treasuries, international Treasuries ex-US).",
+  "rebalance": "M",
+  "summary": "Each month, score every asset by averaging percentile ranks of trend, low-risk and valuation-proxy indicators against its own history, then over- and underweight within equities and within bonds.",
+  "rationale": "Simple, widely known indicators carry some information about an asset's medium-term attractiveness. Trend tends to persist, depressed prices tend to mean-revert slowly, and calm markets tend to earn better risk-adjusted returns. Expressing each indicator as a percentile of the asset's own history makes different assets comparable, and averaging several indicators with equal weights reduces noise.",
+  "rules": [
+    "Universe: equities SPY, EWU, EZU, EWJ; bonds IEF, BWX. Decide on the last session of each month using daily adjusted closes (up to about 700 sessions of history).",
+    "For each asset and each day t in the available history, compute three indicators. Trend: close / 200-day simple moving average - 1 (higher is more attractive). Risk: minus the 63-day standard deviation of daily returns (calmer is more attractive). Valuation proxy: minus (close / 500-day mean of closes - 1), i.e. cheaper relative to its long-run average is more attractive; compute it only when 500 days of history exist, otherwise use the 250-day mean.",
+    "For each indicator, take the percentile rank (0 to 1) of its latest value within that asset's own series of that indicator over the available history (all days where it is defined).",
+    "Asset score = equal-weighted mean of the three percentiles, minus 0.5.",
+    "Within each group (equities, bonds) subtract the group's mean score from each asset's score to get a relative tilt. Group weights = tilt / sum of absolute tilts in the group, times 0.5. Each group is then dollar-neutral with 0.5 gross, so total gross is 1.0 (long the best-scored assets, short the worst-scored).",
+    "If all tilts in a group are zero, hold no position in that group. Weights stay fixed until the next month-end. Cash earns nothing."
+  ],
+  "paper": {
+    "title": "How Good Is Tactical Asset Allocation Using Standard Indicators?",
+    "authors": [
+      "Michael Schnetzer"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2020.1.145",
+    "url": "https://doi.org/10.3905/jpm.2020.1.145",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Macroeconomic indicators and true valuation ratios (earnings, yields) are unavailable, so valuation is proxied by price relative to its long-run average and macro is omitted.",
+      "Percentile histories are limited to about 700 sessions, not the decades the paper likely used.",
+      "The paper over/underweights relative to a benchmark portfolio; we use a dollar-neutral long-short tilt within equities and within bonds.",
+      "Bonds: US Treasuries (IEF) and international Treasuries (BWX) instead of separate UK, Eurozone and Japan bond markets.",
+      "Country ETFs (EWU, EZU, EWJ) in USD instead of local-currency indices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EWU, EZU, EWJ, IEF, BWX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "tactical asset allocation",
+    "percentile score",
+    "multi-asset",
+    "long-short"
+  ]
+}
