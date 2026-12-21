@@ -30,7 +30,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator, TextIO
 
@@ -207,14 +207,22 @@ def _dispatch(workflow: str, run_cmd: Callable[..., subprocess.CompletedProcess]
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
-def chaining_on() -> bool:
-    """Self-chaining switch: OFF unless the environment says CHAIN_RUNS=yes.
+def chaining_on(today: date | None = None) -> bool:
+    """Self-chaining switch: OFF unless the environment's CHAIN_RUNS says otherwise.
 
-    The workflow does not pass CHAIN_RUNS yet: turning chaining on is the owner's decision
-    (pipeline.yml's Cycle step would need ``CHAIN_RUNS: ${{ vars.CHAIN_RUNS }}`` and the
-    repository variable CHAIN_RUNS = yes).
+    ``yes``: on. A date ``YYYY-MM-DD``: on through that UTC day, then off by itself (the owner
+    asked for maximum production until a given day, 2026-12-21). Anything else: off. Turning
+    chaining on is the owner's decision; pipeline.yml passes the repository variable CHAIN_RUNS,
+    or the date written there.
     """
-    return os.environ.get("CHAIN_RUNS", "").strip().lower() == "yes"
+    value = os.environ.get("CHAIN_RUNS", "").strip().lower()
+    if value == "yes":
+        return True
+    try:
+        until = date.fromisoformat(value)
+    except ValueError:
+        return False
+    return (today or datetime.now(timezone.utc).date()) <= until
 
 
 def start_next_run(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:

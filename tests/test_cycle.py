@@ -214,6 +214,15 @@ def test_start_next_run_dispatches_the_pipeline_only_when_switched_on(monkeypatc
     assert calls == [["gh", "workflow", "run", "pipeline.yml", "--repo", "owner/backpapers"]]
 
 
+def test_chaining_with_an_end_date_switches_itself_off(monkeypatch):
+    from datetime import date
+    monkeypatch.setenv("CHAIN_RUNS", "2026-12-23")
+    assert cycle.chaining_on(date(2026, 12, 21)) and cycle.chaining_on(date(2026, 12, 23))
+    assert not cycle.chaining_on(date(2026, 12, 24))
+    monkeypatch.setenv("CHAIN_RUNS", "no")
+    assert not cycle.chaining_on(date(2026, 12, 21))
+
+
 def test_cycle_stops_when_it_cannot_pull(paths):
     batch, git = FakeBatch(new=5), FakeGit(fail={"pull": 1})
     code, found = run(paths, batch, git)
