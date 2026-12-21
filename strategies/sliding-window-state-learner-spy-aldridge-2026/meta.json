@@ -1,0 +1,78 @@
+{
+  "id": "sliding-window-state-learner-spy-aldridge-2026",
+  "name": "Sliding-Window State-Conditioned Position Learner on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, traded long, flat or short depending on a learned preference in each of four trend/volatility states.",
+  "rebalance": "D",
+  "summary": "Classify each day into one of four trend/volatility states and take the position (full long, short, flat or half-long) that paid best on the last 30 days spent in that same state.",
+  "rationale": "Financial markets change in ways that reverse which position pays off in a given state, so a learner that uses only recent evidence can follow regime shifts that long-memory learners miss. A short sliding window gives fast adaptation, with the risk of over-trading. The paper found this variant earned a positive return but trailed buy-and-hold.",
+  "rules": [
+    "Each day t, compute the trend bit: 1 if SPY close is above its 20-day exponential moving average (span 20, adjust=False), else 0.",
+    "Compute the volatility bit: 1 if the absolute close-to-close log return of day t exceeds the median of the same quantity over the previous 60 sessions, else 0. This is a close-only proxy for the Parkinson range estimator.",
+    "State s_t = 2*trend + vol, in {0,1,2,3}.",
+    "Candidate positions are w in {0, 0.5, 1, -0.5}.",
+    "Using the history window, find all past days u < t (with a known next-day return R_{u+1}) whose state equals s_t, and keep the 30 most recent. If fewer than 5 exist, target 0.",
+    "Estimate the value of each candidate w as w * mean(R_{u+1} over those 30 days) - 0.0002 * |w - current_position|.",
+    "Target weight = the candidate with the highest estimated value. Ties go to the smaller absolute weight.",
+    "Rebalance daily. The weight is applied to the next session's return, with execution at the next close per the engine.",
+    "Rest of capital is in cash with no interest. The strategy is expected to be flat or reduced on a large share of days, because the sign of each state's recent mean return switches the position."
+  ],
+  "paper": {
+    "title": "Building AI Agents for Nonstationary Environments in Finance and Beyond",
+    "authors": [
+      "Irene Aldridge"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.30728",
+    "ssrn_id": null,
+    "arxiv_id": "2612.30728",
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Parkinson high-low volatility replaced by absolute close-to-close return, because only closes are available.",
+      "The paper's sliding-window Q-learner (per state-action, epsilon-greedy, discounted TD target) is simplified to a counterfactual mean of next-day returns over the last 30 same-state days, with no exploration and no discounting.",
+      "The paper's exact window handling and initialisation are not stated; the 5-observation minimum and the cost-aware choice are our assumptions.",
+      "Trading cost in the engine is 5 bps, not the paper's 2 bps.",
+      "Because the counterfactual mean makes the position almost always long or short, the paper's mostly-flat behaviour will probably not be reproduced."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "reinforcement learning",
+    "regime",
+    "sliding window",
+    "SPY",
+    "nonstationarity"
+  ]
+}
