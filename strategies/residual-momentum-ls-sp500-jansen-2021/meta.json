@@ -1,0 +1,77 @@
+{
+  "id": "residual-momentum-ls-sp500-jansen-2021",
+  "name": "Residual Momentum Long-Short (China A-share anomalies paper, tested on S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the top decile and short the bottom decile by market-residual momentum.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks with the highest past-year residual (market-adjusted) return and short those with the lowest, skipping the latest month.",
+  "rationale": "Momentum measured on market-adjusted returns isolates stock-specific drift and is less exposed to market beta swings and momentum crashes than raw momentum. Investors may under-react to firm-specific news, so the idiosyncratic component persists. The paper reports a strong residual momentum effect among China A-shares. This entry tests the idea out of sample on US large caps.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Rebalance on the last session of each month.",
+    "Use daily simple returns. The market proxy is the equal-weighted mean daily return of the current members.",
+    "For each stock with a full 500-session history, regress its daily returns on the market proxy over the last 500 sessions (OLS with intercept) to get beta.",
+    "Daily residual = stock return minus beta times market return. The intercept is not subtracted.",
+    "Signal = sum of daily residuals over sessions t-252 to t-21 (skipping the latest ~month), divided by the standard deviation of those residuals.",
+    "Rank stocks by signal. Go long the top decile with equal weights summing to +1.0, and short the bottom decile with equal weights summing to -1.0 (gross exposure 2).",
+    "Hold until the next month-end rebalance. No cash is invested beyond these weights."
+  ],
+  "paper": {
+    "title": "Anomalies in the China A-share market",
+    "authors": [
+      "Maarten Jansen",
+      "Laurens A. P. Swinkels",
+      "Weili Zhou"
+    ],
+    "year": 2021,
+    "journal": "Pacific-Basin Finance Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.pacfin.2021.101607",
+    "url": "https://doi.org/10.1016/j.pacfin.2021.101607",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": 2000,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies China A-shares, which are not tradable here. We use S&P 500 members instead.",
+      "The residual model is a one-factor market regression on daily data, with the market proxied by the equal-weighted member average. The paper may use a multi-factor model with monthly returns.",
+      "The 500-session limit forces the beta estimation window to 500 daily sessions.",
+      "Decile cutoffs, equal weighting, and the 12-1 month window are standard choices, not taken from the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "residual momentum",
+    "long-short",
+    "China A-shares",
+    "S&P 500"
+  ]
+}
