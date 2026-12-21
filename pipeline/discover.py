@@ -155,7 +155,10 @@ ALLOCATION_TERMS = [
     r"\brotation (strateg\w*|model)", r"\betf rotation", r"portfolio (optimi[sz]ation|construction|selection|choice)",
     r"mean[- ]variance", r"60/40", r"strategic allocation", r"life[- ]?cycle", r"glide ?path", r"retirement",
     r"robo[- ]advis\w*", r"dual momentum", r"(optimal|dynamic) (portfolio|allocation)", r"portfolio weights?",
-    r"(equal|inverse[- ]volatility)[- ]weight\w*",
+    r"(equal|inverse[- ]volatility)[- ]weight\w*", r"tactical (sector |asset |strategy )?allocation",
+    r"portfolio allocation", r"\b1/n\b", r"naive diversification",
+    r"(international|country|industry|portfolio) diversification", r"strategic and tactical",
+    r"passive investing", r"covariance (matri\w*|estimat\w*)",
 ]
 _PHENOMENON_TERMS = [
     r"mean[- ]reversion", r"reversals?", r"pairs? trading", r"statistical arbitrage", r"cointegrat\w*",
@@ -169,8 +172,15 @@ _PHENOMENON_TERMS = [
 
 def is_allocation(rec: dict) -> bool:
     """A paper about allocating a portfolio (asset allocation, portfolio optimisation, sector / ETF
-    rotation) without a market phenomenon to trade. Processed after every other paper (process.pending)."""
-    text = f"{rec.get('title') or ''}\n{rec.get('abstract') or ''}".lower()
+    rotation) without a market phenomenon to trade. Processed after every other paper (process.pending).
+
+    The title decides first: an allocation title is saved only by a phenomenon in the title, since
+    abstracts of allocation papers often mention news, earnings or anomalies in passing. An
+    allocation term only in the abstract is saved by a phenomenon anywhere."""
+    title = (rec.get("title") or "").lower()
+    text = f"{title}\n{rec.get('abstract') or ''}".lower()
+    if _hits(ALLOCATION_TERMS, title):
+        return not _hits(_PHENOMENON_TERMS, title)
     return bool(_hits(ALLOCATION_TERMS, text)) and not _hits(_PHENOMENON_TERMS, text)
 
 

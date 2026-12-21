@@ -885,6 +885,10 @@ def test_allocation_and_rotation_papers_go_after_everything_but_the_volatility_d
     order = [c["key"] for c in process.pending(paths, backlog=True, today=TODAY)]
     assert order == ["arxiv:21", "doi:10.1/y", "arxiv:20", "arxiv:22"]
     assert "arxiv:20" not in [c["key"] for c in process.pending(paths, backlog=False, today=TODAY)]
+    # an allocation title is not saved by a phenomenon word that only the abstract mentions
+    assert discover.is_allocation({"title": "Static Indexing Beats Tactical Asset Allocation",
+                                   "abstract": "Gaps in the evidence; earnings and news matter less than costs."})
+    assert discover.is_allocation({"title": "Why Naive 1/N Diversification Is Not So Naive", "abstract": "anomalies"})
 
 
 def test_automatic_log_dumps_are_never_processed(paths):
