@@ -1,0 +1,79 @@
+{
+  "id": "ou-optimal-pairs-stoploss-leung-2015",
+  "name": "OU-Optimal Entry/Exit Pairs Trading with Stop-Loss (GLD vs SLV)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GLD",
+    "SLV"
+  ],
+  "instrument_description": "Gold bullion ETF (long leg) against silver ETF (short leg), forming a mean-reverting spread.",
+  "rebalance": "D",
+  "summary": "Fit an Ornstein-Uhlenbeck model to a rolling GLD-minus-hedged-SLV spread, buy the spread when it falls to the model's optimal entry level, and exit at the optimal take-profit level or the stop-loss.",
+  "rationale": "Closely related commodity ETFs such as gold and silver tend to move together, so a hedged spread between them can be modelled as mean-reverting. Entering when the spread is unusually low and leaving once it has recovered captures that reversion. The paper solves for entry and exit levels that trade off waiting time against transaction costs, and a stop-loss caps losses when the spread keeps drifting away.",
+  "rules": [
+    "Universe: GLD (long leg) and SLV (short leg). Rebalance daily; decisions use the close and trades fill at the next close.",
+    "Spread construction on each decision date: take the last 200 sessions of adjusted closes. Normalise GLD and SLV by their first close in the window (g_t, s_t). For each candidate hedge ratio B in {0.05, 0.10, ..., 1.00}, define X_t = g_t - B*s_t. Fit an OU model by maximum likelihood, using the exact discrete AR(1) transition with dt=1/252 (regress X_t on X_{t-1}: slope phi, intercept, residual variance; mu=-ln(phi)/dt, theta=intercept/(1-phi), sigma^2 = resid_var*2*mu/(1-phi^2)). Keep the B with the highest average log-likelihood. Require 0<phi<1, otherwise stay flat.",
+    "Thresholds: with r = r_hat = 0.05 and c = c_hat = 0.05 (as in the paper's example), set the stop-loss L = theta - 2*sigma/sqrt(2*mu). Compute F(x) and G(x) numerically (integrals of u^(r/mu-1)*exp(+/-sqrt(2mu/sigma^2)(x-theta)u - u^2/2) over u in (0,inf)). Solve for the stop-loss-constrained take-profit level b_L from equation (5.5) and the entry upper level d_L from (5.16), using V_L from Theorem 5.1. A grid search over x on [L, theta+4*stationary std] maximising the respective reward ratios is acceptable. If L >= (mu*theta+r*c)/(mu+r) or no positive-value entry exists, stay flat.",
+    "Entry: when flat, enter if X_t (the current spread, using the current window's normalisation) is within [a_L, d_L], where a_L is the lower entry level from (5.15) (use a_L = L + 0.25*(d_L - L) if the solve fails). Entering means long spread: weights +1/(1+B) GLD and -B/(1+B) SLV (gross exposure 1).",
+    "While in a position, freeze the entry-date values of B, L, b_L and the entry normalisation, and recompute X_t with them. Exit to cash when X_t >= b_L (take-profit) or X_t <= L (stop-loss). Otherwise return no change. Only the long-spread side is traded.",
+    "Cash earns nothing. The strategy is expected to be flat a large part of the time (waiting for the spread to fall to the entry band)."
+  ],
+  "paper": {
+    "title": "OPTIMAL MEAN REVERSION TRADING WITH TRANSACTION COSTS AND STOP-LOSS EXIT",
+    "authors": [
+      "Tim Leung",
+      "XIN LI"
+    ],
+    "year": 2015,
+    "journal": "International Journal of Theoretical and Applied Finance",
+    "volume": "18(3)",
+    "pages": "1550020",
+    "doi": "10.1142/s021902491550020x",
+    "url": "https://doi.org/10.1142/s021902491550020x",
+    "ssrn_id": null,
+    "arxiv_id": "1411.5062",
+    "first_public": "2014-11",
+    "sample_start": 2011,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical and gives no backtest; the rolling re-estimation, 200-day window, hedge-ratio grid and daily rule are our implementation of its example.",
+      "Only the GLD-SLV pair is used (one of the paper's two examples). GLD-GDX is not used.",
+      "Discount rate and costs (0.05) are the paper's illustrative values in normalised-spread units, not the real 5 bps cost.",
+      "Thresholds are found by numerical search rather than closed forms; the lower entry level fallback is an assumption.",
+      "Only the long-spread side is traded, as in the paper; the spread is sized to gross exposure 1.",
+      "Stop-loss is checked at daily closes and trades fill at the next close."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GLD and SLV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "pairs trading",
+    "Ornstein-Uhlenbeck",
+    "mean reversion",
+    "stop-loss",
+    "gold",
+    "silver"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "factor-timing-combined-hodges-2017",
+  "name": "Smart Beta Factor Timing with Combined Cycle and Relative-Strength Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "VLUE",
+    "MTUM",
+    "QUAL",
+    "USMV"
+  ],
+  "instrument_description": "SPY as market hedge; factor ETFs: IWM (size, small minus large), VLUE (value), MTUM (momentum), QUAL (quality), USMV (minimum volatility).",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each smart-beta factor ETF against SPY according to a combined vote of a business-cycle proxy and the factor's own relative strength.",
+  "rationale": "Factor returns vary with the economic regime: value, size and momentum tend to do well in expansions, while quality and minimum volatility tend to do well in downturns. Factor relative performance also shows persistence, so past relative strength is informative. Combining several weak predictors is more stable than relying on any single one, and the hedged factor spreads are far less correlated with the market than a long-only position.",
+  "rules": [
+    "Universe: factor ETFs IWM (size), VLUE (value), MTUM (momentum), QUAL (quality), USMV (min-vol); hedge ETF SPY. Decide at each month-end close using month-end closes.",
+    "Cycle signal (shared by all factors): regime = +1 (expansion) if SPY month-end close is above its 10-month simple moving average of month-end closes, otherwise -1 (contraction).",
+    "Cycle vote per factor: for IWM, VLUE and MTUM the vote equals the regime; for QUAL and USMV the vote equals minus the regime.",
+    "Relative-strength vote per factor: compute the factor ETF's return minus SPY's return over the past 12 months, skipping the most recent month (month t-12 to t-1). Vote = +1 if positive, otherwise -1.",
+    "Score per factor = (cycle vote + relative-strength vote) / 2, which is -1, 0 or +1.",
+    "Weights: factor ETF weight = 0.18 * score; SPY weight = minus the sum of all factor ETF weights (the hedge, so each spread is factor minus SPY). Gross exposure is at most 1.8, which respects the cap of 2. A score of 0 means no position in that factor.",
+    "Expected to be flat in a factor when the two votes disagree, which happens roughly half the time."
+  ],
+  "paper": {
+    "title": "Factor Timing with Cross-Sectional and Time-Series Predictors",
+    "authors": [
+      "Philip Hodges",
+      "Ked Hogan",
+      "Justin R. Peterson",
+      "Andrew Ang"
+    ],
+    "year": 2017,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "44(1)",
+    "pages": "30-43",
+    "doi": "10.3905/jpm.2017.44.1.030",
+    "url": "https://doi.org/10.3905/jpm.2017.44.1.030",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-10",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Valuation and dispersion predictors need fundamentals or cross-sectional data and are omitted; only a business-cycle proxy and relative strength are used.",
+      "The business cycle is proxied by SPY versus its 10-month moving average, not by macro indicators.",
+      "Factors are implemented as long-factor-ETF, short-SPY spreads using ETFs (IWM, VLUE, MTUM, QUAL, USMV) instead of academic long-short factors.",
+      "Equal-weight votes and a fixed 0.18 weight per factor are our choice; the paper's combination method is unknown."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, VLUE, MTUM, QUAL, USMV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "factor timing",
+    "smart beta",
+    "relative strength",
+    "business cycle"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "pca-residual-spread-statarb-chang-2026",
+  "name": "PCA Residual Spread Contrarian Statistical Arbitrage (S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short and dollar-neutral.",
+  "rebalance": "M",
+  "summary": "Strip three principal-component factors out of each stock's returns, accumulate the residuals over 60 days, and go long stocks whose spread sits below its window mean and short those above it, dollar-neutral, rebalanced monthly.",
+  "rationale": "Residual returns left after common factors are removed tend to partly revert, so a stock whose cumulative residual has drifted far from its recent mean is on average pulled back. A dollar-neutral book of such contrarian positions harvests that reversion while hedging out market exposure. The paper's own finding is that the PCA-residual rule earns a modest positive Sharpe on Korean stocks net of costs, and that sophisticated posterior sizing adds little over this baseline, so the baseline is the replicable core.",
+  "rules": [
+    "Decide at the last session of each month using the closes of the S&P 500 members on that date. Keep only stocks with a full, gap-free close history over the last 253 sessions.",
+    "Compute daily simple returns over the last 252 sessions. Standardize each stock's returns by its own mean and standard deviation over that window.",
+    "Take the correlation matrix of the stocks' returns over the 252 sessions and its top 3 eigenvectors. Build 3 factor return series, F_k,t = sum_i (v_k,i / sigma_i) * R_i,t, using the raw returns R and the stock standard deviations sigma_i.",
+    "For each stock, regress its raw daily returns on the 3 factor series, with an intercept, over the 252 sessions. The residual series is the stock's residual return.",
+    "Cumulate the residuals over the last 60 sessions to get the spread S. The signal is d = (S_last - mean(S over the 60 days)) / std(S over the 60 days), clipped to [-3, 3]. Drop stocks with zero std.",
+    "Raw weight = -d, so a stock above its window mean is shorted and one below it is bought. Subtract the cross-sectional mean of the raw weights so the weights sum to zero, then divide by the sum of absolute weights so gross exposure is 1 (50% long, 50% short).",
+    "Hold the weights until the next month-end, when the whole procedure is repeated (about 20 sessions per hold). Stocks that drop out of the index or lose history get weight 0. No cash earns interest."
+  ],
+  "paper": {
+    "title": "Amortized Neural Filtering for Calibrated Posteriors in Statistical Arbitrage",
+    "authors": [
+      "Minkey Chang"
+    ],
+    "year": 2026,
+    "journal": "Proceedings of the 7th ACM International Conference on AI in Finance (ICAIF '26)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1145/3858063.3858894",
+    "url": "https://arxiv.org/abs/2610.25802",
+    "ssrn_id": null,
+    "arxiv_id": "2610.25802",
+    "first_public": "2026-10",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's contribution, the Neural Filter Estimator with posterior-based sizing, is not implemented. We test only its baseline rule on PCA residuals (position proportional to minus the standardized deviation).",
+      "The universe is S&P 500 members, not 120 Korean (KRX) stocks.",
+      "The residual factors are 3 PCA factors from the correlation matrix over 252 days, computed afresh at each rebalance. The paper's PCA specification may differ in detail.",
+      "Month-end rebalancing approximates the paper's non-overlapping 20-day holds.",
+      "The factor-hedge legs are not traded, as in the paper. Weights are applied directly to the stocks, so some residual factor exposure may remain.",
+      "The paper's costs (5 bp turnover plus a 1 bp per day short fee) are replaced by the engine's standard cost model."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "statistical arbitrage",
+    "PCA residuals",
+    "mean reversion",
+    "long-short",
+    "market neutral"
+  ]
+}

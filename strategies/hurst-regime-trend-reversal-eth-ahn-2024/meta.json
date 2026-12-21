@@ -1,0 +1,81 @@
+{
+  "id": "hurst-regime-trend-reversal-eth-ahn-2024",
+  "name": "Hurst-Exponent Regime Switch: Trend or Reversal on ETH and BTC",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "ETH-USD",
+    "BTC-USD"
+  ],
+  "instrument_description": "Ether and Bitcoin daily USD pairs, each given an independent long/short position.",
+  "rebalance": "W",
+  "summary": "Estimate each coin's rolling rescaled-range Hurst exponent, then follow the 20-day trend when it is persistent, fade it when it is anti-persistent, and stay flat near 0.5.",
+  "rationale": "The paper treats a Hurst exponent above 0.5 as persistent price memory (trends continue) and below 0.5 as anti-persistent (moves reverse), with 0.5 meaning a random walk that cannot be exploited. If the memory measured over the past year carries forward, it should tell a trader whether to follow or fade recent price moves.\n\nThe rule is long/short and sits in cash when the market looks efficient. Its returns therefore differ from simply holding crypto. This is our own trading derivation: the paper itself tests no strategy.",
+  "rules": [
+    "Universe: ETH-USD and BTC-USD. Decisions are made on the last session of each week (UTC calendar days) using daily closes.",
+    "For each coin compute daily log returns over the last 250 sessions.",
+    "Estimate the Hurst exponent by rescaled-range analysis. For each window size n in {10, 25, 50, 125, 250}, split the 250 returns into consecutive non-overlapping blocks of length n, starting from the most recent return and going backward, and drop any leftover older returns. In each block take the cumulative sum of deviations from the block mean, then take (max - min) of that cumulative sum divided by the block's population standard deviation. Average this R/S over the blocks for that n.",
+    "Regress ln(average R/S) on ln(n) by ordinary least squares over the five window sizes. The slope is H.",
+    "Trend signal: sign of the coin's 20-session return (close today versus close 20 sessions ago).",
+    "If H > 0.55, target weight = +0.5 * sign(20-day return), so long if the 20-day return is positive and short if negative.",
+    "If H < 0.45, target weight = -0.5 * sign(20-day return), so fade the move.",
+    "If 0.45 <= H <= 0.55, target weight = 0 for that coin.",
+    "Each coin gets its own weight, so gross exposure is at most 1.0. The remainder is cash earning nothing.",
+    "Expected to be flat roughly 30-50% of the time per coin, depending on how close H sits to 0.5."
+  ],
+  "paper": {
+    "title": "Ethereum 2.0 Hard Fork: Consensus Change and Market Efficiency",
+    "authors": [
+      "Joongho Ahn",
+      "Eojin Yi",
+      "Moonsoo Kim"
+    ],
+    "year": 2024,
+    "journal": "The Journal of British Blockchain Association",
+    "volume": "7(2)",
+    "pages": null,
+    "doi": "10.31585/jbba-7-2-(2)2024",
+    "url": "https://doi.org/10.31585/jbba-7-2-(2)2024",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-07",
+    "sample_start": 2016,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper only measures Hurst exponents before and after Ethereum updates and defines no trading strategy. The Hurst-gated trend/reversal rule is our own derivation from the abstract and the Hurst interpretation.",
+      "The paper estimates H over multi-year event sub-periods. We use a rolling 250-day window with window sizes {10, 25, 50, 125, 250}, our own choice.",
+      "The thresholds 0.55 and 0.45, the 20-day trend lookback, 0.5 weights and weekly rebalancing are our assumptions.",
+      "ETH-USD only has data from late 2017, so the backtest starts about a year later because of the 250-day warm-up."
+    ],
+    "data_needed": [
+      "Daily closes for ETH-USD and BTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "hurst exponent",
+    "long memory",
+    "ethereum",
+    "crypto",
+    "regime switching"
+  ]
+}
