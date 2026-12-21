@@ -1,0 +1,78 @@
+{
+  "id": "garch-explosive-vol-switch-richter-2021",
+  "name": "Explosive Volatility Regime Switch (GARCH change-epoch proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF"
+  ],
+  "instrument_description": "SPY is the risk asset. IEF is the safe asset held during detected abnormal volatility epochs.",
+  "rebalance": "D",
+  "summary": "Hold SPY unless a volatility-explosion detector flags an abnormal, near-integrated volatility epoch; then hold intermediate Treasuries until volatility normalises.",
+  "rationale": "The paper tests for periods in which GARCH parameters shift so that volatility becomes integrated or mildly explosive, and it uses these as early-warning signals for markets. Such epochs mark stress regimes, in which equity returns tend to be poor and volatility clusters persist. Stepping aside while an epoch is flagged may avoid part of the drawdowns. The paper's own test is a double-supremum QMLE test; here a simpler variance-ratio detector with hysteresis stands in for it.",
+  "rules": [
+    "Each session compute SPY daily log returns r.",
+    "Short variance = mean of r^2 over the last 21 sessions. Baseline variance = mean of r^2 over the 250 sessions before those 21 (sessions t-270 to t-21).",
+    "Ratio = short variance / baseline variance.",
+    "State machine: enter the abnormal regime when ratio > 2.0. Leave it when ratio < 1.25. Otherwise keep the previous state. The initial state is normal.",
+    "Normal state: weight 1.0 in SPY, 0 in IEF.",
+    "Abnormal state: weight 0 in SPY, 1.0 in IEF.",
+    "Decide at each daily close; the trade executes at the next close. Expected to be in the abnormal regime roughly 10-20% of the time."
+  ],
+  "paper": {
+    "title": "Testing for parameter change epochs in GARCH time series",
+    "authors": [
+      "Stefan Richter",
+      "Weining Wang",
+      "Wei Biao Wu"
+    ],
+    "year": 2021,
+    "journal": "Econometrics Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/ectj/utad006",
+    "url": "https://doi.org/10.1093/ectj/utad006",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a statistical test, not a trading rule. The trading rule, the safe asset and every threshold are our invention.",
+      "A variance-ratio detector (21-day against 250-day squared returns, thresholds 2.0 and 1.25) replaces the QMLE double-supremum test.",
+      "The paper applies the test to early-warning indicators and Bitcoin returns; we trade SPY and IEF."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "GARCH",
+    "volatility regime",
+    "structural break",
+    "risk-off switch"
+  ]
+}

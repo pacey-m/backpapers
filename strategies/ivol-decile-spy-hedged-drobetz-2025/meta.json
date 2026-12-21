@@ -1,0 +1,82 @@
+{
+  "id": "ivol-decile-spy-hedged-drobetz-2025",
+  "name": "Beta-Hedged Low Idiosyncratic Volatility Decile Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members (long and short legs) and SPY as the market hedge.",
+  "rebalance": "M",
+  "summary": "Each month go long the S&P 500 stocks with the lowest idiosyncratic volatility and short those with the highest, then neutralise the net market exposure with SPY.",
+  "rationale": "Stocks with high idiosyncratic volatility have historically earned lower subsequent returns than calm stocks, possibly because lottery-like demand and limits to arbitrage push their prices up. Sorting on the volatility of market-model residuals and removing the net market exposure with accurate betas isolates this effect from the market.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time), plus SPY as market proxy and hedge instrument.",
+    "At each month-end (last session of the month), take the last 252 sessions of daily simple returns for each member with a full history, and for SPY.",
+    "Beta estimate: OLS slope of the stock's daily returns on SPY daily returns over the last 252 sessions (1-year rolling beta, a stand-in for the paper's ML beta).",
+    "Idiosyncratic volatility: take the residuals of the market model r_i - beta_i * r_SPY for the last 21 sessions and compute their standard deviation (the beta is the 252-day one, with no intercept).",
+    "Rank stocks by idiosyncratic volatility. Long the lowest decile and short the highest decile (about 50 stocks each), equal weighted within each leg.",
+    "Leg sizes: long leg total weight +0.5 and short leg total weight -0.5 of NAV.",
+    "Hedge: compute the net portfolio beta = sum(w_i * beta_i). Set the SPY weight to the negative of that net beta.",
+    "If the absolute SPY weight would push gross exposure (sum of absolute weights) above 2, scale all weights proportionally to keep gross at 2.",
+    "Hold until the next month-end, then recompute. Trades execute at the next session's close. Cash earns nothing."
+  ],
+  "paper": {
+    "title": "Estimating Stock Market Betas via Machine Learning",
+    "authors": [
+      "Wolfgang Drobetz",
+      "Fabian Hollstein",
+      "Tizian Otto",
+      "Marcel Prokopczuk"
+    ],
+    "year": 2024,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "60(3)",
+    "pages": "1074-1110",
+    "doi": "10.1017/s0022109024000036",
+    "url": "https://doi.org/10.1017/s0022109024000036",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-02",
+    "sample_start": 1970,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Betas come from 1-year rolling OLS on daily returns, not from machine-learning forecasts (random forests with 81 predictors cannot be built from prices alone).",
+      "Idiosyncratic volatility uses residuals from a single-factor market model vs SPY, not the Fama-French 3-factor model.",
+      "Universe is S&P 500 members, not all NYSE/AMEX/Nasdaq stocks above the 20th NYSE percentile.",
+      "Equal weights within deciles rather than market-cap weights; the SPY hedge replaces the paper's market portfolio and a no-intercept residual is used.",
+      "Decile legs are sized at 0.5 each, a choice of ours; the paper does not state leverage.",
+      "The paper's strategy goes long low-ivol and short high-ivol decile and hedges with predicted portfolio beta; we follow this."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "idiosyncratic volatility",
+    "market neutral",
+    "beta hedge",
+    "long-short"
+  ]
+}

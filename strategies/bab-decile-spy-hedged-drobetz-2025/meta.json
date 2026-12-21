@@ -1,0 +1,82 @@
+{
+  "id": "bab-decile-spy-hedged-drobetz-2025",
+  "name": "Beta-Hedged Betting-Against-Beta on S&P 500 Members",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short decile legs, plus SPY as the market hedge.",
+  "rebalance": "M",
+  "summary": "Each month, go long the lowest-predicted-beta decile and short the highest-beta decile of S&P 500 stocks, then use SPY to cancel the portfolio's net predicted beta.",
+  "rationale": "Low-beta stocks have historically earned higher risk-adjusted returns than high-beta stocks, because leverage-constrained investors bid up high-beta names. A long-short spread on beta only isolates this effect if the portfolio's market exposure is truly zero, which requires accurate beta forecasts. Hedging the leftover beta with the index removes the market component from the spread.",
+  "rules": [
+    "Decision date: last NYSE session of each month. Universe: S&P 500 members on that date that have at least 252 sessions of valid closes.",
+    "Compute daily simple returns for each stock and for SPY (the market proxy).",
+    "For each stock compute two OLS betas against SPY: a 1-year beta from the last 252 daily returns and a 3-month beta from the last 63 daily returns.",
+    "Predicted beta = 0.5 * (0.67 * beta_1y + 0.33) + 0.5 * (0.67 * beta_3m + 0.33)... simplified: predicted beta = 0.67 * (0.5 * beta_1y + 0.5 * beta_3m) + 0.33 * 1.0 (Vasicek-style shrinkage toward 1; stands in for the paper's machine-learning forecast).",
+    "Rank stocks by predicted beta. Long portfolio = lowest decile (about 50 stocks), short portfolio = highest decile.",
+    "Within each leg, weight stocks equally. Scale so the long leg sums to +0.5 of NAV and the short leg sums to -0.5 of NAV.",
+    "Compute the long-short portfolio beta as the sum of weight times predicted beta. Set the SPY weight to the negative of that value. Since the high-beta short leg has a larger beta than the low-beta long leg, the net beta is negative and SPY is bought. Cap the absolute SPY weight at 0.5 so the sum of absolute weights stays at most 1.5.",
+    "Hold until the next month-end, then recompute everything. Cash earns nothing."
+  ],
+  "paper": {
+    "title": "Estimating Stock Market Betas via Machine Learning",
+    "authors": [
+      "Wolfgang Drobetz",
+      "Fabian Hollstein",
+      "Tizian Otto",
+      "Marcel Prokopczuk"
+    ],
+    "year": 2024,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "60(3)",
+    "pages": "1074-1110",
+    "doi": "10.1017/s0022109024000036",
+    "url": "https://doi.org/10.1017/s0022109024000036",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-02",
+    "sample_start": 1970,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Beta forecasts use shrunk rolling OLS betas instead of the paper's random forest on 81 firm characteristics (no accounting data available).",
+      "Market proxy is SPY instead of the value-weighted CRSP market.",
+      "Universe is S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks above the 20th NYSE size percentile.",
+      "Decile legs are equal-weighted at 0.5 gross each, not market-cap-based weights.",
+      "The hedge weight uses predicted betas with a 0.5 cap on the SPY position.",
+      "Beta-dispersion in the S&P 500 is narrower than in the full market."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "market neutral",
+    "beta hedge",
+    "long-short"
+  ]
+}

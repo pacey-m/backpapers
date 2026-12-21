@@ -1,0 +1,76 @@
+{
+  "id": "distance-pairs-sp500-rad-2016",
+  "name": "Distance-Method Pairs Trading on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; market-neutral long/short pairs of stocks.",
+  "rebalance": "D",
+  "summary": "Pair S&P 500 stocks whose normalised prices moved most closely over the prior year, then bet on the spread reverting after it widens past two standard deviations.",
+  "rationale": "Stocks with near-identical price paths share common fundamentals, so temporary divergences caused by liquidity demands or overreaction tend to close. Trading the convergence of the spread is market-neutral and earns the compensation for providing liquidity. The paper finds a profitable but shrinking edge after costs, so this is a test of whether anything is left in large caps.",
+  "rules": [
+    "Universe: S&P 500 members on the decision date. Decide daily.",
+    "Semi-annual cycles: the trading period T0 is the first session of the most recent January or July. The formation window is the 252 sessions ending the session before T0. On each day, recompute the whole cycle by replaying history from T0 to today.",
+    "Formation: use only stocks with complete prices through the formation window and from T0 to today. Rescale each stock's price to 1 on the first day of the formation window. For every stock pair, compute the sum of squared differences between the two normalised price series over the formation window. Select the 20 pairs with the smallest sum. A stock may appear in at most one pair (go down the ranking and skip pairs that reuse a stock). For each selected pair, the formation standard deviation (sigma) is the standard deviation of the normalised-price difference over the formation window.",
+    "Trading period: for each pair, the spread is the normalised price of stock A minus that of stock B. The normalisation uses the formation-window start prices. Replay the days from T0 on. A flat pair opens when |spread| > 2*sigma: long the lower-priced leg and short the higher-priced leg. A closing signal occurs when the spread crosses zero, or on the last session before the next T0. A pair that is closed can reopen on a later divergence.",
+    "Weights: each open pair holds +0.05 in the long leg and -0.05 in the short leg, as fractions of NAV. Closed or unopened pairs hold 0. The maximum gross exposure is 2.0 and the rest is cash. A pair whose stock leaves the index mid-period is closed.",
+    "At the start of each new cycle all positions are reset and new pairs are formed."
+  ],
+  "paper": {
+    "title": "The profitability of pairs trading strategies: distance, cointegration and copula methods",
+    "authors": [
+      "Hossein Rad",
+      "Rand Kwong Yew Low",
+      "Robert W. Faff"
+    ],
+    "year": 2016,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2016.1164337",
+    "url": "https://doi.org/10.1080/14697688.2016.1164337",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-04",
+    "sample_start": 1962,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Formation 12 months, trading 6 months, 20 pairs, 2-sigma entry and zero-crossing exit are the standard Gatev-style choices, not confirmed from the paper.",
+      "S&P 500 members only instead of the entire US equity market.",
+      "No time-varying transaction costs, no one-day wait after signal, and no volume-based filters; the engine's 5 bps cost and next-close execution apply.",
+      "Only the distance method is tested here; the paper's cointegration and copula methods are not."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "pairs trading",
+    "distance method",
+    "statistical arbitrage",
+    "market neutral"
+  ]
+}

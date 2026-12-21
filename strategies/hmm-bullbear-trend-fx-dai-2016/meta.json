@@ -1,0 +1,85 @@
+{
+  "id": "hmm-bullbear-trend-fx-dai-2016",
+  "name": "Hidden Bull-Bear Filter Trend Following on G10 Currencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CAD",
+    "USD_CHF"
+  ],
+  "instrument_description": "Seven G10 currency pairs against the US dollar, each traded long or short according to a filtered probability of an uptrend.",
+  "rebalance": "D",
+  "summary": "Filter each pair's hidden bull/bear drift state from daily returns and take a log-utility (Kelly-style) long or short position in the direction of the filtered trend.",
+  "rationale": "If a price's drift switches between an up-state and a down-state that cannot be observed, the log-utility optimal position is long when the estimated bull probability is high and short or flat when it is low. That behaves like a trend-following rule. Persistent trends in currencies, driven by slow-moving policy and flows, can make such a filter profitable.\n\nApplying it to a diversified set of G10 pairs gives returns that differ from equity-market exposure.",
+  "rules": [
+    "Universe: EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CAD, USD_CHF. Decide each weekday (D) from daily closes; use the last 700 sessions of history.",
+    "For each pair compute daily log returns r_t. Let sigma_d be the standard deviation of the last 260 returns, and sigma_a = sigma_d*sqrt(260).",
+    "Two-state drift model: bull drift mu1 = +0.5*sigma_a and bear drift mu2 = -0.5*sigma_a (annual, so daily drift = mu/260). The daily switch probability in either direction is 1/260.",
+    "Run a discrete Bayesian (Wonham-type) filter over the available window, starting at p=0.5. Each day: predict p' = p*(1-q) + (1-p)*q with q=1/260. Then update with Gaussian likelihoods N(r; mu_i/260, sigma_d^2) for the two states: p = p'*L1 / (p'*L1 + (1-p')*L2).",
+    "Expected annual drift m = p*mu1 + (1-p)*mu2. The raw Kelly fraction is f = 0.5*m / sigma_a^2 (half Kelly). Clip f to [-1, 1].",
+    "Target weight of each pair = f / 7, so gross exposure is at most 1. Positive means long the pair as written (base against quote), negative means short. No cash interest is assumed.",
+    "Positions are expected to be near fully long or short most of the time, flipping when the posterior crosses 0.5."
+  ],
+  "paper": {
+    "title": "Optimal Trend Following Trading Rules",
+    "authors": [
+      "Min Dai",
+      "Zhou Yang",
+      "Qi Zhang",
+      "Qiji Jim Zhu"
+    ],
+    "year": 2016,
+    "journal": "Mathematics of Operations Research",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/moor.2015.0743",
+    "url": "https://doi.org/10.1287/moor.2015.0743",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's optimal rule is derived in continuous time with thresholds on the posterior; we use a discrete filter with a Kelly position instead.",
+      "Drift magnitudes (+/-0.5 annual vol), switching rate (1/260 per day), half-Kelly scaling and the clip are our assumptions rather than calibrated values.",
+      "The paper tests stocks; we apply the rule to G10 currency pairs to get a different return stream.",
+      "The weights are divided equally across 7 pairs."
+    ],
+    "data_needed": [
+      "Daily G10 currency pair prices and rates"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "trend following",
+    "hidden Markov",
+    "regime switching",
+    "Kelly",
+    "forex"
+  ]
+}
