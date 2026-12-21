@@ -146,6 +146,34 @@ _SIGNAL_TERMS = [t for t in ACTIVE_TERMS if not t.startswith(r"volatility")] + [
 ]
 
 
+# Allocation / portfolio / rotation papers (owner, 2026-12-21: "allocation, portfolio, or sector etf
+# rotation stuff should get shoved to the back of the queue so creative strategies centered around
+# phenomena are pushed"). Momentum or trend used to pick ETFs does not save a paper from this tier;
+# only a phenomenon does (_PHENOMENON_TERMS). See is_allocation.
+ALLOCATION_TERMS = [
+    r"asset allocation", r"tactical allocation", r"(sector|style|country|industry|factor|asset[- ]class) rotation",
+    r"\brotation (strateg\w*|model)", r"\betf rotation", r"portfolio (optimi[sz]ation|construction|selection|choice)",
+    r"mean[- ]variance", r"60/40", r"strategic allocation", r"life[- ]?cycle", r"glide ?path", r"retirement",
+    r"robo[- ]advis\w*", r"dual momentum", r"(optimal|dynamic) (portfolio|allocation)", r"portfolio weights?",
+    r"(equal|inverse[- ]volatility)[- ]weight\w*",
+]
+_PHENOMENON_TERMS = [
+    r"mean[- ]reversion", r"reversals?", r"pairs? trading", r"statistical arbitrage", r"cointegrat\w*",
+    r"intraday", r"overnight", r"breakouts?", r"\bgaps?\b", r"long[- /]short", r"market[- ]neutral",
+    r"\bcarry\b(?! out)", r"anomal(y|ies)", r"calendar", r"seasonal\w*", r"day[- ]of[- ]the[- ]week",
+    r"turn[- ]of[- ]the[- ]month", r"holiday", r"earnings", r"announcement", r"\bevents?\b", r"sentiment",
+    r"news", r"lead[- ]lag", r"post[- ]\w+ drift", r"overreaction", r"underreaction", r"short interest",
+    r"insider", r"options? expir\w*", r"index (inclusion|rebalanc\w*|addition)",
+]
+
+
+def is_allocation(rec: dict) -> bool:
+    """A paper about allocating a portfolio (asset allocation, portfolio optimisation, sector / ETF
+    rotation) without a market phenomenon to trade. Processed after every other paper (process.pending)."""
+    text = f"{rec.get('title') or ''}\n{rec.get('abstract') or ''}".lower()
+    return bool(_hits(ALLOCATION_TERMS, text)) and not _hits(_PHENOMENON_TERMS, text)
+
+
 def is_vol_dial(rec: dict) -> bool:
     """A paper whose rule is mainly a volatility / risk dial on a portfolio (volatility
     targeting, risk parity, Kelly, ...) with no trading signal of its own.

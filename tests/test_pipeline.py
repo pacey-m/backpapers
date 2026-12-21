@@ -872,6 +872,21 @@ def test_volatility_dial_papers_wait_until_everything_else_is_done(paths):
     assert process.pending(paths, backlog=True, today=TODAY)[0]["key"] == "arxiv:11"   # by hand: first
 
 
+def test_allocation_and_rotation_papers_go_after_everything_but_the_volatility_dials(paths):
+    rotation = cand("arxiv:20", title="Sector ETF Rotation With Momentum", priority=99.0,
+                    abstract="A sector rotation strategy holds the three ETFs with the highest momentum each month.")
+    phenomenon = cand("arxiv:21", title="Portfolio construction around the overnight return", priority=1.0,
+                      abstract="We exploit the overnight return anomaly in a long-short portfolio.")
+    dial = cand("arxiv:22", title="Volatility targeting", priority=1.0, abstract="Volatility targeting of an index.")
+    classic = cand("doi:10.1/y", title="An old classic paper", classic=True, priority=1.0,
+                   published="1993-01-01", year=1993)
+    append_jsonl(paths.candidates, [dial, rotation, classic, phenomenon])
+    assert discover.is_allocation(rotation) and not discover.is_allocation(phenomenon)
+    order = [c["key"] for c in process.pending(paths, backlog=True, today=TODAY)]
+    assert order == ["arxiv:21", "doi:10.1/y", "arxiv:20", "arxiv:22"]
+    assert "arxiv:20" not in [c["key"] for c in process.pending(paths, backlog=False, today=TODAY)]
+
+
 def test_automatic_log_dumps_are_never_processed(paths):
     junk = cand("doi:10.5281/zenodo.1", title="LAB #5488 NEUTRAL: TG AUTO: CHAMPION PIPELINE v2 #5487: FAILS_BENCH",
                 abstract="IDEA: AUTO-FORWARDED from the Telegram/breakthrough stream: a forex sweep reversal engine.")

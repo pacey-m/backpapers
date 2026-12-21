@@ -152,19 +152,25 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
            and not discover.is_junk(c)
            # a variant shares its paper's identity with the parent entry already in the library
            and (c.get("variant") or not (record_identities(c) & lib))
-           # volatility-dial papers never count as new: they wait until everything else is done
+           # allocation and volatility-dial papers never count as new: they wait until everything else is done
            and (backlog or (is_new(c) and not _last(c)))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
     # Classic pre-2010 papers (pipeline/classics.py) come after the whole backlog, and
-    # volatility-dial papers after everything, classics included (_last).
+    # allocation papers, then volatility-dial papers, after everything, classics included (_last).
     return sorted(out, key=lambda c: (_last(c), bool(c.get("classic")), -discover.priority(c),
                                       c.get("discovered") or ""))
 
 
-def _last(cand: dict) -> bool:
-    """A volatility-dial paper (discover.is_vol_dial) not queued by hand: processed only after
-    every other paper, new ones and classics included (owner, 2026-12-17)."""
-    return not cand.get("added_by_hand") and discover.is_vol_dial(cand)
+def _last(cand: dict) -> int:
+    """How far back a paper goes, after every other paper (new ones and classics included):
+    1 = allocation / portfolio / rotation (discover.is_allocation; owner, 2026-12-21),
+    2 = volatility dial (discover.is_vol_dial; owner, 2026-12-17), 0 = normal place.
+    Papers queued by hand keep their place."""
+    if cand.get("added_by_hand"):
+        return 0
+    if discover.is_vol_dial(cand):
+        return 2
+    return 1 if discover.is_allocation(cand) else 0
 
 
 def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) -> int:
