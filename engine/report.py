@@ -442,7 +442,7 @@ class MarketHasher:
         def make() -> str:
             h = hashlib.sha256()
             if m.intraday is not None:
-                _add(h, m.intraday.sessions)
+                _add(h, self._cut(m.intraday.sessions))
                 _add(h, m.intraday.continuous)
             else:
                 _add(h, None)
@@ -475,9 +475,21 @@ class MarketHasher:
                 _add(h, self._cut(frame[t]) if frame is not None and t in frame.columns else None)
             data = m.intraday
             if minutes and data is not None and t in data.raw:
-                _add(h, data.raw[t])
-                for f in data.factors.get(t, ()):
-                    _add(h, np.asarray(f))
+                if self.upto is None:
+                    _add(h, data.raw[t])
+                    for f in data.factors.get(t, ()):
+                        _add(h, np.asarray(f))
+                else:
+                    # the raw (unadjusted) minutes up to the close of session ``upto``, and the
+                    # per-session adjustment factors as day-to-day ratios: a dividend multiplies
+                    # every earlier factor by one number, which leaves the ratios unchanged
+                    sess = data.sessions.loc[:self.upto]
+                    raw = data.raw[t]
+                    _add(h, raw.loc[:sess["close"].iloc[-1]] if len(sess) else raw.iloc[:0])
+                    for f in data.factors.get(t, ()):
+                        f = np.asarray(f, dtype=float)[:len(sess)]
+                        with np.errstate(divide="ignore", invalid="ignore"):
+                            _add(h, np.round(f[1:] / f[:-1], 10))
             else:
                 _add(h, None)
             return h.hexdigest()

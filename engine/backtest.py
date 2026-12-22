@@ -540,12 +540,13 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
     ``old`` was computed on (report.MarketHasher.prefix); then every row up to it comes out
     the same, and the simulation resumes from the saved state (holdings, entry sessions),
     deciding again at the last old session, whose order executes on the first new one.
-    Returns None when it cannot (intraday, no saved state, an EXEC_LAG other than 1, a
-    different cost or calendar): the caller runs the full backtest instead.
+    Intraday strategies resume the same way (engine/intraday.py: extend_backtest).
+    Returns None when it cannot (no saved state, an EXEC_LAG other than 1, a different cost
+    or calendar): the caller runs the full backtest instead.
     Raises StrategyError as run_backtest would.
     """
     state = old.state
-    if strategy.rebalance == "I" or state is None or config.EXEC_LAG != 1 or float(cost_bps) != float(old.cost_bps):
+    if state is None or config.EXEC_LAG != 1 or float(cost_bps) != float(old.cost_bps):
         return None
     try:
         market = market.for_universe(strategy.universe)
@@ -553,6 +554,9 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
         return None
     if market.calendar != old.calendar:
         return None
+    if strategy.rebalance == "I":
+        from engine import intraday
+        return intraday.extend_backtest(strategy, market, old, float(cost_bps))
     index = market.prices.index
     last = pd.Timestamp(state["date"])
     if last not in index or not len(old.returns) or old.returns.index[-1] != last:

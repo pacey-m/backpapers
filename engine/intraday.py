@@ -506,7 +506,67 @@ def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_
         holdings=pd.DataFrame(p.holdings[sl], index=dates, columns=universe),
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
         decisions=run.decisions, cost_bps=cost_bps, calendar=market.calendar,
-        periods_per_year=market.periods_per_year)
+        periods_per_year=market.periods_per_year, state=_end_state(run, universe, index))
+
+
+def _end_state(run: IntradayRun, columns: list[str], index: pd.DatetimeIndex) -> dict:
+    """Positions at the close of the last simulated session (BacktestResult.state)."""
+    st = run.state
+    held = np.nonzero(st.h)[0]
+    return {"date": index[run.last_row],
+            "h": {columns[k]: float(st.h[k]) for k in held},
+            "entry": {columns[k]: pd.Timestamp(st.entry_time[k]) for k in held if not np.isnat(st.entry_time[k])},
+            "entry_px": {columns[k]: float(st.entry_px[k]) for k in held if not np.isnan(st.entry_px[k])}}
+
+
+def extend_backtest(strategy, market, old, cost_bps: float):
+    """``old`` (an intraday BacktestResult) carried on over the sessions after it: the same
+    result as a full run_backtest, as engine/backtest.py: extend_backtest for daily strategies.
+
+    The simulation resumes at the close of ``old``'s last session from the saved positions
+    and entries; it decides again at that close (the "close" decision, whose order fills at
+    the next open), so that decision is not listed twice. ``market`` is the strategy's own
+    market (for_universe). Returns None when it cannot; raises StrategyError as run_backtest.
+    """
+    from engine import backtest as bt
+
+    state = old.state
+    universe = list(strategy.universe)
+    index = market.prices.index
+    last = pd.Timestamp(state["date"])
+    if last not in index or not len(old.returns) or old.returns.index[-1] != last:
+        return None
+    if any(t not in universe for t in state["h"]) or list(old.holdings.columns) != universe:
+        return None
+    s = int(index.get_loc(last))
+    nat = np.datetime64("NaT", "ns")
+    entries, pxs = state.get("entry") or {}, state.get("entry_px") or {}
+    h0 = np.array([state["h"].get(t, 0.0) for t in universe], dtype=float)
+    entry0 = SimState(h0.copy(),
+                      np.array([np.datetime64(pd.Timestamp(entries[t]), "ns") if t in entries else nat
+                                for t in universe], dtype="datetime64[ns]"),
+                      np.array([pxs.get(t, np.nan) for t in universe], dtype=float))
+    run = simulate(market, universe, s, h0, cost_bps, strategy, decide_from=s, entry0=entry0)
+    if run.last_row <= s:
+        return old
+    sl = slice(s + 1, run.last_row + 1)
+    dates = index[sl]
+    p = run.path
+    gross = pd.Series(p.gross[sl], index=dates, name="gross")
+    costs = pd.Series(p.cost[sl], index=dates, name="cost")
+    seen = old.decisions[-1] if old.decisions else None
+    f = int(index.get_loc(old.returns.index[0]))
+    return bt.BacktestResult(
+        returns=pd.concat([old.returns, (gross - costs).rename("ret")]),
+        gross=pd.concat([old.gross, gross]),
+        costs=pd.concat([old.costs, costs]),
+        trades=pd.concat([old.trades, pd.Series(p.trade[sl], index=dates, name="trade")]),
+        holdings=pd.concat([old.holdings, pd.DataFrame(p.holdings[sl], index=dates, columns=universe)]),
+        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:run.last_row + 1], index=index[f:run.last_row + 1],
+                     name="rf"),
+        decisions=list(old.decisions) + [t for t in run.decisions if seen is None or t > seen],
+        cost_bps=float(cost_bps), calendar=market.calendar, periods_per_year=market.periods_per_year,
+        start_note=old.start_note, state=_end_state(run, universe, index))
 
 
 def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int, h0, cost_bps: float,

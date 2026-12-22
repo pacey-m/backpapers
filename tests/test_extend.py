@@ -189,6 +189,101 @@ def test_extended_runs_get_a_periodic_full_rerun(tmp_path, library, monkeypatch)
     assert report._full_rerun_due("x", pd.Timestamp("2018-01-01"), market("2018-03-31"))      # 89 days >= 28..55
 
 
+def intraday_strategy(universe, times, bar, rule):
+    from engine.interface import BaseStrategy
+
+    class S(BaseStrategy):
+        pass
+    S.universe, S.rebalance, S.lookback = list(universe), "I", 6
+    S.decision_times, S.bar, S.fields = list(times), bar, ["close"]
+    S.weights = lambda self, prices, ctx: rule(prices, ctx)
+    return S()
+
+
+def i_exit(t):
+    """Entry/exit on the bars, reading holdings and entry price; flat or held overnight."""
+    def rule(p, ctx):
+        x = p[t]
+        if ctx.holdings.get(t, 0.0):
+            if x.iloc[-1] < ctx.entry_price[t] * 0.997 or (ctx.is_close and x.iloc[-1] < x.iloc[0]):
+                return {t: 0.0}
+            return None
+        return {t: 0.7} if x.iloc[-1] > x.iloc[-3] else None
+    return rule
+
+
+def i_momentum(p, ctx):
+    r = p.iloc[-1] / p.iloc[0] - 1
+    return {t: (0.5 if r[t] > 0 else -0.3) for t in p.columns}
+
+
+INTRADAY = [
+    (("A", "B"), ["10:00", "13:00", "close"], "1Min", i_exit("A"), "2017-09-01"),
+    (("A", "B"), ["close-30", "close"], "30Min", i_momentum, "2017-09-01"),
+    (("BTC-USD",), ["06:00", "close"], "1Min", i_exit("BTC-USD"), "2017-12-01"),
+    (("EUR_USD",), ["03:00", "close-60", "close"], "1Min", i_exit("EUR_USD"), "2017-12-01"),
+]
+
+
+def cut_intraday(m, end):
+    """``m`` as it was on ``end``: daily and minute data up to that session's close."""
+    from engine.intraday import IntradayData
+    d = m.intraday
+    sessions = d.sessions.loc[:end]
+    close = sessions["close"].iloc[-1]
+    short = make_market(m.prices.loc[:end], 0.0, None, calendar=m.calendar)
+    short.intraday = IntradayData.from_minutes({t: r.loc[:close] for t, r in d.raw.items()}, sessions, d.continuous)
+    return short
+
+
+@pytest.mark.parametrize("case", INTRADAY, ids=["stocks-exit", "stocks-momentum", "crypto", "forex"])
+def test_an_extended_intraday_backtest_is_exactly_the_full_backtest(case):
+    """Intraday strategies resume at the last close too: positions, entries, the pending "close" order."""
+    from types import SimpleNamespace
+    tickers, times, bar, rule, start = case
+    long = synth_market(tickers, start=start, end="2018-03-09", seed=4, intraday=True)
+    s = intraday_strategy(tickers, times, bar, rule)
+    full = bt.run_backtest(s, long, cost_bps=10.0)
+    entry = SimpleNamespace(id="i", meta={"instruments": list(tickers), "rebalance": "I"}, code="c", status="active")
+    held = 0
+    for end in pd.date_range("2018-02-05", "2018-03-08", freq="3D"):
+        short = cut_intraday(long, end)           # the same data, fewer sessions
+        old = bt.run_backtest(s, short, cost_bps=10.0)
+        assert old.state is not None and old.state["date"] == old.returns.index[-1]
+        held += bool(old.state["h"])
+        assert (report.MarketHasher(short).prefix(entry, old.state["date"])
+                == report.MarketHasher(long).prefix(entry, old.state["date"]))
+        extended = bt.extend_backtest(s, long, old, 10.0)
+        assert extended is not None and len(extended.returns) > len(old.returns)
+        assert_same(extended, full)
+    assert held                                   # some cuts fall while a position is open
+
+
+def test_intraday_prefix_ignores_a_dividend_but_not_changed_minutes():
+    """Alpaca minutes are raw with per-session factors: a dividend rescales every earlier factor."""
+    from types import SimpleNamespace
+
+    from engine.intraday import IntradayData
+    long = synth_market(("A",), start="2017-09-01", end="2018-03-09", seed=4, intraday=True)
+    d = long.intraday
+    entry = SimpleNamespace(id="i", meta={"instruments": ["A"], "rebalance": "I"}, code="c", status="active")
+    upto = pd.Timestamp("2018-02-14")
+    base = report.MarketHasher(long).prefix(entry, upto)
+
+    def variant(raw, px_mult):
+        m = make_market(long.prices, 0.0, None, calendar=long.calendar)
+        m.intraday = IntradayData(d.sessions, {"A": raw}, {"A": (px_mult, d.factors["A"][1])}, d.continuous)
+        return report.MarketHasher(m).prefix(entry, upto)
+
+    k = int(d.sessions.index.get_indexer([pd.Timestamp("2018-03-01")])[0])
+    mult = d.factors["A"][0].copy()
+    mult[:k] *= 0.98                                # dividend going ex on 2018-03-01
+    assert variant(d.raw["A"], mult) == base
+    raw = d.raw["A"].copy()
+    raw.iloc[100, raw.columns.get_loc("close")] *= 1.01     # an old minute revised
+    assert variant(raw, d.factors["A"][0]) != base
+
+
 def test_extension_in_worker_processes_matches(tmp_path, library):
     cache = tmp_path / "runs-cache"
     report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=2)
