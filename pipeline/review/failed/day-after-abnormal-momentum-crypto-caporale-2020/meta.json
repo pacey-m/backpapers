@@ -1,0 +1,84 @@
+{
+  "id": "day-after-abnormal-momentum-crypto-caporale-2020",
+  "name": "Day-After Momentum Following Abnormal Daily Returns in BTC, ETH and LTC",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Intraday crypto data starts 2017-12-01, so the forced first decision (about 2017-12-30) has only about 31 daily bars, and the late-start rule is only for daily strategies; `lookback` is therefore capped near 31 bars, which can never hold the 92 prices needed for the rules' 90-day mean and standard deviation plus the signal day.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum and Litecoin against the US dollar, each traded on its own signal, with equal capital of one third per coin.",
+  "rebalance": "I",
+  "summary": "After a day whose return is unusually large (beyond a rolling mean plus or minus k standard deviations), hold the coin for the next UTC day in the direction of that move, except that BTC after up days and ETH after down days is faded, as in the paper.",
+  "rationale": "Large one-day moves in crypto often continue into the following day instead of reversing, plausibly because of herding, slow information diffusion and trend-chasing by retail traders. The paper finds the continuation short-lived, so the position is held for one day only. For BTC after a positive shock and ETH after a negative shock it found a reversal instead, and the rule follows those two cases.",
+  "rules": [
+    "Use intraday mode (rebalance I) with daily bars. The only decision time is 'close' (24:00 UTC), and orders fill one minute later, about the start of the next UTC day.",
+    "For each coin, take the daily close-to-close return of the day that just ended as a proxy for the open-to-close return (the crypto market is 24/7, so open equals the previous close). Call it R.",
+    "Compute the mean m and the population standard deviation s of daily returns over the 90 days before the day just ended, excluding that day.",
+    "Set k = 2 for BTC-USD and k = 1.5 for ETH-USD and LTC-USD.",
+    "Positive abnormal day: R > m + k*s. Negative abnormal day: R < m - k*s.",
+    "Direction for the next day: for LTC, long after a positive abnormal day and short after a negative one. For BTC, short after a positive abnormal day (contrarian) and short after a negative one (momentum). For ETH, long after a positive abnormal day (momentum) and long after a negative one (contrarian).",
+    "Each coin's target weight is +1/3 (long), -1/3 (short) or 0 (no abnormal day), so gross exposure is at most 1.",
+    "At the next 'close' decision the position is re-evaluated from scratch: the old position is closed and the new day's signal applies, so a coin with a fresh abnormal day is held again and otherwise goes flat. Each trade therefore lasts one day."
+  ],
+  "paper": {
+    "title": "Momentum effects in the cryptocurrency market after one-day abnormal returns",
+    "authors": [
+      "Guglielmo Maria Caporale",
+      "Alex Plastun"
+    ],
+    "year": 2020,
+    "journal": "Financial Markets and Portfolio Management",
+    "volume": "34",
+    "pages": "251-266",
+    "doi": "10.1007/s11408-020-00357-1",
+    "url": "https://doi.org/10.1007/s11408-020-00357-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-05",
+    "sample_start": 2015,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's 'Strategy 2' closes the position at coin- and direction-specific hours (for example 11:00 or 16:00) estimated in sample. We hold to the end of the next UTC day, as in the task description.",
+      "Open-to-close return is approximated by the close-to-close return of the UTC day.",
+      "The paper does not state the window n for the mean and standard deviation. We use 90 days.",
+      "The paper ignores transaction costs. Here the engine charges crypto costs (25 bps per unit traded) and 10% a year on shorts.",
+      "The contrarian exceptions (BTC after up days, ETH after down days) were found in sample.",
+      "The paper's sample is 2015-2019 with CoinMarketCap, Gemini and Bitstamp data. We use Coinbase bars.",
+      "Capital is split equally in thirds across coins, and a coin without a signal stays in cash."
+    ],
+    "data_needed": [
+      "Coinbase intraday bars for BTC-USD, ETH-USD, LTC-USD, aggregated to daily"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "crypto",
+    "abnormal returns",
+    "momentum",
+    "next-day",
+    "Bitcoin",
+    "Ethereum",
+    "Litecoin"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "forward-spread-bond-futures-gargano-2017",
+  "name": "Term-Structure (Roll-Yield) Forecast Timing of Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F"
+  ],
+  "instrument_description": "2-year, 5-year, 10-year and 30-year Treasury futures, all traded long or short.",
+  "rebalance": "M",
+  "summary": "Each month, treat each Treasury future's roll yield (a forward-curve spread proxy) as its expected return and size long or short positions by forecast over variance.",
+  "rationale": "Bond excess returns are predictable from the shape of the forward curve, for example when forward rates exceed the short rate. Turning those forecasts into a mean-variance position is how the paper argues predictability becomes economic value. Here the futures roll yield stands in for the forward spread. Positions go long or short bonds depending on the curve, so returns differ from a passive equity or bond holding.",
+  "rules": [
+    "Decide on the last session of each month for ZT=F, ZF=F, ZN=F and ZB=F, each separately.",
+    "Forecast: read each future's annualised roll yield r (front against next contract, positive = backwardation) on the decision date. Expected annual excess return mu = 0.5 * r (50% shrinkage toward zero to limit estimation error).",
+    "Variance: sample variance of daily returns of the back-adjusted futures series over the last 250 sessions, times 252, giving annual variance v. If fewer than 120 sessions are available, hold zero.",
+    "Raw weight = mu / (gamma * v) with gamma = 10, capped to [-1, 1] per future.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally.",
+    "Hold the weights until the next month-end. Cash earns nothing. Positions should flip short when the roll yield is negative, and the strategy is expected to be flat or small when roll yields are near zero."
+  ],
+  "paper": {
+    "title": "Bond Return Predictability: Economic Value and Links to the Macroeconomy",
+    "authors": [
+      "Antonio Gargano",
+      "Davide Pettenuzzo",
+      "Allan Timmermann"
+    ],
+    "year": 2017,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2017.2829",
+    "url": "https://doi.org/10.1287/mnsc.2017.2829",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "No forward rates or macro factor (unspanned macro) are available. The futures roll yield replaces the forward spread and forward-rate combination, and no regression is run.",
+      "The paper uses Fama-Bliss zero-coupon bond excess returns with a Bayesian stochastic-volatility model. We use Treasury futures, a fixed 50% shrinkage of the forecast and a mean-variance weight with gamma = 10.",
+      "Yahoo yield indices cannot be mixed with futures, so no yield signals are used.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME settlement prices and roll yields for ZT, ZF, ZN and ZB futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "bond return predictability",
+    "forward spread",
+    "Treasury futures",
+    "roll yield",
+    "mean-variance"
+  ]
+}

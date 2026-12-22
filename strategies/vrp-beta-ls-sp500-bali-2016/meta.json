@@ -1,0 +1,76 @@
+{
+  "id": "vrp-beta-ls-sp500-bali-2016",
+  "name": "Long-Short on Stock Exposure to the Variance Risk Premium",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. SPY and ^VIX are used only to build the market return and the variance risk premium proxy; their weights are always 0.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks with the highest sensitivity to changes in a variance risk premium proxy and short those with the lowest.",
+  "rationale": "Economic uncertainty, proxied by the variance risk premium, is a priced factor. Stocks whose returns co-move strongly with it should earn a premium, because they pay off badly in uncertain times and so compensate investors for bearing that risk. Sorting on conditional exposure to the uncertainty factor, while controlling for market exposure, isolates this premium in a long-short spread.",
+  "rules": [
+    "Daily VRP proxy: VRP_t = VIX_t^2 minus the annualised realised variance of SPY, in the same percent-squared units. Realised variance is the sample variance of the last 21 daily SPY log returns times 252, times 10000. Define dVRP_t = VRP_t - VRP_{t-1}.",
+    "At each month-end, take the last 252 sessions of data for the stocks that are S&P 500 members on that date. Drop stocks with missing data in the window.",
+    "For each stock, run an OLS regression of its daily returns on a constant, the SPY daily return and dVRP. The stock's uncertainty exposure is the coefficient on dVRP.",
+    "Rank stocks by uncertainty exposure. Go long the top quintile with equal weights summing to +1.0, and short the bottom quintile with equal weights summing to -1.0.",
+    "All other stocks, SPY and ^VIX get weight 0. Hold until the next month-end rebalance, when the weights are recomputed."
+  ],
+  "paper": {
+    "title": "Risk, Uncertainty, and Expected Returns",
+    "authors": [
+      "Turan G. Bali",
+      "Hao Zhou"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109016000417",
+    "url": "https://doi.org/10.1017/s0022109016000417",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper sorts size, book-to-market, momentum and industry portfolios using conditional covariances (DCC-type). We use individual S&P 500 stocks and rolling OLS betas instead.",
+      "The VRP proxy is built from VIX squared minus trailing 21-day realised SPY variance, not the paper's high-frequency realised variance measure.",
+      "Quintile sorts, equal weights, a 252-day window and monthly rebalancing are our assumptions.",
+      "The S&P 500 universe differs from the paper's full CRSP portfolios."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members, SPY and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "variance risk premium",
+    "uncertainty",
+    "long-short",
+    "cross-section"
+  ]
+}

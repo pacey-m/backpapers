@@ -1,0 +1,79 @@
+{
+  "id": "fine-sort-momentum-cattaneo-2019",
+  "name": "Fine-Grained 12-2 Momentum Sort (Extreme 2.5% Tails)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked monthly on 12-2 month momentum.",
+  "rebalance": "M",
+  "summary": "Each month, sort S&P 500 stocks into about 40 quantile bins on 12-2 month momentum, then go long the top bin and short the bottom bin, equal-weighted.",
+  "rationale": "Stocks with strong returns over the past year (skipping the latest month) tend to keep outperforming those with weak returns, a well-documented momentum anomaly. The paper argues that sorting into many fine portfolios (dozens, not the usual 10) captures the steep tails of the return-characteristic relationship, so the extreme-tail spread is larger than the decile spread. The short leg of momentum is also reported to have become more profitable in later samples.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date (point-in-time), using adjusted daily closes.",
+    "Decision date: the last NYSE session of each month.",
+    "Signal for each stock: 12-2 momentum = close 21 sessions before the decision date divided by close 252 sessions before it, minus 1. This approximates the return from month t-12 to month t-1 and skips the most recent month. Exclude stocks with missing prices in the window.",
+    "Let n be the number of eligible stocks. Divide the cross-section into J=40 quantile bins by momentum rank, so each bin holds about 2.5% of stocks. The extreme bins correspond to the paper's evaluation points at about +/-1.96 standard deviations. Set k = max(5, round(n/40)).",
+    "Long the k stocks with the highest momentum (top bin) with total weight +1.0, split equally. Short the k stocks with the lowest momentum (bottom bin) with total weight -1.0, split equally. Gross exposure is 2.0 and net is about 0.",
+    "Hold until the next month-end, then re-rank and rebalance fully. Stocks that leave the index while held are handled by the engine's normal data availability. Cash is not used."
+  ],
+  "paper": {
+    "title": "Characteristic-Sorted Portfolios: Estimation and Inference",
+    "authors": [
+      "Matias D. Cattaneo",
+      "Richard K. Crump",
+      "Max H. Farrell",
+      "Ernst Schaumburg"
+    ],
+    "year": 2019,
+    "journal": "The Review of Economics and Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1162/rest_a_00883",
+    "url": "https://doi.org/10.1162/rest_a_00883",
+    "ssrn_id": null,
+    "arxiv_id": "1809.03584",
+    "first_public": "2015-03",
+    "sample_start": 1926,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all CRSP stocks (about 500 to 8,000); we use S&P 500 members only, so the universe is large-cap and much smaller.",
+      "The paper value-weights portfolios by lagged market equity and its estimator uses evaluation points on the z-scored momentum value. We have no market cap data, so we use equal weights and the extreme 2.5% rank bins.",
+      "The paper chooses the number of portfolios from a data-driven MSE rule (about 13 to 55 for momentum). We fix J=40 as a plausible value in that range.",
+      "The paper's 12-2 momentum uses monthly returns. We use daily closes at 21 and 252 sessions back.",
+      "The paper's estimator is an average-return estimate for each bin, not a trading rule. The long-short spread of the extreme bins is our trading reading of it.",
+      "No industry-momentum control is applied."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "portfolio sorts",
+    "long-short",
+    "S&P 500",
+    "12-2 momentum"
+  ]
+}
