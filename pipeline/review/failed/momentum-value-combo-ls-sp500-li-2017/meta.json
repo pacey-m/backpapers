@@ -1,0 +1,75 @@
+{
+  "id": "momentum-value-combo-ls-sp500-li-2017",
+  "name": "Momentum plus Price-Based Value Long-Short on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 48505\\n2019-06-28    1.767699\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  S00  S01  S02  S03  ...  S17       S18  S19  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0  0.500......  0.0  0.000000  0.0  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.0  0.0\\n\\n[375 rows x 16 columns].sum\n +          where                  S00  S01  S02  S03  ...  S17       S18  S19  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0  0.500......  0.0  0.000000  0.0  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.0  0.0\\n\\n[375 rows x 16 columns] = abs()\n +            where abs =                  S00  S01  S02  S03  ...  S17       S18  S19  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0 -0.500......  0.0  0.000000  0.0  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.0  0.0\\n\\n[375 rows x 16 columns].abs\n +              where                  S00  S01  S02  S03  ...  S17  ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, held long-short and dollar-neutral.",
+  "rebalance": "M",
+  "summary": "Each month, rank S&P 500 stocks on an equal blend of 12-1 month momentum and a long-term-reversal value proxy, then go long the top decile and short the bottom decile.",
+  "rationale": "The paper argues that momentum and the value premium are both compensation for risk, and that the two coexist. Winners and value stocks carry different risk exposures, so a combined sort should capture both premia at once. Without accounting data, value can only be approximated by long-term past losers, a standard price-only proxy.",
+  "rules": [
+    "Universe: the S&P 500 members on each month-end decision date, using adjusted daily closes.",
+    "Momentum signal M: the total return from 252 sessions ago to 21 sessions ago (12-1 months, skipping the latest month).",
+    "Value proxy V: the negative of the total return from 504 sessions ago to 252 sessions ago, i.e. long-term past losers score high. If fewer than 504 sessions are available for a stock, use all available history back to 480 sessions and skip stocks with less than that.",
+    "Rank all eligible stocks cross-sectionally on M and on V (percentile ranks 0 to 1). The score is the average of the two percentile ranks.",
+    "Go long the top 10% of stocks by score, equal-weighted, with total long weight 1.0. Go short the bottom 10%, equal-weighted, with total short weight 1.0. Gross exposure is 2.0 and net exposure is 0.",
+    "Rebalance on the last session of each month. Trades execute at the next session's close. Stocks without a valid price on the decision date are excluded."
+  ],
+  "paper": {
+    "title": "Explaining Momentum and Value Simultaneously",
+    "authors": [
+      "Jun Li"
+    ],
+    "year": 2017,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2017.2735",
+    "url": "https://doi.org/10.1287/mnsc.2017.2735",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the paper is a theoretical model without a defined trading rule. The details listed here are our assumptions.",
+      "Value is proxied by the 2-to-1-year-ago past return (long-term reversal) because book-to-market data is not available.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks.",
+      "Decile cutoffs, equal weights, an equal blend of the two ranks and a monthly rebalance are our own standard choices.",
+      "The lookback is limited to about 500 sessions, so the value proxy covers one year rather than the usual five."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "value",
+    "long-short",
+    "S&P 500",
+    "long-term reversal"
+  ]
+}

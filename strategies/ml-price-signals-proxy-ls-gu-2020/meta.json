@@ -1,0 +1,77 @@
+{
+  "id": "ml-price-signals-proxy-ls-gu-2020",
+  "name": "Price-Signal Composite Long-Short (proxy for ML Return Prediction)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked monthly on a composite of price-based momentum, reversal and volatility signals.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks with the highest composite of momentum, short-term reversal and low volatility, and short the lowest decile.",
+  "rationale": "The paper finds that machine-learning forecasts of stock returns are driven mostly by momentum, liquidity and volatility characteristics. These effects reflect underreaction, liquidity provision and the lottery-like demand for volatile stocks. A transparent composite of the price-based ones is a simple, non-ML proxy for those forecasts. Long-short construction removes most market exposure.",
+  "rules": [
+    "Decision date: last session of each month. Universe: the S&P 500 members on that date. Skip stocks with fewer than 253 sessions of price history.",
+    "For each stock compute four signals from adjusted closes. mom = P(t-21)/P(t-252) - 1 (12-1 month momentum). rev = P(t)/P(t-21) - 1 (1-month return). vol = standard deviation of daily returns over the last 60 sessions. maxr = maximum daily return over the last 21 sessions.",
+    "Convert each signal to a cross-sectional percentile rank in [0,1] among eligible stocks. Composite score = mean of rank(mom), 1 - rank(rev), 1 - rank(vol) and 1 - rank(maxr).",
+    "Go long the top decile by composite score at equal weight, with a total of +0.5. Go short the bottom decile at equal weight, with a total of -0.5. Gross exposure is 1.0 and all other stocks get zero weight.",
+    "Rebalance fully each month-end, so each position is held to the next month-end."
+  ],
+  "paper": {
+    "title": "Empirical Asset Pricing via Machine Learning",
+    "authors": [
+      "Shihao Gu",
+      "Bryan Kelly",
+      "Dacheng Xiu"
+    ],
+    "year": 2020,
+    "journal": "Review of Financial Studies",
+    "volume": "33(5)",
+    "pages": "2223-2273",
+    "doi": "10.1093/rfs/hhaa009",
+    "url": "https://doi.org/10.1093/rfs/hhaa009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 1957,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "No machine learning (trees or neural networks) is used. A fixed-sign rank composite of four price-based characteristics replaces the trained models.",
+      "Liquidity, accounting and other characteristics are unavailable (no volume or fundamentals). Volatility, momentum and reversal serve as proxies.",
+      "The paper uses all NYSE/AMEX/NASDAQ stocks, with value-weighted decile spreads. We use S&P 500 members only, equal-weighted at the decile level.",
+      "Signal choices (lookbacks, 60-day volatility, decile cutoffs) are standard literature choices, not taken from the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "machine learning proxy",
+    "long-short",
+    "momentum",
+    "low volatility",
+    "reversal",
+    "cross-section"
+  ]
+}
