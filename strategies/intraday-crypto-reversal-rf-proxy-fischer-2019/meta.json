@@ -1,0 +1,81 @@
+{
+  "id": "intraday-crypto-reversal-rf-proxy-fischer-2019",
+  "name": "Intraday Cross-Sectional Crypto Reversal (Random-Forest Statarb Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "The three coins with Coinbase 1-minute data in the engine: Bitcoin, Ether and Litecoin.",
+  "rebalance": "I",
+  "summary": "Every two hours, buy the coin that fell most over the last hours and short the one that rose most among BTC, ETH and LTC, then reverse after two hours.",
+  "rationale": "The paper trains a random forest on lagged multi-horizon returns of 40 coins to predict which coins beat the cross-sectional median over the next 120 minutes. It buys the top 3 and shorts the bottom 3. The logistic-regression coefficients are mostly negative on the 20-60 minute returns, so the learned edge is short-term cross-sectional mean reversion, probably from liquidity-driven overreaction in thin crypto markets.\n\nThis entry replaces the trained model with its transparent reversal core: rank coins by recent return, long the laggard and short the leader, hold 120 minutes. With only three liquid coins, 25 bps per unit traded costs and no model, the edge may well vanish.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, LTC-USD, using 60-minute bars from Coinbase 1-minute data. Decision times are every two hours UTC: 02:00, 04:00, ..., 22:00 and 'close' (24:00). Orders fill one minute after the decision.",
+    "At each decision time, for each coin compute r1 = return over the last 60 minutes and r2 = return over the last 120 minutes (close to close). Score = 0.5*r1 + 0.5*r2.",
+    "Rank the three coins by score. Go long the coin with the lowest score at weight +0.5 and short the coin with the highest score at weight -0.5. The middle coin has weight 0. Gross exposure is 1.",
+    "Hold until the next decision time (120 minutes), then recompute and replace all positions with the new targets. The strategy is always invested, with no stops.",
+    "The strategy is market-neutral by construction (dollar-neutral long/short)."
+  ],
+  "paper": {
+    "title": "Statistical Arbitrage in Cryptocurrency Markets",
+    "authors": [
+      "Thomas Günter Fischer",
+      "Christopher Krauß",
+      "Alexander Deinert"
+    ],
+    "year": 2019,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "12(1)",
+    "pages": "31",
+    "doi": "10.3390/jrfm12010031",
+    "url": "https://doi.org/10.3390/jrfm12010031",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-02",
+    "sample_start": 2018,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "No random forest or training: replaced by a fixed rule that ranks coins by past 60- and 120-minute returns and buys the laggard (the reversal pattern the paper's logistic coefficients show).",
+      "Only 3 coins (BTC, ETH, LTC) instead of 40, with top-1/bottom-1 instead of top-3/bottom-3.",
+      "Decisions every 120 minutes with a full rebalance, instead of 120 overlapping portfolios opened every minute.",
+      "60-minute bars and a score averaging two horizons instead of 20-minute features up to 1440 minutes.",
+      "Engine costs (25 bps per unit traded, with 10% a year on leverage and shorts) differ from the paper's 15 bps per half-turn.",
+      "No volume constraint on executions.",
+      "Coinbase data is used instead of CryptoCompare multi-exchange data.",
+      "The out-of-sample period (2018 onward) is much longer than the paper's 3-month sample."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute bars for BTC-USD, ETH-USD, LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "crypto",
+    "intraday",
+    "statistical arbitrage",
+    "short-term reversal",
+    "machine learning proxy"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "comomentum-gated-momentum-lou-2021",
+  "name": "Comomentum-Gated Long-Short Momentum",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need at least 12 past COM values, each from a full 253-close window spaced 21 sessions apart, which takes at least 505 sessions of history (the rules expect about 700), but SP500 prices start in 2016 and cap lookback at 502, which allows only 11 past values, so the strategy could never take a position.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the winner decile and short the loser decile of 12-1 month momentum, only when momentum crowding (comomentum) is not high.",
+  "rebalance": "M",
+  "summary": "Trade a long-short 12-1 momentum portfolio in S&P 500 stocks only when the abnormal return correlation among winners and losers (comomentum) is below its own recent median, and stay in cash when it is high.",
+  "rationale": "When many arbitrageurs run the same momentum strategy, the stocks they buy and sell move together beyond common factors. The paper finds that momentum then overshoots and reverts, so returns over the following one to two years are much weaker and crash risk is higher. Avoiding momentum during crowded periods should keep the premium while skipping the worst stretches.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Decide on the last session of each month.",
+    "Define a function COM(d) for a date d using the 252 sessions of closes up to d. Momentum score of each stock = return from session d-252 to d-21 (12-1 months). Rank stocks with full data into deciles; the top decile is winners W and the bottom decile is losers L.",
+    "Compute weekly returns by taking closes every 5 sessions over the 252 sessions ending at d (about 50 weekly returns). Abnormal return of a stock = its weekly return minus the equal-weight average weekly return of all stocks in the universe that week (a stand-in for the paper's industry and Fama-French adjustment).",
+    "For each stock i in decile W, compute the correlation of its abnormal weekly returns with the equal-weight average abnormal weekly return of the other stocks in W (excluding i). COMOM_W = average over i. Do the same for L to get COMOM_L. COM(d) = 0.5*(COMOM_W + COMOM_L).",
+    "Compute COM at the current month-end and at each earlier month-end (every 21 sessions back) for which the available history (about 700 sessions) allows a full 252-session window plus 252 sessions of ranking history, at least 12 past values.",
+    "If the current COM is at or below the median of the past COM values (excluding the current one), hold the momentum portfolio: equal-weight long the winner decile with total weight +0.5 and equal-weight short the loser decile with total weight -0.5.",
+    "Otherwise (high comomentum) hold no positions (all cash). Expect to be out about half the time. Positions are rebalanced at each month-end."
+  ],
+  "paper": {
+    "title": "Comomentum: Inferring Arbitrage Activity from Return Correlations",
+    "authors": [
+      "Dong Lou",
+      "Christopher Polk"
+    ],
+    "year": 2021,
+    "journal": "Review of Financial Studies",
+    "volume": "35(7)",
+    "pages": "3272-3302",
+    "doi": "10.1093/rfs/hhab117",
+    "url": "https://doi.org/10.1093/rfs/hhab117",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": 1965,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper uses all CRSP stocks (above $5 and above the NYSE size decile 1) with value-weighted deciles; we use S&P 500 members with equal weights.",
+      "No Fama-French 30 industry or three-factor adjustment is possible; abnormal returns are the weekly return minus the equal-weight universe average.",
+      "The paper uses comomentum as a predictor of year 1-2 returns, in quintile groups over 1965-2015; we turn this into a trading rule that holds long-short momentum when comomentum is at or below its trailing median and goes to cash otherwise. This is our own construction.",
+      "Comomentum history for the ranking is limited to about 20 past month-ends because only about 700 sessions are available, instead of the paper's full history.",
+      "Weekly returns are every 5th session close, not Friday-to-Friday.",
+      "The paper's evidence is that crowded momentum has lower returns over the following two years, while we rebalance monthly with a one-month decision horizon; this is an adaptation.",
+      "S&P 500 stocks are much more liquid than the paper's sample, and momentum is weaker there."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "comomentum",
+    "momentum",
+    "crowding",
+    "long-short",
+    "S&P 500"
+  ]
+}

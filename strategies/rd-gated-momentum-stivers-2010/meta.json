@@ -1,0 +1,76 @@
+{
+  "id": "rd-gated-momentum-stivers-2010",
+  "name": "Dispersion-Gated Cross-Sectional Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short deciles on 12-1 month momentum, active only when cross-sectional return dispersion is low.",
+  "rebalance": "M",
+  "summary": "Run a long-short stock momentum portfolio only in months when the market's recent cross-sectional return dispersion is below its trailing median; otherwise stay in cash.",
+  "rationale": "High cross-sectional return dispersion marks countercyclical, uncertain states in which the momentum premium tends to be weak, while low dispersion marks procyclical states in which momentum tends to be stronger. Gating momentum on the dispersion level therefore avoids the states where it historically earns least.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. Use adjusted daily closes and compute daily simple returns.",
+    "Each day t, compute daily RD(t) as the cross-sectional standard deviation of that day's simple returns across stocks with valid returns on that day.",
+    "Define the monthly dispersion measure as the mean of RD over the last 21 sessions. Compute it for each of the last 250 sessions, so each day uses the 21 sessions ending that day.",
+    "At each month-end, compare the current 21-day mean RD with the median of those 250 daily values (the trailing one-year median). 'Low RD' means current < median.",
+    "If RD is low: compute 12-1 momentum for each stock as close(t-21)/close(t-252)-1, requiring a full history. Rank stocks, go long the top decile equally weighted with a total weight of +0.5, and short the bottom decile equally weighted with a total weight of -0.5.",
+    "If RD is high (current >= median): hold no positions (all weights 0, cash). Expected to be in the market about half of the time.",
+    "Rebalance monthly at the last session of the month; trades execute at the next close."
+  ],
+  "paper": {
+    "title": "Cross-Sectional Return Dispersion and Time Variation in Value and Momentum Premiums",
+    "authors": [
+      "Chris T. Stivers",
+      "Licheng Sun"
+    ],
+    "year": 2010,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109010000384",
+    "url": "https://doi.org/10.1017/s0022109010000384",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper regresses subsequent premiums on RD; we turn this into a binary gate (RD below its trailing one-year median), which is our own choice.",
+      "The paper uses all CRSP stocks and Fama-French momentum factors; we use S&P 500 members, with decile long-short portfolios and a 12-1 momentum signal.",
+      "RD is computed from daily S&P 500 cross-sections (21-day mean) rather than the paper's own definition and window.",
+      "The value leg (book-to-market) cannot be replicated from prices and is not traded here."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "return dispersion",
+    "momentum",
+    "state-dependent",
+    "long-short"
+  ]
+}
