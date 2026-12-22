@@ -1,0 +1,81 @@
+{
+  "id": "bab-rankweighted-sp500-frazzini-2013",
+  "name": "Betting Against Beta: Rank-Weighted Beta-Neutral S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short legs; SPY is used only as the market return for estimating betas and is never traded.",
+  "rebalance": "M",
+  "summary": "Go long low-beta and short high-beta S&P 500 stocks, each leg scaled to the same beta so the portfolio has roughly zero market exposure.",
+  "rationale": "Investors who cannot use leverage, or face margin limits, overpay for high-beta stocks to get market exposure. This flattens the return-to-beta relationship, so low-beta stocks earn higher risk-adjusted returns. A portfolio that is long leveraged low-beta stocks and short de-leveraged high-beta stocks earns this premium with little market exposure.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date, using the adjusted closes provided. SPY is the market proxy and is never traded (weight 0).",
+    "At each month-end, compute daily simple returns over the last 250 sessions for each stock and for SPY. Drop stocks with missing data in the window.",
+    "Raw beta = correlation(stock, SPY) * stdev(stock) / stdev(SPY). Shrunk beta = 0.6*raw beta + 0.4*1.0.",
+    "Rank the stocks by shrunk beta. Let z_i = rank_i, with the lowest beta ranked 1, and zbar = the mean of z. Low-leg raw weights are w_i = max(zbar - z_i, 0). High-leg raw weights are w_i = max(z_i - zbar, 0). Normalise each leg so its weights sum to 1.",
+    "Beta of the low leg: BL = sum of (normalised low weight * shrunk beta). Beta of the high leg: BH = the same sum over the high leg.",
+    "Raw portfolio: long the low leg at weight 1/BL and short the high leg at weight 1/BH. This is beta-neutral.",
+    "If gross exposure (1/BL + 1/BH) exceeds 2, multiply all weights by 2/gross. Otherwise keep them. Net beta stays zero either way.",
+    "Hold until the next month-end, then recompute. Cash earns nothing. Weights on every other instrument, including SPY, are 0."
+  ],
+  "paper": {
+    "title": "Betting against beta",
+    "authors": [
+      "Andrea Frazzini",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2013,
+    "journal": "Journal of Financial Economics",
+    "volume": "111(1)",
+    "pages": "1-25",
+    "doi": "10.1016/j.jfineco.2013.10.005",
+    "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": 1926,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Implemented from the abstract only; the construction details listed here are our assumptions, taken from the standard BAB recipe.",
+      "Universe is S&P 500 members, not all CRSP stocks. The beta spread is narrower and the stocks are more liquid.",
+      "Betas use 250 days of daily returns with a single window for both volatility and correlation. The paper uses 1-year volatility and 5-year correlation on 3-day returns. SPY is the market proxy.",
+      "The paper's pure beta-neutral legs are leveraged by 1/beta. Gross exposure here is capped at 2, which scales the whole portfolio down and leaves it beta-neutral.",
+      "Only US stocks are tested. The paper's other asset classes (international equity, bonds, futures) are not covered.",
+      "Monthly rebalancing with next-session execution and 5 bps costs, and no financing cost on leverage."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time)",
+      "SPY daily adjusted close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "long-short",
+    "beta-neutral",
+    "S&P 500"
+  ]
+}

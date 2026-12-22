@@ -1,0 +1,75 @@
+{
+  "id": "wls-return-forecast-timing-johnson-2018",
+  "name": "Volatility-Weighted Regression Forecast Timing of SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, the S&P 500 ETF, traded long or short according to a weighted least squares return forecast.",
+  "rebalance": "W",
+  "summary": "Each week, forecast SPY's next-day return with a regression on a price-based valuation proxy, weighting observations by inverse variance, and go long if the forecast is positive and short if it is negative.",
+  "rationale": "Return predictors are noisy, and ordinary least squares gives equal weight to high-volatility periods that carry little information about the expected return. Down-weighting those periods makes the estimate of the predictive slope more efficient, which should give a more reliable forecast of the equity premium. A valuation-style predictor (price relative to its long-run average) is a price-only stand-in for the dividend yield, which the paper finds predicts better under this estimator.",
+  "rules": [
+    "Instrument: SPY only. Decide on the last session of each week.",
+    "Predictor: x_t = ln(SPY close_t / mean of SPY closes over the last 252 sessions including t). Daily return r_t = SPY close_t / SPY close_{t-1} - 1.",
+    "Volatility estimate: sigma2_t = EWMA of squared daily returns with decay 0.94, computed with data through t only (seed with the variance of the first 20 returns).",
+    "Using the available history (up to about 700 sessions; drop the first 252 sessions because x is undefined), regress r_{t+1} on x_t for every t whose next-day return is known, using weighted least squares with weight 1/sigma2_t on each observation. This gives intercept a and slope b.",
+    "Forecast mu = a + b * x_T at the decision date T.",
+    "If mu > 0, target weight +1.0 in SPY. If mu <= 0, target weight -1.0 in SPY. No leverage beyond that, no cash interest.",
+    "Expected to be short a minority of the time, depending on the sign of the fitted forecast."
+  ],
+  "paper": {
+    "title": "A Fresh Look at Return Predictability Using a More Efficient Estimator",
+    "authors": [
+      "Travis L. Johnson"
+    ],
+    "year": 2018,
+    "journal": "The Review of Asset Pricing Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rapstu/ray010",
+    "url": "https://doi.org/10.1093/rapstu/ray010",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Dividend yield and the other fundamental predictors are not available, so a price-to-252-day-average valuation proxy is used instead.",
+      "The paper uses long monthly samples; the engine allows only about 700 sessions of history, so the regression is on daily data.",
+      "The long/short sign rule on SPY and the EWMA decay of 0.94 are our assumptions.",
+      "The paper's own test is statistical (efficiency of the estimator); we turn it into a timing rule."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "return predictability",
+    "weighted least squares",
+    "market timing",
+    "heteroskedasticity"
+  ]
+}

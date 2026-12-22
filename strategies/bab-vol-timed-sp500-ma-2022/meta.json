@@ -1,0 +1,80 @@
+{
+  "id": "bab-vol-timed-sp500-ma-2022",
+  "name": "Volatility-Timed Betting-Against-Beta on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short legs, with SPY used only as the market proxy for beta estimation (weight 0).",
+  "rebalance": "M",
+  "summary": "Go long low-beta and short high-beta S&P 500 stocks, scaled to be beta-neutral, and shrink or grow the whole position inversely to the BAB portfolio's recent realised and downside volatility.",
+  "rationale": "Low-beta stocks have historically earned higher risk-adjusted returns than high-beta stocks, because leverage-constrained investors bid up high-beta stocks. The BAB spread suffers sharp losses when its own volatility spikes, such as in market rebounds and funding stress. Scaling exposure by the strategy's own recent volatility is a simple way to time that risk, which is what the paper argues skilled equity hedge funds do.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Decide on the last session of each month; trades execute at the next close.",
+    "Beta: for each stock with a full 252-session history, compute daily returns on the last 252 sessions and regress them on SPY daily returns. Shrink the estimate: beta = 0.6*raw_beta + 0.4*1.",
+    "Rank stocks by beta. The long leg is the lowest-beta quintile and the short leg is the highest-beta quintile.",
+    "Beta-neutral weights: stock i in the long leg gets raw weight 1/(beta_i*N_L), and stock j in the short leg gets raw weight -1/(beta_j*N_S)*(sum over long leg of beta_i/(beta_i*N_L) divided by sum over short leg of beta_j/(beta_j*N_S)), i.e. rescale the short leg so that the weighted average betas of the two legs offset: sum(w_i*beta_i) over longs = -sum(w_j*beta_j) over shorts. Then rescale all weights so that gross exposure (sum of absolute weights) is 1.0. This is the base portfolio.",
+    "Volatility timing: hold the base portfolio's current weights fixed and compute its hypothetical daily returns over the last 126 sessions. Realised vol = standard deviation of those returns over the last 63 sessions, annualised by sqrt(252). Downside vol = square root of the mean of squared negative daily returns over the same 63 sessions, annualised by sqrt(252) (zero returns count in the mean).",
+    "Risk measure = the average of realised vol and downside vol. Scale = 0.10 / risk measure, clipped to the range [0.25, 2.0]. Final weights = scale * base weights, so gross exposure is at most 2.",
+    "SPY always has weight 0. No cash interest is earned on uninvested cash. The portfolio is long-short and roughly dollar- and beta-neutral, so it is out of the equity market in the sense of net exposure."
+  ],
+  "paper": {
+    "title": "Timing the volatility risk of beta anomaly: Evidence from hedge fund strategies",
+    "authors": [
+      "Tianyi Ma",
+      "Kai‐Hong Tee",
+      "Baibing Li"
+    ],
+    "year": 2022,
+    "journal": "International Review of Financial Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.irfa.2022.102095",
+    "url": "https://doi.org/10.1016/j.irfa.2022.102095",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies hedge fund returns and their timing skill, not a tradable rule. We test the underlying idea (BAB timed by its own volatility) as a mechanical vol-managed BAB.",
+      "BAB is built from S&P 500 stocks, not all US stocks, with quintile sorts, 252-day betas against SPY and 0.6/0.4 shrinkage, all assumed.",
+      "Vol timing uses the average of realised and downside vol over 63 sessions, a 10% target and a scale range of 0.25 to 2; all are assumed.",
+      "Hedge fund-level sentiment timing and other results are not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "betting against beta",
+    "volatility timing",
+    "long-short",
+    "downside volatility",
+    "hedge funds"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "break-window-cs-ls-smith-2020",
+  "name": "Cross-sectional Common-Break Window Return Forecast, Long-Short",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short in deciles.",
+  "rebalance": "M",
+  "summary": "Detect a break shared across S&P 500 stocks, forecast each stock's return from its mean since the break, and go long the highest and short the lowest forecast decile.",
+  "rationale": "If return-generating processes change at dates common to many stocks, a forecast that averages only post-break data is less biased than one using a fixed long window. Pooling the cross-section lets the break be detected sooner than stock-by-stock tests would. Ranking stocks on these forecasts and trading both sides removes market exposure.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date, using the last 500 sessions of adjusted closes. Keep stocks with complete history in the window and compute daily simple returns.",
+    "At each month-end, scan candidate break dates t from session 60 to session N-60 of the window (N = number of return days, up to 499).",
+    "For each stock i and candidate t, compute the squared two-sample t-statistic comparing its mean daily return before t with its mean after t (pooled variance). Average this over stocks to get C(t).",
+    "Break date = the t that maximises C(t), provided max C(t) exceeds 1.5 (the average squared t-statistic under no break is about 1). Otherwise there is no break and the whole window is used.",
+    "Forecast for each stock = its mean daily return from the break date to the decision date (or over the whole window if no break).",
+    "Rank stocks by forecast. Go long the top decile with equal weights summing to +1.0 and short the bottom decile with equal weights summing to -1.0.",
+    "Hold until the next month-end. Trades execute at the next session's close under engine rules. Cash is uninvested."
+  ],
+  "paper": {
+    "title": "Break Risk",
+    "authors": [
+      "Simon C. Smith",
+      "Allan Timmermann"
+    ],
+    "year": 2020,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhaa084",
+    "url": "https://doi.org/10.1093/rfs/hhaa084",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-08",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's break-detection and predictor-based return models (with macro predictors) are replaced by a pooled mean-shift test and a post-break mean return forecast.",
+      "The 500-session window limits the break search to the last two years.",
+      "The S&P 500 universe differs from the paper's stock sample.",
+      "The threshold of 1.5, the trimming of 60 days and the decile cutoffs are our choices.",
+      "The paper's trading rule, if any, is unknown; the long-short decile portfolio is our own construction."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "structural breaks",
+    "return forecasting",
+    "cross-section",
+    "long-short"
+  ]
+}

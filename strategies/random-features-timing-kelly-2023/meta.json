@@ -1,0 +1,78 @@
+{
+  "id": "random-features-timing-kelly-2023",
+  "name": "Virtue of Complexity: Random-Feature Ridge Market Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "SHY"
+  ],
+  "instrument_description": "SPY is the traded market proxy. SHY (a short-term Treasury ETF) is held when the forecast is not positive. ^VIX is deliberately not used.",
+  "rebalance": "M",
+  "summary": "Each month, fit a heavily over-parameterised ridge regression on random nonlinear features of price-based predictors to forecast next month's SPY return, and size the SPY position by the forecast.",
+  "rationale": "The paper argues that predictive models with more parameters than observations, trained with strong shrinkage, capture return predictability that simple few-parameter regressions miss. Random Fourier features of a handful of predictors are a cheap way to build such a model. Sizing the market position by the forecast turns it into a timing strategy that can step out of, or short, the market when the forecast is weak.",
+  "rules": [
+    "Decide at each month-end session. Use the SPY daily closes available, about 700 sessions of history, to build month-end observations.",
+    "Predictors (6) at each month-end t: SPY 1-month return, 3-month return, 6-month return, 12-month return (month-end to month-end), the ratio of the month-end close to its 10-month average of month-end closes minus 1, and the realised daily volatility over the last 21 sessions. Standardise each predictor with the mean and standard deviation of the training sample only.",
+    "Target: the SPY return over the following month. Training sample: the most recent 24 month-end observations for which the next-month return is known (fewer if history is short, minimum 18; otherwise hold SHY).",
+    "Features: P = 1000 random Fourier features. Draw the weight matrix W (1000x6) from N(0, gamma^2) with gamma = 2 and phases from U(0, 2*pi), using a fixed numpy seed (42). Features are sin(W x + b) and cos(W x + b) scaled by 1/sqrt(P).",
+    "Fit ridge regression of the demeaned target on the features with penalty z = 1.0 (P much larger than T). Use the dual form (T x T kernel) for speed. Add back the training mean of the target. The forecast pred is the predicted next-month SPY return for the current month-end.",
+    "Position: w = clip(pred / (2 * var_m), 0, 1.5), where var_m is the variance of monthly SPY returns over the training sample. Hold w in SPY and put 1 - min(w, 1) in SHY. No shorting, so the position is out of SPY or reduced when the forecast is small, which is expected to be roughly 30-40% of the time.",
+    "Trades execute at the next session's close under the engine's standard convention."
+  ],
+  "paper": {
+    "title": "The Virtue of Complexity in Return Prediction",
+    "authors": [
+      "Bryan Kelly",
+      "Semyon Malamud",
+      "Kangying Zhou"
+    ],
+    "year": 2023,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13298",
+    "url": "https://doi.org/10.1111/jofi.13298",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses the Goyal-Welch macro and valuation predictors and a long training window (12 months). They are not available as free daily prices, so price-based predictors on SPY are used instead.",
+      "The training window is 24 months, because the engine only supplies about 700 sessions of history.",
+      "The number of features, gamma, ridge penalty and position scaling are our own choices.",
+      "The long-only clipped position with SHY as the alternative is a simplification of the paper's timing portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "machine learning",
+    "random features",
+    "ridge regression",
+    "market timing"
+  ]
+}
