@@ -27,8 +27,9 @@ General rules
   "backtests": {"reused": 380, "rerun": 4, "extended": 600,
                 "why": {"new": 4, "new sessions (extended)": 600}},   // run.py / track.py: backtests reused
                                    // from data/runs-cache, run again, or extended (only new sessions since and
-                                   // the older data unchanged: the stored run is carried on over them, exactly
-                                   // as a full run, engine/backtest.py: extend_backtest), and why (first changed
+                                   // the older daily returns unchanged: the stored run is carried on over them,
+                                   // engine/backtest.py: extend_backtest; a full rerun every
+                                   // config.EXTEND_FULL_DAYS to twice that), and why (first changed
                                    // part of the key: new, engine, data, code, meta); null when nothing was cached
   "config": {                       // copied from engine/config.py so the Methodology page never drifts
     "oos_start": "2018-01-01", "exec_lag": 1, "default_cost_bps": 5.0,

@@ -104,6 +104,34 @@ def test_membership_combines_history_changes_and_todays_list():
     assert "BRK.B" in notes[1] and "2018-03-02" in notes[1]
 
 
+def _changes(*rows):
+    return pd.DataFrame([{"date": T(d), "added": a, "removed": r} for d, a, r in rows], columns=["date", "added", "removed"])
+
+
+def test_a_recent_change_wins_over_a_lagging_list_and_no_day_rewrites_earlier_rows():
+    """2026-12-21: the dated changes had LNG for ARE, today's list (hand-edited) did not yet."""
+    history = [(T("2018-06-01"), frozenset({"AAA", "ARE", "CCC"}))]
+    changes = _changes(("2018-12-17", "LNG", "ARE"))
+    lagging = {"AAA", "ARE", "CCC"}
+    sessions = cal.sessions("2018-06-01", "2018-12-20")
+    members, notes = uni.build_membership(history, changes, lagging, sessions)
+    on = lambda d: set(members.columns[members.loc[d]])   # noqa: E731
+    assert on("2018-12-14") == {"AAA", "ARE", "CCC"} and on("2018-12-20") == {"AAA", "LNG", "CCC"}
+    assert not any("today's list" in n for n in notes)
+    # each day's frame equals the next day's on the earlier rows (extensions rely on it)
+    for k in range(len(sessions) - 8, len(sessions)):
+        short, _ = uni.build_membership(history, changes, lagging, sessions[:k])
+        assert short.equals(members.loc[short.index, short.columns]), sessions[k - 1]
+    # the list already shows a change dated after the last session: not applied early
+    updated = {"AAA", "LNG", "CCC"}
+    early, _ = uni.build_membership(history, changes, updated, cal.sessions("2018-06-01", "2018-12-14"))
+    assert set(early.columns[early.iloc[-1]]) == {"AAA", "ARE", "CCC"}
+    # an old change the list still contradicts: the list wins from a fixed date after it
+    old, notes = uni.build_membership(history, _changes(("2018-09-04", "LNG", "ARE")), lagging, sessions)
+    assert set(old.columns[old.loc["2018-09-04"]]) == {"AAA", "LNG", "CCC"}
+    assert set(old.columns[old.loc["2018-09-05"]]) == {"AAA", "ARE", "CCC"} and "2018-09-05" in notes[-1]
+
+
 def fake_alpaca(log, stop=None):
     """A Fetch for Alpaca daily bars: price 10 + day number, every NYSE session from 2016; logs requests."""
     def fetch(path, params):

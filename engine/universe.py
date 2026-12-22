@@ -14,7 +14,12 @@ Membership (free, refreshed daily)
    "Historical components of the S&P 500" ("Effective Date", added and removed ticker).
 3. Today's list from Wikipedia's "List of S&P 500 companies". Whatever 1 and 2 do not
    explain (a ticker change, a change missing from the table) is applied on the first
-   session after the history's last row, so the membership always ends at today's list.
+   session after the history's last row. The list is edited by hand and lags the dated
+   changes by days, so a change at most config.UNIVERSE_LIST_LAG_DAYS old wins over it,
+   and a change dated after the last session is not applied early. A dated change the
+   list still contradicts after that is overruled by the list from the session after the
+   last dated change: every date is fixed, so a new day never rewrites earlier rows (that
+   would rerun every S&P 500 backtest from 2018, see report.MarketHasher.prefix).
 
 ``members`` is a boolean frame (sessions x tickers): True when the ticker was in the
 index on that session (changes take effect at the open of their effective date, and
@@ -220,6 +225,24 @@ def build_membership(history: list[tuple[pd.Timestamp, frozenset[str]]], changes
     base_date = history[-1][0]
     snaps = [(d, set(s)) for d, s in history]
     later = changes[changes["date"] > base_date].sort_values("date", kind="stable")
+    current = set(current)
+    if len(sessions):
+        # the hand-edited list of today's members lags the dated changes: a recent change wins
+        # where the two disagree, and a change dated after the last session is not applied
+        # early even if the list already shows it (no look-ahead)
+        last = sessions[-1]
+        recent = later[(later["date"] <= last)
+                       & (later["date"] > last - pd.Timedelta(days=config.UNIVERSE_LIST_LAG_DAYS))]
+        for _, ch in recent.iterrows():
+            current.discard(ch["removed"])
+            if ch["added"]:
+                current.add(ch["added"])
+        for _, ch in later[later["date"] > last].iloc[::-1].iterrows():
+            if ch["added"]:
+                current.discard(ch["added"])
+            if ch["removed"]:
+                current.add(ch["removed"])
+        later = later[later["date"] <= last]
     final = set(snaps[-1][1])
     for _, ch in later.iterrows():
         final.discard(ch["removed"])
@@ -243,8 +266,13 @@ def build_membership(history: list[tuple[pd.Timestamp, frozenset[str]]], changes
                 state.add(ch["added"])
         snaps.append((pd.Timestamp(date), set(state)))
     if state != current and len(sessions):
-        notes.append(f"set to today's list on {sessions[-1]:%Y-%m-%d}")
-        snaps.append((sessions[-1], set(current)))
+        # an older dated change the list still contradicts: the list wins from the session after
+        # the last change, a fixed date (never "today", which would rewrite yesterday's rows)
+        after = (snaps[-1][0] if len(snaps) > len(history) else recon - pd.Timedelta(days=1)) + pd.Timedelta(days=1)
+        fix = sessions[sessions >= after]
+        if len(fix):
+            notes.append(f"set to today's list on {fix[0]:%Y-%m-%d}")
+            snaps.append((fix[0], set(current)))
     notes.insert(0, f"history to {base_date:%Y-%m-%d}, {len(later)} dated change(s) since, "
                     f"{len(current)} members today")
     dates = pd.DatetimeIndex([d for d, _ in snaps])

@@ -41,6 +41,12 @@ def market(end, revise=False):
     return m
 
 
+@pytest.fixture(autouse=True)
+def no_periodic_rerun(monkeypatch):
+    """The tests jump a month ahead; the periodic full rerun (tested on its own) is kept out of the way."""
+    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 1000)
+
+
 @pytest.fixture
 def library(tmp_path):
     sdir = tmp_path / "strategies"
@@ -121,6 +127,68 @@ def test_run_library_extends_on_new_sessions_and_reruns_when_old_data_changed(tm
         assert_same(a.result, b.result)
 
 
+def dividend(m, upto="2018-11-30", factor=0.98):
+    """``m`` after a dividend in the new sessions: every adjusted close of A and of index stock
+    S03 up to ``upto`` rescaled by one factor (older returns unchanged)."""
+    from dataclasses import replace
+    px = m.prices.copy()
+    px.loc[:upto, "A"] *= factor
+    u = m.universes["SP500"]
+    upx = u.prices.copy()
+    upx.loc[:upto, "S03"] *= factor
+    return make_market(px, 0.0, None, universes={"SP500": replace(u, prices=upx)})
+
+
+def assert_close(a: bt.BacktestResult, b: bt.BacktestResult):
+    for name in ("returns", "gross", "costs", "trades"):
+        pd.testing.assert_series_equal(getattr(a, name), getattr(b, name), rtol=1e-9, atol=1e-12)
+    pd.testing.assert_frame_equal(a.holdings, b.holdings, rtol=1e-9, atol=1e-12)
+    assert a.decisions == b.decisions
+
+
+def test_a_dividend_rescaling_old_prices_still_extends(tmp_path, library, monkeypatch):
+    """A dividend rescales every older adjusted close (an S&P 500 stock has one most days):
+    the returns are unchanged, so the stored backtests are carried on, not rerun from 2018."""
+    cache = tmp_path / "runs-cache"
+    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
+    full_calls = []
+    real = report.run_one
+    monkeypatch.setattr(report, "run_one", lambda e, m: full_calls.append(e.id) or real(e, m))
+    longer = dividend(market("2018-12-31"))
+    runs = report.run_library(library, longer, cache_dir=cache, workers=1)
+    assert full_calls == [] and report.LAST_REUSE["extended"] == len(library)
+    for a, b in zip(runs, report.run_library(library, longer, workers=1)):
+        assert_close(a.result, b.result)
+
+
+def test_a_stock_joining_the_index_later_does_not_stop_the_extension(library):
+    """Up to the stored run's last session only stocks that were members by then count."""
+    from dataclasses import replace
+    m = market("2018-12-31")
+    u = m.universes["SP500"]
+    entry = next(e for e in library if e.id == "index-d-2013")
+    h1 = report.MarketHasher(m).prefix(entry, "2018-02-28")
+    mem = u.members.copy()
+    mem.loc["2018-12-03":, "S21"] = True                    # a stock joins after the stored run
+    joined = make_market(m.prices, 0.0, None, universes={"SP500": replace(u, members=mem)})
+    assert report.MarketHasher(joined).prefix(entry, "2018-02-28") == h1
+    mem.loc["2018-02-01":, "S21"] = True                    # ... but a join before it counts
+    earlier = make_market(m.prices, 0.0, None, universes={"SP500": replace(u, members=mem)})
+    assert report.MarketHasher(earlier).prefix(entry, "2018-02-28") != h1
+
+
+def test_extended_runs_get_a_periodic_full_rerun(tmp_path, library, monkeypatch):
+    cache = tmp_path / "runs-cache"
+    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
+    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 1)      # due after a day
+    report.run_library(library, market("2018-12-31"), cache_dir=cache, workers=1)
+    assert report.LAST_REUSE["extended"] == 0 and report.LAST_REUSE["rerun"] == len(library)
+    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 28)
+    report.run_library(library, market("2019-01-04"), cache_dir=cache, workers=1)
+    assert report.LAST_REUSE["extended"] == len(library)
+    assert report._full_rerun_due("x", pd.Timestamp("2018-01-01"), market("2018-03-31"))      # 89 days >= 28..55
+
+
 def test_extension_in_worker_processes_matches(tmp_path, library):
     cache = tmp_path / "runs-cache"
     report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=2)
@@ -134,8 +202,9 @@ def test_a_data_loader_change_does_not_rerun_daily_strategies(monkeypatch):
     """forex.py, futures.py, ... reach a backtest only through the data (hashed per strategy)."""
     base = report._engine_fingerprint(False), report._engine_fingerprint(True)
     orig = Path.read_bytes
-    monkeypatch.setattr(Path, "read_bytes", lambda p: orig(p) + (b"#changed" if p.name == "forex.py" else b""))
-    assert (report._engine_fingerprint(False), report._engine_fingerprint(True)) == base
+    for name in ("forex.py", "universe.py"):
+        monkeypatch.setattr(Path, "read_bytes", lambda p, n=name: orig(p) + (b"#changed" if p.name == n else b""))
+        assert (report._engine_fingerprint(False), report._engine_fingerprint(True)) == base
     monkeypatch.setattr(Path, "read_bytes", lambda p: orig(p) + (b"#changed" if p.name == "intraday.py" else b""))
     assert report._engine_fingerprint(False) == base[0] and report._engine_fingerprint(True) != base[1]
     monkeypatch.setattr(Path, "read_bytes", lambda p: orig(p) + (b"#changed" if p.name == "backtest.py" else b""))

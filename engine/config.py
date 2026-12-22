@@ -13,6 +13,10 @@ RUNS_CACHE_DIR = ROOT / "data" / "runs-cache"
 # Processes that backtest the library side by side (report.run_library; GitHub's runners
 # have 4 cores). Environment variable BACKPAPERS_WORKERS overrides it (1 = one at a time).
 RUN_WORKERS = int(os.environ.get("BACKPAPERS_WORKERS") or min(4, os.cpu_count() or 1))
+# A stored backtest carried on over new sessions (bt.extend_backtest) is still run again in
+# full every this many days to twice that (spread by strategy): extensions ignore dividends
+# rescaling older adjusted prices, so this keeps any rule on price levels in step.
+EXTEND_FULL_DAYS = 28
 SCHEMA_DIR = ROOT / "schemas"
 
 # Performance is only ever measured from this date onward. Warm-up data before
@@ -215,6 +219,10 @@ UNIVERSE_REFRESH_HOURS = 20
 # A removed stock's prices are still refreshed for this many sessions after it left the
 # index, so a strategy holding it can sell it at real prices.
 UNIVERSE_EXIT_SESSIONS = 30
+# Wikipedia's list of today's members is edited by hand and lags the dated changes by a
+# few days (2026-12-21's changes were still missing from it the next day): a dated change
+# at most this many days old wins over the list where the two disagree.
+UNIVERSE_LIST_LAG_DAYS = 14
 # data_coverage fails if fewer index members than this have a price on some session.
 UNIVERSE_MIN_COVERAGE = 0.97
 

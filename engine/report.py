@@ -172,6 +172,7 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
     cache_dir.mkdir(parents=True, exist_ok=True)
     keys, parts, out = {}, {}, {}
     previous: dict[str, bt.BacktestResult] = {}
+    full_of: dict[str, pd.Timestamp] = {}       # extended runs: the date of their last full run
     by_id = {e.id: e for e in ordered}
     reasons: dict[str, int] = {}
     for e in ordered:
@@ -195,10 +196,13 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
             # Only new sessions since (engine, code and meta the same, the old data unchanged):
             # carry the stored backtest on instead of running it again (bt.extend_backtest).
             res = stored["run"].get("result")
+            full = pd.Timestamp(stored.get("full") or (res.state["date"] if getattr(res, "state", None) else 0))
             if (reason == "data" and old.get("code") == parts[e.id]["code"] and old.get("meta") == parts[e.id]["meta"]
                     and res is not None and getattr(res, "state", None) and stored.get("prefix")
+                    and not _full_rerun_due(e.id, full, market)
                     and seen_data.prefix(e, res.state["date"]) == stored["prefix"]):
                 previous[e.id] = res
+                full_of[e.id] = full
                 reason = "new sessions (extended)"
         except FileNotFoundError:
             pass
@@ -217,9 +221,10 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
         state = getattr(run.result, "state", None)
         try:
             prefix = seen_data.prefix(by_id[run.id], state["date"]) if state else None
+            full = full_of.get(run.id, state["date"] if state else None)
             with open(path, "wb") as fh:
-                pickle.dump({"key": keys[run.id], "parts": parts[run.id], "prefix": prefix, "run": keep}, fh,
-                            protocol=pickle.HIGHEST_PROTOCOL)
+                pickle.dump({"key": keys[run.id], "parts": parts[run.id], "prefix": prefix, "full": full,
+                             "run": keep}, fh, protocol=pickle.HIGHEST_PROTOCOL)
         except Exception:
             path.unlink(missing_ok=True)
 
@@ -229,6 +234,18 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
         if p.stem not in keys:
             p.unlink(missing_ok=True)
     return [out[e.id] for e in ordered]
+
+
+def _full_rerun_due(sid: str, full: pd.Timestamp, market: MarketData | None) -> bool:
+    """True when strategy ``sid``, last run in full through ``full``, is due a full rerun: every
+    config.EXTEND_FULL_DAYS to twice that (spread by id, so the library's reruns do not fall on
+    one day). Extensions skip dividend rescaling (MarketHasher._prices); this keeps a rule on
+    price levels in step with a full run."""
+    if market is None:
+        return True
+    days = config.EXTEND_FULL_DAYS
+    limit = days + int(hashlib.sha256(sid.encode()).hexdigest()[:8], 16) % max(days, 1)
+    return (pd.Timestamp(market.end) - full).days >= limit
 
 
 # Worker processes of _run_many: the market and entries, set once per process.
@@ -332,7 +349,10 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 # after the backtest). A fix in one of them no longer reruns the whole library: the forex fix of
 # 2026-12-21 reran all 945 backtests twice (about 4 hours each). The minute-data loaders and
 # engine/intraday.py still count for intraday strategies, whose minute data is hashed only in part.
-_DATA_ONLY_MODULES = {"forex.py", "futures.py", "dukascopy.py", "coinbase.py", "alpaca.py", "ledger.py", "metrics.py"}
+# universe.py loads index membership and prices (hashed); backtest.py uses only its name helpers
+# (is_universe, split_universe): a change to those must change backtest.py or config.py too.
+_DATA_ONLY_MODULES = {"forex.py", "futures.py", "dukascopy.py", "coinbase.py", "alpaca.py", "universe.py",
+                      "ledger.py", "metrics.py"}
 _INTRADAY_MODULES = {"intraday.py", "alpaca.py", "coinbase.py", "dukascopy.py"}
 
 
@@ -429,10 +449,29 @@ class MarketHasher:
             return h.hexdigest()
         return self._once("minutes", m, None, make)
 
+    def _prices(self, prices):
+        """``prices`` as hashed: in prefix(), where each price is missing and the daily returns
+        (rounded to 10 decimals) up to ``upto``, not the price levels. A dividend or split
+        rescales every adjusted close before it by one factor, which leaves the returns as they
+        were; with the levels, one dividend among the S&P 500's stocks (most days have one)
+        reran every S&P 500 backtest from 2018. A backtest reads prices through returns and
+        ratios; a rule on price levels may differ in the last digits until the strategy's
+        periodic full rerun (run_library, config.EXTEND_FULL_DAYS)."""
+        if self.upto is None or prices is None:
+            return prices
+        cut = self._cut(prices)
+        ret = cut.pct_change(fill_method=None).round(10)
+        return (cut.notna(), ret)
+
     def _ticker(self, m: MarketData, t: str, minutes: bool) -> str:
         def make() -> str:
             h = hashlib.sha256(t.encode())
-            for frame in (m.prices, m.carry, m.rolls):
+            if m.prices is not None and t in m.prices.columns:
+                for x in self._prices(m.prices[t]) if self.upto is not None else (m.prices[t],):
+                    _add(h, x)
+            else:
+                _add(h, None)
+            for frame in (m.carry, m.rolls):
                 _add(h, self._cut(frame[t]) if frame is not None and t in frame.columns else None)
             data = m.intraday
             if minutes and data is not None and t in data.raw:
@@ -447,7 +486,17 @@ class MarketHasher:
     def _whole(self, m: MarketData) -> str:
         def make() -> str:
             h = hashlib.sha256()
-            for x in (m.prices, m.members, m.universe_key, m.carry, m.rolls):
+            if self.upto is None:
+                parts = (m.prices, m.members)
+            else:
+                # up to ``upto`` a strategy reads only stocks that were members by then (plus its
+                # plain tickers): a stock joining later must not fail the prefix through its
+                # earlier prices
+                members = self._cut(m.members)
+                ever = members.columns[members.any(axis=0).to_numpy()]
+                cols = [c for c in m.prices.columns if c in set(ever) or c not in m.members.columns]
+                parts = (*self._prices(m.prices[cols]), members[ever])
+            for x in (*parts, m.universe_key, m.carry, m.rolls):
                 _add(h, self._cut(x))
             u = m.universes.get(m.universe_key[0]) if m.universe_key else None
             # notes are text only (one can name the latest session, "set to today's list on ..."):
