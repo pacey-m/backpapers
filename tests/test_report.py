@@ -81,9 +81,11 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     report.write_results(again, mkt, out_dir=out2, ledger_dir=tmp_path / "ledger")
     for name in ("returns.json", "correlation.json"):
         assert (out1 / name).read_text() == (out2 / name).read_text()
-    # One more day of data: everything runs again.
+    # One more day of data: the backtests are carried on (tests/test_extend.py); only the broken
+    # strategy (fails validation) and the stub (no backtest) go through run_one again.
     report.run_library(library, market_until("2019-04-01"), cache_dir=cache, workers=1)
-    assert len(calls) == len(library)
+    assert sorted(calls) == ["broken-c-2012", "stub-d-2013"]
+    assert report.LAST_REUSE["extended"] == 3
 
 
 def test_finished_runs_are_cached_one_by_one_so_a_run_cut_short_keeps_its_progress(tmp_path, library, monkeypatch):
@@ -134,7 +136,7 @@ def test_a_new_ticker_or_one_changed_series_reruns_only_the_strategies_that_read
     other_factors.iloc[0, 0] += 0.001                                 # shared data: everyone again
     report.run_library(library, make_market(revised, 0.00005, other_factors), cache_dir=cache, workers=1)
     assert len(calls) == len(library)
-    assert report.LAST_REUSE == {"reused": 0, "rerun": len(library), "why": {"data": len(library)}}
+    assert report.LAST_REUSE == {"reused": 0, "rerun": len(library), "extended": 0, "why": {"data": len(library)}}
 
 
 def test_another_markets_new_day_does_not_rerun_this_markets_strategies(tmp_path, library, monkeypatch):
@@ -152,7 +154,7 @@ def test_another_markets_new_day_does_not_rerun_this_markets_strategies(tmp_path
     monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
     report.run_library(library, with_crypto("2019-03-30"), cache_dir=cache, workers=1)
     assert calls == []
-    assert report.LAST_REUSE == {"reused": len(library), "rerun": 0, "why": {}}
+    assert report.LAST_REUSE == {"reused": len(library), "rerun": 0, "extended": 0, "why": {}}
 
 
 def test_run_library_in_parallel_gives_the_same_runs(library, caplog):

@@ -198,9 +198,11 @@ DUKASCOPY_SECONDS_BETWEEN_REQUESTS = 0.05
 UNIVERSES = {
     "SP500": {
         "name": "S&P 500",
-        # Daily membership 1996 to its last update (hand-checked, MIT licence) ...
+        # Membership 1996 to its last update, one row per change, tickers as traded that day
+        # (hand-checked, MIT licence). Renamed 2026-12 (the old "... & Changes (Updated).csv"
+        # link gives 404; the cached copy stopped at 2026-08-18) ...
         "history_url": ("https://raw.githubusercontent.com/fja05680/sp500/master/"
-                        "S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv"),
+                        "S%26P%20500%20Historical%20Components.csv"),
         # ... then the dated changes since, and today's list, from Wikipedia.
         "changes_url": "https://en.wikipedia.org/w/index.php?title=Historical_components_of_the_S%26P_500&action=raw",
         "current_url": "https://en.wikipedia.org/w/index.php?title=List_of_S%26P_500_companies&action=raw",

@@ -115,6 +115,10 @@ class BacktestResult:
         calendar:  "nyse", "crypto" or "forex" (the sessions the series are indexed by)
         periods_per_year: sessions a year on that calendar (annualisation)
         start_note: why the backtest starts after OOS_START (a late start), else None
+        state:     where the simulation ended (daily strategies): {"date": last session,
+                   "h": {ticker: post-trade weight}, "entry": {ticker: session the position
+                   opened}}. :func:`extend_backtest` carries the run on from there when new
+                   sessions arrive. None for intraday strategies.
     """
 
     returns: pd.Series
@@ -128,6 +132,7 @@ class BacktestResult:
     calendar: str = "nyse"
     periods_per_year: int = config.TRADING_DAYS
     start_note: str | None = None
+    state: dict | None = None
 
     def __post_init__(self) -> None:
         first = pd.Timestamp(config.OOS_START)
@@ -322,6 +327,7 @@ class SimPath:
     trade: np.ndarray      # (n,) traded notional
     holdings: np.ndarray   # (n, len(columns)) post-trade end-of-day weights
     columns: list[str]
+    entry: np.ndarray | None = None   # (len(columns),) row each position held on the last row opened (-1: none)
 
 
 def entry_rows(history: pd.DataFrame, columns: list[str], index: pd.DatetimeIndex) -> list[int]:
@@ -459,7 +465,16 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             for k, x in zip(pos, check_weights(w, tickers, index[i], h[pos])):
                 target[k] = x
             pending[i + config.EXEC_LAG] = target
+    out.entry = entry
     return out
+
+
+def _end_state(path: SimPath, index: pd.DatetimeIndex) -> dict:
+    """The simulation's state on its last row (BacktestResult.state)."""
+    h, cols = path.holdings[-1], path.columns
+    return {"date": index[-1],
+            "h": {cols[k]: float(h[k]) for k in np.nonzero(h)[0]},
+            "entry": {cols[k]: index[int(path.entry[k])] for k in np.nonzero(h)[0] if path.entry[k] >= 0}}
 
 
 def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | None = None,
@@ -512,4 +527,79 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
         start_note=note,
+        state=_end_state(path, index),
+    )
+
+
+def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestResult,
+                    cost_bps: float) -> BacktestResult | None:
+    """``old`` carried on over the sessions ``market`` has after it: the same result a full
+    :func:`run_backtest` gives, for a fraction of the work (report.run_library).
+
+    The caller must have checked that the data up to ``old``'s last session is exactly what
+    ``old`` was computed on (report.MarketHasher.prefix); then every row up to it comes out
+    the same, and the simulation resumes from the saved state (holdings, entry sessions),
+    deciding again at the last old session, whose order executes on the first new one.
+    Returns None when it cannot (intraday, no saved state, an EXEC_LAG other than 1, a
+    different cost or calendar): the caller runs the full backtest instead.
+    Raises StrategyError as run_backtest would.
+    """
+    state = old.state
+    if strategy.rebalance == "I" or state is None or config.EXEC_LAG != 1 or float(cost_bps) != float(old.cost_bps):
+        return None
+    try:
+        market = market.for_universe(strategy.universe)
+    except MarketError:
+        return None
+    if market.calendar != old.calendar:
+        return None
+    index = market.prices.index
+    last = pd.Timestamp(state["date"])
+    if last not in index or not len(old.returns) or old.returns.index[-1] != last:
+        return None
+    s, n = int(index.get_loc(last)), len(index)
+    if s == n - 1:
+        return old
+    universe = list(strategy.universe)
+    _, plain = uni.split_universe(universe)
+    if any(t not in market.prices.columns for t in plain):
+        return None
+    columns = list(market.prices.columns) if market.members is not None else plain
+    if any(t not in columns for t in state["h"]):
+        return None
+    h0 = np.array([state["h"].get(t, 0.0) for t in columns], dtype=float)
+    entries = state.get("entry") or {}
+    if any(pd.Timestamp(d) not in index for d in entries.values()):
+        return None
+    entry0 = [int(index.get_loc(pd.Timestamp(entries[t]))) if t in entries else -1 for t in columns]
+    flags = rebalance_flags(market, strategy.rebalance)
+    decide = [i for i in range(s, n) if flags[i]]
+    path = simulate(market, columns, s, h0, cost_bps, decide, strategy, entry0)
+
+    sl = slice(s + 1, n)
+    dates = index[sl]
+    gross = pd.Series(path.gross[sl], index=dates, name="gross")
+    costs = pd.Series(path.cost[sl], index=dates, name="cost")
+    holdings = pd.DataFrame(path.holdings[sl], index=dates, columns=columns)
+    if market.members is not None:
+        holdings = holdings.loc[:, (holdings != 0).any(axis=0)]
+        both = set(old.holdings.columns) | set(holdings.columns)
+        order = [t for t in columns if t in both]
+        holdings = pd.concat([old.holdings, holdings]).reindex(columns=order).fillna(0.0)
+    else:
+        holdings = pd.concat([old.holdings, holdings[list(old.holdings.columns)]])
+    f = int(index.get_loc(old.returns.index[0]))
+    return BacktestResult(
+        returns=pd.concat([old.returns, (gross - costs).rename("ret")]),
+        gross=pd.concat([old.gross, gross]),
+        costs=pd.concat([old.costs, costs]),
+        trades=pd.concat([old.trades, pd.Series(path.trade[sl], index=dates, name="trade")]),
+        holdings=holdings,
+        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:], index=index[f:], name="rf"),
+        decisions=list(old.decisions) + [index[i] for i in decide if i > s],
+        cost_bps=float(cost_bps),
+        calendar=market.calendar,
+        periods_per_year=market.periods_per_year,
+        start_note=old.start_note,
+        state=_end_state(path, index),
     )

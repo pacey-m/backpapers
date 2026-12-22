@@ -166,15 +166,18 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
 
     from engine.loader import load_strategy_class
 
-    engine = _engine_fingerprint()
+    engines = {False: _engine_fingerprint(False), True: _engine_fingerprint(True)}
     seen_data = MarketHasher(market)
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     keys, parts, out = {}, {}, {}
+    previous: dict[str, bt.BacktestResult] = {}
+    by_id = {e.id: e for e in ordered}
     reasons: dict[str, int] = {}
     for e in ordered:
         # What the key is made of, kept with the run so the next run can say why it reran.
-        parts[e.id] = {"engine": engine, "data": seen_data.strategy(e), "code": str(e.code_hash),
+        intraday = bool(e.meta) and e.meta.get("rebalance") == "I"
+        parts[e.id] = {"engine": engines[intraday], "data": seen_data.strategy(e), "code": str(e.code_hash),
                        "meta": json.dumps(e.meta, sort_keys=True, default=str) + str(e.meta_error)}
         keys[e.id] = hashlib.sha256("|".join([e.id] + list(parts[e.id].values())).encode()).hexdigest()
         reason = "new"
@@ -189,27 +192,38 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
                 continue
             old = stored.get("parts") or {}
             reason = next((k for k in parts[e.id] if old.get(k) != parts[e.id][k]), "other") if old else "older format"
+            # Only new sessions since (engine, code and meta the same, the old data unchanged):
+            # carry the stored backtest on instead of running it again (bt.extend_backtest).
+            res = stored["run"].get("result")
+            if (reason == "data" and old.get("code") == parts[e.id]["code"] and old.get("meta") == parts[e.id]["meta"]
+                    and res is not None and getattr(res, "state", None) and stored.get("prefix")
+                    and seen_data.prefix(e, res.state["date"]) == stored["prefix"]):
+                previous[e.id] = res
+                reason = "new sessions (extended)"
         except FileNotFoundError:
             pass
         except Exception:      # stale or unreadable: run it again
             reason = "unreadable"
         reasons[reason] = reasons.get(reason, 0) + 1
     todo = [e for e in ordered if e.id not in out]
-    LAST_REUSE.update({"reused": len(out), "rerun": len(todo), "why": dict(sorted(reasons.items()))})
+    LAST_REUSE.update({"reused": len(out), "rerun": len(todo) - len(previous), "extended": len(previous),
+                       "why": dict(sorted(reasons.items()))})
 
     def store(run: StrategyRun) -> None:
         """Keep a finished run as soon as it is done, so a run cut short still saves its progress."""
         path = cache_dir / f"{run.id}.pkl"
         keep = {"status": run.status, "error": run.error, "validation": run.validation,
                 "result": run.result, "cost_bps": run.cost_bps}
+        state = getattr(run.result, "state", None)
         try:
+            prefix = seen_data.prefix(by_id[run.id], state["date"]) if state else None
             with open(path, "wb") as fh:
-                pickle.dump({"key": keys[run.id], "parts": parts[run.id], "run": keep}, fh,
+                pickle.dump({"key": keys[run.id], "parts": parts[run.id], "prefix": prefix, "run": keep}, fh,
                             protocol=pickle.HIGHEST_PROTOCOL)
         except Exception:
             path.unlink(missing_ok=True)
 
-    for run in _run_many(todo, market, workers, on_done=store):
+    for run in _run_many(todo, market, workers, on_done=store, previous=previous):
         out[run.id] = run
     for p in cache_dir.glob("*.pkl"):          # strategies that no longer exist
         if p.stem not in keys:
@@ -221,18 +235,52 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
 _WORKER: dict = {}
 
 
-def _worker_init(market: MarketData | None, entries: list[StrategyEntry]) -> None:
-    _WORKER["market"], _WORKER["entries"] = market, entries
+def extend_one(entry: StrategyEntry, market: MarketData | None, previous: bt.BacktestResult) -> StrategyRun:
+    """Like run_one, but the backtest carries ``previous`` on over the new sessions
+    (bt.extend_backtest) instead of starting again from 2018. Validation runs in full, as in
+    run_one. Falls back to run_one whenever the extension is not possible."""
+    meta = entry.meta or {}
+    cost = meta.get("cost_bps")
+    cost_bps = float(config.CALENDARS[calendar_of_meta(meta)]["cost_bps"] if cost is None else cost)
+    if entry.meta is None or entry.status == "not_replicable" or market is None:
+        return run_one(entry, market)
+    try:
+        report, cls = validate(entry, market)
+    except Exception:
+        return run_one(entry, market)
+    if not report["passed"]:
+        return run_one(entry, market)        # reports the failure exactly as a full run does
+    try:
+        result = bt.extend_backtest(cls(), market, previous, cost_bps)
+    except bt.StrategyError as exc:
+        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None, cost_bps)
+    except Exception:
+        return run_one(entry, market)
+    if result is None:
+        return run_one(entry, market)
+    status = entry.status if entry.status in ("retired", "failed") else "active"
+    return StrategyRun(entry, status, None, report, result, cost_bps, cls)
+
+
+def _run(entry: StrategyEntry, market: MarketData | None, previous: bt.BacktestResult | None) -> StrategyRun:
+    return run_one(entry, market) if previous is None else extend_one(entry, market, previous)
+
+
+def _worker_init(market: MarketData | None, entries: list[StrategyEntry], previous: dict | None = None) -> None:
+    _WORKER["market"], _WORKER["entries"], _WORKER["previous"] = market, entries, previous or {}
 
 
 def _worker_run(i: int) -> tuple:
-    run = run_one(_WORKER["entries"][i], _WORKER["market"])
+    e = _WORKER["entries"][i]
+    run = _run(e, _WORKER["market"], _WORKER["previous"].get(e.id))
     return run.status, run.error, run.validation, run.result, run.cost_bps
 
 
 def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: int,
-              on_done: Callable[[StrategyRun], None] | None = None) -> list[StrategyRun]:
-    """run_one for each entry, in ``workers`` processes when that is more than 1.
+              on_done: Callable[[StrategyRun], None] | None = None,
+              previous: dict[str, bt.BacktestResult] | None = None) -> list[StrategyRun]:
+    """run_one for each entry (extend_one where ``previous`` holds its last backtest), in
+    ``workers`` processes when that is more than 1.
 
     ``on_done`` is called with each run as soon as it is finished (run_library's cache).
 
@@ -249,8 +297,9 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
             on_done(run)
         return run
 
+    previous = previous or {}
     if workers <= 1 or len(entries) <= 1:
-        return [finished(run_one(e, market)) for e in entries]
+        return [finished(_run(e, market, previous.get(e.id))) for e in entries]
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
 
@@ -258,10 +307,10 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 
     done: list[StrategyRun | None] = [None] * len(entries)
     if sys.platform.startswith("linux"):
-        _worker_init(market, entries)          # inherited by the forked workers, not copied
+        _worker_init(market, entries, previous)          # inherited by the forked workers, not copied
         pool_args = {"mp_context": mp.get_context("fork")}
     else:
-        pool_args = {"initializer": _worker_init, "initargs": (market, entries)}
+        pool_args = {"initializer": _worker_init, "initargs": (market, entries, previous)}
     try:
         with ProcessPoolExecutor(max_workers=min(workers, len(entries)), **pool_args) as pool:
             for i, fields in enumerate(pool.map(_worker_run, range(len(entries)))):
@@ -275,19 +324,30 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
                                             type(exc).__name__, exc, left)
     finally:
         _WORKER.clear()
-    return [r if r is not None else finished(run_one(e, market)) for r, e in zip(done, entries)]
+    return [r if r is not None else finished(_run(e, market, previous.get(e.id))) for r, e in zip(done, entries)]
 
 
-def _engine_fingerprint() -> str:
-    """Hash of the engine's code, the meta.json schema and the versions of Python and the numeric packages.
+# Engine modules whose changes reach a backtest only through the market data they load, which
+# each strategy's data fingerprint already covers (MarketHasher), or not at all (ledger, metrics:
+# after the backtest). A fix in one of them no longer reruns the whole library: the forex fix of
+# 2026-12-21 reran all 945 backtests twice (about 4 hours each). The minute-data loaders and
+# engine/intraday.py still count for intraday strategies, whose minute data is hashed only in part.
+_DATA_ONLY_MODULES = {"forex.py", "futures.py", "dukascopy.py", "coinbase.py", "alpaca.py", "ledger.py", "metrics.py"}
+_INTRADAY_MODULES = {"intraday.py", "alpaca.py", "coinbase.py", "dukascopy.py"}
+
+
+def _engine_fingerprint(intraday: bool = False) -> str:
+    """Hash of the engine code a backtest runs, the meta.json schema and the versions of Python
+    and the numeric packages (``intraday``: for an intraday strategy, see _INTRADAY_MODULES).
 
     Python counts by major.minor only: GitHub's machines carry different patch releases
     (3.14.10 / 3.14.11), which do not change results but made daily #52 rerun everything.
     """
     py = f"{sys.version_info.major}.{sys.version_info.minor}"
     h = hashlib.sha256(f"{py}|{pd.__version__}|{np.__version__}".encode())
-    files = sorted(Path(__file__).resolve().parent.glob("*.py")) + sorted(Path(config.SCHEMA_DIR).glob("*.json"))
-    for p in files:
+    skip = (_DATA_ONLY_MODULES - _INTRADAY_MODULES) if intraday else (_DATA_ONLY_MODULES | {"intraday.py"})
+    files = [p for p in sorted(Path(__file__).resolve().parent.glob("*.py")) if p.name not in skip]
+    for p in files + sorted(Path(config.SCHEMA_DIR).glob("*.json")):
         h.update(p.name.encode())
         h.update(p.read_bytes())
     return h.hexdigest()
@@ -328,20 +388,32 @@ class MarketHasher:
     def __init__(self, market: MarketData | None) -> None:
         self.market = market
         self._memo: dict[tuple, tuple[object, str]] = {}   # keeps the object, so its id is never reused
+        self.upto: pd.Timestamp | None = None               # set only inside prefix()
 
     def _once(self, kind: str, obj, extra, make) -> str:
-        key = (kind, id(obj), extra)
+        key = (kind, id(obj), extra, self.upto)
         if key not in self._memo:
             self._memo[key] = (obj, make())
         return self._memo[key][1]
 
+    def _cut(self, obj):
+        """``obj`` up to and including ``self.upto`` when it is a dated series or frame (prefix())."""
+        if self.upto is None or obj is None:
+            return obj
+        if isinstance(obj, (pd.Series, pd.DataFrame)) and isinstance(obj.index, pd.DatetimeIndex):
+            return obj.loc[:self.upto]
+        if isinstance(obj, pd.DatetimeIndex):
+            return obj[obj <= self.upto]
+        return obj
+
     def _base(self, m: MarketData) -> str:
-        """What every strategy on market ``m`` reads."""
+        """What every strategy on market ``m`` reads (in prefix(): without the data's end)."""
         def make() -> str:
             h = hashlib.sha256()
-            for x in (m.calendar, m.end, m.clock_end, m.prices.index, m.cal, m.rf, m.factors,
+            ends = (m.end, m.clock_end) if self.upto is None else ()
+            for x in (m.calendar, *ends, m.prices.index, m.cal, m.rf, m.factors,
                       m.carry_error, m.data_error, sorted(m.universes)):
-                _add(h, x)
+                _add(h, self._cut(x))
             return h.hexdigest()
         return self._once("base", m, None, make)
 
@@ -361,7 +433,7 @@ class MarketHasher:
         def make() -> str:
             h = hashlib.sha256(t.encode())
             for frame in (m.prices, m.carry, m.rolls):
-                _add(h, frame[t] if frame is not None and t in frame.columns else None)
+                _add(h, self._cut(frame[t]) if frame is not None and t in frame.columns else None)
             data = m.intraday
             if minutes and data is not None and t in data.raw:
                 _add(h, data.raw[t])
@@ -376,10 +448,13 @@ class MarketHasher:
         def make() -> str:
             h = hashlib.sha256()
             for x in (m.prices, m.members, m.universe_key, m.carry, m.rolls):
-                _add(h, x)
+                _add(h, self._cut(x))
             u = m.universes.get(m.universe_key[0]) if m.universe_key else None
-            for x in ((u.missing, u.counts, u.notes) if u is not None else (None, None, None)):
-                _add(h, x)
+            # notes are text only (one can name the latest session, "set to today's list on ..."):
+            # left out of prefix(), or every new day would fail it
+            notes = None if self.upto is not None else (u.notes if u is not None else None)
+            for x in ((u.missing, u.counts, notes) if u is not None else (None, None, None)):
+                _add(h, self._cut(x))
             return h.hexdigest()
         return self._once("whole", m, None, make)
 
@@ -403,6 +478,17 @@ class MarketHasher:
         if minutes:
             own += "|" + self._minutes(m)
         return hashlib.sha256(f"{self._base(m)}|{m.calendar}|{own}".encode()).hexdigest()
+
+    def prefix(self, entry: StrategyEntry, upto) -> str:
+        """The fingerprint of the data ``entry`` can read up to and including session ``upto``,
+        leaving out where the data ends: equal before and after new sessions arrive only if no
+        earlier price, rate, roll, membership or calendar row changed (a dividend adjustment or a
+        futures back-adjustment rewrites history). Then a backtest can be extended (bt.extend_backtest)."""
+        self.upto = pd.Timestamp(upto)
+        try:
+            return "prefix|" + self.strategy(entry)
+        finally:
+            self.upto = None
 
 
 def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | None:
