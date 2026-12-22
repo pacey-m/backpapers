@@ -1,0 +1,77 @@
+{
+  "id": "filter-rule-crypto-btc-eth-lekovic-2018",
+  "name": "10% Filter Rule on Bitcoin and Ether (long/short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether against the US dollar, each run by its own filter rule with half of the capital.",
+  "rebalance": "D",
+  "summary": "Go long a coin after it rallies 10% from its latest trough, and flip short after it falls 10% from its latest peak, holding until the opposite signal.",
+  "rationale": "The filter rule assumes price moves that exceed a threshold tend to continue, because information and sentiment spread gradually. A large move away from the last extreme signals a new trend, which is held until a reverse move of equal size. Crypto markets show strong trends and are less arbitraged than stock indices, so the rule may work better there, though costs and whipsaws are large.",
+  "rules": [
+    "Run the rule separately on BTC-USD and ETH-USD using daily closes; each coin gets a 50% capital slice (target weight +0.5, -0.5 or 0).",
+    "State per coin: direction (flat, long or short), a running trough and a running peak. Warm-up: initialise the trough and peak to the first close in the history window, state flat.",
+    "Each day, update: if the state is not short, peak = max(peak, close); if the state is not long, trough = min(trough, close). While flat, track both.",
+    "If flat or short and close >= trough * 1.10: go long and reset the peak to the current close.",
+    "If flat or long and close <= peak * 0.90: go short and reset the trough to the current close.",
+    "While long, update the peak as the highest close since entry; while short, update the trough as the lowest close since entry; the opposite 10% move flips the position. If both triggers fire the same day (not possible after warm-up), keep the prior state.",
+    "Hold the position unchanged on days without a signal. The weight is +0.5 long, -0.5 short per coin. Gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "Evidence for and Against the Validity of Efficient Market Hypothesis",
+    "authors": [
+      "Milјan Leković"
+    ],
+    "year": 2018,
+    "journal": "Economic Themes",
+    "volume": "56(3)",
+    "pages": "369-387",
+    "doi": "10.2478/ethemes-2018-0022",
+    "url": "https://doi.org/10.2478/ethemes-2018-0022",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper reviews the filter rule on stock indices without a single specification; we apply a 10% threshold on crypto, as assigned.",
+      "Applied to BTC-USD and ETH-USD instead of the DJIA and S&P Industrials; the long-short version is used.",
+      "The initial state is flat with trough and peak set to the first close in the window; this is our assumption.",
+      "Equal 50% capital slices per coin.",
+      "ETH-USD starts in late 2017, so the warm-up is short; the backtest start follows its history.",
+      "Crypto costs (25 bps per trade, 10% a year on shorts) apply."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "filter rule",
+    "crypto",
+    "trend following",
+    "technical analysis"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "liquidity-gated-momentum-avramov-2016",
+  "name": "Momentum Gated by Aggregate Market Liquidity",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short in deciles of 12-1 month momentum.",
+  "rebalance": "M",
+  "summary": "Trade long-short 12-1 month momentum in S&P 500 stocks only after months in which a price-based aggregate market liquidity proxy signals a liquid state; otherwise stay in cash.",
+  "rationale": "Momentum profits are reported to be much larger after liquid market states than after illiquid ones, contrary to the intuition that arbitrage is easier when markets are liquid. A plausible reason is that high liquidity brings more trading and overreaction by investors, which feeds continuation. Gating momentum on the liquidity state avoids the periods when the strategy tends to earn little or lose money.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date, using adjusted daily closes.",
+    "Liquidity proxy (price-only substitute for market Amihud illiquidity): for each stock, take the daily returns over the last 21 sessions and compute the Roll spread estimator 2*sqrt(max(-cov(r_t, r_{t-1}), 0)). Average it across all members with complete data to get the market illiquidity measure L.",
+    "Compute L at the current month-end and at each of the previous 11 month-ends, using the same current members and 21-session windows ending on each of those dates.",
+    "Liquid state: the current L is below the median of those 12 L values. Illiquid state: otherwise.",
+    "Momentum signal: for each stock, the cumulative return from 252 sessions ago to 21 sessions ago (12-1 months). Drop stocks with missing data.",
+    "In a liquid state: go long the top decile by momentum at equal weights summing to +1.0, and short the bottom decile at equal weights summing to -1.0.",
+    "In an illiquid state: hold no positions (all weights 0, cash earns nothing).",
+    "Rebalance at the last session of each month; orders execute at the next session's close. Expected to be flat roughly half the time."
+  ],
+  "paper": {
+    "title": "Time-Varying Liquidity and Momentum Profits",
+    "authors": [
+      "Doron Avramov",
+      "Si Cheng",
+      "Allaudeen Hameed"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109016000764",
+    "url": "https://doi.org/10.1017/s0022109016000764",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Volume is not available, so the paper's Amihud-type market illiquidity is replaced by the average Roll spread estimator from daily returns.",
+      "The liquid-state threshold (below the median of the last 12 monthly values) is our choice, because the history window is limited.",
+      "Decile sorts on a 12-1 month signal, equal weights and monthly rebalancing are standard assumptions.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks.",
+      "Illiquid months are flat rather than short momentum."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "liquidity",
+    "market states",
+    "long-short"
+  ]
+}
