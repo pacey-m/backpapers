@@ -1,0 +1,82 @@
+{
+  "id": "pls-sentiment-ewy-timing-bouteska-2023",
+  "name": "PLS Price-Based Sentiment Index Timing of Korea (EWY)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWY",
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "EWY (iShares MSCI South Korea ETF) is the only traded instrument. SPY and the ^VIX index are used only to build signals (weight 0).",
+  "rebalance": "W",
+  "summary": "Build a sentiment index from several price-based proxies with one-component partial least squares, use it to forecast next-week Korean equity returns, and go long or short EWY according to the sign of the forecast.",
+  "rationale": "Investor sentiment can push prices away from fundamentals and then reverse, so a well-built sentiment index may predict aggregate market returns. Partial least squares keeps only the part of the proxies that is relevant for future returns and drops common noise, which was the main drawback of the principal-components index of Baker and Wurgler.\n\nThe paper builds its index from Korean trading data. Here the index is rebuilt from price-only proxies, so this is a loose test of the idea.",
+  "rules": [
+    "Decide weekly, on the last session of each week. Use at most the last 700 sessions of history.",
+    "Build six daily proxies for EWY at each date t: (1) EWY 21-session return; (2) EWY 5-session return; (3) EWY 21-session realized volatility (std of daily returns); (4) the ^VIX close; (5) EWY 21-session return minus SPY 21-session return; (6) EWY close divided by its 252-session maximum, minus 1.",
+    "Form samples at every 5th session counting back from the decision date (the decision date itself is a sample date for the proxies). For each sample date s with s+5 inside the history, the target y_s is the EWY simple return from s to s+5. Use only samples whose proxies are all available. Require at least 52 such labelled samples, otherwise hold no position.",
+    "Standardize each proxy to z-scores using the mean and standard deviation over the labelled samples.",
+    "PLS with one component: the weight of proxy j is w_j = cov(z_j, y) over the labelled samples. Normalize w to unit length. The sentiment index is S = sum_j w_j * z_j. Apply the same weights and standardization to the current date's proxies to get S_now.",
+    "Regress y on S (OLS with intercept) over the labelled samples. The forecast is a + b * S_now.",
+    "If the forecast is greater than 0, set the EWY weight to +1.0. If it is less than or equal to 0, set it to -1.0. SPY and ^VIX always have weight 0. Hold until the next weekly decision.",
+    "Expected exposure is long or short at all times once the 52-sample warm-up is done; the strategy is never in cash after warm-up."
+  ],
+  "paper": {
+    "title": "Does investor sentiment create value for asset pricing? An empirical investigation of the KOSPI ‐listed firms",
+    "authors": [
+      "Ahmed Bouteska",
+      "Taimur Sharif",
+      "Mohammad Zoynul Abedin"
+    ],
+    "year": 2023,
+    "journal": "International Journal of Finance & Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/ijfe.2836",
+    "url": "https://doi.org/10.1002/ijfe.2836",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-06",
+    "sample_start": 2006,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's sentiment proxies, built from Korean trading data, are replaced by six price-based proxies (momentum, volatility, VIX, relative strength vs SPY, distance from 252-session high).",
+      "EWY (a US-listed ETF in USD) is traded instead of the KOSPI index or its individual stocks.",
+      "The paper uses the sentiment factor for asset pricing and return prediction, not as a trading rule. The long/short sign rule and the 5-session horizon are our assumptions.",
+      "The PLS index is re-estimated on a rolling window of at most 700 sessions using weekly samples, not on the paper's full 2006-2021 sample."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWY and SPY",
+      "Daily ^VIX close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "investor sentiment",
+    "partial least squares",
+    "Korea",
+    "KOSPI",
+    "market timing"
+  ]
+}

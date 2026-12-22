@@ -1,0 +1,77 @@
+{
+  "id": "btc-intraday-tsmom-shen-2021",
+  "name": "Bitcoin Intraday Momentum: Opening Window Predicts the Last Half-Hour",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded intraday on Coinbase 1-minute bars.",
+  "rebalance": "I",
+  "summary": "Each day, go long or short Bitcoin for the last half-hour before 5pm New York, in the direction of the return from the previous 5pm to a mid-morning point (09:40 New York).",
+  "rationale": "Bitcoin has no official open or close, but trading volume and news cluster in the morning US hours and again before the CME's daily break at 5pm New York. The paper argues that liquidity providers who absorb the morning order imbalance unwind it late in the day in the direction of the morning move, and that this effect is strongest on high-volume and high-volatility days. The result is a repeatable intraday continuation between the early session and the close.",
+  "rules": [
+    "Day definition: a trading day ends at 17:00 New York time. Convert to UTC with daylight saving: 22:00 UTC in winter (EST), 21:00 UTC in summer (EDT).",
+    "Signal: r_ONFH = price at 09:40 New York time (the 30-minute mark after the Coinbase volume spike) divided by the price at the previous day's 17:00 New York, minus 1. Use 5-minute or 1-minute bars.",
+    "Second signal: r_SLH = return of the half-hour 16:00 to 16:30 New York, from the close of the 16:00 bar to the close of the 16:30 bar.",
+    "Decision at 16:30 New York (UTC time shifted for daylight saving): if r_ONFH > 0 go long BTC-USD with weight +1.0; if r_ONFH <= 0 go short with weight -1.0. Optional combination filter (not used in the base rule): trade only when r_ONFH and r_SLH have opposite signs.",
+    "Exit: flatten to zero at 17:00 New York (the 'close-1' decision, filling one minute later). Hold nothing overnight, so the strategy is in the market about 30 minutes a day.",
+    "Weight magnitude is 1.0 NAV, so gross exposure is at most 1. Cash earns nothing."
+  ],
+  "paper": {
+    "title": "Bitcoin intraday time series momentum",
+    "authors": [
+      "Dehua Shen",
+      "Andrew Urquhart",
+      "Pengfei Wang"
+    ],
+    "year": 2021,
+    "journal": "Financial Review",
+    "volume": "57(2)",
+    "pages": "319-344",
+    "doi": "10.1111/fire.12290",
+    "url": "https://doi.org/10.1111/fire.12290",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-10",
+    "sample_start": 2013,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Single Coinbase BTC-USD series instead of five exchanges pooled.",
+      "The paper's open is the exchange-specific volume spike (09:00-09:40 EST); we use a fixed 09:40 New York clock time, the Coinbase value.",
+      "The signal window ends at 09:40 New York, and the paper's 'half-hour' open return includes the overnight return from 17:00.",
+      "Crypto costs of 25 bps per unit traded apply; the paper itself finds breakeven costs of only 3 bps unlevered, so this is likely to be unprofitable after costs.",
+      "Decision times are expressed in UTC and shift by an hour with US daylight saving; the code must handle this.",
+      "Sample is 2018 onward, out of the paper's 2013-2020 sample."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute BTC-USD bars (open, high, low, close)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "intraday momentum",
+    "bitcoin",
+    "time-series momentum",
+    "liquidity provision"
+  ]
+}
