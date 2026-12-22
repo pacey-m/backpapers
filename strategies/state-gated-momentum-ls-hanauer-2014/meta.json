@@ -1,0 +1,78 @@
+{
+  "id": "state-gated-momentum-ls-hanauer-2014",
+  "name": "Market-State-Gated Long-Short Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short momentum book; SPY is used only to read the market state.",
+  "rebalance": "M",
+  "summary": "Run a dollar-neutral 12-1 stock momentum spread only in months when the market trend state is stable, and stay flat after the market has recently changed state.",
+  "rationale": "Momentum profits are reported to be much higher when the market stays in the same up or down state than when it moves to the opposite state. The paper links this to the behavioural model of Daniel et al. (1998). State changes, such as sharp rebounds after bear markets, are when momentum crashes. Since future transitions cannot be known, the rule uses recent evidence of instability as a proxy and sits out of momentum when the market state has just flipped.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Rebalance on the last session of each month.",
+    "Market state: for SPY, state_now = sign of the SPY return over the last 252 sessions (up if positive, down otherwise). state_prev = sign of the SPY return over the 252 sessions ending 63 sessions earlier.",
+    "Stable regime: state_now equals state_prev. Otherwise the regime is unstable.",
+    "Stock signal: for each member with full history, the return from 252 sessions ago to 21 sessions ago (12-1 momentum).",
+    "In a stable regime: go long the top 20% of stocks by signal, equal weight, with a total of +0.5 of NAV. Go short the bottom 20%, equal weight, with a total of -0.5 of NAV. Gross exposure is 1.0.",
+    "In an unstable regime: hold no positions, all cash (weights 0). Expect to be flat roughly 25-35% of months.",
+    "SPY is signal only and always has weight 0."
+  ],
+  "paper": {
+    "title": "Is Japan Different? Evidence on Momentum and Market Dynamics",
+    "authors": [
+      "Matthias Xaver Hanauer"
+    ],
+    "year": 2014,
+    "journal": "International Review of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/irfi.12024",
+    "url": "https://doi.org/10.1111/irfi.12024",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies Japanese stocks; we use S&P 500 members because Japanese stock data is not available.",
+      "The paper conditions on the ex-post market transition, which is not tradable. We gate on a proxy: whether the 12-month trend sign differs from the sign 3 months earlier.",
+      "State definition (12-month SPY return sign) is an assumption; the paper likely uses a longer, 36-month window, which exceeds the price history available.",
+      "Quintile sorts, equal weights and the 12-1 signal are standard choices, not taken from the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "SPY daily adjusted close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "market states",
+    "Japan",
+    "long-short",
+    "regime gating"
+  ]
+}

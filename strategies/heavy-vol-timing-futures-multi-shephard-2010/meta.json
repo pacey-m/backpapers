@@ -1,0 +1,80 @@
+{
+  "id": "heavy-vol-timing-futures-multi-shephard-2010",
+  "name": "HEAVY-Style Volatility Timing on Treasury, Gold and Crude Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F"
+  ],
+  "instrument_description": "CME 10-year T-note, gold and WTI crude oil front futures, equal weight, each timed separately.",
+  "rebalance": "D",
+  "summary": "Hold each future long only while its HEAVY-style one-day-ahead variance forecast is below its own trailing one-year median; otherwise stay flat in that market.",
+  "rationale": "HEAVY models forecast next-day variance from the latest realised variance and the previous conditional variance, which gives both volatility momentum and mean reversion. Risk-adjusted returns tend to be better in calm regimes than in turbulent ones, so holding exposure only when forecast variance is low should avoid the worst periods. Applying it to bonds, gold and oil spreads the test over three different asset classes.",
+  "rules": [
+    "Universe: ZN=F, GC=F, CL=F. Each market is handled separately with a nominal slice of 1/3 of NAV.",
+    "For each market compute daily close-to-close returns r_t from the back-adjusted futures series.",
+    "The realised-measure proxy is RM_t = r_t squared (daily data only, no intraday data).",
+    "Variance forecast recursion: h_{t+1} = (1 - a - b) * L + a * RM_t + b * h_t, with a = 0.20, b = 0.75. L is the expanding mean of RM over all available history, using at least 250 sessions and capped at the 700-session window. Initialise h with the mean of RM over the first 60 sessions of the window.",
+    "Run the recursion across the whole available history window up to and including the decision date, to get a forecast series h.",
+    "Each day, compare today's forecast h_{t+1} with the median of the last 252 forecast values. If it is below the median, target weight +1/3 for that market; otherwise target weight 0.",
+    "Rebalance daily. Weights are never negative. Total gross exposure is at most 1. Uncovered capital stays in cash earning nothing.",
+    "The strategy is expected to be flat in each market roughly half of the time."
+  ],
+  "paper": {
+    "title": "Realising the future: forecasting with high‐frequency‐based volatility (HEAVY) models",
+    "authors": [
+      "Neil Shephard",
+      "Kevin Keith Sheppard"
+    ],
+    "year": 2010,
+    "journal": "Journal of Applied Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/jae.1158",
+    "url": "https://doi.org/10.1002/jae.1158",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a forecasting paper with no trading rule. The timing rule (low forecast variance vs trailing median) is our own construction.",
+      "Realised measure replaced by squared daily returns because no high-frequency data is available.",
+      "HEAVY parameters are fixed (a=0.20, b=0.75) with variance targeting instead of being estimated by quasi-maximum likelihood.",
+      "Applied to Treasury, gold and crude futures rather than the paper's equity stocks.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for ZN=F, GC=F, CL=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "HEAVY",
+    "volatility timing",
+    "futures",
+    "realised variance"
+  ]
+}

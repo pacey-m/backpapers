@@ -1,0 +1,97 @@
+{
+  "id": "ema-trend-futures-lemperiere-2014",
+  "name": "Two Centuries of Trend Following: 5-Month EMA Trend on Futures",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1:  first decision's\n        window must not reach before that.\n        \"\"\"\n        prices = market.prices\n        index = prices.index\n        f = first_oos_index(index, oos_start)\n        names, plain = uni.split_universe(universe)\n        start, note = index[f], None\n        firsts = {}\n        for t in plain:\n            if t not in prices.columns or prices[t].isna().all():\n                raise StrategyError(f\"no price data for {t}\")\n            firsts[t] = int(index.get_loc(prices[t].first_valid_index()))\n        if plain:\n            late = max(plain, key=lambda t: firsts[t])\n            p = firsts[late]\n            need = p + int(lookback) + config.EXEC_LAG\n            if need > f:\n                if p == 0:\n>                   raise StrategyError(f\"lookback {lookback} needs {need - f} more sessions before {index[0]:%Y-%m-%d}; \"\n                                        f\"reduce lookback or move config.DATA_START earlier\")\nE                  ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "ZN=F",
+    "ZB=F",
+    "ZF=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "CL=F",
+    "NG=F",
+    "ZC=F",
+    "ZW=F",
+    "YO=F",
+    "LE=F",
+    "HG=F",
+    "GC=F"
+  ],
+  "instrument_description": "Diversified futures: equity indices, Treasuries, G10 currencies and commodities (energy, grains, sugar, cattle, copper, gold).",
+  "rebalance": "M",
+  "summary": "Go long or short each futures market according to whether its last month-end price is above or below its 5-month exponential moving average, sized inversely to its volatility.",
+  "rationale": "Prices tend to keep moving in the direction of their recent trend, probably because investors extrapolate past returns and because information is absorbed slowly. The paper finds this effect stable across asset classes and over two centuries. Volatility-scaled positions give each market a similar risk contribution.",
+  "rules": [
+    "At each month-end, compute from the monthly series of back-adjusted month-end closes of each future (last session of the month) an exponential moving average of prices with decay of 5 months (alpha = 1 - exp(-1/5)), over the monthly closes up to the previous month-end (excluding the current close). Use about 36 months of history.",
+    "Compute sigma as the exponential moving average, with the same 5-month decay, of absolute monthly price changes (differences of back-adjusted month-end closes), up to the current month-end.",
+    "Signal s = (current month-end close - EMA of previous closes) / sigma. Direction = sign(s): long if positive, short if negative.",
+    "Raw position for each market = direction / sigma_returns, where sigma_returns is sigma divided by the current price (about the monthly percentage vol). Scale positions so each market has equal risk: weight_i = direction_i * (target / vol_i).",
+    "Choose the overall scale so that the portfolio's gross exposure (sum of absolute weights) is 2.0 at most; concretely weight_i = direction_i * (1/vol_i) / sum_j(1/vol_j) * 2.0 where vol_j is the monthly vol percent. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Two centuries of trend following",
+    "authors": [
+      "Yves Lempérière",
+      "Cyril Deremble",
+      "Philip Seager",
+      "Marc Potters",
+      "Jean‐Philippe Bouchaud"
+    ],
+    "year": 2014,
+    "journal": "The Journal of Investment Strategies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.21314/jois.2014.043",
+    "url": "https://doi.org/10.21314/jois.2014.043",
+    "ssrn_id": null,
+    "arxiv_id": "1404.3274",
+    "first_public": "2014-04",
+    "sample_start": 1800,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Uses CME futures from 2012 instead of GFD spot and futures since 1800/1960.",
+      "Paper pools 7 commodities, 7 bonds, 7 indices and 6 currencies by country; here the available CME contracts are used (no Australian/Swiss/German/Canadian local bond or index futures).",
+      "Positions are normalised to a gross exposure of 2 with inverse-vol weights, rather than the paper's fictitious unit-risk P&L; no costs in the paper.",
+      "Volatility is computed on a back-adjusted price difference scaled by the current price, which only approximates percentage vol.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlements for the listed contracts"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "trend following",
+    "EMA",
+    "futures",
+    "time-series momentum",
+    "CTA"
+  ]
+}

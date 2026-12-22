@@ -1,0 +1,78 @@
+{
+  "id": "abnormal-day-momentum-crypto-caporale-2020",
+  "name": "Intraday Momentum on Crypto Abnormal-Return Days",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the 90-day baseline needs about 2,184 sixty-minute bars, but Coinbase intraday data starts 2017-12-01, so only about 744 bars (about 31 days) exist before the forced first decision in late December 2017; a stateless strategy cannot build a longer history, and 1Day bars cannot supply the 14:00 price.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum and Litecoin against the US dollar (Coinbase intraday bars).",
+  "rebalance": "I",
+  "summary": "When a coin's return since the UTC day's open has already moved more than a set number of standard deviations from normal by mid-day, trade in that direction and close at the end of the UTC day.",
+  "rationale": "Large daily moves in crypto tend to keep going for the rest of the same day. Slow information diffusion and trend-chasing traders are the likely causes. Because the move is already abnormal before the day ends, a trader can enter after detection and still capture the remaining drift.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, LTC-USD, 60-minute bars, UTC sessions. Decision times are 00:01, 14:00 and close (24:00 UTC).",
+    "At 00:01 UTC, compute for each coin the mean (m) and standard deviation (s) of its daily open-to-close returns (close/open - 1) over the previous 90 completed UTC days. Use k = 2 for BTC-USD and k = 1.5 for ETH-USD and LTC-USD.",
+    "At 14:00 UTC, compute each coin's return from that day's 00:00 UTC open to the 14:00 price.",
+    "If that return is above m + k*s, go long the coin at 1/3 of NAV. If it is below m - k*s, go short the coin at 1/3 of NAV. Otherwise hold no position in it.",
+    "At the close decision (24:00 UTC), set all weights to 0. Positions are never held overnight.",
+    "At 00:01 and any other time, hold the target weights set at the most recent decision. Total gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "Momentum effects in the cryptocurrency market after one-day abnormal returns",
+    "authors": [
+      "Guglielmo Maria Caporale",
+      "Alex Plastun"
+    ],
+    "year": 2020,
+    "journal": "Financial Markets and Portfolio Management",
+    "volume": "34",
+    "pages": "251-266",
+    "doi": "10.1007/s11408-020-00357-1",
+    "url": "https://doi.org/10.1007/s11408-020-00357-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-05",
+    "sample_start": 2015,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses per-coin, per-direction detection hours (12:00-18:00) estimated in-sample; we use a single 14:00 UTC detection time for all coins and both directions.",
+      "The paper does not state the baseline window for the mean and standard deviation (apparently the whole sample); we use a rolling 90-day window.",
+      "The detection test compares the partial-day return with the full-day abnormal threshold, which is our choice, so fewer or more trades than the paper's may occur.",
+      "The paper ignores transaction costs; the engine charges crypto costs of 25 bps per unit traded, which will weigh heavily on a roughly 5% per-trade edge.",
+      "Position sizing (1/3 of NAV per coin) is our assumption; the paper reports per-trade percentage profits.",
+      "Data are Coinbase bars rather than the paper's CoinMarketCap/Gemini/Bitstamp sources."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute (60-minute bars) data for BTC-USD, ETH-USD, LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "crypto",
+    "abnormal returns",
+    "intraday momentum",
+    "event-driven"
+  ]
+}
