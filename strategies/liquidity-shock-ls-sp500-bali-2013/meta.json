@@ -1,0 +1,76 @@
+{
+  "id": "liquidity-shock-ls-sp500-bali-2013",
+  "name": "Liquidity Shock Long-Short (Roll-Spread Proxy, S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the quintile with the largest liquidity improvement and short the quintile with the largest liquidity deterioration.",
+  "rebalance": "M",
+  "summary": "Each month, go long stocks whose estimated trading costs fell the most versus their own recent past and short those whose costs rose the most.",
+  "rationale": "The paper reports that the market underreacts to stock-level liquidity shocks, so stocks with improving liquidity keep outperforming those with worsening liquidity for several months. Slow investor attention and illiquidity are given as reasons for the slow adjustment. A long-short sort isolates this effect from market direction.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Decide at the last session of each month.",
+    "For each stock, compute daily simple returns. Illiquidity proxy for a 21-session window = Roll spread = 2*sqrt(max(-cov(r_t, r_{t-1}), 0)), where cov is the sample covariance of consecutive daily returns inside the window.",
+    "Current illiquidity = Roll spread over the last 21 sessions. Baseline = mean of the Roll spreads of the 12 preceding non-overlapping 21-session windows (sessions 22 to 273 back).",
+    "Liquidity shock = (baseline - current) / baseline. A positive value means liquidity improved. Skip stocks with missing prices in the window or a baseline of 0.",
+    "Rank stocks by shock. Go long the top quintile and short the bottom quintile, equal-weighted: +0.5 total on each leg is wrong, so use +1.0 total long and -1.0 total short (gross 2.0).",
+    "Hold for one month, then re-rank at the next month-end."
+  ],
+  "paper": {
+    "title": "Liquidity Shocks and Stock Market Reactions",
+    "authors": [
+      "Turan G. Bali",
+      "Lin Peng",
+      "Yannan Shen",
+      "Yi Tang"
+    ],
+    "year": 2013,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hht074",
+    "url": "https://doi.org/10.1093/rfs/hht074",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's liquidity measures (volume- and Amihud-type) need volume, which is not available; a price-only Roll spread proxy from daily closes is used and is noisy.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks, so the effect is likely weaker among large caps.",
+      "Quintile sort, equal weights, one-month holding period and a 12-month baseline are assumed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "liquidity shock",
+    "underreaction",
+    "long-short",
+    "cross-section"
+  ]
+}

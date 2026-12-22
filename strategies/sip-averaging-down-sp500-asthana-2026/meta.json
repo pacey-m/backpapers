@@ -1,0 +1,77 @@
+{
+  "id": "sip-averaging-down-sp500-asthana-2026",
+  "name": "Systematic Averaging Down into S&P 500 Drawdown Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long only, up to 25 positions at a time, drawn from stocks that are at least 20% below their 12-month high.",
+  "rebalance": "M",
+  "summary": "Buy S&P 500 stocks that are 20% or more below their 12-month high, add a small fixed lot each month while they stay below average cost, and exit once the price closes above the average cost.",
+  "rationale": "The paper adapts rupee cost averaging to a losing concentrated stock: regular small purchases at lower prices pull the average cost down, so the exit threshold falls toward the market price. If a sound company's price mean-reverts after a large drop, the position gets back above its average cost quickly. The edge, if any, comes from short- to medium-term reversal in beaten-down large caps, while the rule's weakness is continued decline in names that keep falling.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point in time). Decide on the last session of each month; trades execute at the next session's close.",
+    "Initial lot L = 2% of NAV. Monthly SIP lot = L/15 (about 0.133% of NAV). The coder keeps per-stock state: shares bought as weight-units, total cost, average cost (total cost / total units), months held.",
+    "Entry: a stock not currently held is a candidate if its month-end close is at most 80% of its highest close over the previous 252 sessions (a drawdown of 20% or more). It needs at least 252 sessions of history. Rank candidates by deepest drawdown and open positions in that order, up to a maximum of 25 simultaneous positions. Buy the initial lot L at the next close and record the entry price as the cost basis.",
+    "Monthly averaging: at each later month-end, for each held stock whose close is at or below its average cost, buy an additional lot L/15 (units = lot / current price) and update total cost and average cost (average cost = total cost / total units). Weights are measured at cost, so the held weight is the sum of lots; do not rescale for price drift.",
+    "Exit: at a month-end where a held stock's close is above its average cost, sell the whole position. Also sell the whole position after 12 month-ends held (time stop), and when the stock leaves the S&P 500 or has no price on the decision date.",
+    "If a stock above its average cost has had no SIP buy, it is simply sold under the exit rule. Do not re-enter a stock in the month it was sold.",
+    "Target weight of each held stock = units held multiplied by the current close, as a fraction of NAV at decision time, capped at 5% per stock. The rest of the capital is cash earning nothing. Long only; gross exposure stays well under 2, usually under 1."
+  ],
+  "paper": {
+    "title": "Systematic Investment Averaging Strategy for Loss Recovery in Concentrated Equity Positions",
+    "authors": [
+      "Somil Asthana"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Innovative Science and Research Technology",
+    "volume": "11(2)",
+    "pages": "1479-1487",
+    "doi": "10.38124/ijisrt/26feb698",
+    "url": "https://doi.org/10.38124/ijisrt/26feb698",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper describes a rescue tactic for one investor's existing losing holding, not a portfolio strategy; the systematic version here is our own construction.",
+      "The investor's original entry price is unobservable, so the position starts at the first month-end where the stock is at least 20% below its 252-session high, and the initial lot is bought then, not at the earlier high. The average cost therefore starts at the already-depressed price.",
+      "The initial lot size (2% of NAV), the 25-position cap, the 252-session high reference, the 12-month time stop and the 5% per-stock cap are our assumptions.",
+      "The paper's fundamental-quality filter cannot be implemented from prices. S&P 500 membership is a rough proxy.",
+      "The paper uses Indian small caps (Praj Industries), while we use S&P 500 stocks. The paper excludes costs and has no stop, so the time stop is added.",
+      "The paper's Good-Till-Triggered exit order is replaced by a month-end close test."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "averaging down",
+    "dollar-cost averaging",
+    "drawdown reversal",
+    "S&P 500",
+    "loss recovery"
+  ]
+}

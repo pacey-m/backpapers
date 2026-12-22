@@ -1,0 +1,78 @@
+{
+  "id": "ivol-mispricing-asymmetry-stambaugh-2015",
+  "name": "Idiosyncratic Volatility Conditioned on Mispricing (Arbitrage Asymmetry)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short.",
+  "rebalance": "M",
+  "summary": "Each month, short the high-IVOL stocks among the most overpriced names and buy the high-IVOL stocks among the most underpriced names, with mispricing proxied by price-based anomalies.",
+  "rationale": "Idiosyncratic volatility limits arbitrage. Because shorting is harder than buying, overpriced stocks with high IVOL stay overpriced and earn low returns, while underpriced stocks with high IVOL earn a premium for the arbitrage risk. Conditioning on mispricing should therefore give a cleaner signal than IVOL alone.",
+  "rules": [
+    "At each month-end, take the current S&P 500 members that have at least 260 sessions of adjusted closes.",
+    "Compute daily returns. Build an equal-weight market return as the cross-sectional mean of the members' daily returns.",
+    "IVOL = standard deviation of the residuals from regressing each stock's daily returns on the market return over the last 63 sessions (OLS with intercept).",
+    "Mispricing score = average of three cross-sectional percentile ranks. (a) 12-1 momentum, the return from t-252 to t-21, where a high value means underpriced. (b) 1-month reversal, the return over the last 21 sessions, where a low value means underpriced. (c) MAX, the largest daily return over the last 21 sessions, where a low value means underpriced.",
+    "Underpriced group = the 30% of stocks with the best (most underpriced) scores. Overpriced group = the 30% with the worst scores.",
+    "Within the underpriced group, go long the half with higher IVOL, equal-weighted, with a total of +0.5 of NAV. Within the overpriced group, go short the half with higher IVOL, equal-weighted, with a total of -0.5 of NAV.",
+    "All other stocks get zero weight. Gross exposure is 1.0 and net exposure is about 0. Rebalance monthly and hold to the next month-end."
+  ],
+  "paper": {
+    "title": "Arbitrage Asymmetry and the Idiosyncratic Volatility Puzzle",
+    "authors": [
+      "Robert F. Stambaugh",
+      "Jianfeng Yu",
+      "Yu Yuan"
+    ],
+    "year": 2015,
+    "journal": "The Journal of Finance",
+    "volume": "70(5)",
+    "pages": "1903-1948",
+    "doi": "10.1111/jofi.12286",
+    "url": "https://doi.org/10.1111/jofi.12286",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper combines 11 anomalies (many need accounting data) into a mispricing score. We use only three price-based proxies: 12-1 momentum, 1-month reversal and MAX.",
+      "The paper uses the Fama-French 3-factor model for IVOL. We use residuals from an equal-weight S&P 500 market return over 63 sessions.",
+      "The paper uses all NYSE/AMEX/Nasdaq stocks with decile sorts. We use S&P 500 members, 30% mispricing groups and a median IVOL split.",
+      "The 30% group size, the 63-session window and the 0.5/0.5 gross split are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "idiosyncratic volatility",
+    "mispricing",
+    "arbitrage asymmetry",
+    "long-short",
+    "S&P 500"
+  ]
+}
