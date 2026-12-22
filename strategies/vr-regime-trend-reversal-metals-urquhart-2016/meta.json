@@ -1,0 +1,81 @@
+{
+  "id": "vr-regime-trend-reversal-metals-urquhart-2016",
+  "name": "Rolling Variance-Ratio Regime Trading in Precious Metal Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F",
+    "SI=F",
+    "PL=F"
+  ],
+  "instrument_description": "CME gold, silver and platinum futures, the three precious metals studied in the paper.",
+  "rebalance": "W",
+  "summary": "Each week, test each metal's recent returns for autocorrelation with a rolling variance ratio; follow the trend when it is significantly positive, fade the move when it is significantly negative, and stay flat otherwise.",
+  "rationale": "The paper finds that predictability in precious metals comes and goes, with periods of significant serial dependence separated by periods of none, as the adaptive market hypothesis suggests. A rolling variance-ratio test identifies which regime a metal is in. Positive autocorrelation favours momentum, negative autocorrelation favours reversal, and no significant dependence means no edge, so the rule stays out.",
+  "rules": [
+    "Universe: GC=F, SI=F, PL=F. Decide on the last session of each week.",
+    "For each metal, take daily log returns r_t from the back-adjusted futures prices over the last 250 sessions (n = 250).",
+    "Compute the q = 5 variance ratio: VR = Var(overlapping 5-day sums of r) / (5 * Var(daily r)), with sample mean removed.",
+    "Compute the heteroskedasticity-robust Lo-MacKinlay z-statistic of VR on the same window: z = (VR-1)/sqrt(theta), with theta = sum_{j=1..q-1} [2(q-j)/q]^2 * delta_j, and delta_j = sum_{t=j+1..n} (e_t^2 * e_{t-j}^2) / (sum e_t^2)^2 * n, where e_t = r_t - mean(r).",
+    "Regime: if z > 1.645, the metal is in a trend regime. If z < -1.645, it is in a reversal regime. Otherwise it is neutral.",
+    "Trend regime: signal = sign of the cumulative return over the last 20 sessions (long if positive, short if negative).",
+    "Reversal regime: signal = minus the sign of the cumulative return over the last 5 sessions (short after a rise, long after a fall).",
+    "Neutral regime: signal = 0 (flat).",
+    "Target weight of each metal = signal / 3, so gross exposure is at most 1 and the rest is cash. Weights are recomputed every week and each position is replaced by the new target.",
+    "Expected to be flat in a meaningful share of weeks (neutral regime for each metal)."
+  ],
+  "paper": {
+    "title": "How predictable are precious metal returns?",
+    "authors": [
+      "Andrew Urquhart"
+    ],
+    "year": 2016,
+    "journal": "European Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/1351847x.2016.1204334",
+    "url": "https://doi.org/10.1080/1351847x.2016.1204334",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-07",
+    "sample_start": 1987,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper only tests for return predictability and gives no trading rule. The trend/reversal rule, the 250-session window, q = 5, the 1.645 threshold, the 20-day and 5-day signal lookbacks and weekly rebalancing are all our choices.",
+      "Futures replace the spot metal prices used in the paper, and the sample is 2018 onward rather than 1987-2014.",
+      "Palladium is not traded; the paper's three metals are gold, silver and platinum.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for GC=F, SI=F, PL=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "variance ratio",
+    "precious metals",
+    "adaptive market hypothesis",
+    "regime switching",
+    "futures"
+  ]
+}

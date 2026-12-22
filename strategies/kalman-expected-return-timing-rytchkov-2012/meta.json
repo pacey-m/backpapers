@@ -1,0 +1,76 @@
+{
+  "id": "kalman-expected-return-timing-rytchkov-2012",
+  "name": "Kalman-Filtered Expected Return Timing on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, held long or in cash depending on a filtered estimate of the market's expected return.",
+  "rebalance": "M",
+  "summary": "Estimate the unobservable expected stock return with a Kalman filter on monthly returns, and hold SPY only when the filtered estimate is above its own recent average.",
+  "rationale": "Expected returns vary over time but cannot be observed, so a state-space filter can extract a cleaner, more efficient predictor from realized data than a raw ratio or a single past return. When the filtered expected return is high relative to normal, the equity premium on offer is larger, so holding the market is better rewarded then.",
+  "rules": [
+    "At each month-end, take SPY month-end adjusted closes from the available history (about 30 months at most, because only about 700 sessions are visible) and compute monthly log returns r_t.",
+    "State-space model: r_t = mu_{t-1} + e_t with e_t ~ N(0, 0.045^2); mu_t = (1-0.95)*m + 0.95*mu_{t-1} + u_t with u_t ~ N(0, 0.006^2), where m is the sample mean of r_t in the window.",
+    "Run the standard Kalman filter forward through the window. Initialise mu at m and its variance at the stationary variance 0.006^2/(1-0.95^2).",
+    "Take the filtered expected return for next month: mu_hat = (1-0.95)*m + 0.95*(the last filtered mu).",
+    "If mu_hat > m, hold 100% SPY; otherwise hold 0% (cash, no interest).",
+    "Require at least 18 monthly returns in the window before trading; otherwise stay in cash.",
+    "Expected to be out of the market roughly 40-50% of the time."
+  ],
+  "paper": {
+    "title": "Filtering Out Expected Dividends and Expected Returns",
+    "authors": [
+      "Oleg Rytchkov"
+    ],
+    "year": 2012,
+    "journal": "Quarterly Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1142/s2010139212500127",
+    "url": "https://doi.org/10.1142/s2010139212500127",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper filters both expected dividend growth and expected returns using dividends and the present-value relation. No dividend series is available, so only the return-based filter is used.",
+      "All model parameters are fixed by us (persistence 0.95, noise variances) instead of being estimated by maximum likelihood.",
+      "The paper's predictive regressions are replaced by a trading rule: long if the filtered expected return is above the window mean, otherwise cash.",
+      "The window is limited to about 30 months by the engine's history cap.",
+      "SPY replaces the CRSP market index."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "Kalman filter",
+    "expected returns",
+    "state space",
+    "market timing"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "vrp-level-slope-timing-li-2017",
+  "name": "VRP Level and Term-Structure Slope Timing of SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX",
+    "^VIX3M"
+  ],
+  "instrument_description": "SPY is the only traded instrument. The VIX and VIX3M indices are signals only and always carry zero weight.",
+  "rebalance": "W",
+  "summary": "Hold SPY on weeks when the proxied variance risk premium is high relative to its own history and the VIX term structure is not inverted; otherwise stay in cash.",
+  "rationale": "The variance risk premium is the compensation investors pay to hedge variance. A high premium signals elevated risk aversion, which tends to be followed by higher short-run equity returns. An inverted volatility term structure signals acute stress and near-term fear, when the premium's response to extreme events is sharpest. Combining the premium's level with the slope of the volatility term structure gives a timing signal for short-horizon equity excess returns.",
+  "rules": [
+    "Decide on the last session of each week, using closes up to and including that day.",
+    "Variance risk premium proxy: VRP = (VIX/100)^2 - RV, where RV = (sum of squared SPY daily log returns over the last 21 sessions) * 252/21.",
+    "Slope proxy: S = VIX3M / VIX - 1. Positive means contango; negative means backwardation (inverted).",
+    "Compute the median of the weekly-sampled VRP values over the trailing 500 sessions (or all available history if shorter, with at least 250 sessions required).",
+    "Go long SPY with weight 1.0 if VRP is above that trailing median AND S >= 0. Otherwise hold cash (weight 0).",
+    "No shorting. Cash earns nothing. Expected to be out of the market roughly 40-50% of weeks.",
+    "^VIX and ^VIX3M always have weight 0."
+  ],
+  "paper": {
+    "title": "The Variance Risk Premium: Components, Term Structures, and Stock Return Predictability",
+    "authors": [
+      "Junye Li",
+      "Gabriele Zinna"
+    ],
+    "year": 2017,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2016.1191502",
+    "url": "https://doi.org/10.1080/07350015.2016.1191502",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper estimates a structural jump model on variance swap rates and runs predictive regressions; we replace this with a VIX-based VRP proxy and a long-or-flat rule.",
+      "Slope is proxied by VIX3M/VIX instead of the variance swap term structure.",
+      "The jump and diffusive VRP components are not reproduced.",
+      "The 21-day realized variance, the trailing 500-session median threshold and the weekly rebalance are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, ^VIX, ^VIX3M"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "variance risk premium",
+    "VIX term structure",
+    "market timing"
+  ]
+}

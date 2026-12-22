@@ -1,0 +1,91 @@
+{
+  "id": "principal-portfolios-country-etf-kelly-2022",
+  "name": "Principal Portfolio (Cross-Predictability) on Country ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWC",
+    "EWA",
+    "EWH",
+    "EWS",
+    "EWY",
+    "EWT",
+    "EWZ",
+    "EWW",
+    "EWQ",
+    "EWP",
+    "EWI",
+    "EWL"
+  ],
+  "instrument_description": "Fifteen liquid iShares country ETFs (developed and large emerging markets).",
+  "rebalance": "W",
+  "summary": "Estimate a matrix linking every country's past-return signal to every country's next-week return, take its leading singular component, and trade that long-short principal portfolio.",
+  "rationale": "Standard momentum assumes each asset's own past return predicts only its own future return. Allowing every asset's signal to predict every other asset's return (lead-lag and cross-predictability) captures more structure. The best strategy's weights then come from the singular vectors of the estimated prediction matrix. Taking the leading component gives a dollar-neutral portfolio that should earn returns unrelated to market direction.",
+  "rules": [
+    "Universe: the 15 country ETFs listed. Rebalance weekly on the last session of each week, using weekly closes (last session of each week).",
+    "Weekly returns r_t are close-to-close. Signal s_t for each ETF is its cumulative return over the past 4 weeks. Demean both r_t and s_t cross-sectionally (subtract the cross-sectional mean at each date).",
+    "Estimation window: the most recent 120 weeks available. Form the prediction matrix P = (1/T) * sum over t of r_{t+1} s_t' (an N x N matrix), using every pair (s_t, r_{t+1}) whose r_{t+1} lies inside the window and ends at or before the decision date.",
+    "Compute the SVD P = U S V'. Take the leading singular triple (u1, sigma1, v1). Orient the signs so that u1' P v1 > 0, which holds automatically for the SVD.",
+    "On the decision date compute the current demeaned signal vector s_now. The raw weights are w = u1 * (v1' s_now). The principal portfolio weights are u1 and the signal-driven position is the scalar timing factor v1' s_now.",
+    "Scale w so the sum of absolute weights equals 1.0 (gross 100% of NAV; roughly dollar-neutral because inputs are demeaned). If the sum of absolute weights is zero, hold cash.",
+    "Hold the weights until the next weekly rebalance. No cash interest is assumed. Do not trade until at least 120 weeks of history exist."
+  ],
+  "paper": {
+    "title": "Principal Portfolios",
+    "authors": [
+      "Bryan Kelly",
+      "Semyon Malamud",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2022,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13199",
+    "url": "https://doi.org/10.1111/jofi.13199",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses stocks, industries, country indices, futures and other data sets, with several signals and a 10-year-style monthly estimation. Here: 15 country ETFs, one signal (4-week return), weekly data and a 120-week window, because the engine only provides about 700 sessions of history.",
+      "Only the leading principal portfolio is used, not a combination of several.",
+      "Gross exposure fixed at 1 and inputs cross-sectionally demeaned; the paper's exact normalization and alpha/beta decomposition are not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 15 country ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "principal portfolios",
+    "cross-predictability",
+    "SVD",
+    "lead-lag",
+    "country ETFs"
+  ]
+}

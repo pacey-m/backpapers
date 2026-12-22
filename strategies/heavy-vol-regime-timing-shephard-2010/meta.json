@@ -1,0 +1,79 @@
+{
+  "id": "heavy-vol-regime-timing-shephard-2010",
+  "name": "HEAVY-Style Volatility Forecast Regime Timing on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, held long or kept in cash according to a one-day-ahead volatility forecast.",
+  "rebalance": "D",
+  "summary": "Hold SPY only on days when a HEAVY-style one-day-ahead variance forecast is below its own trailing median; otherwise hold cash.",
+  "rationale": "HEAVY models forecast daily return variance directly from a recent realised measure, combining momentum (recent high realised variance raises the forecast) with mean reversion (the forecast decays towards a long-run level). Volatility is persistent and the equity risk-return trade-off is poor in high-volatility states, so staying out when forecast variance is elevated should cut drawdowns and may improve risk-adjusted returns. The paper was available only as an abstract, and the realised measure is replaced by squared daily returns, so this is a loose proxy.",
+  "rules": [
+    "Each session t, compute the daily close-to-close log return r_t of SPY.",
+    "Maintain a variance forecast recursively: h_{t+1} = (1 - a - b) * L + a * r_t^2 + b * h_t, with a = 0.10 and b = 0.85.",
+    "L is the long-run variance, taken as the mean of r^2 over the available history window (up to about 700 sessions).",
+    "Initialise h at L at the start of the window and run the recursion over the whole available history window.",
+    "Compute the median of the forecast series h over the last 252 sessions, including today's forecast.",
+    "If today's forecast h_{t+1} is below or equal to that median, target weight is +1.0 in SPY. Otherwise the target weight is 0 (cash, no interest).",
+    "Rebalance daily. Expected to be in cash about half of the time.",
+    "Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Realising the future: forecasting with high‐frequency‐based volatility (HEAVY) models",
+    "authors": [
+      "Neil Shephard",
+      "Kevin Keith Sheppard"
+    ],
+    "year": 2010,
+    "journal": "Journal of Applied Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/jae.1158",
+    "url": "https://doi.org/10.1002/jae.1158",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper models volatility forecasting, not a trading rule. The timing rule is our own derived application.",
+      "The realised measure from high-frequency data is replaced by squared daily returns, so the model is effectively a GARCH(1,1) with fixed parameters.",
+      "Parameters (a=0.10, b=0.85) are fixed, not estimated by quasi-maximum likelihood.",
+      "The median threshold and 252-session window are our assumptions.",
+      "Only SPY is traded; the paper uses many assets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "HEAVY",
+    "volatility forecasting",
+    "volatility timing",
+    "realised variance",
+    "GARCH"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "pairs-refined-industry-ssd-do-2012",
+  "name": "Distance Pairs Trading Within Correlation-Matched Peer Groups (Cost-Aware)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded as dollar-neutral long/short pairs.",
+  "rebalance": "D",
+  "summary": "Match S&P 500 stocks into closely co-moving pairs over a 12-month formation window, then short the stock that has run ahead and buy its partner when the normalized price gap widens beyond 2 standard deviations, closing on convergence.",
+  "rationale": "Closely matched stocks tend to share the same fundamental drivers, so temporary relative mispricings caused by liquidity demand or overreaction tend to close. The paper finds the effect survives trading costs only at modest size, and mostly among well-matched pairs, so we restrict to the tightest matches and charge the engine's costs.",
+  "rules": [
+    "Decisions are made every session (D). Pairs are re-formed every 126 sessions; between re-formations only entries and exits are processed.",
+    "Formation: on a re-formation date, take the closes of current S&P 500 members over the last 252 sessions, dropping any stock with missing data. Normalize each stock to 1.0 at the start of the window (cumulative-return index).",
+    "For every stock pair, compute the sum of squared differences (SSD) of the normalized price series. Select the 20 pairs with the lowest SSD, taking pairs in ascending SSD order and skipping any pair that reuses a stock already selected.",
+    "For each selected pair, compute the standard deviation (sd) of the spread (normalized A minus normalized B) over the formation window.",
+    "Trading: each day, recompute the spread using normalized prices (rebased with the formation-window start prices). If no position is open and the spread is above +2 sd, short A and long B. If it is below -2 sd, long A and short B. A position is closed when the spread crosses zero. It is also closed at the next re-formation, or when either stock leaves the S&P 500 or lacks data.",
+    "Do not open a new position in a pair on the same day it was closed.",
+    "Sizing: each open pair gets a gross weight of 1/20 of NAV, +1/40 on the long stock and -1/40 on the short stock. Unused slots stay in cash, so total gross exposure is at most 1.",
+    "The strategy is dollar-neutral when pairs are open and is flat otherwise. If no position is open it returns zero weights."
+  ],
+  "paper": {
+    "title": "ARE PAIRS TRADING PROFITS ROBUST TO TRADING COSTS?",
+    "authors": [
+      "Binh Do",
+      "Robert W. Faff"
+    ],
+    "year": 2012,
+    "journal": "The Journal of Financial Research",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/j.1475-6803.2012.01317.x",
+    "url": "https://doi.org/10.1111/j.1475-6803.2012.01317.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-06",
+    "sample_start": 1963,
+    "sample_end": 2009,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; all details listed here are our assumptions.",
+      "The paper's refined industry groups are not available from price data, so the SSD matching is done across all S&P 500 members, which tends to favour same-industry pairs.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks.",
+      "Formation window 252 sessions, pair re-formation every 126 sessions, top 20 pairs, 2 sd entry: standard distance-method choices.",
+      "Costs are the engine's 5 bps per unit traded. Short-selling fees and market impact from the paper are not modelled.",
+      "Trades execute at the next session's close, not the same day."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "distance method",
+    "trading costs",
+    "market neutral"
+  ]
+}
