@@ -1,0 +1,76 @@
+{
+  "id": "distance-pairs-sp500-do-2010",
+  "name": "Simple Distance Pairs Trading, S&P 500 Members",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; market-neutral long/short pairs of stocks.",
+  "rebalance": "D",
+  "summary": "Pick the 20 stock pairs whose normalized prices tracked each other most closely over the past year, then trade them for six months, going long the laggard and short the leader when the spread widens by two standard deviations and closing when the prices converge.",
+  "rationale": "Stocks with very similar price paths should share fundamentals, so temporary relative mispricings caused by liquidity demand or overreaction tend to close. The paper finds the profit has been shrinking but is stronger in turbulent periods. Positions are dollar-neutral, so returns should differ from the market.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date. Run daily (D) but form pairs only twice a year.",
+    "Trading periods run January to June and July to December. On the first session of each period, form pairs using the previous 252 sessions of adjusted closes. Use only stocks with a full 252-session history and no missing prices.",
+    "Normalize each stock's price to 1.0 at the start of the formation window (cumulative return index). For every stock pair, compute the sum of squared differences between the two normalized series. Select the 20 pairs with the smallest sum, using each stock in at most one pair (skip a pair if either stock was already chosen). For each selected pair, store the standard deviation of the normalized-price spread over the formation window.",
+    "During the trading period, restart the normalized prices at 1.0 at the first session of the period, so the spread is measured in the same units as in formation. Each day, for each pair, compute the spread = normalized A minus normalized B.",
+    "Entry: if a pair is flat and the absolute spread is above 2 times its formation standard deviation, open the pair. Short the higher-priced-leg (the stock that rose relative to the other) and go long the other. Each leg has weight 1/40 of NAV (so each pair is 1/20 gross and dollar-neutral). The maximum gross exposure is 1.0.",
+    "Exit: close the pair when the spread crosses zero (changes sign or hits zero), or on the last session of the period. Do not open new positions on the last 5 sessions of the period. After a close, the pair may re-open only if the 2-standard-deviation condition triggers again.",
+    "A stock that leaves the index or lacks a price is dropped and its pair is closed. Capital not in pairs stays in cash. Signals use closes and trades fill at the next close, per the engine."
+  ],
+  "paper": {
+    "title": "Does Simple Pairs Trading Still Work?",
+    "authors": [
+      "Binh Do",
+      "Robert W. Faff"
+    ],
+    "year": 2010,
+    "journal": "Financial Analysts Journal",
+    "volume": "66(4)",
+    "pages": "83-95",
+    "doi": "10.2469/faj.v66.n4.1",
+    "url": "https://doi.org/10.2469/faj.v66.n4.1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": 1963,
+    "sample_end": 2009,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Standard Gatev et al. design assumed: 12-month formation, 6-month trading, top 20 pairs, 2-standard-deviation entry, exit at crossing.",
+      "Pairs are chosen across the whole S&P 500 rather than within industries or bank stocks, and the paper's all-US-stock universe is replaced by the S&P 500.",
+      "Fixed 1/40 weight per leg and no waiting day after signal; trades fill at the next close.",
+      "Pairs are forced to be disjoint, and the last-5-sessions entry blackout is our addition."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "distance method",
+    "market neutral"
+  ]
+}

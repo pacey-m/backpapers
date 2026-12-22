@@ -1,0 +1,78 @@
+{
+  "id": "forward-curve-bond-timing-wei-2011",
+  "name": "Term-Structure Forecast of Excess Bond Returns (Reverse-Regression Paper)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "^TNX",
+    "^FVX",
+    "^IRX"
+  ],
+  "instrument_description": "IEF (7-10 year Treasury ETF) is the only traded instrument. The 3-month, 5-year and 10-year Treasury yield indices (^IRX, ^FVX, ^TNX) are signal-only and always carry zero weight.",
+  "rebalance": "M",
+  "summary": "Go long or short intermediate Treasuries each month depending on whether a forward-rate-based term-structure factor is above or below its recent average.",
+  "rationale": "Excess returns on Treasuries have been found to be predictable from the shape of the forward-rate curve: a steep curve with a high forward-rate factor tends to precede higher excess bond returns, as a compensation for bearing duration risk. The paper revisits inference for these long-horizon predictive regressions and finds some real forecastability. This implementation turns a simplified version of that forecast into a monthly long/short duration position.",
+  "rules": [
+    "Decide at the last session of each month. Read the closing levels of ^IRX (3-month yield), ^FVX (5-year yield) and ^TNX (10-year yield), each in percent.",
+    "Compute the forward-rate factor f = (^TNX - ^IRX) + 0.5*((^FVX - ^IRX) - (^TNX - ^FVX)). This is the slope plus a curvature adjustment that proxies the tent-shaped forward-rate combination.",
+    "Compute f at every session-end available in the last 500 sessions of history. Take the median of those values, M.",
+    "If today's f is greater than M, set the IEF weight to +1.0. Otherwise set it to -0.5. The expected time short is roughly half.",
+    "All other weights are 0 (signal tickers are never traded). Uninvested cash earns nothing."
+  ],
+  "paper": {
+    "title": "REVERSE REGRESSIONS AND LONG‐HORIZON FORECASTING",
+    "authors": [
+      "Min Wei",
+      "Jonathan H. Wright"
+    ],
+    "year": 2011,
+    "journal": "Journal of Applied Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/jae.1274",
+    "url": "https://doi.org/10.1002/jae.1274",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's regressions use the full cross-section of forward rates, and there is no trading rule. We replace them with a simple factor built from three constant-maturity yield indices.",
+      "The coefficients (a 0.5 curvature weight, a median threshold, and +1/-0.5 position sizes) are our own choices, not estimated.",
+      "The median is taken over at most 500 sessions, because the engine gives about 700 sessions of history, instead of the paper's long samples.",
+      "The traded asset is IEF, not the paper's zero-coupon bond excess returns, and no financing leg is modelled.",
+      "The stock-return application is not implemented."
+    ],
+    "data_needed": [
+      "Daily closes for IEF, ^IRX, ^FVX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "bond return predictability",
+    "forward rates",
+    "term structure",
+    "duration timing"
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "rolling-autocorr-finland-etf-ronkko-2024",
+  "name": "Rolling Autocorrelation Adaptive Rule on Finland ETF",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EFNL"
+  ],
+  "instrument_description": "iShares MSCI Finland ETF, used as a proxy for the Finnish OMXH25 index.",
+  "rebalance": "D",
+  "summary": "Each day, estimate the rolling autocorrelation of daily Finland ETF returns, then follow yesterday's move if it is positive or fade it if negative.",
+  "rationale": "The adaptive markets hypothesis says return predictability in a small market is not constant: it comes and goes as conditions and investor behaviour change. When daily returns show positive serial correlation, momentum should pay. When it is negative, short-term reversal should pay. Letting the recent autocorrelation sign pick the direction is a simple way to exploit such episodes.",
+  "rules": [
+    "On each session close t, compute the daily simple returns of EFNL over the last 250 sessions, up to and including t.",
+    "Compute rho, the lag-1 autocorrelation of those returns (the correlation between r(k) and r(k-1) over the window).",
+    "Let r_t be the return of EFNL on day t. If |rho| < 0.05, or r_t is exactly 0, the target weight is 0.",
+    "Otherwise the target weight is +1 if sign(rho)*sign(r_t) > 0, and -1 if it is < 0. This means follow the last day's move when rho > 0 and fade it when rho < 0.",
+    "The position is re-evaluated every day (rebalance D). Execution is at the next session close per the engine. The weight is always 0, +1 or -1, so absolute exposure never exceeds 1, and the remaining capital is cash."
+  ],
+  "paper": {
+    "title": "The adaptive markets hypothesis: Insights into small stock market efficiency",
+    "authors": [
+      "Mikael Rönkkö",
+      "Joonas Holmi",
+      "Mervi Niskanen",
+      "Markus Mättö"
+    ],
+    "year": 2024,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2024.2326039",
+    "url": "https://doi.org/10.1080/00036846.2024.2326039",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only. The paper tests predictability but does not describe a trading rule, so the rule is our own construction.",
+      "EFNL (iShares MSCI Finland ETF) replaces the OMXH25 index.",
+      "The 250-session window, the 0.05 threshold and the sign-follow/fade logic are our assumptions.",
+      "Daily trading in a thin ETF means costs may be high."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EFNL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "adaptive markets hypothesis",
+    "autocorrelation",
+    "Finland",
+    "market efficiency"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "quantile-stock-bond-timing-pedersen-2015",
+  "name": "Quantile-Regression Stock and Bond Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "SHY"
+  ],
+  "instrument_description": "US large-cap equities (SPY) and 7-10 year Treasuries (IEF) are traded. SHY (1-3 year Treasuries) is used only as a signal input and always has weight 0.",
+  "rebalance": "M",
+  "summary": "Each month, fit median (LAD) regressions of next-month stock and bond returns on price-based state variables and hold each asset only when its forecast median return is positive.",
+  "rationale": "State variables such as recent trend, volatility and the bond term structure are said to shift the location of the stock and bond return distributions, and in different ways for each asset. Forecasting the median with quantile regression is robust to the fat tails and outliers that distort least-squares forecasts. Holding an asset only when its forecast median is positive turns this into a timing rule that is out of each asset part of the time.",
+  "rules": [
+    "At each month-end, take up to the last 650 sessions of daily adjusted closes of SPY, IEF and SHY.",
+    "State variables at each session t: x1 = SPY 63-session return; x2 = log of the 21-session standard deviation of SPY daily returns; x3 = IEF 63-session return minus SHY 63-session return (a proxy for the term-structure state).",
+    "Targets: the 21-session forward return of SPY and of IEF from session t to t+21. Build the sample from sessions with a full 63-session look-back and a known 21-session forward return. Use every 5th session to reduce overlap.",
+    "For each of SPY and IEF, fit a median regression (least absolute deviations, quantile 0.5) of the forward return on a constant, x1, x2 and x3. Solve it by iteratively reweighted least squares: 50 iterations, weights 1/max(|residual|, 1e-4), starting from the OLS solution. This is deterministic.",
+    "Evaluate the fitted model on the current state variables to get the forecast median 21-session return of each asset.",
+    "Target weights: SPY 0.5 if its forecast median is above 0, otherwise 0; IEF 0.5 if its forecast median is above 0, otherwise 0. SHY always has weight 0. Any remainder is cash, and cash earns nothing.",
+    "Hold the weights until the next month-end. The strategy is expected to be fully invested only part of the time and to be in cash for the rest."
+  ],
+  "paper": {
+    "title": "Predictable Return Distributions",
+    "authors": [
+      "Thomas Quistgaard Pedersen"
+    ],
+    "year": 2015,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.2323",
+    "url": "https://doi.org/10.1002/for.2323",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a forecasting study with no trading rule. The timing rule (hold an asset when its forecast median is positive) is ours.",
+      "The paper's economic state variables (dividend yield, term spread, default spread and similar) are replaced by price-based proxies: trailing SPY return, SPY realized volatility and the IEF-minus-SHY return.",
+      "Only the median quantile is used, not the full distribution, and no multivariate joint model is fitted.",
+      "ETFs (SPY, IEF) replace the paper's US stock and bond return series.",
+      "The regression uses a rolling window of about 650 sessions, because the engine gives at most about 700 sessions of history. Samples are 5-session subsampled 21-session overlapping returns.",
+      "The forecast is not an excess return over cash, because cash earns nothing in the engine."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "quantile regression",
+    "market timing",
+    "stock-bond",
+    "median forecast"
+  ]
+}
