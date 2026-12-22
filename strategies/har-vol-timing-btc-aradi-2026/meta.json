@@ -1,0 +1,75 @@
+{
+  "id": "har-vol-timing-btc-aradi-2026",
+  "name": "Bitcoin HAR Volatility Forecast Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, daily UTC closes.",
+  "rebalance": "D",
+  "summary": "Forecast Bitcoin's next-week volatility with a HAR regression and hold Bitcoin only when the forecast is below its own trailing median.",
+  "rationale": "Bitcoin volatility clusters and is persistent, so a HAR-style forecast of near-term volatility is informative about downside crash risk. The paper argues that volatility has become more predictable since 2022. Staying out of Bitcoin when forecast volatility is high is a way to use that predictability for risk management. The paper's external attention predictor (Wikipedia searches) is not available in the engine, so only the price-based HAR core is tested.",
+  "rules": [
+    "Daily at each UTC close, compute r_t = log return of BTC-USD close.",
+    "Define the daily volatility proxy d_t = log(|r_t| + 0.0005), the weekly proxy w_t = log(sqrt(mean of r^2 over the last 5 days)) and the monthly proxy m_t = log(sqrt(mean of r^2 over the last 22 days)).",
+    "Target y_t = log(sqrt(mean of r^2 over days t+1..t+5)). Fit OLS y = a + b1*mean(d over last 3 days) + b2*w + b3*m using only rows whose target is fully known at the decision date, over the last 500 available rows (about 500 days).",
+    "Forecast F_t from the current regressors. Compare F_t with the median of the in-sample fitted values over the last 365 days.",
+    "If F_t is below that median, target weight is +1.0 BTC-USD (long). Otherwise the weight is 0 (cash).",
+    "Expected to be in cash roughly half the time. No shorting and no leverage. Rebalance daily; the order fills at the next close."
+  ],
+  "paper": {
+    "title": "From noise to macro fear: the emergence of predictability in bitcoin volatility",
+    "authors": [
+      "Bernadett Aradi",
+      "Gábor Petneházi"
+    ],
+    "year": 2026,
+    "journal": "China Finance Review International",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/cfri-02-2026-0091",
+    "url": "https://doi.org/10.1108/cfri-02-2026-0091",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a volatility-forecasting study, not a trading strategy. The timing rule is our own derivation.",
+      "Wikipedia 'Inflation' and Google Trends attention predictors are unavailable, so only the price-based HAR component is used.",
+      "Realised volatility is estimated from squared daily close-to-close returns, because there are no intraday or high/low data. The paper uses Rogers-Satchell, Parkinson and similar estimators.",
+      "The HAR regressors, a rolling 500-day OLS window and the median threshold are standard-choice assumptions. No structural-break test is used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "HAR-RV",
+    "bitcoin",
+    "volatility forecasting",
+    "volatility timing"
+  ]
+}

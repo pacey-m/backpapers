@@ -1,0 +1,79 @@
+{
+  "id": "timing-momentum-ma-lin-2021",
+  "name": "Timing Momentum: Moving-Average Filter on the Winners-Minus-Losers Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the top momentum decile and short the bottom decile, only while the momentum portfolio's own trend is up.",
+  "rebalance": "M",
+  "summary": "Trade 12-1 month momentum long-short in S&P 500 stocks only when the cumulative winners-minus-losers return is above its own moving average; otherwise stay in cash.",
+  "rationale": "Momentum returns are time-varying, and momentum crashes follow persistent losses of the winners-minus-losers portfolio. A moving-average filter on that portfolio's own cumulative performance exploits the persistence of momentum profitability and switches off the exposure before or during crashes. Because the strategy is simply flat in bad states, it needs lower average leg weights, and so lower turnover, than volatility-scaled momentum.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). Decide on the last session of each month.",
+    "Momentum score for a stock at date t: total return from t-252 sessions to t-21 sessions (12-1 month). Stocks missing prices over that window are excluded.",
+    "Past WML series (computed inside the function from the available history, about 500 sessions): for each of the previous 6 month-ends s (s = t-1 month ... t-6 months, using month-end sessions), rank the currently available stocks by the momentum score at s, form an equal-weighted portfolio of the top 10% (winners) and the bottom 10% (losers), and compute the winners-minus-losers return over the following month (to the next month-end). Chain these returns into a cumulative index, with 7 month-end points including the current one.",
+    "Timing signal: ON if the latest cumulative WML index value is above the simple average of its last 6 month-end values (a 6-month moving average); otherwise OFF.",
+    "If ON: rank current stocks by the momentum score at t; weight +0.5 spread equally across the top decile and -0.5 spread equally across the bottom decile (gross 1.0, dollar neutral).",
+    "If OFF: all weights are 0 (cash, no interest). Expect to be OFF roughly 30-40% of the time.",
+    "Weights are held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "A timing momentum strategy",
+    "authors": [
+      "Chaonan Lin",
+      "Nien‐Tzu Yang",
+      "Robin K. Chou",
+      "Kuan‐Cheng Ko"
+    ],
+    "year": 2021,
+    "journal": "Accounting and Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/acfi.12825",
+    "url": "https://doi.org/10.1111/acfi.12825",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The moving-average length (6 months), the decile cutoffs, the 12-1 formation and the use of the cumulative WML index as the signal are assumptions; the paper may apply MA signals to winner and loser portfolios separately.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks; equal weights instead of value weights.",
+      "Past WML history is rebuilt from the currently available members' prices (limited to about 500 sessions of history), so the signal is approximate and has a mild survivorship bias.",
+      "Gross exposure of 1 is used, with no volatility scaling."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "moving average",
+    "timing",
+    "long-short",
+    "momentum crashes"
+  ]
+}

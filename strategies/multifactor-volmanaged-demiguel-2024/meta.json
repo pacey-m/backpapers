@@ -1,0 +1,84 @@
+{
+  "id": "multifactor-volmanaged-demiguel-2024",
+  "name": "Conditional Multifactor Volatility-Managed Portfolio (ETF factor spreads)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF",
+    "MTUM",
+    "QUAL",
+    "USMV"
+  ],
+  "instrument_description": "US style ETFs combined into five market-neutral factor spreads: size, value, momentum, quality, low volatility.",
+  "rebalance": "M",
+  "summary": "Hold a basket of long-short style-factor spreads whose weights come from the inverse of the current (recent) factor covariance matrix, so exposure is cut when volatility is high and correlations are accounted for.",
+  "rationale": "Factor risk prices appear to fall when market volatility rises, while factor volatility rises. A mean-variance portfolio that uses a current covariance estimate therefore shrinks risk when conditions are turbulent and expands it in calm periods. Using the full covariance matrix, rather than scaling each factor separately, lets the portfolio exploit hedging between factors. This is the idea in the paper's abstract.",
+  "rules": [
+    "Build five daily factor return series from ETF adjusted closes: SMB = IWM - SPY; HML = IWD - IWF; MOM = MTUM - SPY; QMJ = QUAL - SPY; LVOL = USMV - SPY (each is the difference of the two ETFs' daily returns).",
+    "At each month-end, estimate the conditional covariance Sigma from the last 126 sessions of factor returns (daily). Shrink it: Sigma = 0.8*Sample + 0.2*diag(Sample).",
+    "Estimate each factor's long-run volatility sigma_long from all available history in the window (up to about 700 sessions). Set the expected return of each factor to mu_i = 0.3 * sigma_long_i / sqrt(252) per day. This assumes a constant unconditional Sharpe ratio of 0.3 and is not estimated from sample means.",
+    "Factor weights are v = Sigma^-1 mu. Rescale v so the ex-ante annualised volatility of the factor portfolio, sqrt(v' Sigma v * 252), equals 8%. Cap the gross factor exposure (sum |v|) at 1.5.",
+    "Convert factor weights to ETF weights: SMB adds +v to IWM and -v to SPY; HML adds +v to IWD and -v to IWF; MOM adds +v to MTUM and -v to SPY; QMJ adds +v to QUAL and -v to SPY; LVOL adds +v to USMV and -v to SPY. Sum the contributions per ETF. If the sum of absolute ETF weights exceeds 2, scale all weights down proportionally so it equals 2.",
+    "Hold the weights until the next month-end. Cash earns nothing. The strategy is market-neutral by construction, with long and short legs of roughly equal size within each spread."
+  ],
+  "paper": {
+    "title": "A Multifactor Perspective on Volatility‐Managed Portfolios",
+    "authors": [
+      "Victor DeMiguel",
+      "Alberto Martín-Utrera",
+      "Raman Uppal"
+    ],
+    "year": 2024,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13395",
+    "url": "https://doi.org/10.1111/jofi.13395",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Academic long-short factors (Fama-French style) are replaced by spreads between style ETFs.",
+      "Expected returns are set by a constant-Sharpe assumption (0.3), not estimated as in the paper.",
+      "The covariance window (126 days), shrinkage, 8% volatility target and gross cap are our choices.",
+      "The paper's transaction-cost treatment (such as trading-rate penalties) is not reproduced; only the engine's costs apply.",
+      "MTUM, QUAL and USMV have shorter histories than the other ETFs, but all trade since at least 2013."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, IWD, IWF, MTUM, QUAL, USMV"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "volatility-managed",
+    "multifactor",
+    "factor timing",
+    "covariance",
+    "long-short ETF spreads"
+  ]
+}

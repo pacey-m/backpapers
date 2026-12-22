@@ -1,0 +1,79 @@
+{
+  "id": "annual-lag-seasonal-ls-hofmann-2021",
+  "name": "Annual-Lag Seasonality Long-Short in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded as an equal-weighted long-short decile spread.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the best return in the month exactly one year before the month being predicted and short those with the worst.",
+  "rationale": "Stocks that did well in the same calendar month a year earlier tend to do well again, so past returns at annual lags predict the cross-section of future returns. Explanations include persistent seasonal flows and cash-flow patterns, and the effect is distinct from ordinary recent-momentum. The paper finds the annual-lag spread earns about 1.4% per month in German stocks in 1998-2017, and finds it is stronger in large, low book-to-market stocks, which resemble S&P 500 members.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date (point in time), using adjusted daily closes.",
+    "Decision on the last session of each month (T); trades execute at the next session's close per the engine.",
+    "Month-end close series: take each stock's close on the last session of each calendar month.",
+    "Signal: for each stock, the simple return of the calendar month that ended 11 month-ends before T, that is P(T-11 month-ends)/P(T-12 month-ends) - 1. This is the month exactly 12 months before the month being predicted (lag 12).",
+    "Drop stocks with missing prices for either of those two month-ends.",
+    "Rank stocks by this signal into deciles. Go long the top decile with equal weights summing to +1.0, and short the bottom decile with equal weights summing to -1.0 (gross exposure 2).",
+    "Hold until the next month-end, then recompute everything; the book is fully re-formed each month.",
+    "If fewer than 50 stocks have a valid signal, hold no positions."
+  ],
+  "paper": {
+    "title": "Seasonalities in the German stock market",
+    "authors": [
+      "Daniel Hofmann",
+      "Karl Ludwig Keiber"
+    ],
+    "year": 2021,
+    "journal": "Financial Markets and Portfolio Management",
+    "volume": "35",
+    "pages": "151-192",
+    "doi": "10.1007/s11408-020-00373-1",
+    "url": "https://doi.org/10.1007/s11408-020-00373-1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-09",
+    "sample_start": 1998,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's main strategies (fixed and variable lag count) pick lags from cross-sectional regressions over a 10-year or longer history; the engine only offers about 500 sessions of S&P 500 history, so we implement only the simple annual-lag (lag 12) sort that the paper uses as its Heston-Sadka baseline.",
+      "Only lag 12 is used, not the 1-10 year annual lags, because of the short history.",
+      "S&P 500 large caps instead of all German stocks on the Frankfurt exchange; no size, book-to-market or risk-profile screens and no market-cap/illiquidity exclusion.",
+      "Original data and sample are 1998-2017; this tests the idea out of sample from 2018 in a US large-cap universe, where the effect may be much weaker.",
+      "Costs of 5 bps per unit traded are applied; shorting costs are not modelled."
+    ],
+    "data_needed": [
+      "Adjusted daily closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "seasonality",
+    "return seasonality",
+    "cross-section",
+    "long-short",
+    "annual lag",
+    "Heston-Sadka"
+  ]
+}

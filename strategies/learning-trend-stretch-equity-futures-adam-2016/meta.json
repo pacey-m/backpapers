@@ -1,0 +1,80 @@
+{
+  "id": "learning-trend-stretch-equity-futures-adam-2016",
+  "name": "Learning-Based Trend plus Long-Horizon Stretch Rule on Equity Index Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F"
+  ],
+  "instrument_description": "Front-month CME E-mini futures on the S&P 500, Nasdaq-100, Russell 2000 and Dow, held in equal weight.",
+  "rebalance": "M",
+  "summary": "Each month, go long an equity index future when its 12-month trend is positive. Override this with flat after a very large multi-year run-up and long after a deep multi-year decline.",
+  "rationale": "In the paper, investors who learn about price behaviour from past prices create momentum in the short to medium run and mean reversion in the long run. A rule built on this follows the 12-month trend. It steps aside when prices have run up far above their multi-year level, because the correction risk is high. It buys after deep declines, because prices tend to rebound. Applying it to several equity-index futures spreads the signal across US large-cap, tech, small-cap and Dow markets.",
+  "rules": [
+    "Decide on the last session of each month. For each of ES=F, NQ=F, RTY=F and YM=F, compute simple returns from the back-adjusted front-contract price series.",
+    "12-month trend: r12 = price_t / price_(t-252 sessions) - 1.",
+    "Long-horizon stretch: r_long = price_t / price_(t-630 sessions) - 1. 630 sessions is about 30 months and stands in for 3 years because the engine only provides about 700 sessions of history.",
+    "Per-market position: if r_long > +60%, the position is flat (0). Otherwise, if r_long < -20%, the position is long. Otherwise, the position is long if r12 > 0 and flat if r12 <= 0.",
+    "Each market's weight is 0.25 when long and 0 when flat. Gross exposure is therefore at most 1.0, and the rest of NAV stays uninvested.",
+    "No short positions are taken. Each market is expected to be flat roughly 20-30% of the time, mostly when the 12-month trend is negative.",
+    "A market with fewer than 631 sessions of history is flat."
+  ],
+  "paper": {
+    "title": "Stock Market Volatility and Learning",
+    "authors": [
+      "Klaus Adam",
+      "Albert Marcet",
+      "Juan Pablo Nicolini"
+    ],
+    "year": 2016,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12364",
+    "url": "https://doi.org/10.1111/jofi.12364",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only. The paper is a theoretical asset-pricing model with no trading rule, so the whole rule, its thresholds and the long/flat form are our assumptions.",
+      "The 3-year lookback is shortened to 630 sessions (about 30 months) because of the engine's history limit, and the 60% and -20% thresholds are kept unchanged.",
+      "The rule is long/flat with no shorts.",
+      "Equal weights across four equity-index futures; contract sizes mean a small account cannot hold the exact weights.",
+      "Futures returns are calculated from back-adjusted prices, not price levels."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for ES=F, NQ=F, RTY=F, YM=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "momentum",
+    "mean reversion",
+    "learning",
+    "equity index futures"
+  ]
+}
