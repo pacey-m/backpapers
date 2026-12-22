@@ -1,0 +1,102 @@
+{
+  "id": "bab-asset-class-futures-frazzini-2013",
+  "name": "Betting Against Beta across Asset-Class Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F"
+  ],
+  "instrument_description": "Liquid CME futures across equity indices, Treasuries, energy, metals, grains and currencies.",
+  "rebalance": "M",
+  "summary": "Each month, go long futures with low beta to a global risk-weighted basket and short high-beta ones, scaling each leg to the same beta so the portfolio is beta-neutral.",
+  "rationale": "Investors who cannot use leverage bid up high-beta assets, so these earn lower risk-adjusted returns than low-beta assets. A beta-neutral portfolio that leverages low-beta and shorts high-beta assets harvests this. The paper finds the effect across many asset classes, including futures.",
+  "rules": [
+    "Universe: the 22 listed futures. Use daily returns computed from the back-adjusted price series.",
+    "At each month-end, compute each future's daily return over the past 252 sessions (require at least 180 valid observations; drop instruments lacking them).",
+    "Market proxy: the inverse-volatility-weighted average of daily returns of all instruments, where each instrument's weight is 1/its own 252-day volatility, normalised to sum to 1 (weights fixed over the window).",
+    "Per-instrument volatility sigma_i = std of daily returns over 252 sessions; correlation rho_i with the market proxy computed from 3-day overlapping returns over the past 252 sessions (daily if too few); beta_i_ts = rho_i * sigma_i / sigma_m.",
+    "Shrunk beta: beta_i = 0.6 * beta_i_ts + 0.4 * 1.",
+    "Rank instruments by beta_i. Low-beta set = those below the median, high-beta set = those above the median (if odd count, the median instrument is excluded).",
+    "Rank-weighting: z_i = rank of beta_i (1 = lowest). zbar = mean rank. For the low set, w_L_i = max(zbar - z_i, 0), for the high set w_H_i = max(z_i - zbar, 0); each normalised to sum to 1.",
+    "Beta of low leg: beta_L = sum(w_L_i * beta_i); beta of high leg: beta_H = sum(w_H_i * beta_i).",
+    "Target weights: long low leg scaled by 1/beta_L, short high leg scaled by 1/beta_H, i.e. w_i = w_L_i / beta_L for low, w_i = -w_H_i / beta_H for high. This makes the portfolio ex-ante beta-neutral.",
+    "If the sum of absolute weights exceeds 2, scale all weights proportionally so it equals 2.",
+    "Hold until the next month-end rebalance; no stops."
+  ],
+  "paper": {
+    "title": "Betting against beta",
+    "authors": [
+      "Andrea Frazzini",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2013,
+    "journal": "Journal of Financial Economics",
+    "volume": "111(1)",
+    "pages": "1-25",
+    "doi": "10.1016/j.jfineco.2013.10.005",
+    "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract and the task description only; all parameters (252-day windows, 3-day correlation, 0.6/0.4 shrinkage, inverse-vol market proxy) are standard choices from the paper's equity method and are our assumptions.",
+      "Market proxy is an inverse-volatility-weighted basket of the listed futures, approximating the global risk-weighted portfolio.",
+      "Paper's futures sample uses more markets and a longer history; only CME futures in the engine list are used.",
+      "Single-month rebalance; the paper's futures BAB may use different leverage and a cash-funded structure; gross exposure is capped at 2.",
+      "Contracts are large; a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for the 22 listed CME markets"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "futures",
+    "cross-asset",
+    "beta-neutral"
+  ]
+}

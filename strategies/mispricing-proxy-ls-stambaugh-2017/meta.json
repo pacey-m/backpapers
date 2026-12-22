@@ -1,0 +1,77 @@
+{
+  "id": "mispricing-proxy-ls-stambaugh-2017",
+  "name": "Price-Only Mispricing Composite Long-Short (S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, ranked on a composite of momentum and low idiosyncratic volatility.",
+  "rebalance": "M",
+  "summary": "Each month, long the stocks ranked least overpriced and short the most overpriced on an average of price-based anomaly rankings (12-1 momentum and low residual volatility).",
+  "rationale": "The paper builds mispricing factors by averaging stock rankings across anomalies, then going long the underpriced and short the overpriced end. Averaging several rankings reduces noise in each one, and the short leg carries most of the premium because shorting is harder than buying. Only the anomalies that can be computed from prices are kept here: momentum and a volatility-based distress proxy.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date, using the adjusted daily closes provided.",
+    "At each month-end, compute for every stock with enough history: (a) momentum = return from 252 sessions ago to 21 sessions ago (12-1 months); (b) idiosyncratic volatility = standard deviation of the residuals of daily stock returns regressed on the equal-weighted average return of all current members, over the last 126 sessions.",
+    "Rank stocks cross-sectionally on each signal: for momentum, a higher return gets a better rank (less overpriced); for idiosyncratic volatility, a lower value gets a better rank. Rank scores run from 0 (worst) to 1 (best).",
+    "Composite score = simple average of the two rank scores. Drop stocks missing either signal.",
+    "Go long the top 10% of stocks by composite score at equal weight, totalling +1.0 of NAV. Go short the bottom 10% at equal weight, totalling -1.0 of NAV (gross exposure 2).",
+    "Rebalance at every month-end to the new target weights. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Mispricing Factors",
+    "authors": [
+      "Robert F. Stambaugh",
+      "Yu Yuan"
+    ],
+    "year": 2017,
+    "journal": "Review of Financial Studies",
+    "volume": "30(4)",
+    "pages": "1270-1315",
+    "doi": "10.1093/rfs/hhw107",
+    "url": "https://doi.org/10.1093/rfs/hhw107",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper averages rankings of 11 anomalies in two clusters; 9 of them need accounting data (issuance, accruals, asset growth, profitability, O-score and similar) and are unavailable. Only momentum and a low-idiosyncratic-volatility proxy for distress are used.",
+      "The two clusters are not formed; a single composite of two ranks is used.",
+      "S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks, so there are no small caps.",
+      "Decile tails with equal weights and the idiosyncratic-volatility regression on an equal-weighted market proxy are our own choices.",
+      "No size or market factor construction or factor model is replicated; only the long-short mispricing idea is traded."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "mispricing",
+    "composite ranking",
+    "momentum",
+    "idiosyncratic volatility",
+    "long-short"
+  ]
+}

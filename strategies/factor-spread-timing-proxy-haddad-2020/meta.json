@@ -1,0 +1,82 @@
+{
+  "id": "factor-spread-timing-proxy-haddad-2020",
+  "name": "Factor Timing with ETF Spread Valuation Proxy",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF",
+    "MTUM",
+    "USMV",
+    "QUAL"
+  ],
+  "instrument_description": "Five market-neutral style spreads built from US ETFs: small vs large (IWM/SPY), value vs growth (IWD/IWF), momentum vs market (MTUM/SPY), low-vol vs market (USMV/SPY) and quality vs market (QUAL/SPY).",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each ETF-based style spread according to how cheap or rich its relative price is against its own two-year average, sized by a clipped z-score.",
+  "rationale": "The paper argues that expected returns on market-neutral factors vary over time and are predictable from the factors' own valuation ratios, with cheap factors earning more later. Timing the factors captures this variation and outperforms static factor holdings.\n\nBook-to-market spreads are not available from daily prices, so this test uses the deviation of each spread's relative price from its long-run average as a cheapness proxy. The proxy is a loose stand-in for the paper's predictor.",
+  "rules": [
+    "Define five spreads (long leg / short leg): size = IWM / SPY, value = IWD / IWF, momentum = MTUM / SPY, lowvol = USMV / SPY, quality = QUAL / SPY.",
+    "At each month-end, for each spread compute the log ratio r_t = ln(P_long / P_short) from daily adjusted closes over the last 500 sessions.",
+    "Compute z = (r_now - mean(r over the 500 sessions)) / std(r over the 500 sessions).",
+    "The timing signal is s = clip(-z, -1, 1). A relatively cheap spread (z < 0) gives a positive s, meaning long the long leg and short the short leg. A relatively rich spread gives a negative s, meaning the reverse.",
+    "Each spread's weight is 0.2 * s on its long leg and -0.2 * s on its short leg. Add up weights per ticker across spreads. Gross exposure is at most 2.0 (each spread contributes at most 0.4).",
+    "Hold the targets until the next month-end. No cash yield. If a ticker has fewer than 500 sessions of history, set that spread's weight to 0."
+  ],
+  "paper": {
+    "title": "Factor Timing",
+    "authors": [
+      "Valentin Haddad",
+      "Serhiy Kozak",
+      "Shrihari Santosh"
+    ],
+    "year": 2020,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhaa017",
+    "url": "https://doi.org/10.1093/rfs/hhaa017",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses book-to-market ratios of about 50 long-short anomaly portfolios, with PCA, shrinkage and a joint predictive regression. We use five ETF spreads and a price-based mean-reversion z-score instead.",
+      "ETF spreads are not beta-neutral and are not pure factors.",
+      "The 500-session lookback, clip at 1 and 0.2 scale are our choices.",
+      "No explicit factor-covariance optimisation is done."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, IWD, IWF, MTUM, USMV, QUAL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "factor timing",
+    "style spreads",
+    "long-short",
+    "ETF"
+  ]
+}

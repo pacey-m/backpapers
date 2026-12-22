@@ -1,0 +1,84 @@
+{
+  "id": "bab-bond-etf-beta-neutral-frazzini-2013",
+  "name": "Betting Against Beta in Bond ETFs (beta-neutral SHY/IEF vs TLT/LQD)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "SHY",
+    "IEF",
+    "TLT",
+    "LQD",
+    "AGG"
+  ],
+  "instrument_description": "Short, intermediate and long Treasury ETFs plus investment-grade corporate bonds (LQD). AGG is the bond-market proxy used only for beta estimation and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, rank four bond ETFs by their beta to the aggregate bond market; go long the two lowest-beta ETFs and short the two highest-beta ones, sized so the two legs carry equal beta.",
+  "rationale": "Investors who face leverage limits tend to overpay for high-beta assets and leave low-beta assets underpriced. The result is that low-beta assets have higher risk-adjusted returns. The effect also appears in government and corporate bonds. Holding leveraged low-beta bonds against high-beta bonds, with zero net market beta, aims to capture that gap without taking a view on the direction of rates.",
+  "rules": [
+    "Universe: SHY, IEF, TLT, LQD are traded. AGG is a signal-only bond-market proxy and always has weight 0.",
+    "At each month-end, compute daily simple returns over the last 252 sessions for the four ETFs and AGG.",
+    "For each ETF, estimate raw beta = cov(ETF return, AGG return) / var(AGG return). Shrink it: beta = 0.6*raw + 0.4*1.0 (the paper's Vasicek-style shrinkage, with 1.0 as the prior).",
+    "Rank the four ETFs by shrunk beta. The two lowest-beta ETFs form the long leg and the two highest-beta ETFs form the short leg.",
+    "Let bL be the mean beta of the long leg and bH the mean beta of the short leg. Set the long leg's total weight L = 2*bH/(bL+bH) and the short leg's total weight S = 2*bL/(bL+bH). Then L*bL = S*bH (beta-neutral) and L+S = 2 (gross exposure is exactly 2, the engine's cap).",
+    "Split L equally between the two long ETFs (positive weights) and S equally between the two short ETFs (negative weights).",
+    "If any shrunk beta is at or below 0.05, floor it at 0.05 to avoid division problems.",
+    "Hold until the next month-end rebalance, then recompute. Net market beta is about zero. The portfolio is always fully long and short."
+  ],
+  "paper": {
+    "title": "Betting against beta",
+    "authors": [
+      "Andrea Frazzini",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2013,
+    "journal": "Journal of Financial Economics",
+    "volume": "111(1)",
+    "pages": "1-25",
+    "doi": "10.1016/j.jfineco.2013.10.005",
+    "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses Treasuries by maturity bucket and corporate bonds by rating, while we use four ETFs (SHY, IEF, TLT, LQD).",
+      "AGG is the bond-market proxy, in place of the paper's value-weighted bond index.",
+      "252-day window with 0.6/0.4 shrinkage toward 1; the paper uses a 1-year volatility and 5-year correlation window. Daily returns are used.",
+      "Legs are scaled to equal beta under the engine's gross cap of 2. Full beta-1 leverage of the low-beta leg would exceed the cap, so exposure is smaller than in the paper.",
+      "Equal weights within each leg in place of the paper's rank weighting.",
+      "Cash earns nothing and there is no financing, so the funding premium is not modelled."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SHY, IEF, TLT, LQD, AGG"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "bonds",
+    "long-short",
+    "leverage constraints"
+  ]
+}
