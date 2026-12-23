@@ -1,0 +1,85 @@
+{
+  "id": "evt-safety-first-allocation-rocco-2013",
+  "name": "EVT Tail-Risk Safety-First Multi-Asset Allocation",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "TLT",
+    "IEF",
+    "GLD",
+    "DBC",
+    "VNQ"
+  ],
+  "instrument_description": "Eight liquid ETFs across US, developed and emerging equities, long and intermediate Treasuries, gold, commodities and REITs.",
+  "rebalance": "M",
+  "summary": "Each month, weight each ETF inversely to its extreme-value (generalised Pareto) expected shortfall and cap the portfolio's tail-risk budget, leaving the remainder in cash.",
+  "rationale": "Safety-first investors care about the probability and size of extreme losses rather than the variance. The tail of the loss distribution is fat and differs by asset, so a peaks-over-threshold fit gives a better estimate of crash risk than a volatility figure. Allocating by tail risk rather than variance should hold less of the assets with fat tails and move into cash when aggregate tail risk is high.",
+  "rules": [
+    "At each month-end, for each ETF take the last 500 daily simple returns and define losses as the negative of returns.",
+    "Set the threshold u at the 95th percentile of the 500 losses. Take the excesses (loss - u) over u for the losses above u.",
+    "Fit a generalised Pareto distribution to the excesses by the method of moments: xi = 0.5*(1 - mean^2/var), beta = 0.5*mean*(1 + mean^2/var). Cap xi to the range [0, 0.5].",
+    "With N=500 and Nu = the number of exceedances, compute the 99% VaR = u + beta/xi*(((N/Nu)*0.01)^(-xi) - 1). If xi is 0, use u + beta*ln((N/Nu)/0.01).",
+    "Compute the 99% expected shortfall ES = VaR/(1-xi) + (beta - xi*u)/(1-xi).",
+    "Raw weight_i = (1/ES_i) / sum_j(1/ES_j), so the weights sum to 1.",
+    "Portfolio tail risk is estimated as sum_i(weight_i*ES_i) (a conservative assumption of perfect co-crash). If it exceeds 2% of NAV per day, scale all weights by 2% divided by that figure. Otherwise leave them unscaled, so the total never exceeds 100%.",
+    "The remainder is held in cash, which earns nothing. All weights are long-only. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "EXTREME VALUE THEORY IN FINANCE: A SURVEY",
+    "authors": [
+      "Marco Rocco"
+    ],
+    "year": 2013,
+    "journal": "Journal of Economic Surveys",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/j.1467-6419.2012.00744.x",
+    "url": "https://doi.org/10.1111/j.1467-6419.2012.00744.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-06",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a survey of EVT methods; the specific safety-first allocation rule (inverse-ES weights with a 2% daily tail-risk cap) is our own simple choice.",
+      "The method-of-moments GPD fit, 95% threshold, 500-day window and 99% level are standard but assumed.",
+      "ETFs are used as the asset universe; the paper has no specific universe.",
+      "Tail risk is aggregated conservatively, without modelling tail dependence.",
+      "This is mostly a risk-weighted allocation scheme and will be fairly correlated with a diversified long-only portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, TLT, IEF, GLD, DBC, VNQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "extreme value theory",
+    "expected shortfall",
+    "safety-first",
+    "tail risk",
+    "asset allocation"
+  ]
+}
