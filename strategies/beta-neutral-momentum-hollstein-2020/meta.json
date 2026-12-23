@@ -1,0 +1,80 @@
+{
+  "id": "beta-neutral-momentum-hollstein-2020",
+  "name": "Conditional-Beta-Neutral Momentum on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the momentum long and short legs, plus SPY as the market hedge used to neutralise the portfolio's beta.",
+  "rebalance": "M",
+  "summary": "Go long past-winner and short past-loser S&P 500 stocks, then hedge the net market beta (estimated from recent daily returns) with SPY.",
+  "rationale": "Momentum profits are partly a time-varying market-beta exposure: winners and losers swap betas as markets rise and fall, so an unconditional beta-neutral portfolio can still carry market risk. The paper argues that accurately measured conditional betas absorb the momentum anomaly. Re-estimating betas each month and neutralising them isolates the part of momentum that conditional-CAPM exposure does not explain, which makes it a test of that claim.\n\nThe paper's high-frequency betas are not available from daily closes. Short-window daily betas are used as the best available proxy.",
+  "rules": [
+    "Decision at the last session of each month. Universe: the S&P 500 members on that date that have at least 253 sessions of adjusted closes. SPY is used only as the hedge and is not ranked.",
+    "Momentum signal: the return from the close 252 sessions ago to the close 21 sessions ago (12-1 momentum, skipping the latest month).",
+    "Rank stocks by the signal. Long the top decile and short the bottom decile, each equal-weighted. Long leg total weight = +0.5 and short leg total weight = -0.5.",
+    "Conditional beta: for every selected stock, estimate beta as cov(stock daily return, SPY daily return) / var(SPY daily return) over the last 63 sessions. Shrink it as 0.5*beta + 0.5*1.0.",
+    "Let BL be the average beta of the long leg and BS the average beta of the short leg. Net portfolio beta = 0.5*BL - 0.5*BS.",
+    "SPY hedge weight = -(net portfolio beta), clipped to the range [-0.5, +0.5]. This makes the portfolio market-neutral, and a negative net beta gives a long SPY position.",
+    "Total absolute weight stays at or below 1.5 plus the hedge, well under the limit of 2. Weights are held until the next month-end. Any gap between the stock positions and zero is held as cash, which earns nothing.",
+    "If fewer than 50 stocks are eligible, hold no position."
+  ],
+  "paper": {
+    "title": "The Conditional Capital Asset Pricing Model Revisited: Evidence from High-Frequency Betas",
+    "authors": [
+      "Fabian Hollstein",
+      "Marcel Prokopczuk",
+      "Chardin Wese Simen"
+    ],
+    "year": 2020,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2019.3317",
+    "url": "https://doi.org/10.1287/mnsc.2019.3317",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds betas from high-frequency intraday data. We use 63-session daily betas shrunk toward 1, which is exactly the daily-data approach the paper finds less accurate.",
+      "The paper tests whether the conditional CAPM explains size, value and momentum anomalies. We trade only a beta-hedged momentum portfolio.",
+      "Universe is the S&P 500 rather than all CRSP stocks, and deciles are used instead of the paper's anomaly portfolios.",
+      "The 12-1 momentum signal, the decile cut, the 63-session beta window and the shrinkage are standard choices we assumed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "momentum",
+    "conditional CAPM",
+    "beta-neutral",
+    "long-short",
+    "S&P 500"
+  ]
+}
