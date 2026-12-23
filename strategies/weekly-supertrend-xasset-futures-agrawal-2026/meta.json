@@ -1,0 +1,82 @@
+{
+  "id": "weekly-supertrend-xasset-futures-agrawal-2026",
+  "name": "Weekly Supertrend Trend Filter on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F",
+    "ES=F"
+  ],
+  "instrument_description": "Five CME futures covering Treasuries (10-year note), gold, WTI crude, the euro and the E-mini S&P 500.",
+  "rebalance": "W",
+  "summary": "Hold each futures market long, sized by inverse volatility, only while its weekly close is above its slow (35-week) Supertrend line; otherwise stay flat in that market.",
+  "rationale": "The Supertrend line trails price at a distance of several typical weekly moves, so it flips only after a real trend change. This keeps a market's long positions through ordinary dips and steps aside in prolonged declines. The source paper found this style of rule cut the worst drawdowns sharply on Indian equity indices while giving up some return in quick-recovery years. Applying it to uncorrelated asset classes gives each market its own trend state, so trend persistence across bonds, metals, energy, currencies and equities may be harvested, without sharing a single equity-market exposure.",
+  "rules": [
+    "Universe: ZN=F, GC=F, CL=F, 6E=F, ES=F (front contracts, back-adjusted). Decide on the last session of each week; trades execute at the next session's close.",
+    "Build weekly closes: the close on the last session of each week. Work on natural logs of the weekly closes, c_t.",
+    "ATR proxy: the true range is replaced by the absolute weekly change |c_t - c_{t-1}|. ATR is Wilder-smoothed over 35 weeks: the first value is the simple mean of the first 35 absolute changes, then ATR_t = (34*ATR_{t-1} + |c_t - c_{t-1}|)/35.",
+    "Supertrend (multiple m = 4, applied to the close-only ATR): basic_upper = c_t + m*ATR_t and basic_lower = c_t - m*ATR_t. final_lower_t = max(basic_lower_t, final_lower_{t-1}) if c_{t-1} > final_lower_{t-1}, else basic_lower_t. final_upper_t = min(basic_upper_t, final_upper_{t-1}) if c_{t-1} < final_upper_{t-1}, else basic_upper_t.",
+    "Trend state: start in uptrend at the first week where ATR is defined if c > final_lower, otherwise downtrend. Afterwards: if in uptrend and c_t < final_lower_{t-1}, switch to downtrend; if in downtrend and c_t > final_upper_{t-1}, switch to uptrend. Otherwise keep the state. Run the recursion over all weekly closes available in the window (about 140 weeks).",
+    "Position: a market is long if its state is uptrend and flat (weight 0) if downtrend. No shorts.",
+    "Sizing: sigma_i = annualised standard deviation of the market's daily log returns over the last 60 sessions (x sqrt(252)). Raw weight_i = (0.10 / sigma_i) / 5 for each long market, capped at 0.5 per market. If total gross exceeds 1.5, scale all weights down proportionally. Uninvested capital stays in cash at 0%.",
+    "Expect each market to be flat roughly a quarter to a third of the time, with different markets flat at different times."
+  ],
+  "paper": {
+    "title": "Can a Weekly Trend Strategy Beat Buy and Hold on Indian Equity Indices? Evidence from Data Between January 2017 and July 2026",
+    "authors": [
+      "Ayush Agrawal"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.23911438",
+    "url": "https://doi.org/10.5281/zenodo.23911438",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2017,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades three Indian equity indices on a joint all-up rule; this applies the rule to each of five cross-asset US futures separately. It is our extension, not tested in the paper.",
+      "The paper's Supertrend uses high/low true range; we only have settlement prices, so ATR is built from absolute weekly close changes on log prices. Because this ATR is smaller, the multiple is raised from 3 to 4. The paper's own close-only check used a multiple of about 4.",
+      "Equal-risk (inverse 60-day volatility) sizing and the 10% risk scale, 0.5 per-market cap and 1.5 gross cap are our choices; the paper uses fixed index weights.",
+      "Cash earns nothing here (the paper assumed 6% debt fund interest). Trades fill at the next close, not the next open. Futures costs are 3 bps plus roll costs.",
+      "Contracts are large (one E-mini S&P 500 is about $300k), so a small account cannot hold the exact weights.",
+      "The 35-week period is kept as in the paper, though it was selected on Indian equities in-sample."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures settlements for ZN=F, GC=F, CL=F, 6E=F, ES=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "supertrend",
+    "trend following",
+    "futures",
+    "weekly",
+    "cross-asset"
+  ]
+}

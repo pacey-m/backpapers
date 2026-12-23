@@ -1,0 +1,79 @@
+{
+  "id": "sentiment-gated-anomaly-ls-zhang-2023",
+  "name": "Sentiment-Gated Momentum Long-Short (Proxy for Australian Sentiment Anomalies)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short momentum anomaly; the VIX index is used only as a sentiment signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Trade a decile long-short 12-1 momentum anomaly on S&P 500 stocks only after high-sentiment periods, proxied by a low VIX, and stay in cash otherwise.",
+  "rationale": "The paper finds that stock anomalies pay more after high-sentiment periods. Optimistic investors overprice stocks that are hard to arbitrage and expensive to short, so the short legs earn the most. Mispricing is largest after high sentiment, so a long-short anomaly should be most profitable then.\n\nThe Australian sentiment index and Australian stocks are not available from free daily prices. We therefore use the S&P 500 and a market-fear-based proxy: low VIX stands for high sentiment.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date (point in time). Drop stocks with missing prices over the lookback window.",
+    "Sentiment proxy: at each month-end, take the 21-session average of ^VIX closes and the median of ^VIX closes over the past 252 sessions. Sentiment is HIGH if the 21-session average is below that median, otherwise LOW.",
+    "Anomaly signal: for each stock, momentum = close 21 sessions ago divided by close 252 sessions ago, minus 1. This is the 12-1 month momentum and skips the most recent month.",
+    "If sentiment is LOW, set all weights to 0 (cash).",
+    "If sentiment is HIGH, rank stocks by momentum. Go long the top decile with equal weights summing to +0.5, and short the bottom decile with equal weights summing to -0.5. Gross exposure is 1.0.",
+    "Rebalance monthly at the last session of the month. Trades execute at the next session's close. The strategy is expected to be in cash roughly half the time."
+  ],
+  "paper": {
+    "title": "Investor sentiment and stock market anomalies in Australia",
+    "authors": [
+      "Xinyue Zhang",
+      "Emawtee Bissoondoyal‐Bheenick",
+      "Angel Zhong"
+    ],
+    "year": 2023,
+    "journal": "International Review of Economics & Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.iref.2023.03.024",
+    "url": "https://doi.org/10.1016/j.iref.2023.03.024",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses Australian stocks and its own Australian investor sentiment index. We use S&P 500 members and a VIX-based proxy for sentiment.",
+      "The paper studies several anomalies; we test only 12-1 momentum, a standard price-based one.",
+      "The paper reports that anomaly returns are higher after high sentiment. We turn this into a gate: trade only when sentiment is high, with decile long-short legs of +0.5 and -0.5.",
+      "The sentiment proxy (21-day average VIX below its 252-day median) and the decile cutoffs are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "Daily ^VIX close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "investor sentiment",
+    "anomalies",
+    "momentum",
+    "long-short",
+    "VIX proxy"
+  ]
+}
