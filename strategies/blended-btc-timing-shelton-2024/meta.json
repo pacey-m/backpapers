@@ -1,0 +1,78 @@
+{
+  "id": "blended-btc-timing-shelton-2024",
+  "name": "Blended Univariate Prediction Timing of Bitcoin vs Cash",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against USD, with the rest of the portfolio in cash (no interest).",
+  "rebalance": "M",
+  "summary": "Each month, blend univariate regression forecasts of next-month Bitcoin return built from price-based predictors, rank the blend against its own recent history, and set the Bitcoin weight (0 to 100%) to that rank, holding the rest in cash.",
+  "rationale": "Individual predictors of Bitcoin returns are weak, but a blend of several forecasts weighted by their fit can time exposure, cutting it ahead of long drawdowns and raising it in sustained uptrends. This is trend and momentum information combined into a continuous exposure.",
+  "rules": [
+    "Universe: BTC-USD only; the remainder of NAV is cash, which earns nothing. Rebalance on the last UTC day of each month; weights are fractions of NAV and never negative.",
+    "At each decision date t, build daily predictors for every day s in the available window (about 700 days). The predictors are: (a) the 30-day trailing return; (b) the close relative to its 50-day SMA, i.e. close/SMA50 - 1; (c) the same for the 100-day SMA; (d) the same for the 200-day SMA; (e) the 14-day RSI computed on daily closes with simple averages of gains and losses. The 200-day SMA needs 200 days of warm-up.",
+    "The target for day s is the forward 30-day return close[s+30]/close[s] - 1. Use only days s with s+30 <= t, so there is no look-ahead.",
+    "For each predictor k, fit a univariate OLS regression of the target on the predictor over those days. Compute its R-squared, floored at 0, as its weight w_k. If all weights are 0, set the Bitcoin weight to 0.5.",
+    "For each of the last 365 days up to t (including t), compute the blended prediction as sum(w_k * (a_k + b_k * x_k)) / sum(w_k), using the predictors' values on that day and the regressions fitted on the data available at t.",
+    "Compute the percentile rank (0 to 1) of today's blended prediction among those 365 daily blended predictions.",
+    "Target Bitcoin weight = alpha + 2*(rank - 0.5)*(1 - alpha) with alpha = 0.5 and leverage 1, which simplifies to weight = rank. Clip to [0, 1]. Cash = 1 - weight.",
+    "Warm-up: if fewer than about 600 days of history are available, hold no position."
+  ],
+  "paper": {
+    "title": "Bitcoin Return Prediction: Is It Possible via Stock-to-Flow, Metcalfe’s Law, Technical Analysis, or Market Sentiment?",
+    "authors": [
+      "Austin Shelton"
+    ],
+    "year": 2024,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "17(10)",
+    "pages": "443",
+    "doi": "10.3390/jrfm17100443",
+    "url": "https://doi.org/10.3390/jrfm17100443",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-10",
+    "sample_start": 2014,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only price-based predictors are used. Stock-to-flow deflection, active and total address counts, the Fear & Greed index and the 50/100/200-week SMAs are unavailable or need more than 700 sessions.",
+      "The paper uses monthly samples with an expanding window and a 24-month burn-in. Here the regressions use overlapping daily samples with a 30-day forward return inside a ~700-day window, so the data is far more limited.",
+      "Weights are the in-window R-squared, not the historical out-of-sample Campbell-Thompson R-squared.",
+      "The rank is taken over the last 365 daily blended predictions, not over all prior monthly predictions.",
+      "The paper uses month-start (1st of month) prices, whereas this rule uses the last UTC day of the month.",
+      "The cost is the engine's crypto cost (25 bps), not the paper's 40 bp. The 200-day SMA and 365-day rank window make the first trades start later.",
+      "The paper tests several alpha and leverage settings. Only the base case (alpha 0.5, no leverage) is tested here."
+    ],
+    "data_needed": [
+      "Daily BTC-USD closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "bitcoin",
+    "market timing",
+    "forecast blending",
+    "tactical allocation"
+  ]
+}

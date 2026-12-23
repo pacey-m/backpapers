@@ -1,0 +1,89 @@
+{
+  "id": "xou-switching-thresholds-leung-2015",
+  "name": "Optimal Entry/Exit Thresholds under an Exponential OU Model",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "GLD",
+    "SLV",
+    "USO",
+    "EWA",
+    "EWC",
+    "XLE",
+    "XLU",
+    "VNQ"
+  ],
+  "instrument_description": "Eight liquid ETFs across commodities, country equity, sectors and real estate, each treated as an independent mean-reverting price.",
+  "rebalance": "D",
+  "summary": "Fit an exponential Ornstein-Uhlenbeck model to each ETF's recent log price, compute the optimal buy and sell levels with fixed transaction costs, then buy when the price falls to the entry level and sell when it reaches the exit level.",
+  "rationale": "If a price reverts to a long-run mean, buying low and selling high pays, but fixed trading costs mean a wider gap between the buy and sell levels is optimal. The paper derives these levels in closed form from the mean-reversion speed, volatility, long-run level, discount rate and costs. This test applies the rule out of sample to ETFs, where mean reversion is weak and may well not hold.",
+  "rules": [
+    "Universe: GLD, SLV, USO, EWA, EWC, XLE, XLU, VNQ. Each ETF is handled independently. Each position is long only, with a slice of 1/8 of NAV; the remaining capital stays in cash.",
+    "Every session, for each ETF, take the last 500 daily closes. Let x_t = ln(P_t / P_ref), where P_ref is the geometric mean of those 500 closes. The model price is xi = exp(x), so xi is about 1.",
+    "Estimate the OU parameters on x with an AR(1) regression x_{t+1} = alpha + beta*x_t + e, using dt = 1 session. Then mu = -ln(beta), theta = alpha/(1-beta), and sigma^2 = var(e) * 2*mu/(1-beta^2). If beta is not in (0,1), the ETF is not eligible: stay flat, or exit if already held.",
+    "Set r = 0.05/252 per session and cs = cb = 0.001 (about 10 bps round-trip cost on the normalised price).",
+    "Compute F(x) = integral_0^inf u^(r/mu-1) exp(sqrt(2mu/sigma^2)*(x-theta)*u - u^2/2) du and G(x) the same with (theta-x). Use numerical integration on a grid of u, and finite differences for F' and G'.",
+    "Exit level b*: solve exp(b)*F(b) = (exp(b)-cs)*F'(b) for b on a grid of log-price levels. Take the root above ln(cs).",
+    "Entry level d: on the same grid, find the pair d < b that jointly satisfies the paper's switching equations (3.17) and (3.18), which equate [e^d G(d)-(e^d+cb)G'(d)]/[F'(d)G(d)-F(d)G'(d)] to the same expression for b with (e^b - cs), and likewise with F in place of G. Do this by grid search minimising the sum of squared residuals. If no valid d < b is found, use d = theta - 0.5*stationary std, where the stationary std is sigma/sqrt(2*mu).",
+    "Entry: if flat and the current x <= d (and d < b), buy the ETF at a weight of 1/8 (executed at the next close).",
+    "Exit: if held and the current x >= b, sell. Otherwise keep the position unchanged. The thresholds are re-estimated daily, but a held position is exited only on the signal x >= b, or if the ETF becomes ineligible.",
+    "Expect the portfolio to be in cash a large share of the time, because positions are held only between a low-price entry and a high-price exit."
+  ],
+  "paper": {
+    "title": "Optimal Multiple Trading Times Under the Exponential OU Model with Transaction Costs",
+    "authors": [
+      "Tim Leung",
+      "Xin Li",
+      "Zheng Wang"
+    ],
+    "year": 2015,
+    "journal": "Stochastic Models",
+    "volume": "31(4)",
+    "pages": "554-577",
+    "doi": "10.1080/15326349.2015.1058717",
+    "url": "https://doi.org/10.1080/15326349.2015.1058717",
+    "ssrn_id": null,
+    "arxiv_id": "1504.04682",
+    "first_public": "2015-04",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical, with no empirical backtest. The ETF universe, the 500-session estimation window, the normalisation by geometric mean and the cost parameters (cs = cb = 0.001, r = 5% a year) are our assumptions.",
+      "Parameters are re-estimated on a rolling window rather than assumed constant, and the entry and exit levels are found by grid search.",
+      "The entry fallback level when the grid search finds no solution is our own choice.",
+      "Real ETFs are not exactly exponential OU. Many may show weak mean reversion, and the rule only trades when the AR(1) fit is stationary.",
+      "Long only, one share per ETF; the paper's switching problem is a single-asset problem, so we run it separately on eight assets.",
+      "The paper's disconnected entry region (waiting if the price is extremely close to zero) is ignored, since ETF prices are never near zero."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GLD, SLV, USO, EWA, EWC, XLE, XLU, VNQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-22",
+  "tags": [
+    "mean reversion",
+    "Ornstein-Uhlenbeck",
+    "optimal switching",
+    "transaction costs",
+    "buy low sell high"
+  ]
+}
