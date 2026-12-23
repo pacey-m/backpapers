@@ -1,0 +1,84 @@
+{
+  "id": "rolling-autocorr-g10-fx-lim-2011",
+  "name": "Rolling Autocorrelation Regime Rule on G10 Currency Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar, each traded on its own rolling estimate of first-order return autocorrelation.",
+  "rebalance": "D",
+  "summary": "For each currency pair, follow yesterday's move when its rolling one-year lag-1 return autocorrelation is clearly positive and fade it when clearly negative; stay flat when it is near zero.",
+  "rationale": "The survey argues that return predictability from past prices is not constant. It comes and goes over time, which fits the adaptive markets view, and rolling-window autocorrelation is a standard way to track this. When recent autocorrelation is positive, short-term moves tend to continue; when it is negative, they tend to reverse; near zero, the market looks efficient and there is nothing to trade.\n\nTesting this on currencies uses a market with different participants and frictions than stocks. Its returns should be less correlated with equity-based efficiency rules.",
+  "rules": [
+    "Universe: EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK. Decide each weekday (rebalance D).",
+    "For each pair, take the last 251 daily closes and compute 250 daily log returns r_t.",
+    "Compute rho as the Pearson correlation between r_t and r_{t-1} over those 250 returns (lag-1 autocorrelation).",
+    "Let s be the sign of the most recent daily log return (0 if exactly zero).",
+    "If rho > 0.05, the pair's position direction is s (momentum). If rho < -0.05, the direction is -s (reversal). Otherwise the direction is 0.",
+    "Each pair's target weight is direction / 9, so gross exposure is at most 1. Pairs with direction 0 get weight 0 and the rest stays in cash.",
+    "Weights are recomputed every day, and the engine executes at the next session's close."
+  ],
+  "paper": {
+    "title": "THE EVOLUTION OF STOCK MARKET EFFICIENCY OVER TIME: A SURVEY OF THE EMPIRICAL LITERATURE",
+    "authors": [
+      "Kian‐Ping Lim",
+      "Robert Brooks"
+    ],
+    "year": 2011,
+    "journal": "Journal of Economic Surveys",
+    "volume": "25(1)",
+    "pages": "69-108",
+    "doi": "10.1111/j.1467-6419.2009.00611.x",
+    "url": "https://doi.org/10.1111/j.1467-6419.2009.00611.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions. The paper is a survey and does not specify a trading rule.",
+      "The trading rule (the signal-follow versus fade gate on rolling lag-1 autocorrelation) is our own construction, not tested in the paper.",
+      "The 250-day window, the 0.05 threshold and equal 1/9 weights are standard-choice assumptions.",
+      "The survey focuses on stock markets; we apply the idea to G10 currency pairs."
+    ],
+    "data_needed": [
+      "Daily G10 FX reference rates and interest-rate differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "autocorrelation",
+    "adaptive markets hypothesis",
+    "time-varying efficiency",
+    "forex",
+    "regime"
+  ]
+}

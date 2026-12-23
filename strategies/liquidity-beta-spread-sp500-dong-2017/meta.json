@@ -1,0 +1,80 @@
+{
+  "id": "liquidity-beta-spread-sp500-dong-2017",
+  "name": "Liquidity Beta Long-Short Spread in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "HYG",
+    "IEF"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the traded legs; HYG and IEF are used only to build a market-liquidity proxy (credit-versus-Treasury return spread) and are always held at zero weight.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 stocks with the highest sensitivity to a market-liquidity proxy and short those with the lowest, after controlling for market beta.",
+  "rationale": "The paper finds that high-liquidity-beta funds outperform low-liquidity-beta funds by about 4% a year. The authors attribute most of this to skill that pays off differently across liquidity states, and little to a liquidity risk premium. We carry the cross-sectional sort over to individual stocks as a loose proxy. Stocks that suffer most when market liquidity deteriorates may earn a premium for bearing liquidity risk, so the long-short spread isolates that exposure while staying market-neutral.",
+  "rules": [
+    "Liquidity proxy: the daily return of HYG minus the daily return of IEF. It falls when credit liquidity and risk appetite deteriorate, so a high loading means the stock is hurt by illiquidity.",
+    "At each month-end, take the current S&P 500 members that have at least 252 sessions of valid daily closes.",
+    "For each stock, regress its daily returns over the last 252 sessions on the market return (the equal-weight mean return of the current members) and the liquidity proxy return. The coefficient on the proxy is the stock's liquidity beta.",
+    "Rank stocks by liquidity beta. Go long the top quintile and short the bottom quintile, with equal weights inside each leg: +1.0 total long and -1.0 total short (gross exposure 2.0).",
+    "Hold until the next month-end, then recompute the ranking and reset the weights. HYG and IEF always have weight 0.",
+    "The strategy is dollar-neutral, so it is expected to be in the market in both directions at all times."
+  ],
+  "paper": {
+    "title": "Liquidity Risk and Mutual Fund Performance",
+    "authors": [
+      "Xi Dong",
+      "Shu Hai Feng",
+      "Ronnie Sadka"
+    ],
+    "year": 2017,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2017.2851",
+    "url": "https://doi.org/10.1287/mnsc.2017.2851",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1983,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper sorts mutual funds on their liquidity beta; we sort individual S&P 500 stocks, since fund returns and holdings are not available.",
+      "The paper's market liquidity measure is not reproducible without volume data; we use the HYG minus IEF return spread as a proxy.",
+      "The 252-day window, daily-return regression, quintile cut-offs and monthly rebalancing are our own standard choices.",
+      "The market factor is the equal-weight mean of current S&P 500 members, not a broad index.",
+      "The S&P 500 universe differs from the paper's fund universe."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "Daily adjusted closes of HYG and IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "liquidity beta",
+    "long-short",
+    "liquidity risk",
+    "S&P 500"
+  ]
+}

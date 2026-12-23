@@ -1,0 +1,81 @@
+{
+  "id": "mop-vol-switch-timing-zhang-2019",
+  "name": "Momentum-of-Predictability Volatility Forecast Timing of SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, held long or kept in cash according to a forecast of its volatility.",
+  "rebalance": "W",
+  "summary": "Forecast SPY volatility by picking, each week, the GARCH-type or HAR-type model with the better recent forecast accuracy, and hold SPY only when the forecast is below its own one-year median.",
+  "rationale": "Volatility is persistent and forecastable, and stock returns per unit of risk tend to be worse when volatility is high. Different forecasting models do better in different periods, and a model that has done well recently tends to keep doing well (momentum of predictability), so switching to the recent winner should give a better forecast than either model alone.\n\nUsing that forecast to step out of equities when expected risk is high is a way to trade the forecast. The paper itself evaluates forecast accuracy rather than trading, so this trading rule is our own translation.",
+  "rules": [
+    "Data: daily adjusted closes of SPY. Compute daily log returns r_t and the realized-variance proxy RV_t = r_t^2, because intraday realized volatility is not available. Use all available history up to the decision date, at most about 700 sessions.",
+    "Target to forecast at date t: Y_t = mean of RV over the next 5 sessions (t+1..t+5).",
+    "Model G (GARCH-class): GARCH(1,1) variance recursion with fixed parameters alpha=0.09 and beta=0.90, and omega = (1-alpha-beta) * V, where V is the sample mean of r^2 over the window. Initialise the variance at V. The 5-day forecast at t is the average over k=1..5 of V + (alpha+beta)^(k-1) * (sigma2_{t+1} - V), where sigma2_{t+1} is the one-step variance forecast made at t.",
+    "Model H (HAR-RV-type): OLS regression of Y_s on a constant, RV_s, the 5-day mean of RV ending at s, and the 22-day mean of RV ending at s. Fit it once per decision date on all dates s in the window whose target Y_s is fully known by the decision date. Forecast at t = fitted value using the regressors at t.",
+    "Momentum of predictability: for every date s among the last 60 sessions whose target Y_s is known by the decision date, compute the squared error of each model's forecast (Model H using the coefficients fitted on the current window). Select the model with the lower mean squared error over those dates.",
+    "Let F_t be the selected model's forecast at the decision date t. Build the same selected-model forecast series over the previous 252 sessions (using the selection at the decision date, to keep it simple). Compute M = median of that series.",
+    "Rebalance on the last session of each week. If F_t < M, hold 100% SPY. Otherwise hold 0% (cash, earning nothing). The strategy is expected to be out of the market roughly 40-50% of the time.",
+    "Need at least 300 sessions of history before the first signal; before that, hold nothing."
+  ],
+  "paper": {
+    "title": "Out‐of‐sample volatility prediction: A new mixed‐frequency approach",
+    "authors": [
+      "Yaojie Zhang",
+      "Feng Ma",
+      "Tianyi Wang",
+      "Li Liu"
+    ],
+    "year": 2019,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.2590",
+    "url": "https://doi.org/10.1002/for.2590",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-04",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a forecasting study with no trading rule; the SPY long/cash timing rule is our own addition.",
+      "No intraday data for realized volatility: HAR-RV uses squared daily returns as the proxy.",
+      "GARCH uses fixed standard parameters instead of maximum-likelihood estimation; no GARCH-class variants (EGARCH, GJR) are used.",
+      "The 60-day evaluation window, 5-day horizon and 252-day median threshold are assumed.",
+      "SPY replaces the paper's stock indices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "volatility forecasting",
+    "GARCH",
+    "HAR-RV",
+    "model switching",
+    "vol timing"
+  ]
+}

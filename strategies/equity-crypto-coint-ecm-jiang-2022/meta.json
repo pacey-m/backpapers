@@ -1,0 +1,77 @@
+{
+  "id": "equity-crypto-coint-ecm-jiang-2022",
+  "name": "Equity-Bitcoin Cointegration Error-Correction Trade",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto",
+    "equity"
+  ],
+  "instruments": [
+    "GBTC",
+    "SPY"
+  ],
+  "instrument_description": "GBTC (Grayscale Bitcoin Trust, a Bitcoin proxy listed on US markets) is the traded instrument. SPY is a signal-only series for the equity market and always has weight 0.",
+  "rebalance": "D",
+  "summary": "Trade Bitcoin against its long-run relation with US equities: go long when it is cheap relative to the cointegrating fit with the stock market, and short when it is rich, exiting when the gap closes.",
+  "rationale": "The paper argues that equity and crypto prices share a common fundamental driver, so their log prices should be tied together over the long run, with temporary deviations driven by macro factors, uncertainty and sentiment. If the deviations are temporary, a Bitcoin price far below (above) its equity-implied equilibrium should rise (fall) back, which makes an error-correction trade possible.\n\nThis is an implementation from the abstract only; the paper itself does not describe a trading rule.",
+  "rules": [
+    "Decision every session (D) using the last 250 sessions of adjusted closes of GBTC and SPY (both must have 250 valid observations).",
+    "Fit an OLS regression of log(GBTC) on a constant and log(SPY) over that 250-session window. Compute the residuals over the window and the z-score of today's residual, using the window mean and standard deviation of the residuals (the mean is zero by construction).",
+    "Entry: if flat and z < -1.0, go long GBTC with weight +1.0. If flat and z > +1.0, go short GBTC with weight -1.0.",
+    "Exit: close a long when z >= 0. Close a short when z <= 0. Otherwise keep the current position (no change). If z crosses from one side beyond the opposite threshold on the same day, apply the exit first and then the entry rule.",
+    "SPY always has weight 0. Cash earns nothing. The strategy is expected to be flat a substantial part of the time, roughly 40-60%."
+  ],
+  "paper": {
+    "title": "Macroeconomic fundamentals and cryptocurrency prices: A common trend approach",
+    "authors": [
+      "Xiaoquan Jiang",
+      "Iván M. Rodríguez",
+      "Qianying Zhang"
+    ],
+    "year": 2022,
+    "journal": "Financial Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/fima.12412",
+    "url": "https://doi.org/10.1111/fima.12412",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper tests cointegration with consumption and macro factors, not a trading rule. We use SPY as the equity-side common-trend proxy, with a rolling 250-session regression, a ±1 z-score entry and a zero-crossing exit.",
+      "GBTC is used instead of BTC-USD because crypto pairs cannot be mixed with stock ETFs in one universe. GBTC traded at large premiums and discounts to NAV, which adds noise.",
+      "The paper's consumption series and sentiment/uncertainty factors are not used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GBTC and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "cointegration",
+    "bitcoin",
+    "error correction",
+    "mean reversion",
+    "equity-crypto linkage"
+  ]
+}

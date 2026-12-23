@@ -1,0 +1,82 @@
+{
+  "id": "iterated-combination-bond-lin-2017",
+  "name": "Combination Forecast of Corporate Bond Excess Returns",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "HYG",
+    "IEF",
+    "LQD",
+    "SPY",
+    "TLT",
+    "SHY",
+    "^VIX"
+  ],
+  "instrument_description": "HYG (high-yield bonds) is traded against IEF (7-10 year Treasuries). LQD, SPY, TLT, SHY and ^VIX (signal only, never traded) supply the predictors.",
+  "rebalance": "W",
+  "summary": "Each week, forecast HYG's return over IEF by combining many small predictive regressions on stock, bond and volatility variables, and go long or short the credit spread accordingly.",
+  "rationale": "Corporate bond excess returns are predictable from stock-market, macro and bond-market variables. Combining many weak univariate forecasts reduces estimation noise and overfitting compared with one large regression. Credit premia vary with the business cycle and risk appetite, so a combined forecast can time the high-yield bond premium over Treasuries.",
+  "rules": [
+    "Decide on the last session of each week. The target is the next week's return of HYG minus the next week's return of IEF, using weekly closes (last session of each week) from the available history of about 700 sessions.",
+    "Build 6 predictors at each week-end, each computed from a 4-week window (4-week change in the case of ^VIX): (1) SPY 4-week return; (2) HYG minus IEF 4-week return; (3) LQD minus IEF 4-week return; (4) IEF minus SHY 4-week return; (5) TLT 4-week return; (6) 4-week change in log ^VIX.",
+    "For each predictor, run a univariate OLS regression of the next-week HYG-minus-IEF return on the predictor value at the previous week-end, using the most recent 100 weekly observations that are fully known, excluding the current week's unrealised return. Use the fitted model to forecast the next week from the current predictor value.",
+    "Iterated combination step (simplified): take the equal-weighted mean of the 6 forecasts as the stage-1 combined forecast. Then regress the realised target on this combined forecast over the same window and use the fitted value from that regression as the final forecast.",
+    "If the final forecast is greater than 0, set weights HYG +0.5 and IEF -0.5. If it is less than or equal to 0, set HYG -0.5 and IEF +0.5. All other instruments have weight 0. Gross exposure is 1.",
+    "Trades execute at the next session's close. Skip trading until at least 60 weekly observations are available."
+  ],
+  "paper": {
+    "title": "Forecasting Corporate Bond Returns with a Large Set of Predictors: An Iterated Combination Approach",
+    "authors": [
+      "Hai Lin",
+      "Chunchi Wu",
+      "Guofu Zhou"
+    ],
+    "year": 2017,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2017.2734",
+    "url": "https://doi.org/10.1287/mnsc.2017.2734",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 27 macroeconomic, stock and bond predictors and monthly corporate bond index returns. We use 6 price-based predictors from ETFs and ^VIX at weekly frequency, because macro data is unavailable.",
+      "The iterated combination is simplified to an equal-weighted mean of univariate forecasts followed by a recalibration regression.",
+      "HYG minus IEF is used as the corporate bond excess return, in place of corporate bond returns minus the T-bill rate. The strategy is a long-short credit spread, which the paper does not describe.",
+      "Weekly frequency and 100-week window are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for HYG, IEF, LQD, SPY, TLT, SHY and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "corporate bonds",
+    "return predictability",
+    "forecast combination",
+    "credit spread"
+  ]
+}
