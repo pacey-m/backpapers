@@ -207,22 +207,32 @@ def _dispatch(workflow: str, run_cmd: Callable[..., subprocess.CompletedProcess]
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
-def chaining_on(today: date | None = None) -> bool:
+def chaining_on(now: datetime | None = None) -> bool:
     """Self-chaining switch: OFF unless the environment's CHAIN_RUNS says otherwise.
 
     ``yes``: on. A date ``YYYY-MM-DD``: on through that UTC day, then off by itself (the owner
-    asked for maximum production until a given day, 2026-12-21). Anything else: off. Turning
-    chaining on is the owner's decision; pipeline.yml passes the repository variable CHAIN_RUNS,
-    or the date written there.
+    asked for maximum production until a given day, 2026-12-21). A date and time with an offset
+    (``2026-12-23T20:00-08:00``): on until that moment (the owner, 2026-12-23: "until 8pm",
+    when the weekly Claude limit resets). Anything else: off. Turning chaining on is the owner's
+    decision; pipeline.yml passes the repository variable CHAIN_RUNS, or the value written there.
     """
     value = os.environ.get("CHAIN_RUNS", "").strip().lower()
     if value == "yes":
         return True
+    now = now or datetime.now(timezone.utc)
+    if "t" in value:
+        try:
+            until = datetime.fromisoformat(value.upper().replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        return now < until
     try:
-        until = date.fromisoformat(value)
+        day = date.fromisoformat(value)
     except ValueError:
         return False
-    return (today or datetime.now(timezone.utc).date()) <= until
+    return now.astimezone(timezone.utc).date() <= day
 
 
 def start_next_run(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:

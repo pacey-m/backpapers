@@ -215,12 +215,18 @@ def test_start_next_run_dispatches_the_pipeline_only_when_switched_on(monkeypatc
 
 
 def test_chaining_with_an_end_date_switches_itself_off(monkeypatch):
-    from datetime import date
+    from datetime import datetime, timezone
+    utc = lambda *a: datetime(*a, tzinfo=timezone.utc)
     monkeypatch.setenv("CHAIN_RUNS", "2026-12-23")
-    assert cycle.chaining_on(date(2026, 12, 21)) and cycle.chaining_on(date(2026, 12, 23))
-    assert not cycle.chaining_on(date(2026, 12, 24))
+    assert cycle.chaining_on(utc(2026, 12, 21)) and cycle.chaining_on(utc(2026, 12, 23, 23, 59))
+    assert not cycle.chaining_on(utc(2026, 12, 24))
+    monkeypatch.setenv("CHAIN_RUNS", "2026-12-23T20:00-08:00")          # 8pm Pacific = 04:00 UTC
+    assert cycle.chaining_on(utc(2026, 12, 24, 3, 59))
+    assert not cycle.chaining_on(utc(2026, 12, 24, 4, 0))
+    monkeypatch.setenv("CHAIN_RUNS", "2026-12-24T04:00Z")
+    assert cycle.chaining_on(utc(2026, 12, 24, 3, 59)) and not cycle.chaining_on(utc(2026, 12, 24, 4))
     monkeypatch.setenv("CHAIN_RUNS", "no")
-    assert not cycle.chaining_on(date(2026, 12, 21))
+    assert not cycle.chaining_on(utc(2026, 12, 21))
 
 
 def test_cycle_stops_when_it_cannot_pull(paths):
