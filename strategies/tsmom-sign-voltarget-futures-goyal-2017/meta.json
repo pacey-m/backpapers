@@ -1,0 +1,95 @@
+{
+  "id": "tsmom-sign-voltarget-futures-goyal-2017",
+  "name": "Time-Series Momentum on Multi-Asset Futures (volatility-scaled, sign of 12-month return)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "RTY=F",
+    "ZN=F",
+    "ZB=F",
+    "ZF=F",
+    "CL=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "ZM=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "Twenty CME futures across equity indices, Treasuries, energy, metals, grains, livestock and currencies.",
+  "rebalance": "M",
+  "summary": "Each month, go long every futures market whose past 12-month return is positive and short those with a negative one, sizing each position to a volatility target.",
+  "rationale": "Past returns of an asset tend to predict its own future returns (trend persistence), attributed to slow information diffusion and investor under-reaction. Unlike a cross-sectional momentum strategy, this one is not market-neutral: its net long or short exposure varies with how many markets are trending up or down. Much of the difference between time-series and cross-sectional momentum comes from that time-varying net exposure.",
+  "rules": [
+    "Universe: the 20 futures listed in instruments, using back-adjusted front-contract prices. Compute all signals from returns, never from price levels.",
+    "At each month-end session, compute each market's trailing 12-month return as the compounded product of its last 252 daily returns, minus 1. Skip any market with fewer than 253 sessions of history.",
+    "Signal s_i = +1 if the 12-month return is above 0, otherwise -1.",
+    "Estimate each market's annualised volatility as the standard deviation of its last 60 daily returns times sqrt(252).",
+    "Raw weight w_i = s_i * 0.10 / vol_i, i.e. a 10% annualised volatility target per market. Cap each |w_i| at 0.5.",
+    "If the sum of |w_i| exceeds 2, scale all weights down proportionally so the gross exposure is exactly 2.",
+    "Weights are notional exposures as a fraction of NAV. No cash is needed, and the portfolio is always net long or short, never in cash.",
+    "Hold the weights until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "Cross-Sectional and Time-Series Tests of Return Predictability: What Is the Difference?",
+    "authors": [
+      "Amit Goyal",
+      "Narasimhan Jegadeesh"
+    ],
+    "year": 2017,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhx131",
+    "url": "https://doi.org/10.1093/rfs/hhx131",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's international asset classes (equity indices, bonds, currencies, commodities) are replaced by CME futures from the engine's list; some of the paper's markets are missing (natural gas and softs dropped because those contracts no longer have current data).",
+      "Lookback (12 months), 60-day volatility window, 10% per-market target, 0.5 per-market cap and monthly rebalancing are standard choices, not taken from the paper.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted CME futures settlement prices for the 20 listed contracts"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "time-series momentum",
+    "trend following",
+    "futures",
+    "volatility scaling"
+  ]
+}

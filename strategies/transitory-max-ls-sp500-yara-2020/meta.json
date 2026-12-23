@@ -1,0 +1,78 @@
+{
+  "id": "transitory-max-ls-sp500-yara-2020",
+  "name": "Transitory Component of MAX Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short, equal weight within each leg.",
+  "rebalance": "M",
+  "summary": "Each month, split each stock's lottery-type MAX characteristic into a persistent 12-month average and a transitory deviation from it, then go long the lowest and short the highest transitory-MAX quintile.",
+  "rationale": "The paper argues that a characteristic has a persistent part and a transitory part, and that the market rewards the two differently, in size and in sign, at short versus long horizons. A recent jump in extreme-return (lottery) behaviour above a stock's own norm is mostly transitory, so it can attract temporary over-demand that later reverses. A sort on only the transitory part isolates that short-horizon effect from the persistent trait.\n\nThis is a price-only proxy for the paper's framework. The paper's own characteristics (accounting data and others) are not available in free daily prices.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time), using adjusted daily closes.",
+    "At each month-end, compute for every stock the monthly MAX for each of the last 12 calendar months (about 21 sessions per block): the largest daily simple return in that block. This needs about 252 sessions of history.",
+    "Persistent component P = mean of the monthly MAX over the 12 blocks, including the latest one. Transitory component T = latest month's MAX minus the mean of the previous 11 monthly MAX values.",
+    "Drop stocks with missing prices in the window. Rank the remaining stocks by T.",
+    "Go long the lowest-T quintile (equal weight, total +1.0) and short the highest-T quintile (equal weight, total -1.0). Gross exposure is 2. The other three quintiles get weight 0.",
+    "Hold until the next month-end rebalance, then recompute. Rebalance monthly (M)."
+  ],
+  "paper": {
+    "title": "New and Old Sorts: Implications for Asset Pricing",
+    "authors": [
+      "Fahiz Baba Yara",
+      "Martijn Boons",
+      "Andrea Tamoni"
+    ],
+    "year": 2020,
+    "journal": "Journal of Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.jfineco.2024.103808",
+    "url": "https://doi.org/10.1016/j.jfineco.2024.103808",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's persistent/transitory model is applied across many characteristics, mostly accounting-based. We use only the price-based MAX characteristic, and this choice is ours.",
+      "The persistent component is a 12-month average and the transitory part is the deviation from it. This is a simple proxy for the paper's model.",
+      "The paper studies returns at different horizons after formation; we use only a one-month hold.",
+      "S&P 500 members instead of all US stocks.",
+      "The sign (long low transitory MAX) is assumed from the lottery-preference literature."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "persistent transitory characteristics",
+    "MAX",
+    "lottery",
+    "long-short",
+    "reversal"
+  ]
+}

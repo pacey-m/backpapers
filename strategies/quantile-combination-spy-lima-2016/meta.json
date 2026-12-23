@@ -1,0 +1,81 @@
+{
+  "id": "quantile-combination-spy-lima-2016",
+  "name": "Quantile Combination Forecast Timing of SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "HYG",
+    "IEF"
+  ],
+  "instrument_description": "SPY is traded. TLT, HYG and IEF are used only as price-based predictors and always carry weight 0.",
+  "rebalance": "W",
+  "summary": "Forecast next-week SPY return by averaging quantile-regression forecasts across quantiles on LASSO-selected price-based predictors, then go long if the forecast is positive and short otherwise.",
+  "rationale": "Mean forecasts of the equity premium are noisy because many predictors are weak and estimates are unstable. Averaging forecasts over several conditional quantiles, using only predictors that survive LASSO selection, is meant to reduce that noise. If the combined forecast is more accurate than the historical mean, trading its sign should add timing value.",
+  "rules": [
+    "At each week-end session, build a weekly series of closing prices from the available history (about 130 weeks). The target is SPY's next-week return.",
+    "Predictors, all known at the week-end: SPY 4-, 13- and 26-week returns; SPY 4-week realised volatility of weekly returns; TLT 13-week return; and the HYG minus IEF 13-week return difference.",
+    "Standardise each predictor over the window. Run LASSO (coordinate descent, 300 iterations, penalty 0.1 on standardised variables, target demeaned) of the weekly SPY return on the predictors lagged one week. Keep predictors with a non-zero coefficient. If none survive, the forecast is the window mean return.",
+    "For each tau in {0.1, 0.2, ..., 0.9}, fit a linear quantile regression of the next-week SPY return on the selected predictors, with an intercept. Use iteratively reweighted least squares with 50 iterations and a weight floor of 1e-4 on residuals. Evaluate each fitted model at the latest predictor values.",
+    "The combined forecast is the equal-weight average of the nine quantile forecasts.",
+    "If the combined forecast is above 0, set SPY weight to +1.0. Otherwise set it to -1.0. TLT, HYG and IEF always have weight 0, and there is no cash leg.",
+    "Expect the strategy to be short or out of its long position a meaningful share of the time, since the forecast flips sign with trend and volatility."
+  ],
+  "paper": {
+    "title": "Out-of-Sample Return Predictability: A Quantile Combination Approach",
+    "authors": [
+      "Luiz Renato Lima",
+      "Fanning Meng"
+    ],
+    "year": 2016,
+    "journal": "Journal of Applied Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/jae.2549",
+    "url": "https://doi.org/10.1002/jae.2549",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-10",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses macro and fundamental predictors (valuation ratios, rates, etc.) that are unavailable. Price-based predictors from ETFs replace them.",
+      "The paper forecasts the monthly equity premium. We use weekly SPY returns because the history window is about 700 sessions.",
+      "The LASSO penalty, the quantile grid and the equal weights of the combination are our assumptions.",
+      "The paper's forecasts feed a utility-based allocation. We use a simple long/short sign rule with unit leverage instead.",
+      "The target is the SPY return, not the excess return over T-bills."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, TLT, HYG, IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "quantile regression",
+    "LASSO",
+    "equity premium forecasting",
+    "forecast combination",
+    "market timing"
+  ]
+}
