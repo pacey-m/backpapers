@@ -1,0 +1,78 @@
+{
+  "id": "ivol-ls-sp500-chen-2012",
+  "name": "Idiosyncratic Volatility Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; SPY is used only as the market return in the residual-volatility regression and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the lowest idiosyncratic volatility and short those with the highest, where idiosyncratic volatility is the residual volatility from a market-model regression on recent daily returns.",
+  "rationale": "Stocks with high idiosyncratic volatility have historically earned lower subsequent returns than low-volatility stocks. The paper links this to exposure to innovations in average stock variance, which carries a negative price of risk. High-IVOL stocks load positively on those innovations and low-IVOL stocks load negatively. A long-low, short-high spread captures this pattern while staying close to market-neutral.",
+  "rules": [
+    "Decision date: the last session of each month. Universe: the S&P 500 members on that date that have a full 21-session window of daily closes. SPY is the market proxy and is never traded.",
+    "For each stock, compute simple daily returns over the last 21 sessions up to and including the decision date. Regress the stock's daily returns on SPY's daily returns (OLS with intercept) over the same window.",
+    "Idiosyncratic volatility = the standard deviation of the regression residuals over the 21 days (ddof=1).",
+    "Rank all eligible stocks by idiosyncratic volatility. The bottom 20% (lowest) form the long leg and the top 20% (highest) form the short leg.",
+    "Weights: each long stock gets +0.5/N_long and each short stock gets -0.5/N_short, so the long leg is 50% of NAV and the short leg is -50%. Gross exposure is 1 and net exposure is 0. SPY gets weight 0.",
+    "Hold until the next month-end, then recompute. Stocks outside both quintiles get weight 0. Idle capital earns nothing."
+  ],
+  "paper": {
+    "title": "Does Idiosyncratic Volatility Proxy for Risk Exposure?",
+    "authors": [
+      "Zhanhui Chen",
+      "Ralitsa Petkova"
+    ],
+    "year": 2012,
+    "journal": "Review of Financial Studies",
+    "volume": "25(9)",
+    "pages": "2745-2787",
+    "doi": "10.1093/rfs/hhs084",
+    "url": "https://doi.org/10.1093/rfs/hhs084",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Idiosyncratic volatility is measured against a one-factor market model (SPY) instead of the Fama-French three-factor model, because factor data are not available.",
+      "The 21-day lookback, quintile cutoffs, equal weights and monthly rebalancing follow the standard Ang et al. choices.",
+      "The universe is S&P 500 members instead of all NYSE/AMEX/Nasdaq stocks, so the large-cap sort has less dispersion and the effect may be weaker.",
+      "The paper's variance-innovation factor and risk-price analysis are not traded, only the IVOL sort.",
+      "Value weighting is replaced by equal weighting, with each leg at 50% of NAV."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members (point-in-time) and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "idiosyncratic volatility",
+    "low volatility",
+    "long-short",
+    "S&P 500",
+    "cross-section"
+  ]
+}

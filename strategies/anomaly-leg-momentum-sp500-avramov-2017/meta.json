@@ -1,0 +1,79 @@
+{
+  "id": "anomaly-leg-momentum-sp500-avramov-2017",
+  "name": "Anomaly Leg Momentum on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, used to build six price-based anomaly portfolios, each with a long leg and a short leg.",
+  "rebalance": "M",
+  "summary": "Each month, buy the stocks in the best-performing recent anomaly long legs and short the stocks in the worst-performing anomaly short legs, ranked by last month's leg return.",
+  "rationale": "Anomaly payoffs appear to persist from one month to the next, possibly because of slow-moving arbitrage capital, gradual information diffusion and investor sentiment. Picking the anomaly legs that did best last month should therefore beat an equal-weight blend of all legs.\n\nThe paper uses 15 long-leg and 15 short-leg anomaly portfolios built from accounting and price data. This test is restricted to anomalies computable from prices alone.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). Rebalance on the last session of each month.",
+    "Define six price-based anomaly scores for each stock at a formation date. (1) Momentum: return from t-252 to t-21 sessions, high is long. (2) 52-week-high proximity: close divided by the maximum close over 252 sessions, high is long. (3) Low volatility: std of daily returns over 60 sessions, low is long. (4) Low beta: beta of daily returns over 252 sessions against the equal-weight average return of all stocks in the window, low is long. (5) MAX: the maximum daily return over the last 21 sessions, low is long. (6) Short-term reversal: return over the last 21 sessions, low is long.",
+    "For each anomaly, the long leg is the top quintile by favourable score and the short leg is the bottom quintile. Both legs are equal-weighted. This gives 6 long legs and 6 short legs.",
+    "Leg momentum: form each leg's stock lists using data as of 21 sessions before the decision date (the previous formation date). Compute each leg's equal-weight return over the following 21 sessions up to the decision date. Stocks lacking data over that window are dropped.",
+    "Select the 2 long legs with the highest past one-month return. Select the 2 short legs with the lowest past one-month return, meaning the short legs that fell most.",
+    "Now recompute the anomaly scores and legs as of the decision date. Take the stocks in the selected long legs and the selected short legs.",
+    "Weights: long stocks get a total of +0.5, split equally across the selected long legs and then equally across stocks within each leg (summing weights if a stock appears twice). Short stocks get a total of -0.5, split the same way. Gross exposure is 1.0, net is about 0.",
+    "Hold until the next month-end, then recompute. Stocks with insufficient history (fewer than 253 sessions) are excluded from scoring."
+  ],
+  "paper": {
+    "title": "Scaling up Market Anomalies",
+    "authors": [
+      "Doron Avramov",
+      "Si Cheng",
+      "Amnon Schreiber",
+      "Jacob Shemer"
+    ],
+    "year": 2017,
+    "journal": "The Journal of Investing",
+    "volume": "26(3)",
+    "pages": "89-105",
+    "doi": "10.3905/joi.2017.26.3.089",
+    "url": "https://doi.org/10.3905/joi.2017.26.3.089",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses 15 long-leg and 15 short-leg portfolios from accounting and price anomalies. We use only 6 price-based anomalies, giving 6 long and 6 short legs.",
+      "The anomaly universe is S&P 500 members, not all NYSE/AMEX/Nasdaq stocks.",
+      "Quintiles are used, and 2 long legs and 2 short legs are selected. The paper's exact subset size is unknown.",
+      "The one-month leg return is computed on the previous month's stock lists held fixed, a simplification of the paper's anomaly portfolio returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "anomaly momentum",
+    "long-short",
+    "factor momentum",
+    "S&P 500"
+  ]
+}
