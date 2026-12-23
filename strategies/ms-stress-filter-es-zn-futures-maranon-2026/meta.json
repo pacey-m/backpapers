@@ -1,0 +1,80 @@
+{
+  "id": "ms-stress-filter-es-zn-futures-maranon-2026",
+  "name": "Markov-Switching Stress Filter on Equity and Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures and 10-year T-note futures, each held long at half of NAV while its own calm-regime probability is high, otherwise flat.",
+  "rebalance": "D",
+  "summary": "Each day, a two-state variance-switching Hamilton filter estimates the one-day-ahead probability of a high-volatility stress regime for each futures market, and the strategy holds the market only when that probability is at or below 0.5.",
+  "rationale": "Volatility regimes are persistent, and stress episodes (large variance, often with poor returns for risk assets) tend to cluster. A regime filter that reacts to a jump in squared returns can keep the portfolio out of the market during turbulent spells. The paper documents this two-regime, calm versus stress structure on a parallel currency market. Here the same mechanism is applied to equity and bond futures as a risk-off filter. The paper itself does not test this application.",
+  "rules": [
+    "Markets: ES=F and ZN=F, each treated independently. Daily return r_t = close_t / close_{t-1} - 1 from back-adjusted futures prices.",
+    "On each session, take the last 500 sessions of returns for the market (use all available if at least 250 exist; otherwise stay flat).",
+    "Model: two-state zero-mean Gaussian mixture with Markov switching. State 0 is calm with variance s0, state 1 is stress with variance s1 > s0. Transition probabilities are fixed from the paper's mean durations: p_cc = 1 - 1/11.25 = 0.9111 (stay calm), p_ss = 1 - 1/4.77 = 0.7904 (stay stress).",
+    "Estimate s0 and s1 with 20 EM iterations on the window, using filtered state probabilities, with no smoothing. Initialise s0 as the variance of returns below the window's 75th percentile of absolute return, and s1 as the variance of returns above it. Floor s1 at 2 times s0.",
+    "Run the Hamilton filter forward over the window with the estimated parameters, starting from the stationary distribution. Let P_t be the filtered probability of stress at the current date's close.",
+    "One-day-ahead stress probability: q = P_t * p_ss + (1 - P_t) * (1 - p_cc).",
+    "Target weight for the market: 0.5 if q <= 0.5, otherwise 0 (flat). Weights are never negative. Gross exposure is at most 1.0. Uninvested capital stays in cash earning nothing.",
+    "Rebalance daily. Trades execute at the next session's close.",
+    "Expected to be flat in a market roughly 15-30% of the time, concentrated in high-volatility episodes."
+  ],
+  "paper": {
+    "title": "Persistence, duration and transition dynamics between stability and exchange-rate stress regimes in Bolivia’s parallel dollar market (2024–2026): evidence from an autoregressive Markov-switching model",
+    "authors": [
+      "Walter Manuel Marañon Quiñones"
+    ],
+    "year": 2026,
+    "journal": "SocArXiv (OSF Preprints)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.31235/osf.io/jgcpt_v1",
+    "url": "https://doi.org/10.31235/osf.io/jgcpt_v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2024,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper models USDT/BOB returns with an MS-AR(10) and regime-dependent variance estimated by full maximum likelihood. We use a zero-mean two-state variance-switching filter with fixed transition probabilities taken from the reported mean durations, and EM only for the variances.",
+      "The paper does not trade; the flat-when-stress rule on ES=F and ZN=F is our own application, on markets the paper does not study.",
+      "The 0.5 threshold is our choice. The paper calibrates a threshold on a training set for its early-warning evaluation.",
+      "Half of NAV per market is our choice, as is the 500-session window.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices for ES=F and ZN=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "markov switching",
+    "regime filter",
+    "volatility",
+    "futures",
+    "stress probability"
+  ]
+}
