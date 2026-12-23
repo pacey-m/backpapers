@@ -1,0 +1,76 @@
+{
+  "id": "benchmarking-highbeta-spread-christoffersen-2017",
+  "name": "Benchmarking Demand for High Beta: Beta-Neutral Low-Minus-High Beta Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members; SPY is used only as the market proxy for estimating betas and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, go long the lowest-beta S&P 500 stocks and short the highest-beta ones, sized so that the two legs have equal market beta.",
+  "rationale": "Managers judged against a benchmark, especially those running large pension mandates, are drawn to high-beta stocks as a way to beat the benchmark while keeping tracking error small. This extra demand can push high-beta stocks above fair value and leave low-beta stocks cheap. A beta-neutral low-minus-high spread aims to collect that mispricing without taking market exposure.\n\nThe test is implemented from the abstract only, as the paper itself studies fund holdings rather than a trading rule. The spread is the natural price-only expression of the demand argument.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time), plus SPY used only for its returns; SPY's weight is always 0.",
+    "Decision on the last session of each month. For each member with at least 252 sessions of valid prices, compute daily simple returns over the last 252 sessions and the OLS beta of the stock's returns on SPY's returns (cov/var).",
+    "Shrink each beta toward 1: beta_adj = 0.6*beta + 0.4.",
+    "Rank stocks by beta_adj. The long leg is the lowest quintile; the short leg is the highest quintile. Weight equally within each leg.",
+    "Beta-neutral sizing: let bL and bH be the mean beta_adj of the long and short legs. Set raw leg weights wL = 1/bL and wS = 1/bH, then scale both by 1.6/(wL+wS). The long leg then holds total weight +scaled wL, spread equally over its stocks, and the short leg holds total weight -scaled wS, spread equally over its stocks. Gross exposure is therefore 1.6, below the cap of 2.",
+    "Hold until the next month-end rebalance, when all weights are recomputed. Any residual capital stays in cash and earns nothing. The strategy is always invested in both legs."
+  ],
+  "paper": {
+    "title": "On the Demand for High-Beta Stocks: Evidence from Mutual Funds",
+    "authors": [
+      "Susan E. K. Christoffersen",
+      "Mikhail Simutin"
+    ],
+    "year": 2017,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhx022",
+    "url": "https://doi.org/10.1093/rfs/hhx022",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies mutual fund holdings and does not necessarily propose a beta-sorted trading strategy; this is a price-only proxy for the mispricing implied by benchmarking demand.",
+      "Quintile sorts, 252-day beta window, Vasicek shrinkage, monthly rebalancing and gross exposure of 1.6 are our choices.",
+      "The universe is the S&P 500 rather than all US stocks, and SPY stands in for the market."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "beta",
+    "benchmarking",
+    "low beta anomaly",
+    "long-short",
+    "mutual funds"
+  ]
+}
