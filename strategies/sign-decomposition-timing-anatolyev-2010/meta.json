@@ -1,0 +1,76 @@
+{
+  "id": "sign-decomposition-timing-anatolyev-2010",
+  "name": "Return Decomposition: Dynamic Sign Forecast Timing on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPDR S&P 500 ETF, traded long or short.",
+  "rebalance": "W",
+  "summary": "Forecast the probability that next week's SPY return is positive with a small logistic model on past signs and past absolute returns, and go long or short according to that probability.",
+  "rationale": "The paper argues that the direction of returns and their volatility are more predictable than the return level. Splitting a return into sign times absolute value therefore lets a forecaster use the dependence in each part. A positive expected return then follows from the sign probability combined with expected magnitude. A position taken from the sign forecast exploits that dependence.",
+  "rules": [
+    "Decide on the last session of each week using SPY adjusted closes. Compute weekly returns from the last close of each week (week-end to week-end), using the available history of at most about 130 weeks.",
+    "Define s_t = +1 if weekly return > 0, else 0. Define a_t = |weekly return| divided by the mean |weekly return| over the previous 26 weeks.",
+    "Fit a ridge-regularised logistic regression (L2 penalty 1.0 on the slope coefficients, Newton iterations or 50 gradient steps) of s_t on three regressors: s_{t-1}, s_{t-2} (centred as +/-0.5) and (s_{t-1}-0.5)*a_{t-1}. Use all available weekly observations up to the decision date, with at least 52 observations, otherwise hold no position.",
+    "Compute p = fitted probability that the next week's return is positive, using the latest regressors (s_t, s_{t-1}, (s_t-0.5)*a_t).",
+    "If p > 0.5, set the SPY weight to +1.0. If p <= 0.5, set it to -1.0. No other instrument is traded. Cash earns nothing.",
+    "Expected to be short a substantial share of the time (roughly 30-45%)."
+  ],
+  "paper": {
+    "title": "Modeling Financial Return Dynamics via Decomposition",
+    "authors": [
+      "Stanislav Anatolyev",
+      "Nikolay Gospodinov"
+    ],
+    "year": 2010,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1198/jbes.2010.07017",
+    "url": "https://doi.org/10.1198/jbes.2010.07017",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-01",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's multiplicative error model for absolute values, dynamic binary choice model and copula are replaced by a simple logistic sign model with an absolute-return interaction term.",
+      "Weekly frequency, a 26-week scaling window and regressors are our choices; the paper uses monthly excess returns.",
+      "SPY is used instead of the paper's US stock index excess returns, and the position is long/short rather than based on a utility-based forecast.",
+      "The magnitude forecast is not used for sizing; positions are +/-1."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "sign prediction",
+    "direction of change",
+    "logistic",
+    "return decomposition",
+    "market timing"
+  ]
+}
