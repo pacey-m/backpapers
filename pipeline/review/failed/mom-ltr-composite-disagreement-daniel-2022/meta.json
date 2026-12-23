@@ -1,0 +1,76 @@
+{
+  "id": "mom-ltr-composite-disagreement-daniel-2022",
+  "name": "Momentum with Long-Term Reversal Composite (Disagreement Dynamics)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 48505\\n2019-06-28    1.767699\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =             S00  S01  S03       S06  ...       S17       S18  S19  S20\\n2018-01-02  0.0  0.0  0.0  0.500000  ...  0.500...000  0.000000  0.0  0.0\\n2019-06-28  0.0  0.0  0.0  0.807690  ...  0.000000  0.000000  0.0  0.0\\n\\n[375 rows x 13 columns].sum\n +          where             S00  S01  S03       S06  ...       S17       S18  S19  S20\\n2018-01-02  0.0  0.0  0.0  0.500000  ...  0.500...000  0.000000  0.0  0.0\\n2019-06-28  0.0  0.0  0.0  0.807690  ...  0.000000  0.000000  0.0  0.0\\n\\n[375 rows x 13 columns] = abs()\n +            where abs =             S00  S01  S03       S06  ...       S17       S18  S19  S20\\n2018-01-02  0.0  0.0  0.0  0.500000  ... -0.500...000  0.000000  0.0  0.0\\n2019-06-28  0.0  0.0  0.0 -0.807690  ...  0.000000  0.000000  0.0  0.0\\n\\n[375 rows x 13 columns].abs\n +              where             S00  S01  S03       S06  ...       ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short.",
+  "rebalance": "M",
+  "summary": "Go long S&P 500 stocks with strong 12-1 month returns that are not stretched by an earlier long-run run-up, and short the opposite, using a composite of momentum and long-term reversal.",
+  "rationale": "The paper argues that one group of investors underreacts to news, which produces momentum that fades within about a year. A second group overreacts and stays biased for years, which produces long-term reversal. A stock whose recent past gain is unrelated to a long earlier run-up should carry underreaction momentum without overreaction reversal.\n\nCombining a recent-winner signal with a penalty for returns in the earlier window therefore tries to isolate the underreaction component and avoid the overreaction component.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date, using the adjusted closes provided. Rebalance on the last session of each month.",
+    "For each stock with at least 500 sessions of history, compute MOM = close[t-21]/close[t-252]-1, the 12-1 month return skipping the latest month.",
+    "Compute LTR = close[t-252]/close[t-500]-1, the return over the earlier window from about 24 to 12 months ago.",
+    "Cross-sectionally convert MOM and LTR to z-scores. Score = z(MOM) - 0.5*z(LTR).",
+    "Rank by score. Go long the top decile with equal weights summing to +1.0 and short the bottom decile with equal weights summing to -1.0. Gross exposure is 2.0. Hold until the next month-end rebalance.",
+    "Stocks with missing data are excluded for that date."
+  ],
+  "paper": {
+    "title": "The Dynamics of Disagreement",
+    "authors": [
+      "Kent Daniel",
+      "Alexander Klos",
+      "Simon Rottke"
+    ],
+    "year": 2022,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhac075",
+    "url": "https://doi.org/10.1093/rfs/hhac075",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies short-sale-constrained stocks with disagreement measures (not available); we use plain price signals on S&P 500 stocks.",
+      "The long-term reversal window is limited to months 13-24 because the engine provides at most about 500 sessions, against the paper's roughly 5 years.",
+      "The composite weighting (0.5 on LTR), deciles and monthly rebalancing are our choices.",
+      "S&P 500 large caps instead of all stocks."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "momentum",
+    "long-term reversal",
+    "disagreement",
+    "long-short"
+  ]
+}

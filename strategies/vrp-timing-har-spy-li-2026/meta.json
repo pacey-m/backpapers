@@ -1,0 +1,80 @@
+{
+  "id": "vrp-timing-har-spy-li-2026",
+  "name": "Variance Risk Premium Timing with a Model-Based Expected Variance (close-only proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "SPY is the only traded instrument. The ^VIX index is used as a signal only and always has weight 0.",
+  "rebalance": "W",
+  "summary": "Hold SPY in weeks when a variance risk premium (VIX-implied variance minus a model forecast of realised variance) is above its own trailing median, otherwise hold cash.",
+  "rationale": "A large gap between implied variance and expected realised variance compensates investors for bearing variance risk, and it has historically predicted higher market returns over short and medium horizons. The paper argues that measuring realised variance with overnight and daytime parts weighted equally damages this predictor. A model-based expected variance that treats the two parts separately is meant to restore the predictability.\n\nOur data has closes only, so the daytime/overnight split cannot be computed. We test the weaker, conventional-style VRP built from a linear expected-variance model on close-to-close returns.",
+  "rules": [
+    "Decide on the last session of each week. Use SPY closes and ^VIX closes (signal only).",
+    "Compute SPY daily log returns r_t from closes.",
+    "Realised variance measures, as daily-variance units (mean of squared returns): RV1 = r_t^2, RV5 = mean of r^2 over the last 5 sessions, RV22 = mean of r^2 over the last 22 sessions.",
+    "Expected daily variance EV = 0.2*RV1 + 0.3*RV5 + 0.5*RV22 (fixed linear HAR-style weights, no estimation).",
+    "Implied daily variance IV = (VIX/100)^2 / 252, using the VIX close on the decision date.",
+    "VRP_t = IV - EV, computed for every session in the available history.",
+    "Signal: if VRP on the decision date is above the median of VRP over the previous 500 sessions (including the current one), target weight +1.0 SPY; otherwise 0 (cash). Never short.",
+    "Expected to be out of the market roughly 40-50% of weeks. Require at least 300 sessions of VRP history, otherwise stay in cash."
+  ],
+  "paper": {
+    "title": "Restoring Predictability: A Variance Risk Premium Modified for Overnight Returns",
+    "authors": [
+      "Zhenxiong Li",
+      "Xingzhi Yao",
+      "Marwan Izzeldin"
+    ],
+    "year": 2026,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.70237",
+    "url": "https://doi.org/10.1002/for.70237",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's key novelty (separate daytime and overnight variance dynamics) cannot be computed from adjusted closes. Expected variance uses close-to-close squared returns, so this is closer to the conventional VRP the paper criticises.",
+      "Expected variance uses fixed HAR-style weights (0.2/0.3/0.5), not an estimated model.",
+      "VIX squared is used as the implied variance without the usual adjustment; the paper's mean-variance investor and predictive regression are replaced by a median-threshold long/flat rule.",
+      "The trailing 500-session median threshold, weekly rebalancing and SPY as the market proxy are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes of ^VIX (signal only)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "variance risk premium",
+    "VIX",
+    "market timing",
+    "overnight returns"
+  ]
+}

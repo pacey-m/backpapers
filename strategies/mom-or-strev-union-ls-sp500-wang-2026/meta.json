@@ -1,0 +1,78 @@
+{
+  "id": "mom-or-strev-union-ls-sp500-wang-2026",
+  "name": "Momentum OR Short-Term Reversal Union Screen, Long-Short S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short, equal-weighted legs.",
+  "rebalance": "M",
+  "summary": "Each month, go long S&P 500 stocks that are in the top half on 12-1 momentum or in the bottom half on last-month return, and short those that fail both screens.",
+  "rationale": "The rule is a Boolean union of two threshold screens (momentum and short-term reversal), taken from the paper's best three-literal rule found by exhaustive search. A union holds a broad set of stocks and trades little, since a stock leaves only when both literals turn off. The short leg is the stocks that are weak on both momentum and the prior month's return, that is, past losers that also rose last month. Search-selected rules decayed sharply out of sample in the paper, so this is a test of whether the in-sample find survives.",
+  "rules": [
+    "Universe: S&P 500 members on each month-end decision date (point-in-time).",
+    "At each month-end compute for each stock with enough history: mom = close[t-21] / close[t-252] - 1 (12-1 momentum, skipping the last month, about 21 sessions), and str = close[t] / close[t-21] - 1 (last-month return).",
+    "Cross-sectional ranks within the universe on that date: literal A = 1 if mom is in the top half (rank above median); literal B = 1 if str is in the bottom half (below median, so reversal-favourable).",
+    "Long leg: stocks with A = 1 OR B = 1. Short leg: stocks with A = 0 AND B = 0 (low momentum and high last-month return).",
+    "Weights: long leg equal-weighted summing to +0.5 of NAV, short leg equal-weighted summing to -0.5 of NAV, so gross exposure is 1.0 and net is zero. Both legs are always non-empty.",
+    "Rebalance at each month-end; trades execute at the next session's close. Stocks lacking 253 sessions of history are excluded."
+  ],
+  "paper": {
+    "title": "The Logic of Factor Portfolios: Boolean Rules, Interactions, and Trading Costs",
+    "authors": [
+      "Ziyao Wang",
+      "Svetlozar T. Rachev",
+      "Frank J. Fabozzi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.09834",
+    "ssrn_id": null,
+    "arxiv_id": "2611.09834",
+    "first_public": "2026-11",
+    "sample_start": 1973,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Book-to-market literal dropped because it needs accounting data; the paper's rule is an OR of book-to-market, momentum and short-term reversal.",
+      "Universe is S&P 500 members, not all NYSE/AMEX/Nasdaq stocks above the 20th NYSE size percentile.",
+      "Equal-weighted long and short legs with a median split, in dollar-neutral form; the paper uses managed portfolios with capped value weights and monthly CRSP returns.",
+      "Month-end momentum uses 21/252-session offsets as an approximation of calendar months.",
+      "The short leg (fail both screens) is our reading of the abstract-level description of the rule's complement."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 point-in-time members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "boolean rules",
+    "union screen",
+    "momentum",
+    "short-term reversal",
+    "long-short",
+    "S&P 500"
+  ]
+}

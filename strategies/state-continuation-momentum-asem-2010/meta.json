@@ -1,0 +1,80 @@
+{
+  "id": "state-continuation-momentum-asem-2010",
+  "name": "Momentum Gated by Market-State Persistence",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short momentum portfolio; SPY is used only as the market-state signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Run a long-short 12-1 month momentum portfolio on S&P 500 stocks only when the market's last-month direction matches its 12-month state, and stay flat otherwise.",
+  "rationale": "The paper finds momentum profits are higher when the market stays in the same state (UP or DOWN) than when it switches. It links this to investor overconfidence, which is stronger in continuing states. The true continuation condition depends on the future holding-period state. A tradable proxy is to take momentum risk only when the recent market direction confirms the longer-term state, and to stand aside when the market looks to be transitioning.",
+  "rules": [
+    "Decide at each month-end (last session of the month) using adjusted closes.",
+    "Market state: compute SPY's return over the last 252 sessions (long state, UP if > 0, DOWN otherwise). Compute SPY's return over the last 21 sessions (recent state, UP if > 0, DOWN otherwise).",
+    "If the long state and the recent state differ (a likely transition), hold no positions (all weights 0).",
+    "If they are the same, rank current S&P 500 members by their return from 252 sessions ago to 21 sessions ago (12-1 momentum). Drop stocks with missing data in that window.",
+    "Go long the top decile, equally weighted, with total long weight 0.5. Go short the bottom decile, equally weighted, with total short weight -0.5. Gross exposure is 1.0.",
+    "SPY always has weight 0. Cash earns nothing.",
+    "The strategy is expected to be flat roughly 25-35% of months."
+  ],
+  "paper": {
+    "title": "Market Dynamics and Momentum Profits",
+    "authors": [
+      "Ebenezer Asem",
+      "Gloria Yuan Tian"
+    ],
+    "year": 2010,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109010000542",
+    "url": "https://doi.org/10.1017/s0022109010000542",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper conditions on the realised market state in the holding period versus the formation period, which uses future information. We substitute an ex-ante proxy: the 12-month market state compared with the last-month state.",
+      "The paper uses a longer market-state window (likely 24-36 months), but the engine's history limit is about 500 sessions, so we use 12 months.",
+      "The paper uses all NYSE/AMEX/Nasdaq stocks; we use S&P 500 members (large caps).",
+      "Decile sort, 0.5/0.5 weights and a one-month holding period are our standard choices.",
+      "SPY serves as the market proxy instead of a value-weighted CRSP index."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SPY daily adjusted close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "momentum",
+    "market state",
+    "overconfidence",
+    "long-short",
+    "S&P 500"
+  ]
+}
