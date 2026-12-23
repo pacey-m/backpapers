@@ -1,0 +1,76 @@
+{
+  "id": "fm-price-characteristics-ls-green-2017",
+  "name": "Fama-MacBeth Price-Characteristic Long-Short on S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short with equal weights in the top and bottom deciles of a predicted next-month return.",
+  "rebalance": "M",
+  "summary": "Each month, run rolling Fama-MacBeth regressions of next-month returns on price-derived characteristics and go long the top decile and short the bottom decile of predicted return among S&P 500 stocks.",
+  "rationale": "The paper asks which firm characteristics carry independent information about average monthly returns, estimated jointly in Fama-MacBeth regressions. It finds that predictability is concentrated among non-microcaps before 2003 and has weakened sharply since. This test keeps only the characteristics computable from prices, combines them with rolling Fama-MacBeth coefficients, and checks whether the hedge return survives out of sample in large caps.",
+  "rules": [
+    "Universe: the S&P 500 members on each month-end decision date. Use adjusted daily closes.",
+    "Define a month as 21 sessions. At a month-end date T, characteristics are computed as of date s for each stock with complete data: (1) r1 = return over the last 21 sessions; (2) mom = return from 252 sessions ago to 21 sessions ago; (3) vol = std of daily returns over the last 63 sessions; (4) beta = slope of daily stock returns on the cross-sectional equal-weight mean return of the members over the last 252 sessions; (5) maxret = largest daily return over the last 21 sessions; (6) hi52 = close / max close over the last 252 sessions.",
+    "At each date s, convert each characteristic to a cross-sectional rank scaled to [-0.5, 0.5].",
+    "Fama-MacBeth step: for s = T-21k with k = 1..12 (the 12 past month-end dates, so the forward return runs to T-21(k-1)), regress each stock's next-21-session return on the 6 ranked characteristics plus an intercept with OLS. Use the cross-section of stocks that are members at date T and have full data. Average the 12 slope vectors.",
+    "Compute each stock's score at T as the dot product of its ranked characteristics at T with the averaged slopes.",
+    "Go long the top decile by score with equal weights summing to +1.0, and short the bottom decile with equal weights summing to -1.0. Gross exposure is 2. Rebalance monthly and hold until the next month-end. Hold no cash weighting beyond that."
+  ],
+  "paper": {
+    "title": "The Characteristics that Provide Independent Information about Average U.S. Monthly Stock Returns",
+    "authors": [
+      "Jeremiah Green",
+      "John R. M. Hand",
+      "Frank Zhang"
+    ],
+    "year": 2017,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhx019",
+    "url": "https://doi.org/10.1093/rfs/hhx019",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-03",
+    "sample_start": 1980,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only 6 price-based characteristics are used instead of 94; accounting and volume-based ones are unavailable.",
+      "The universe is the S&P 500 rather than all NYSE/AMEX/Nasdaq non-microcap stocks.",
+      "A rolling 12-month Fama-MacBeth window with rank-scaled regressors and a decile long-short is our choice; the paper does no data-snooping-adjusted portfolio sort of this kind.",
+      "The window is limited to 12 cross-sections by the available price history."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "Fama-MacBeth",
+    "characteristics",
+    "long-short",
+    "cross-section"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "boycott-beta-ls-sp500-luo-2017",
+  "name": "Investor Boycott Beta Long-Short on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: universe_matches_instruments: Strategy.universe and meta.instruments differ: only in code [], only in meta.json ['MO', 'PM', 'STZ', 'TAP']",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "MO",
+    "PM",
+    "STZ",
+    "TAP",
+    "BF-B"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are ranked. SPY and five sin stocks (tobacco and alcohol) are used only to build the boycott factor, and the sin stocks are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, rank non-sin S&P 500 stocks by their sensitivity to a market-hedged sin-stock factor, then go long the highest-sensitivity quintile and short the lowest.",
+  "rationale": "Socially responsible investors avoid sin stocks, so the remaining investors hold more of them than the market weights imply and demand a premium for that extra risk. The paper argues the premium attaches to any stock whose returns covary with the hedged sin portfolio, not only to sin firms. Stocks with a high boycott beta should therefore earn higher average returns than those with a low one.\n\nThe paper tests this on nonsin stocks sorted into quintiles by boycott loading. Higher loadings earned higher returns, with a long-short alpha of roughly 5% a year that was only marginally significant. This entry re-tests that spread out of sample.",
+  "rules": [
+    "Boycott factor proxy: each day, take the equal-weighted average daily return of MO, PM, STZ, TAP and BF-B (use the tickers that have a price on that date). Subtract beta times the SPY daily return. Beta is estimated by OLS over the same 500-session window, so the factor is uncorrelated with SPY.",
+    "At each month-end decision date, take the last 500 sessions of daily returns (use at least 250 if fewer are available). Drop S&P 500 members with missing data in the window.",
+    "Exclude the five sin tickers from the ranking, so only non-sin stocks are sorted.",
+    "For each remaining member, regress its daily returns on SPY returns and the boycott factor with OLS. Its boycott beta is the coefficient on the factor.",
+    "Rank stocks by boycott beta. Go long the top quintile at equal weights totalling +0.5, and short the bottom quintile at equal weights totalling -0.5. The weights sum to zero and gross exposure is 1.0, and no weight is put on SPY or the sin tickers.",
+    "Rebalance monthly to the new weights. Positions can be held across months."
+  ],
+  "paper": {
+    "title": "Social Screens and Systematic Investor Boycott Risk",
+    "authors": [
+      "Hang Luo",
+      "Ronald J. Balvers"
+    ],
+    "year": 2017,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "52(1)",
+    "pages": "365-399",
+    "doi": "10.1017/s0022109016000910",
+    "url": "https://doi.org/10.1017/s0022109016000910",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-02",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The boycott factor uses a fixed proxy basket of five alcohol and tobacco stocks instead of value-weighted CRSP SIC-based alcohol, coal and tobacco firms. Coal is omitted. The basket is a hand-picked list of survivors.",
+      "The factor is equal-weighted and hedged with a single SPY beta instead of the paper's full market-hedge construction.",
+      "The paper's Table 7 sort uses FF3/FF4 plus the boycott factor over 1999-2012 on all NYSE/AMEX/Nasdaq nonsin stocks. This version uses only SPY plus the boycott factor on S&P 500 members, a much narrower and larger-cap universe.",
+      "The paper's nonsin screen is a broad SIC/NAICS filter. We only exclude the five proxy tickers.",
+      "The paper's long-short portfolio is equal-weighted with quintile sorts. The choice of monthly rebalancing and weights summing to 0.5 per leg is ours.",
+      "The paper does not give an explicit trading rule, only the sorted-portfolio evidence. The regression window (500 sessions) and rebalancing frequency are our assumptions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members, SPY, MO, PM, STZ, TAP, BF-B"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "sin stocks",
+    "boycott risk",
+    "factor loading sort",
+    "long-short",
+    "SRI"
+  ]
+}
