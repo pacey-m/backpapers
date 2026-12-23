@@ -1,0 +1,76 @@
+{
+  "id": "ms-stress-prob-filter-btc-maranon-2026",
+  "name": "Two-State Volatility Regime Stress Filter on Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, on the 24/7 crypto calendar.",
+  "rebalance": "D",
+  "summary": "Run a filtered two-state (calm/stress) variance-switching model on daily BTC returns and hold BTC only when the one-day-ahead probability of stress is below one half.",
+  "rationale": "Stress phases in dollar-type markets differ from calm phases mainly in variance, are intense but short-lived, and are followed by normalisation. A regime filter with persistent states can therefore flag stress early. Volatility clusters in Bitcoin too, so stepping aside when the stress probability is high should cut drawdowns and reduce exposure to the worst episodes.",
+  "rules": [
+    "Daily decision on each UTC day, using the last 365 daily log returns of BTC-USD up to and including the decision day.",
+    "Estimate the two state variances on that window. Rank days by squared return. Stress variance is the mean squared return of the top 30% of days. Calm variance is the mean squared return of the bottom 70%. Both states have zero mean.",
+    "Fixed transition probabilities taken from the paper's durations: P(calm to calm) = 1 - 1/11.25 = 0.9111 and P(stress to stress) = 1 - 1/4.77 = 0.7904.",
+    "Run the Hamilton filter forward through the 365 returns. Start from the stationary distribution, which is about 70.2% calm. Update with the Gaussian likelihood of each return in each state.",
+    "Compute the one-day-ahead stress probability: P(stress at t+1) = P(stress at t | data) * 0.7904 + P(calm at t | data) * 0.0889.",
+    "If the one-day-ahead stress probability is below 0.5, target weight +1.0 in BTC-USD. Otherwise target weight 0, held in cash. No shorting.",
+    "Trades execute at the next close under engine rules. Expect to be out of the market roughly 20-35% of the time."
+  ],
+  "paper": {
+    "title": "Persistence, duration and transition dynamics between stability and exchange-rate stress regimes in Bolivia’s parallel dollar market (2024–2026): evidence from an autoregressive Markov-switching model",
+    "authors": [
+      "Walter Manuel Marañon Quiñones"
+    ],
+    "year": 2026,
+    "journal": "SocArXiv (OSF Preprints)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.31235/osf.io/jgcpt_v1",
+    "url": "https://doi.org/10.31235/osf.io/jgcpt_v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2024,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies USDT/BOB, which is not tradable. This is a loose proxy: a regime-filter risk-off rule on BTC-USD.",
+      "The paper estimates an MS-AR(10) by maximum likelihood. We use a zero-mean two-state variance filter with variances from a top-30% / bottom-70% split of squared returns and fixed transition probabilities (the paper's durations).",
+      "The 0.5 stress-probability threshold is our choice. The paper calibrates its threshold on the training set.",
+      "The rule is long-only on BTC, so returns will partly repeat holding BTC."
+    ],
+    "data_needed": [
+      "Daily BTC-USD adjusted closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "markov switching",
+    "volatility regime",
+    "stress probability",
+    "bitcoin",
+    "risk-off filter"
+  ]
+}
