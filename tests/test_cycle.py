@@ -189,6 +189,9 @@ def test_a_full_run_starts_the_next_one_while_papers_wait(paths):
     chained.clear()
     run(paths, FakeBatch(new=2, old=1), backlog=50, max_minutes=150, clock=FakeClock(), chain=chained.append)
     assert chained == []                                          # queue ran dry in time: no next run
+    run(paths, FakeBatch(new=2, old=50), backlog=5, max_minutes=150, clock=FakeClock(), chain=chained.append)
+    assert len(chained) == 1                                      # backlog quota done early, more waiting
+    chained.clear()
     clock = FakeClock()
     run(paths, FakeBatch(new=10, old=50, stop_after=4, clock=clock), backlog=50, max_minutes=150, clock=clock,
         chain=chained.append)

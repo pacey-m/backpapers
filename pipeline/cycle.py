@@ -383,8 +383,11 @@ def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, mo
             publish()
             log(f"cycle finished in {(clock() - started) / 60:.0f} min")
             # A full run whose papers Claude still answered: more are waiting, so start the next
-            # run now (never after the usage limit, an empty queue or a short run: no loop).
-            if not stopped and answered[0] and out_of_time() and do_push:
+            # run now (never after the usage limit, an empty queue or a short run: no loop). Full
+            # means the time budget used or the backlog quota reached (2026-12-23: a run did its
+            # 100 backlog papers in 49 minutes and nothing ran for hours while chaining was on).
+            full = out_of_time() or bool(backlog and n_old >= backlog)
+            if not stopped and answered[0] and full and do_push:
                 chain(log)
             if stopped and not answered[0] and refusals and not any(_is_usage_limit(r) for r in refusals):
                 # Not the usage limit, and nothing got through: most likely the login (the
