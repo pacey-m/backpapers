@@ -1,0 +1,78 @@
+{
+  "id": "vix-forecast-band-vxx-stroud-2014",
+  "name": "VIX vs Model Volatility Forecast Mean Reversion in VXX",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "^VIX",
+    "SPY",
+    "VXX"
+  ],
+  "instrument_description": "^VIX (signal only, never traded), SPY daily returns for the realized-volatility forecast, and VXX (VIX short-term futures ETN) as the traded instrument.",
+  "rebalance": "D",
+  "summary": "Compare the VIX with a persistent-volatility forecast built from SPY returns; short VXX when the VIX is unusually high relative to the forecast, go long VXX when it is unusually low, and exit when the ratio returns to its median.",
+  "rationale": "Option-implied volatility (VIX) tends to over- or under-shoot subsequent realized volatility, and the gap mean-reverts. A good realized-volatility forecast therefore flags when implied volatility is extreme relative to fundamentals. The paper uses its stochastic-volatility forecast bands against the VIX for this. Here the forecast is replaced by a simple slow-decay estimate (about a 25-day half-life, the slow factor in the paper).",
+  "rules": [
+    "Each day, compute SPY daily log returns. Compute an EWMA of squared returns with decay lambda = 0.5^(1/25), i.e. a 25-session half-life, seeded over the first 60 sessions of the window.",
+    "Forecast volatility F = 100 * sqrt(252 * EWMA variance). Ratio r = ^VIX close / F.",
+    "Using the last 500 sessions of r, compute the 10th percentile, the median and the 90th percentile.",
+    "If flat and r > the 90th percentile, enter short VXX at -0.5 NAV. If flat and r < the 10th percentile, enter long VXX at +0.5 NAV.",
+    "While short, exit to cash when r falls to or below the median. While long, exit to cash when r rises to or above the median. Otherwise leave the position unchanged.",
+    "Weight on ^VIX and SPY is always 0. Cash earns nothing. Decisions are made at the close and trades execute at the next session's close. The strategy is expected to be in cash a large part of the time (roughly half or more)."
+  ],
+  "paper": {
+    "title": "Bayesian Modeling and Forecasting of 24-Hour High-Frequency Volatility",
+    "authors": [
+      "Jonathan Stroud",
+      "Michael Slater Johannes"
+    ],
+    "year": 2014,
+    "journal": "Journal of the American Statistical Association",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/01621459.2014.937003",
+    "url": "https://doi.org/10.1080/01621459.2014.937003",
+    "ssrn_id": null,
+    "arxiv_id": "1211.2961",
+    "first_public": "2012-11",
+    "sample_start": 2007,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's 5-minute two-factor Bayesian SV model with jumps, seasonality and announcement effects is replaced by a single slow EWMA of SPY daily squared returns.",
+      "The paper uses 5%/95% predictive bands and closes when the VIX crosses the model's median forecast. Here the bands are the rolling 10th/90th percentiles of the VIX/forecast ratio, and the exit is the rolling median ratio. These choices are our assumptions.",
+      "Position sizes of +/-0.5 are our assumption.",
+      "VXX is used as in the paper. The paper's long/short wording about VXX is ambiguous, so we trade the economic idea: short volatility when the VIX is high relative to the forecast, long volatility when it is low.",
+      "Daily rather than intraday data; SPY returns are used instead of the S&P E-mini futures."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ^VIX, SPY, VXX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "VIX",
+    "VXX",
+    "volatility forecasting",
+    "mean reversion",
+    "implied vs realized volatility"
+  ]
+}

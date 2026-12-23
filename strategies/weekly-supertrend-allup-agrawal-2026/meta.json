@@ -1,0 +1,77 @@
+{
+  "id": "weekly-supertrend-allup-agrawal-2026",
+  "name": "Weekly Supertrend 'All Three Up' Size-Index Trend Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "MDY",
+    "IWM"
+  ],
+  "instrument_description": "US large-cap (SPY), mid-cap (MDY, S&P MidCap 400) and small-cap (IWM, Russell 2000) ETFs standing in for the Nifty 100, Midcap 150 and Smallcap 250.",
+  "rebalance": "W",
+  "summary": "Hold a small-cap-heavy mix of large, mid and small cap ETFs only while all three sit above their weekly Supertrend (35 weeks, multiple 3) line; otherwise hold cash.",
+  "rationale": "Large equity drawdowns tend to build over weeks, and a slow trend line that adapts to volatility can step aside during sustained declines. Requiring all three size segments to be in an uptrend makes the exit fire early in broad sell-offs. The cost is false alarms in short dips, so the paper finds the edge comes from a few real crashes and is not reliable out of sample.",
+  "rules": [
+    "Decide on the last session of each week. Build weekly closes (last session close of each week) for SPY, MDY and IWM from the available history.",
+    "For each ETF compute a close-only weekly Supertrend with period 35 and multiple 3. True range for week t is |close_t - close_{t-1}|. ATR is the Wilder-smoothed average: the first value is the mean of the first 35 true ranges, then ATR_t = (ATR_{t-1}*34 + TR_t)/35.",
+    "Basic upper band = close + 3*ATR and basic lower band = close - 3*ATR (the close stands in for the high-low midpoint). Final upper band = basic upper if it is below the previous final upper or the previous close was above the previous final upper; otherwise the previous final upper. Final lower band = basic lower if it is above the previous final lower or the previous close was below the previous final lower; otherwise the previous final lower.",
+    "Trend state: start in an uptrend. If in a downtrend and the weekly close exceeds the previous final upper band, switch to uptrend. If in an uptrend and the weekly close is below the previous final lower band, switch to downtrend. An ETF is 'up' when its state is uptrend (close above the Supertrend line). Run the recursion over all available weekly history in the window.",
+    "If all three ETFs are up on the decision date, set target weights SPY 13.5%, MDY 27%, IWM 49.5% (10% stays in cash, earning nothing). If any one is down, set all weights to 0 (100% cash). The strategy is never short and no leverage is used.",
+    "Positions are held between weekly decisions. Expected time in cash is about a third of the weeks (the paper reports 37%)."
+  ],
+  "paper": {
+    "title": "Can a Weekly Trend Strategy Beat Buy and Hold on Indian Equity Indices? Evidence from Data Between January 2017 and July 2026",
+    "authors": [
+      "Ayush Agrawal"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.23911438",
+    "url": "https://doi.org/10.5281/zenodo.23911438",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2017,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "US ETFs (SPY, MDY, IWM) replace the Nifty 100, Midcap 150 and Smallcap 250 indices, so the market is different.",
+      "The Supertrend is computed from weekly closes only: true range is the absolute close-to-close change and the band midpoint is the close, since high and low are unavailable. The paper uses weekly highs and lows.",
+      "Execution is at the next session's close, not the next open, and costs are 5 bps rather than 0.25%.",
+      "Cash earns nothing here, against 6% a year in the paper.",
+      "The weights 15/30/55 with 10% cash are taken from the paper's best in-sample mix, which the paper itself finds fragile out of sample."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, MDY, IWM"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "supertrend",
+    "trend following",
+    "weekly",
+    "size indices",
+    "market timing"
+  ]
+}

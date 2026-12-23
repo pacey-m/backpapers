@@ -1,0 +1,86 @@
+{
+  "id": "state-similarity-factor-timing-kang-2026",
+  "name": "Factor Timing with Characteristic-State Similarity (ETF factor spreads)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF",
+    "MTUM",
+    "USMV",
+    "QUAL"
+  ],
+  "instrument_description": "US equity ETFs combined into five long-short factor spreads: size (IWM-SPY), value (IWD-IWF), momentum (MTUM-SPY), low volatility (USMV-SPY) and quality (QUAL-SPY).",
+  "rebalance": "W",
+  "summary": "Each week, find past weeks whose factor-state vector resembles today's, average the factor returns that followed them with similarity weights, and allocate long-short across factor spreads in proportion to that forecast.",
+  "rationale": "If the state of the factor space (how each factor has recently behaved relative to the others) is informative about future factor returns, then past episodes with similar states should give a useful forecast. A nonparametric similarity-weighted average of subsequent returns avoids imposing a linear structure and lets the closest historical analogues dominate.\n\nThe paper's characteristics (valuation and similar spreads) are not available from free price data. Trailing factor returns stand in for them, so the test is a loose proxy of the paper.",
+  "rules": [
+    "Define five factor return series from daily adjusted closes. Each is the daily return of the long ETF minus the daily return of the short ETF: SIZE = IWM - SPY, VALUE = IWD - IWF, MOM = MTUM - SPY, LOWVOL = USMV - SPY, QUAL = QUAL - SPY.",
+    "Decide on the last session of each week, using the most recent 650 sessions of history available.",
+    "State vector: for a session t, the vector of the five factors' cumulative returns over the 63 sessions ending at t. Build state vectors at every 5th session going back from the decision date t0, so the sample is the same 5-session grid, wherever a full 63-session lookback exists.",
+    "For each historical state at session s with s+5 <= t0, the outcome is the cumulative return of each factor over the 5 sessions after s. Never use outcomes that extend beyond t0 (no look-ahead).",
+    "Standardise each of the five state dimensions by its mean and standard deviation across the historical states plus the current state, then compute the Euclidean distance d_i between the current state and each historical state i.",
+    "Similarity weights: k_i = exp(-d_i^2 / (2*h^2)), with h = the median of the d_i values. Normalise so the weights sum to 1.",
+    "Forecast mu_f for each factor f is the similarity-weighted average of its historical 5-session outcomes.",
+    "Factor weights: a_f = mu_f / sum_g |mu_g|, scaled so sum_f |a_f| = 0.8. If all mu are 0, or fewer than 40 historical states exist, hold no position.",
+    "Translate to ETF weights. A factor weight a_f gives +a_f on that factor's long ETF and -a_f on its short ETF. If a_f is negative, the legs are reversed. Sum the SPY weights across factors.",
+    "Gross exposure is at most about 1.6, below the limit of 2. Hold the targets until the next weekly decision. Any capital not invested stays in cash."
+  ],
+  "paper": {
+    "title": "Factor Timing with Characteristic-State Similarity",
+    "authors": [
+      "Yeonchan Kang",
+      "Doojin Ryu"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.088",
+    "url": "https://doi.org/10.3905/jpm.2026.088",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses many US equity factors and their firm characteristics (comprehensive factor data). We use five ETF long-short spreads and trailing 63-session factor returns as the state, since no characteristic data is available.",
+      "The history is limited to about 650 sessions with a weekly grid, far shorter than the paper's expanding history.",
+      "The Gaussian kernel, median bandwidth, 5-session horizon and 0.8 gross scaling are our choices.",
+      "The factor ETFs have short histories and carry market beta and sector tilts that pure factor portfolios do not."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, IWD, IWF, MTUM, USMV, QUAL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "factor timing",
+    "nonparametric",
+    "similarity",
+    "kernel",
+    "long-short ETF"
+  ]
+}
