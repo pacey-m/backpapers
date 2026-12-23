@@ -1,0 +1,78 @@
+{
+  "id": "conditional-momentum-marketstate-cooper-2015",
+  "name": "Market-State-Conditioned Momentum Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long and short legs. SPY is used only as the market-state signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Go long past-winner and short past-loser S&P 500 stocks (12-1 month momentum), and halve the exposure when the market's trailing 24-month return is negative.",
+  "rationale": "Momentum profits are time-varying and are hard for static factor models to explain. Conditional models use lagged state variables to let risk exposures and premia move over time. Momentum is known to be weak and crash-prone after market declines, so scaling the position by a lagged market-state instrument is a simple price-only way to apply the conditioning idea.\n\nThe paper reports that the largest gains from conditioning come in momentum anomalies. This entry tests the trading rule that idea suggests, not the paper's asset-pricing regressions.",
+  "rules": [
+    "Universe: S&P 500 members on each decision date (point-in-time). Rebalance on the last session of each month.",
+    "For each stock compute the 12-1 momentum signal: the return from the close 252 sessions before the decision date to the close 21 sessions before it (skipping the latest month). Skip stocks with missing prices in that window.",
+    "Rank stocks by this signal. The long leg is the top decile and the short leg is the bottom decile. Each leg is equally weighted.",
+    "Market-state instrument: SPY's return over the last 500 sessions (about 24 months). If SPY has fewer than 500 sessions of history, use the longest available window with at least 252 sessions.",
+    "If SPY's trailing return is >= 0, scale = 1.0. Otherwise scale = 0.5.",
+    "Target weights: each long stock gets +scale*1.0/N_long and each short stock gets -scale*1.0/N_short. Gross exposure is therefore at most 2.0 and net exposure is zero. SPY gets weight 0. The remainder is cash.",
+    "The strategy is always long-short. It is not out of the market, but gross exposure is halved during market-decline states, which is expected roughly 15-25% of the time."
+  ],
+  "paper": {
+    "title": "New Evidence on Conditional Factor Models",
+    "authors": [
+      "Ilan Cooper",
+      "Paulo F. Maio"
+    ],
+    "year": 2018,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109018001606",
+    "url": "https://doi.org/10.1017/s0022109018001606",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an asset-pricing study (conditional factor models on 25 anomalies), not a trading rule. The tradable strategy is our own derivation from its finding that conditioning helps most for momentum.",
+      "Universe is S&P 500 members, not all NYSE/AMEX/Nasdaq stocks.",
+      "The conditioning instrument is the trailing 24-month SPY return, a price-only stand-in. The paper's instruments (such as term spread or dividend yield) are not used.",
+      "The decile sort, equal weights and 0.5 bear-state scale are our standard choices.",
+      "Publication year taken as 2018 (JFQP); first public version was 2015."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "momentum",
+    "conditional",
+    "long-short",
+    "market state"
+  ]
+}

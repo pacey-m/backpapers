@@ -1,0 +1,78 @@
+{
+  "id": "skew-residual-tail-timing-andersen-2019",
+  "name": "Tail-Risk Premium Proxy (SKEW Orthogonal to VIX) Timing of the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX",
+    "^SKEW"
+  ],
+  "instrument_description": "SPY is the only traded instrument. ^VIX and ^SKEW are Yahoo index tickers used as signals only; their weight is always 0.",
+  "rebalance": "W",
+  "summary": "Hold SPY when the CBOE SKEW index is high relative to what the VIX would imply (a proxy for an elevated pure left-tail risk premium), otherwise stay in cash.",
+  "rationale": "The paper finds that the component of option-implied left-tail pricing that is not explained by volatility predicts the equity premium at horizons of several months, while volatility itself does not. A high tail premium means investors pay up for crash protection and equities are heavily discounted, which tends to be followed by good returns.\n\nThe free proxy is the part of the SKEW index not explained by the VIX. This is a crude stand-in for the paper's model-extracted orthogonal tail factor. The timing signal is expected to keep the portfolio out of the market roughly half the time.",
+  "rules": [
+    "Rebalance on the last session of each week. Signals use only data up to and including that day's close.",
+    "Take the last 500 sessions of daily closes of ^SKEW and ^VIX (use fewer, but at least 250, if less history is available; otherwise stay in cash).",
+    "Fit an ordinary least squares regression SKEW_t = a + b*VIX_t over that window.",
+    "Compute the residual for each day in the window. Smooth it with the 10-session average of residuals ending on the decision date, and call this the tail signal.",
+    "If the tail signal is greater than 0, hold SPY at weight +1.0. Otherwise hold cash (weight 0).",
+    "Cash earns nothing. ^VIX and ^SKEW always have weight 0. Expect to be out of the market about half the time."
+  ],
+  "paper": {
+    "title": "The Pricing of Tail Risk and the Equity Premium: Evidence From International Option Markets",
+    "authors": [
+      "Torben G. Andersen",
+      "Nicola Fusari",
+      "Viktor Todorov"
+    ],
+    "year": 2019,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2018.1564318",
+    "url": "https://doi.org/10.1080/07350015.2018.1564318",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-11",
+    "sample_start": 2007,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper builds no trading strategy; it runs predictive regressions. The timing rule is our own construction.",
+      "The paper extracts a left-tail factor from full option surfaces and orthogonalises it to a model-implied spot variance. We use the ^SKEW index residualised on ^VIX, which is only a loose proxy.",
+      "The paper's predictive horizon is 2-6 months and covers several indices. We use weekly rebalancing on SPY only, with a threshold at zero residual and a 10-day smoothing, all our assumptions.",
+      "A rolling 500-session regression is used instead of the paper's full-sample estimation."
+    ],
+    "data_needed": [
+      "Daily closes for SPY, ^VIX, ^SKEW"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "tail risk",
+    "SKEW",
+    "VIX",
+    "equity risk premium",
+    "market timing"
+  ]
+}
