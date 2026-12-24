@@ -24,7 +24,7 @@ A forex session D is the FX trading day from 17:00 New York time on the previous
 calendar day to 17:00 on D (1,440 minutes; Monday's opens on Sunday at 17:00).
 Times are New York clock time, tz-naive, like NYSE intraday data; daylight-saving
 changes happen on Sundays at 02:00, when the market is closed, so no session spans
-one. Prices are bids; the cost model (config.FOREX_COST_BPS) covers the spread.
+one. Prices are bids; the cost of a trade (engine/costs.py) covers the spread.
 
 A UTC day is requested only once it has been over for an hour and a half (last_full_day), and only
 sessions whose minutes all lie inside stored days are used (complete_sessions), so a session is

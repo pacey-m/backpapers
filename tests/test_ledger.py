@@ -5,13 +5,13 @@ import pandas as pd
 import pytest
 
 from engine import backtest as bt
-from engine import ledger
+from engine import config, ledger
 from engine.calendar import next_session
 from engine.data import make_market
 from engine.interface import BaseStrategy
 from helpers import synth_market
 
-COST = 5.0
+COST = config.COST_BPS + config.HALF_SPREAD_BPS       # no spread is stored for A and B
 
 
 class Half(BaseStrategy):
@@ -53,18 +53,18 @@ def cut(mkt, end) -> object:
     return make_market(mkt.prices.loc[idx], mkt.rf.loc[idx])
 
 
-def track(reg, tmp_path, mkt, end, cls=Half, code_hash="hash1", cost=COST):
+def track(reg, tmp_path, mkt, end, cls=Half, code_hash="hash1"):
     m = cut(mkt, end)
-    return ledger.track_strategy(reg, "s", code_hash, cls(), m, cost, bt.run_backtest(cls(), m, cost), tmp_path)
+    return ledger.track_strategy(reg, "s", code_hash, cls(), m, bt.run_backtest(cls(), m), tmp_path)
 
 
 def test_register_append_idempotent(tmp_path, mkt, d):
-    full = bt.run_backtest(Half(), mkt, COST)
+    full = bt.run_backtest(Half(), mkt)
     reg = {}
     # Day 0: registration only, header-only CSV.
     n, _ = track(reg, tmp_path, mkt, d[10])
     assert n == 0 and reg["s"]["live_start"] == f"{d[10]:%Y-%m-%d}"
-    assert reg["s"]["versions"][0]["settings"] == ledger.version_settings(COST)
+    assert reg["s"]["versions"][0]["settings"] == ledger.version_settings()
     assert (tmp_path / "s.csv").read_text() == "date,version,ret,cost,nav,weights\n"
     # Three sessions later: three rows, NAV chained from 1.0, identical to the backtest.
     n, _ = track(reg, tmp_path, mkt, d[13])
@@ -105,7 +105,7 @@ def test_code_change_after_gap_is_not_backfilled(tmp_path, mkt, d):
     h = json.loads(v1_rows["weights"].iloc[-1])
     r = mkt.prices.pct_change()
     for day, row in gap.iterrows():
-        g = h["A"] * r.loc[day, "A"] + h["B"] * r.loc[day, "B"]   # rf = 0
+        g = h["A"] * r.loc[day, "A"] + h["B"] * r.loc[day, "B"]
         assert row["ret"] == pytest.approx(g, abs=1e-9)
         h = {t: w * (1 + r.loc[day, t]) / (1 + g) for t, w in h.items()}
 
@@ -116,7 +116,7 @@ def test_code_change_after_gap_is_not_backfilled(tmp_path, mkt, d):
     assert n == 2 and rows["version"].tolist()[-2:] == [2, 2]
     g = h["A"] * r.loc[d[31], "A"] + h["B"] * r.loc[d[31], "B"]
     drifted = {t: w * (1 + r.loc[d[31], t]) / (1 + g) for t, w in h.items()}
-    cost = COST / 1e4 * (abs(1.0 - drifted["A"]) + abs(drifted["B"]))
+    cost = COST / 1e4 * (abs(1.0 - drifted["A"]) + abs(drifted["B"])) * (1 + g)
     assert first["cost"] == pytest.approx(cost, abs=1e-12) and cost > 0
     assert first["ret"] == pytest.approx(g - cost, abs=1e-12)
     assert json.loads(first["weights"]) == {"A": 1.0}
@@ -134,22 +134,23 @@ def test_ticker_dropped_from_universe_is_sold(tmp_path, mkt, d):
     assert rows.loc[d[15], "cost"] > 0
 
 
-def test_settings_change_starts_a_new_version(tmp_path, mkt, d):
+def test_settings_change_starts_a_new_version(tmp_path, mkt, d, monkeypatch):
     reg = {}
     track(reg, tmp_path, mkt, d[10])
-    _, note = track(reg, tmp_path, mkt, d[12], cost=10.0)
-    assert "cost_bps 5.0 -> 10.0" in note
+    monkeypatch.setitem(config.CALENDARS["nyse"], "cost_bps", 10.0)
+    _, note = track(reg, tmp_path, mkt, d[12])
+    assert "cost_bps 1.0 -> 10.0" in note
     assert [v["version"] for v in reg["s"]["versions"]] == [1, 2]
     assert reg["s"]["versions"][-1]["settings"]["cost_bps"] == 10.0
     # Entries written before settings were recorded are compared on code_hash only.
     del reg["s"]["versions"][-1]["settings"]
-    n, note = track(reg, tmp_path, mkt, d[13], cost=10.0)
+    n, note = track(reg, tmp_path, mkt, d[13])
     assert "changed" not in note and len(reg["s"]["versions"]) == 2
 
 
 def test_registry_roundtrip(tmp_path):
     reg = {"x": {"live_start": "2026-11-20", "versions": [
-        {"version": 1, "code_hash": "abc", "from": "2026-11-20", "settings": ledger.version_settings(5.0)}]}}
+        {"version": 1, "code_hash": "abc", "from": "2026-11-20", "settings": ledger.version_settings()}]}}
     ledger.write_registry(reg, tmp_path)
     assert ledger.read_registry(tmp_path) == reg
     assert ledger.version_on(reg["x"], pd.Timestamp("2026-12-01")) == 1

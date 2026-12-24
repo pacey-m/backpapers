@@ -57,7 +57,7 @@ def library(tmp_path):
 
 
 def assert_same(a: bt.BacktestResult, b: bt.BacktestResult):
-    for name in ("returns", "gross", "costs", "trades", "rf"):
+    for name in ("returns", "gross", "costs", "trades", "funding"):
         pd.testing.assert_series_equal(getattr(a, name), getattr(b, name), check_exact=True)
     pd.testing.assert_frame_equal(a.holdings, b.holdings, check_exact=True)
     assert a.decisions == b.decisions and a.state == b.state and a.start_note == b.start_note
@@ -99,7 +99,7 @@ def test_no_extension_when_it_would_not_be_exact(library):
     old = bt.run_backtest(cls(), market("2018-11-30"), cost_bps=10.0)
     assert bt.extend_backtest(cls(), market("2018-12-31"), old, 5.0) is None          # another cost
     assert bt.extend_backtest(cls(), market("2018-12-31"), bt.BacktestResult(
-        old.returns, old.gross, old.costs, old.trades, old.holdings, old.rf), 10.0) is None   # no saved state
+        old.returns, old.gross, old.costs, old.trades, old.holdings, old.funding, flat_bps=10.0), 10.0) is None   # no saved state
 
 
 def test_run_library_extends_on_new_sessions_and_reruns_when_old_data_changed(tmp_path, library, monkeypatch):

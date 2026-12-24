@@ -155,21 +155,23 @@ def test_prices_are_requested_as_of_the_last_membership_day(monkeypatch):
                            index=sessions)
     now["members"], log = members, []
     fetch = fake_alpaca(log, stop={"AAA": "2018-06-15"})
-    assert download.universe(root, "SP500", sessions[-1], fetch) == []
+    yahoo = lambda names, start: {t: pd.DataFrame({"close": s, "adj": s}) for t in names     # noqa: E731
+                                  for s in [pd.Series(10.0, index=cal.sessions(start, "2019-01-31"))]}
+    assert download.universe(root, "SP500", sessions[-1], fetch, yahoo) == []
     asof = {sym: a for syms, a in log for sym in syms.split(",")}
     assert asof["BBB"] is None and asof["AAA"] == "2018-05-31" and asof["GONE"] == "2017-06-30"
     data = uni.load("SP500", sessions, root)
     assert data.prices.loc["2018-06-15", "AAA"] > 0 and np.isnan(data.prices.loc["2018-06-18", "AAA"])   # delisted
     assert data.missing == [] and (data.base["BBB"] == data.prices["BBB"]).all()
-    # same day again: nothing is asked for
+    # same day again: only the current member is checked again
     n = len(log)
-    download.universe(root, "SP500", sessions[-1], fetch)
-    assert len(log) == n
+    download.universe(root, "SP500", sessions[-1], fetch, yahoo)
+    assert {s for s, _ in log[n:]} == {"BBB"}
     # a later session: only the current member is updated
     later = cal.sessions("2017-06-01", "2019-01-31")
     now["members"] = members.reindex(later).fillna(False).astype(bool)
     now["members"]["BBB"] = True
-    download.universe(root, "SP500", later[-1], fetch)
+    download.universe(root, "SP500", later[-1], fetch, yahoo)
     assert {s for s, _ in log[n:]} == {"BBB"}
     assert uni.load("SP500", later, root).prices["BBB"].notna().all()
 
@@ -298,9 +300,9 @@ def test_ledger_tracks_an_index_strategy(tmp_path):
     early = sliced(full, "2018-02-20")
     reg = {}
     res_early = bt.run_backtest(strat, early)
-    ledger.track_strategy(reg, "idx", "h1", strat, early, 5.0, res_early, tmp_path)
+    ledger.track_strategy(reg, "idx", "h1", strat, early, res_early, tmp_path)
     res = bt.run_backtest(strat, full)
-    n, note = ledger.track_strategy(reg, "idx", "h1", strat, full, 5.0, res, tmp_path)
+    n, note = ledger.track_strategy(reg, "idx", "h1", strat, full, res, tmp_path)
     rows = ledger.read_rows(tmp_path, "idx")
     assert n == len(rows) > 100 and rows.index[0] == T("2018-02-21")
     w = {d: json.loads(x) for d, x in rows["weights"].items()}

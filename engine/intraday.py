@@ -16,16 +16,15 @@ the open. A session therefore has ``minutes + 1`` price points.
 Timeline of a session (simulate)
 --------------------------------
 1. Overnight: holdings from the previous close earn previous close -> open,
-   plus the cash rate for the day on the cash held overnight (zero by default;
-   negative cash pays config.BORROW_SPREAD_BPS). Intraday leverage pays nothing,
-   as with a broker's intraday margin.
+   plus or minus what holding them overnight pays or costs (engine/costs.py).
+   Intraday leverage and shorts pay nothing, as with a broker's intraday margin.
 2. At the open, the order decided at the previous session's "close" executes.
 3. Each decision time t (minute offset k): first the order due at k executes,
    then ``weights`` is called with the bars ending at or before t, and its order
    executes at offset k + INTRADAY_EXEC_LAG_MIN; a "close" decision executes at
    the next session's open.
 4. Between events holdings drift with prices. Each trade costs
-   ``cost_bps / 1e4 * sum|w_target - w_current|`` of the NAV at that moment.
+   engine/costs.py's price for ``|w_target - w_current|``, out of the NAV at that moment.
 5. Reported per session (same fields as the daily engine): net return close to
    close, cost (fraction of the previous close's NAV), gross = net + cost,
    traded notional, end-of-day holdings.
@@ -63,7 +62,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from engine import alpaca, config, store
+from engine import alpaca, config, costs, store
 from engine import calendar as cal
 
 log = logging.getLogger(__name__)
@@ -345,7 +344,7 @@ def _window(bars: pd.DataFrame, t: pd.Timestamp, lookback: int) -> pd.DataFrame:
     return bars.iloc[max(0, pos - lookback): pos].copy()
 
 
-def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strategy=None,
+def simulate(market, columns: list[str], start: int, h0, flat_bps: float | None = None, strategy=None,
              decide_from: int | None = None, entry0: SimState | None = None, until: int | None = None,
              keep_from: int | None = None) -> IntradayRun:
     """The intraday event loop (module docstring), shared by the backtest and the live ledger.
@@ -385,13 +384,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     n_min = data.sessions["minutes"].to_numpy(int)
     bars = data.bars(universe, strategy.bar, list(strategy.fields)) if strategy is not None else None
     lag = int(config.INTRADAY_EXEC_LAG_MIN)
-    rf = market.rf.reindex(index).to_numpy(float)
-    per = market.periods_per_year
-    spread = market.spec["borrow_spread_bps"] / 1e4 / per
-    short_rate = market.spec["short_borrow_bps"] / 1e4 / per
-    financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
-    carry_rates = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
-                   if market.carry is not None and market.spec.get("credit_carry", False) else None)
+    cost = costs.of(market, columns, flat_bps)
 
     h = np.asarray(h0, dtype=float).copy()
     if entry0 is None:
@@ -425,7 +418,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
         pos = 0
         exec_at: dict[int, np.ndarray] = {}
 
-        def move(a_px: np.ndarray, b_px: np.ndarray, when: str, cash_rate: float = 0.0) -> None:
+        def move(a_px: np.ndarray, b_px: np.ndarray, when: str, extra: float = 0.0) -> None:
             nonlocal h, nav, bust
             held = h != 0
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -434,7 +427,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
                 bad = [columns[k] for k in np.where(held & np.isnan(ret))[0]]
                 raise bt.StrategyError(f"{when}: no price for held ticker(s) {bad}")
             ret = np.where(held, ret, 0.0)
-            gr = float(h @ ret) + cash_rate
+            gr = float(h @ ret) + extra
             if gr <= -1.0:   # bankrupt (engine/backtest.py): the account is empty
                 nav, h, bust = 0.0, np.zeros(m), True
                 return
@@ -445,7 +438,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
             nonlocal h, nav, day_cost, day_trade, entry_time, entry_px
             target = np.where(np.isnan(target), h, target)
             trade = float(np.abs(target - h).sum())
-            charge = cost_bps / 1e4 * trade * nav
+            charge = cost.trading(target - h) * nav
             nav -= charge
             day_cost += charge
             day_trade += trade
@@ -459,12 +452,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
         if r > start:
             ps = int(sess_pos[r - 1])
             prev_close = g[first[ps] + int(n_min[ps])]
-            cash = 1.0 - h.sum()
-            carry = (cash * (rf[r] + (spread if cash < 0 else 0.0)) - short_rate * float(-h[h < 0].sum())
-                     - financing * float(np.abs(h).sum()))
-            if carry_rates is not None:
-                carry += float(h @ carry_rates[r - 1])
-            move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open", carry)
+            move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open", cost.overnight(r, h))
             if pending_open is not None and not bust:
                 if data.continuous:   # 24/7: a "close" order fills one minute into the next day
                     exec_at[min(lag, n)] = pending_open
@@ -517,7 +505,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     return IntradayRun(out, SimState(h, entry_time, entry_px), last_row, decisions, kept)
 
 
-def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_START):
+def run_backtest(strategy, market, cost_bps: float | None = None, oos_start: str = config.OOS_START):
     """Backtest an intraday strategy; returns an engine.backtest.BacktestResult (daily rows)."""
     from engine import backtest as bt
 
@@ -531,13 +519,13 @@ def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_
     dates = index[sl]
     p = run.path
     gross = pd.Series(p.gross[sl], index=dates, name="gross")
-    costs = pd.Series(p.cost[sl], index=dates, name="cost")
+    paid = pd.Series(p.cost[sl], index=dates, name="cost")
     return bt.BacktestResult(
-        returns=(gross - costs).rename("ret"), gross=gross, costs=costs,
+        returns=(gross - paid).rename("ret"), gross=gross, costs=paid,
         trades=pd.Series(p.trade[sl], index=dates, name="trade"),
         holdings=pd.DataFrame(p.holdings[sl], index=dates, columns=universe),
-        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
-        decisions=run.decisions, cost_bps=cost_bps, calendar=market.calendar,
+        funding=costs.funding(market, pd.Series(p.holdings.sum(axis=1), index=index))[sl],
+        decisions=run.decisions, flat_bps=cost_bps, calendar=market.calendar,
         periods_per_year=market.periods_per_year, state=_state(run, universe, index))
 
 
@@ -551,7 +539,7 @@ def _state(run: IntradayRun, columns: list[str], index: pd.DatetimeIndex) -> dic
             "entry_px": {columns[k]: float(st.entry_px[k]) for k in held if not np.isnan(st.entry_px[k])}}
 
 
-def extend_backtest(strategy, market, old, cost_bps: float):
+def extend_backtest(strategy, market, old, cost_bps: float | None = None):
     """``old`` (an intraday BacktestResult) brought up to date, as engine/backtest.py:
     extend_backtest does for daily strategies: on from the portfolio of session
     ``old.state["date"]``, deciding again at its close (whose order fills at the next open).
@@ -583,24 +571,22 @@ def extend_backtest(strategy, market, old, cost_bps: float):
     dates = index[sl]
     p = run.path
     gross = pd.Series(p.gross[sl], index=dates, name="gross")
-    costs = pd.Series(p.cost[sl], index=dates, name="cost")
+    paid = pd.Series(p.cost[sl], index=dates, name="cost")
     close = market.intraday.sessions["close"].loc[last]
-    f = int(index.get_loc(old.returns.index[0]))
     return bt.BacktestResult(
-        returns=pd.concat([old.returns.loc[:last], (gross - costs).rename("ret")]),
+        returns=pd.concat([old.returns.loc[:last], (gross - paid).rename("ret")]),
         gross=pd.concat([old.gross.loc[:last], gross]),
-        costs=pd.concat([old.costs.loc[:last], costs]),
+        costs=pd.concat([old.costs.loc[:last], paid]),
         trades=pd.concat([old.trades.loc[:last], pd.Series(p.trade[sl], index=dates, name="trade")]),
         holdings=pd.concat([old.holdings.loc[:last], pd.DataFrame(p.holdings[sl], index=dates, columns=universe)]),
-        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:run.last_row + 1], index=index[f:run.last_row + 1],
-                     name="rf"),
+        funding=pd.concat([old.funding.loc[:last],
+                           costs.funding(market, pd.Series(p.holdings.sum(axis=1), index=index))[sl]]),
         decisions=[t for t in old.decisions if t < close] + run.decisions,
-        cost_bps=float(cost_bps), calendar=market.calendar, periods_per_year=market.periods_per_year,
+        flat_bps=cost_bps, calendar=market.calendar, periods_per_year=market.periods_per_year,
         start_note=old.start_note, state=_state(run, universe, index))
 
 
-def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int, h0, cost_bps: float,
-                   strategy) -> SimState | None:
+def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int, h0, strategy) -> SimState | None:
     """Entry times/prices of the positions held at the close of ``start`` (live ledger).
 
     Re-simulates the frozen code from the session before the oldest open
@@ -631,7 +617,7 @@ def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int
         if len(before) and before.index[-1] == index[r0]:
             hr = before.iloc[-1].reindex(columns).fillna(0.0).to_numpy(float)
             try:
-                run = simulate(market, columns, r0, hr, cost_bps, strategy, decide_from=r0, until=start)
+                run = simulate(market, columns, r0, hr, None, strategy, decide_from=r0, until=start)
                 if run.last_row == start:
                     same = (np.sign(run.state.h) == np.sign(h0)) & (h0 != 0)
                     et = np.where(same, run.state.entry_time, et)

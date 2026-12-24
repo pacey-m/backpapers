@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from engine import calendar as cal
+from engine import config
 from engine.data import MarketData, make_market
 
 
@@ -110,6 +111,15 @@ def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=
         ff["RF"] = rf
     universes = {n: synth_universe(n, px.index, seed=seed) for n in names}
     return make_market(px, rf, ff, calendar=calendar, universes=universes)
+
+
+def write_rates(root: Path, usd: float = 0.0) -> None:
+    """The ECB and FRED files under the data folder ``root``: every currency at 1 euro and ``usd`` percent."""
+    from engine import forex, store
+
+    days = pd.date_range("2014-12-01", "2026-12-31")
+    for name, columns, value in ((forex.ECB_FILE, config.FOREX_CURRENCIES, 1.0), (forex.RATES_FILE, config.FOREX_RATE_SERIES, usd)):
+        store.write_csv(Path(root) / name, pd.DataFrame(value, index=days, columns=list(columns)))
 
 
 def valid_meta(sid: str, instruments: list[str], rebalance: str = "M", status: str = "active",

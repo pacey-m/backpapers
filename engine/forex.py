@@ -174,8 +174,7 @@ def carry_frame(pairs: list[str], sessions: pd.DatetimeIndex, rates: pd.DataFram
     """
     if rates is None:
         raw, freqs = load_rates()
-        days = pd.date_range(min(s.index.min() for s in raw.values()), sessions[-1], freq="D")
-        rates = effective_rates(raw, freqs, days)
+        rates = effective_rates(raw, freqs, _days(raw, sessions))
         for ccy, s in raw.items():
             age = (sessions[-1] - s.index.max()).days
             if age > 120:
@@ -187,6 +186,17 @@ def carry_frame(pairs: list[str], sessions: pd.DatetimeIndex, rates: pd.DataFram
         base, quote = split_pair(p)
         out[p] = (r[base] - r[quote]).fillna(0.0)
     return pd.DataFrame(out, index=sessions)
+
+
+def _days(raw: dict[str, pd.Series], sessions: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    return pd.date_range(min(s.index.min() for s in raw.values()), sessions[-1], freq="D")
+
+
+def cash_rate(sessions: pd.DatetimeIndex) -> pd.Series:
+    """The US cash rate (effective federal funds rate, a fraction a year) known on each session."""
+    raw, freqs = load_rates()
+    usd = effective_rates({"USD": raw["USD"]}, freqs, _days(raw, sessions))["USD"]
+    return (usd.reindex(usd.index.union(sessions)).ffill().bfill().reindex(sessions) / 100.0).rename("rf")
 
 
 def zero_carry(pairs: list[str], sessions: pd.DatetimeIndex) -> pd.DataFrame:

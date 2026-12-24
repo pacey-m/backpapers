@@ -32,19 +32,21 @@ General rules
                                    // config.EXTEND_FULL_DAYS to twice that), and why (first changed
                                    // part of the key: new, engine, data, code, meta); null when nothing was cached
   "config": {                       // copied from engine/config.py so the Methodology page never drifts
-    "oos_start": "2018-01-01", "exec_lag": 1, "default_cost_bps": 5.0,
-    "borrow_spread_bps": 50.0, "max_gross_leverage": 2.0, "risk_free_ticker": null,   // null: cash earns nothing; "^IRX": cash earns the T-bill rate
+    "oos_start": "2018-01-01", "exec_lag": 1, "max_gross_leverage": 2.0,
+    "cost_bps": 1.0, "half_spread_bps": 5.0,         // stocks and ETFs: a trade costs cost_bps + half the ticker's measured spread (half_spread_bps where unmeasured)
+    "short_borrow_bps": 50.0, "hard_to_borrow_bps": 500.0,   // yearly fee on shorts; the second for config.HARD_TO_BORROW
+    "borrow_spread_bps": 150.0,      // yearly, on borrowed cash, on top of the federal funds rate. Idle cash earns nothing
     "factor_model": "FF5+MOM", "factor_se": "Newey-West HAC, 5 lags", "cluster_threshold": 0.5,
     "oos_min_days": 63,              // sessions a period needs before its Sharpe / CAGR / vol are reported
     "min_backtest_years": 3,         // a late-starting strategy needs at least this many years of backtest
     "crypto": {"cost_bps": 25.0, "borrow_spread_bps": 1000.0,   // crypto: cost per unit traded; borrow rate paid on leverage AND shorts
                "days_per_year": 365, "benchmark_id": "btc-buy-hold",
                "intraday_tickers": ["BTC-USD", "ETH-USD", "LTC-USD"]},   // pairs with Coinbase 1-minute data
-    "forex": {"cost_bps": 2.0, "financing_spread_bps": 100.0,   // forex: cost per unit traded; rollover markup on gross exposure
+    "forex": {"cost_bps": 1.0, "financing_spread_bps": 100.0,   // forex: cost per unit traded on top of half the pair's spread; rollover markup on gross exposure
               "days_per_year": 260, "benchmark_id": "fx-dollar-basket",
               "currencies": ["USD", "EUR", "JPY", "GBP", "CHF", "CAD", "AUD", "NZD", "NOK", "SEK"],
               "rate_series": {"USD": "DFF", "EUR": "ECBDFR", "...": "..."}},   // FRED series of each currency's short rate
-    "futures": {"cost_bps": 3.0, "roll_cost": "2 x cost_bps on the position",   // futures: cost per unit traded; each roll pays it twice
+    "futures": {"cost_bps": 1.0,   // futures: cost per unit traded on top of half the market's spread; each roll pays both twice
                 "days_per_year": 252, "benchmark_id": "spy-buy-hold", "max_rank": 3,
                 "roll": "most open interest (previous session's) among the nearest 4 months with real open interest, never back",
                 "markets": {"ES=F": "E-mini S&P 500", "...": "..."}},   // the 41 futures markets (ROOT=F; ROOT2=F = 2nd contract)
@@ -73,7 +75,7 @@ General rules
       "decay": {"paper_sharpe": null, "paper_sharpe_checked": false, "oos_start": "2018-01-02", "oos_sharpe": 0.4, "delta": null},  // oos = after publication; delta = oos_sharpe - paper_sharpe
       "deflated_sharpe": 0.31,                  // probability in [0,1], or null
       "turnover": 3.2,                          // annual, two-sided, as a fraction of NAV
-      "breakeven_bps": 40.0,                    // cost per unit traded that would erase the excess return = gross (pre-cost) excess / turnover; null if gross excess <= 0 or turnover is 0
+      "breakeven_bps": 40.0,                    // cost per unit traded that would erase the return = gross (pre-cost) return / turnover; null if that return <= 0 or turnover is 0
       "cluster": 1                              // see correlation.json; null if not active
     }
   ]
@@ -101,12 +103,13 @@ General rules
                                          // strategy needs 30 sessions of its prices before the first trade"
                                          // (engine/backtest.py report_start); every series below starts at "start",
                                          // the benchmark included; returns.json has nulls before it
-    "cost_bps": 5.0,
+    "cost_bps": 2.7,                     // average cost of its trades (engine/costs.py); null if it never traded after the start
     "calendar": "nyse",                  // "crypto": one row per UTC day; "forex": one per weekday (both start 2018-01-01)
     "periods_per_year": 252,             // annualisation: 252 (nyse), 365 (crypto) or 260 (forex)
     "benchmark_id": "spy-buy-hold",      // what "benchmark" means below: spy-buy-hold, btc-buy-hold for crypto, fx-dollar-basket for forex
     "stats": {
-      "total_return": 0.6, "cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "sortino": 0.6,
+      "total_return": 0.6, "cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "sortino": 0.6,   // sharpe: mean / volatility, nothing subtracted
+      "sharpe_above_cash": 0.3,           // after subtracting what the invested cash could have earned (costs.funding), as papers do
       "max_drawdown": -0.2, "max_drawdown_start": "2020-02-19", "max_drawdown_end": "2020-03-23",
       "calmar": 0.25, "skew": -0.5, "kurtosis": 4.0,           // kurtosis = excess kurtosis
       "best_month": 0.08, "worst_month": -0.12, "pct_positive_months": 0.6,
@@ -129,7 +132,7 @@ General rules
     "version": 1,                         // current (latest) version
     "versions": [                         // every version in ledger/registry.json, oldest first
       {"version": 1, "code_hash": "abc123def456", "from": "2026-11-20",
-       "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": null}}
+       "settings": {"calendar": "nyse", "exec_lag": 1, "cost_bps": 1.0, "borrow_spread_bps": 150.0, "short_borrow_bps": 50.0, "financing_spread_bps": 0.0}}
     ],                                    // settings is null for entries registered before settings were recorded
     "days": 0,                            // number of ledger rows
     "stats": null,                        // same keys as backtest.stats once days >= 20, else null
@@ -187,9 +190,6 @@ Notes on the backtest series
 ```jsonc
 {
   "dates": ["2018-01-02", "..."],
-  "rf": [0.0, "..."],                     // daily cash return, same length: 0 by default; with "^IRX" the PREVIOUS session's yield / 252
-                                          // yield / 100 / 252 (the first session is back-filled). The
-                                          // backtest and the ledger accrue cash at this same rate
   "series": {"tsmom-moskowitz-2012": [0.001, null, "..."]}   // aligned to dates; null = no data
 }                                         // dates are NYSE sessions; crypto and forex series are compounded into them
 ```
@@ -209,9 +209,9 @@ Notes on the backtest series
 
 ## `ledger/`: live track record (source of truth, append-only, committed to git)
 
-- `ledger/registry.json`: `{"<id>": {"live_start": "YYYY-MM-DD", "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD", "settings": {"cost_bps": 5.0, "exec_lag": 1, "borrow_spread_bps": 50.0, "risk_free_ticker": null}}]}}`
+- `ledger/registry.json`: `{"<id>": {"live_start": "YYYY-MM-DD", "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD", "settings": {"calendar": "nyse", "exec_lag": 1, "cost_bps": 1.0, "borrow_spread_bps": 150.0, "short_borrow_bps": 50.0, "financing_spread_bps": 0.0}}]}}`
   - `code_hash`: sha256 of `strategy.py` with LF line endings, first 12 hex characters.
-  - `settings`: the engine settings besides the code that move live returns (`cost_bps` is the strategy's effective cost). Entries written before `settings` existed lack it and are compared on `code_hash` only. Crypto strategies also record `"calendar": "crypto"` and `short_borrow_bps`, and their `borrow_spread_bps` is the crypto rate; their rows are UTC days, so a Monday run appends Saturday and Sunday too. Forex strategies record `"calendar": "forex"`, `short_borrow_bps` and `financing_spread_bps` (the rollover markup); their rows are weekdays, holidays included.
+  - `settings`: the engine settings besides the code that move live returns (`ledger.version_settings`: `calendar`, `exec_lag`, `cost_bps`, `borrow_spread_bps`, `short_borrow_bps`, `financing_spread_bps`; `cost_bps` is what a trade costs on top of half the spread. Before 2026-12-25 it was the whole cost). Entries written before `settings` existed lack it and are compared on `code_hash` only. Crypto strategies also record `"calendar": "crypto"` and `short_borrow_bps`, and their `borrow_spread_bps` is the crypto rate; their rows are UTC days, so a Monday run appends Saturday and Sunday too. Forex strategies record `"calendar": "forex"`, `short_borrow_bps` and `financing_spread_bps` (the rollover markup); their rows are weekdays, holidays included.
   - `from`: the first session the version is credited with. Version 1 has `from` = `live_start`.
 - `ledger/<id>.csv`: columns `date,version,ret,cost,nav,weights`, where `weights` is a JSON object of the post-trade holdings at that day's close (10 significant digits). **Rows are never edited or deleted.** `track.py` only appends sessions after the last row.
 

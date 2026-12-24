@@ -65,7 +65,8 @@ def system_prompt(today: date) -> str:
                 TICKER_FROM=settings.TICKER_HISTORY_FROM, MAX_GROSS=f"{config.MAX_GROSS_LEVERAGE:g}",
                 LATEST_FROM=latest_first_price(today), MIN_YEARS=str(config.MIN_BACKTEST_YEARS),
                 OOS_YEAR=config.OOS_START[:4],
-                COST_BPS=f"{config.DEFAULT_COST_BPS:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
+                COST_BPS=f"{config.COST_BPS:g}", SHORT_PCT=f"{config.SHORT_BORROW_BPS / 100:g}",
+                HARD_SHORT_PCT=f"{config.HARD_TO_BORROW_BPS / 100:g}", BORROW_PCT=f"{config.BORROW_SPREAD_BPS / 100:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
                 CRYPTO_FROM=settings.CRYPTO_TICKER_HISTORY_FROM, CRYPTO_COST_BPS=f"{config.CRYPTO_COST_BPS:g}",
                 CRYPTO_BORROW_PCT=f"{config.CRYPTO_BORROW_SPREAD_BPS / 100:g}",
                 CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
@@ -107,8 +108,8 @@ def futures_paragraph() -> str:
         "strategies. **For a paper that trades futures (commodity, bond, equity-index or currency futures), use these "
         "futures, not ETF proxies**, with the paper's markets that are in this list (name the missing ones in the "
         "deviations). A universe is either all futures or none, daily rebalancing only (`D`, `W` or `M`, no intraday). "
-        f"Trades cost {config.FUTURES_COST_BPS:g} bps per unit traded, and each roll to the next contract pays that "
-        "twice on the position. Contracts are large (one E-mini S&P 500 is about $300k), so add a deviation saying a "
+        "Trades pay half the market's bid-ask spread plus commission, and each roll to the next contract trades the "
+        "position twice. Contracts are large (one E-mini S&P 500 is about $300k), so add a deviation saying a "
         "small account cannot hold the exact weights.\n")
 
 
@@ -205,7 +206,7 @@ def normalise(env: dict, cand: dict, today: date, taken: set[str]) -> dict:
     meta["verified"] = False
     meta["is_benchmark"] = False
     meta["added"] = today.isoformat()
-    meta.setdefault("cost_bps", None)
+    meta["cost_bps"] = None
     if meta["status"] == "active":
         meta["status_reason"] = None
         seen: list[str] = []

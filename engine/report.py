@@ -21,7 +21,7 @@ import pandas as pd
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, ledger, library, metrics
+from engine import config, costs, ledger, library, metrics
 from engine.data import MarketData
 from engine.library import StrategyRun
 
@@ -34,10 +34,9 @@ def benchmark_for(run: StrategyRun, runs: list[StrategyRun]) -> StrategyRun | No
     return next((r for r in runs if r.id == bid), None)
 
 
-def on_sessions(run: StrategyRun, sessions: pd.DatetimeIndex) -> pd.Series:
-    """The run's net returns on NYSE ``sessions`` (crypto days compounded into them)."""
-    r = run.result.returns
-    same = run.result.calendar in (cal.NYSE, cal.FUTURES)    # futures sessions are NYSE sessions
+def on_sessions(result: bt.BacktestResult, r: pd.Series, sessions: pd.DatetimeIndex) -> pd.Series:
+    """A daily return series of ``result`` on NYSE ``sessions`` (crypto days compounded into them)."""
+    same = result.calendar in (cal.NYSE, cal.FUTURES)    # futures sessions are NYSE sessions
     return r.reindex(sessions) if same else metrics.to_sessions(r, sessions)
 
 
@@ -87,12 +86,12 @@ def backtest_block(run: StrategyRun, market: MarketData, bench: StrategyRun | No
     p = res.periods_per_year
     is_bench = bench is not None and run.id == bench.id
     b = bench.result.returns.reindex(r.index) if bench is not None and bench.ok else None
-    stats = metrics.compute_stats(r, res.rf, res.holdings, res.trades, res.gross, b, trial_sharpes, p)
+    stats = metrics.compute_stats(r, res.holdings, res.trades, res.gross, b, trial_sharpes, p, res.funding)
     bstats = None
     if b is not None and not is_bench:
         bres = bench.result
-        bstats = metrics.compute_stats(b, res.rf, bres.holdings.reindex(r.index), bres.trades.reindex(r.index),
-                                       bres.gross.reindex(r.index), b, None, p)
+        bstats = metrics.compute_stats(b, bres.holdings.reindex(r.index), bres.trades.reindex(r.index),
+                                       bres.gross.reindex(r.index), b, None, p, bres.funding)
     ann = metrics.annual_returns(r)
     bann = metrics.annual_returns(b) if b is not None else None
     mon = metrics.monthly_returns(r)
@@ -100,7 +99,7 @@ def backtest_block(run: StrategyRun, market: MarketData, bench: StrategyRun | No
         "start": f"{r.index[0]:%Y-%m-%d}",
         "end": f"{r.index[-1]:%Y-%m-%d}",
         "start_note": res.start_note,
-        "cost_bps": run.cost_bps,
+        "cost_bps": res.cost_bps,
         "calendar": res.calendar,
         "periods_per_year": p,
         "benchmark_id": bench.id if bench is not None else None,
@@ -117,7 +116,7 @@ def backtest_block(run: StrategyRun, market: MarketData, bench: StrategyRun | No
     return block, stats
 
 
-def live_block(sid: str, registry: dict, market: MarketData, ledger_dir: Path, cost_bps: float,
+def live_block(sid: str, registry: dict, market: MarketData, ledger_dir: Path,
                calendar: str = cal.NYSE) -> dict | None:
     """The ``live`` block from ledger/ (None if the strategy was never registered)."""
     reg = registry.get(sid)
@@ -143,12 +142,12 @@ def live_block(sid: str, registry: dict, market: MarketData, ledger_dir: Path, c
         ret = rows["ret"].astype(float)
         cost = rows["cost"].astype(float)
         hold = pd.DataFrame([json.loads(w) for w in rows["weights"]], index=rows.index).fillna(0.0)
-        trades = cost / (cost_bps / 1e4) if cost_bps > 0 else None
         spec = config.CALENDARS[calendar]
         bench_rows = ledger.read_rows(ledger_dir, spec["benchmark_id"])
         bench = bench_rows["ret"].astype(float) if len(bench_rows) else None
-        out["stats"] = metrics.compute_stats(ret, market.rf, hold, trades, ret + cost, bench, None,
-                                             int(spec["periods_per_year"]))
+        own = {cal.CRYPTO: market.crypto, cal.FOREX: market.forex, cal.FUTURES: market.futures}.get(calendar) or market
+        out["stats"] = metrics.compute_stats(ret, hold, None, ret + cost, bench, None, int(spec["periods_per_year"]),
+                                             costs.funding(own, hold.sum(axis=1)))
     return out
 
 
@@ -201,7 +200,7 @@ def correlation_block(runs: list[StrategyRun], sessions: pd.DatetimeIndex | None
     if sessions is None:
         df = pd.DataFrame({r.id: r.result.returns for r in act})
     else:
-        df = pd.DataFrame({r.id: on_sessions(r, sessions) for r in act})
+        df = pd.DataFrame({r.id: on_sessions(r.result, r.result.returns, sessions) for r in act})
     corr = df.corr()
     out["matrix"] = corr.where(corr.notna(), None).to_numpy().tolist()
     if len(ids) == 1:
@@ -232,7 +231,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
     out_dir = Path(out_dir)
     registry = ledger.read_registry(ledger_dir)
     trials = [r for r in runs if r.status == "active" and r.ok and not r.entry.is_benchmark]
-    trial_sharpes = [metrics.daily_sharpe(r.result.returns, r.result.rf, r.result.periods_per_year) for r in trials]
+    trial_sharpes = [metrics.daily_sharpe(r.result.returns, r.result.periods_per_year) for r in trials]
     sessions = market.prices.index
     corr, cluster_of = correlation_block(runs, sessions)
     first = sessions[bt.first_oos_index(sessions)]
@@ -245,15 +244,13 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
         bench = benchmark_for(run, runs)
         bt_block, stats = (backtest_block(run, market, bench, trial_sharpes if is_trial else None)
                            if run.ok else (None, None))
-        live = live_block(run.id, registry, market, ledger_dir, run.cost_bps, run.calendar)
+        live = live_block(run.id, registry, market, ledger_dir, run.calendar)
         bench_ret = bench.result.returns if (bench is not None and bench.ok and run.id != bench.id) else None
-        decay = metrics.decay_block(meta, run.result.returns if run.ok else None,
-                                    run.result.rf if run.ok else None, bench_ret,
+        decay = metrics.decay_block(meta, run.result.returns if run.ok else None, bench_ret,
                                     run.result.periods_per_year if run.ok else config.TRADING_DAYS)
         factor_ret = None
         if run.ok:   # the factors are on NYSE sessions: put crypto days on them first
-            factor_ret = (run.result.returns if run.result.calendar in (cal.NYSE, cal.FUTURES)
-                          else on_sessions(run, sessions).dropna())
+            factor_ret = on_sessions(run.result, run.result.returns - run.result.funding, sessions).dropna()
         stub = run.status == "not_replicable"
         detail = {
             "id": run.id,
@@ -315,8 +312,9 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
         "backtests": dict(library.LAST_REUSE) or None,
         "config": {
             "oos_start": config.OOS_START, "exec_lag": config.EXEC_LAG,
-            "default_cost_bps": config.DEFAULT_COST_BPS, "borrow_spread_bps": config.BORROW_SPREAD_BPS,
-            "max_gross_leverage": config.MAX_GROSS_LEVERAGE, "risk_free_ticker": config.RISK_FREE_TICKER,
+            "cost_bps": config.COST_BPS, "half_spread_bps": config.HALF_SPREAD_BPS,
+            "borrow_spread_bps": config.BORROW_SPREAD_BPS, "short_borrow_bps": config.SHORT_BORROW_BPS,
+            "hard_to_borrow_bps": config.HARD_TO_BORROW_BPS, "max_gross_leverage": config.MAX_GROSS_LEVERAGE,
             "oos_min_days": config.OOS_MIN_DAYS, "min_backtest_years": config.MIN_BACKTEST_YEARS,
             "factor_model": config.FACTOR_MODEL, "factor_se": f"Newey-West HAC, {config.NEWEY_WEST_LAGS} lags",
             "cluster_threshold": config.CLUSTER_THRESHOLD,
@@ -327,7 +325,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                       "days_per_year": config.FOREX_DAYS_PER_YEAR, "benchmark_id": config.FOREX_BENCHMARK_ID,
                       "currencies": list(config.FOREX_CURRENCIES),
                       "rate_series": {c: s for c, (s, _) in config.FOREX_RATE_SERIES.items()}},
-            "futures": {"cost_bps": config.FUTURES_COST_BPS, "roll_cost": "2 x cost_bps on the position",
+            "futures": {"cost_bps": config.FUTURES_COST_BPS, "roll_cost": "the position is traded twice",
                         "days_per_year": config.TRADING_DAYS, "benchmark_id": config.FUTURES_BENCHMARK_ID,
                         "max_rank": config.FUTURES_MAX_RANK,
                         "roll": (f"most open interest (previous session's) among the nearest "
@@ -348,8 +346,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
     dates = sessions[sessions >= first]
     write_json(out_dir / "returns.json", {
         "dates": _dates(dates),
-        "rf": market.rf.reindex(dates).tolist(),
-        "series": {r.id: on_sessions(r, dates).tolist() for r in act},
+        "series": {r.id: on_sessions(r.result, r.result.returns, dates).tolist() for r in act},
     })
     write_json(out_dir / "correlation.json", corr, indent=1)
     return rows
@@ -371,7 +368,7 @@ def print_summary(runs: list[StrategyRun], rows: list[dict] | None = None) -> No
         row = by_id.get(run.id) or {}
         st, turn, dsr = row.get("backtest"), row.get("turnover"), row.get("deflated_sharpe")
         if run.ok and st is None:  # --only dry run: no index rows, compute here (no DSR)
-            st = metrics.compute_stats(run.result.returns, run.result.rf, trades=run.result.trades,
+            st = metrics.compute_stats(run.result.returns, trades=run.result.trades,
                                        periods=run.result.periods_per_year)
             turn = st["turnover"]
         if st:

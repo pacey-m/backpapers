@@ -6,8 +6,8 @@ Files (format in docs/RESULTS_FORMAT.md, "ledger/" section)
 
       {"<id>": {"live_start": "YYYY-MM-DD",
                 "versions": [{"version": 1, "code_hash": "abc123def456", "from": "YYYY-MM-DD",
-                              "settings": {"cost_bps": 5.0, "exec_lag": 1,
-                                           "borrow_spread_bps": 50.0, "risk_free_ticker": "^IRX"}}]}}
+                              "settings": {"cost_bps": 1.0, "exec_lag": 1,
+                                           "borrow_spread_bps": 150.0, "short_borrow_bps": 50.0}}]}}
 
   ``settings`` (see :func:`version_settings`) are the engine settings that move
   live returns besides strategy.py. Entries written before it existed have no
@@ -70,24 +70,18 @@ def csv_path(ledger_dir: Path, sid: str) -> Path:
     return Path(ledger_dir) / f"{sid}.csv"
 
 
-def version_settings(cost_bps: float, intraday: bool = False, calendar: str = "nyse") -> dict:
+def version_settings(calendar: str = "nyse", intraday: bool = False) -> dict:
     """Settings besides strategy.py that change live returns. A change starts a new version.
 
-    Intraday strategies also record the minute execution lag; crypto and forex strategies
-    their calendar and the short borrow rate (their borrow_spread_bps is the calendar's
-    rate); forex strategies the rollover markup too.
+    ``cost_bps`` is what a trade costs on top of half the ticker's bid-ask spread (which is measured
+    once and kept, engine/costs.py). Intraday strategies also record the minute execution lag.
     (A key missing from an older registry entry is not counted as a change, see _what_changed.)
     """
     spec = config.CALENDARS[calendar]
-    out = {"cost_bps": float(cost_bps), "exec_lag": int(config.EXEC_LAG),
-           "borrow_spread_bps": float(spec["borrow_spread_bps"]), "risk_free_ticker": config.RISK_FREE_TICKER}
+    out = {"calendar": calendar, "exec_lag": int(config.EXEC_LAG)}
+    out |= {k: float(spec[k]) for k in ("cost_bps", "borrow_spread_bps", "short_borrow_bps", "financing_spread_bps")}
     if intraday:
         out["intraday_exec_lag_min"] = int(config.INTRADAY_EXEC_LAG_MIN)
-    if calendar != "nyse":
-        out["calendar"] = calendar
-        out["short_borrow_bps"] = float(spec["short_borrow_bps"])
-    if calendar == "forex":
-        out["financing_spread_bps"] = float(spec["financing_spread_bps"])
     return out
 
 
@@ -253,7 +247,7 @@ def _what_changed(latest: dict, code_hash: str, settings: dict) -> str:
 
 
 def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrategy, market: MarketData,
-                   cost_bps: float, result: bt.BacktestResult,
+                   result: bt.BacktestResult,
                    ledger_dir: Path = config.LEDGER_DIR) -> tuple[int, str]:
     """Register / version / append one strategy (rules in the module docstring).
 
@@ -267,7 +261,6 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         code_hash: hash of the current strategy.py (engine.loader.code_hash).
         strategy: an instance of the current Strategy class (already validated).
         market: current market data; ``market.end`` is the last completed session.
-        cost_bps: effective cost for this strategy (meta.cost_bps or the default).
         result: the backtest of the current code on ``market`` (used only for the
             starting portfolio of a version-1 ledger that has no rows yet).
 
@@ -283,7 +276,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     # futures vault while its top-up is off): a new strategy or version starts after it, so
     # it is never credited with a session that closed before it existed.
     now_end = max(end, pd.Timestamp(market.clock_end)) if market.clock_end is not None else end
-    settings = version_settings(cost_bps, strategy.rebalance == "I", market.calendar)
+    settings = version_settings(market.calendar, strategy.rebalance == "I")
     if sid not in registry:
         start = f"{now_end:%Y-%m-%d}"
         registry[sid] = {"live_start": start,
@@ -310,7 +303,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         out = []
         if start is not None:
             cols = sorted(held)
-            path = bt.simulate(market, cols, start, [held[t] for t in cols], cost_bps)
+            path = bt.simulate(market, cols, start, [held[t] for t in cols])
             out = _rows(path, index, start, version, nav)
         new_from = next_session(max(last_date, now_end), market.calendar)
         entry["versions"].append({"version": version + 1, "code_hash": code_hash,
@@ -338,8 +331,8 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
         # Intraday: decisions from the close of `start` (or of the session before a new
         # version's `from`); rows only through the last session with minute data.
         from engine import intraday
-        state = intraday.replay_entries(market, cols, history, start, h0, cost_bps, strategy)
-        run = intraday.simulate(market, cols, start, h0, cost_bps, strategy, decide_from=max(start, forced),
+        state = intraday.replay_entries(market, cols, history, start, h0, strategy)
+        run = intraday.simulate(market, cols, start, h0, None, strategy, decide_from=max(start, forced),
                                 entry0=state)
         out = _rows(run.path, index, start, version, nav, last=run.last_row, entry=entry)
         _append(ledger_dir, sid, out)
@@ -352,7 +345,7 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     decide = {i for i in range(max(first, forced), len(index)) if flags[i]}
     if forced >= first:
         decide.add(forced)
-    path = bt.simulate(market, cols, start, h0, cost_bps, decide, strategy, entry0=entry0)
+    path = bt.simulate(market, cols, start, h0, None, decide, strategy, entry0=entry0)
     out = _rows(path, index, start, version, nav, entry=entry)
     _append(ledger_dir, sid, out)
     return len(out), f"appended {len(out)} row(s)"

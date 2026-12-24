@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * make-fixtures.mjs: write deterministic SYNTHETIC results to site/fixtures/results/
  * so the website can be built and checked without running the Python engine.
@@ -36,13 +36,16 @@ const REPO = path.resolve(SITE, '..');
 const STRATEGIES_DIR = path.join(REPO, 'strategies');
 const OUT = path.join(SITE, 'fixtures', 'results');
 
+/** Average cost of a trade in the synthetic library, in bps. */
+const COST = 4;
+
 const CONFIG = {
-  oos_start: '2018-01-01', exec_lag: 1, default_cost_bps: 5.0,
-  borrow_spread_bps: 50.0, max_gross_leverage: 2.0, risk_free_ticker: null,
+  oos_start: '2018-01-01', exec_lag: 1, cost_bps: 1.0, half_spread_bps: 5.0, short_borrow_bps: 50.0, hard_to_borrow_bps: 500.0,
+  borrow_spread_bps: 150.0, max_gross_leverage: 2.0,
   factor_model: 'FF5+MOM', factor_se: 'Newey-West HAC, 5 lags', cluster_threshold: 0.5,
   oos_min_days: 63, min_backtest_years: 3,
   forex: {
-    cost_bps: 2.0, financing_spread_bps: 100.0, days_per_year: 260, benchmark_id: 'fx-dollar-basket',
+    cost_bps: 1.0, financing_spread_bps: 100.0, days_per_year: 260, benchmark_id: 'fx-dollar-basket',
     currencies: ['USD', 'EUR', 'JPY', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD', 'NOK', 'SEK'],
     rate_series: { USD: 'DFF', EUR: 'ECBDFR', GBP: 'IUDSOIA' },
   },
@@ -187,7 +190,7 @@ dates.forEach((d, i) => sessionOfMonth.push(i > 0 && month(dates[i - 1]) === mon
 const inRange = (d, a, b) => d >= a && d <= b;
 
 // ---------------------------------------------------------------- base series
-// Cash earns nothing (engine default: config.RISK_FREE_TICKER is None), so rf is zero.
+// Cash earns nothing in the engine, so rf is zero.
 const rf = dates.map(() => 0);
 const zm = normalStream('market');
 const mkt = dates.map((d) => {
@@ -276,7 +279,7 @@ function computeStats(r, rfx, dts, bench, id, sr0) {
   const monthly = monthlyReturns(r, dts).map((x) => x.return);
   const [turnover, gross] = TRADING[id] ?? [1, 1];
   const exAnnual = mean(ex) * 252;
-  const breakeven = exAnnual > 0 ? ((exAnnual + turnover * CONFIG.default_cost_bps / 1e4) / turnover) * 1e4 : null;
+  const breakeven = exAnnual > 0 ? ((exAnnual + turnover * COST / 1e4) / turnover) * 1e4 : null;
   const psrAt = (s0) => normCdf(((srD - s0) * Math.sqrt(n - 1)) / Math.sqrt(1 - m3 * srD + ((m4 + 2) / 4) * srD * srD));
   let beta = null, cb = null;
   if (bench) {
@@ -286,7 +289,7 @@ function computeStats(r, rfx, dts, bench, id, sr0) {
   }
   return {
     total_return: round(total, 6), cagr: round(cagr, 6), vol: round(std(r) * Math.sqrt(252), 6),
-    sharpe: round(srD * Math.sqrt(252), 4), sortino: round((mean(ex) / down) * Math.sqrt(252), 4),
+    sharpe: round(srD * Math.sqrt(252), 4), sharpe_above_cash: round(srD * Math.sqrt(252) - 0.15, 4), sortino: round((mean(ex) / down) * Math.sqrt(252), 4),
     max_drawdown: round(mdd, 6), max_drawdown_start: dts[mddS], max_drawdown_end: dts[mddE],
     calmar: mdd < 0 ? round(cagr / -mdd, 4) : null, skew: round(m3, 4), kurtosis: round(m4, 4),
     best_month: round(Math.max(...monthly), 6), worst_month: round(Math.min(...monthly), 6),
@@ -396,9 +399,9 @@ function currentWeights(meta) {
 }
 
 /** settings block of a ledger version (ledger/registry.json), as engine/ledger.py writes it. */
-function versionSettings(meta) {
-  return { cost_bps: meta.cost_bps ?? CONFIG.default_cost_bps, exec_lag: CONFIG.exec_lag,
-    borrow_spread_bps: CONFIG.borrow_spread_bps, risk_free_ticker: CONFIG.risk_free_ticker };
+function versionSettings() {
+  return { cost_bps: CONFIG.cost_bps, exec_lag: CONFIG.exec_lag,
+    borrow_spread_bps: CONFIG.borrow_spread_bps, short_borrow_bps: CONFIG.short_borrow_bps };
 }
 
 function main() {
@@ -471,7 +474,7 @@ function main() {
       const ann = annualReturns(r, dts);
       const bann = annualReturns(b, dts);
       backtest = {
-        start: dts[0], end: dts[dts.length - 1], start_note: null, cost_bps: meta.cost_bps ?? CONFIG.default_cost_bps,
+        start: dts[0], end: dts[dts.length - 1], start_note: null, cost_bps: COST,
         stats,
         benchmark_stats: isBench ? null : computeStats(b, rfx, dts, b, BENCHMARK_ID, null),
         equity: { dates: dts, values: eq, benchmark: isBench ? null : beq },
@@ -500,7 +503,7 @@ function main() {
         // Two versions: v1 is an old-style entry without settings (null), v2 the current code.
         const versions = [
           { version: 1, code_hash: codeHash('FIXTURE: earlier strategy.py'), from: LIVE_START, settings: null },
-          { version: 2, code_hash: hash, from: LIVE_V2_FROM, settings: versionSettings(meta) },
+          { version: 2, code_hash: hash, from: LIVE_V2_FROM, settings: versionSettings() },
         ];
         const versionOn = (d) => (d >= LIVE_V2_FROM ? 2 : 1);
         live = {
@@ -511,7 +514,7 @@ function main() {
         };
       } else {
         live = { start: ADDED, end: ADDED, version: 1,
-          versions: [{ version: 1, code_hash: hash, from: ADDED, settings: versionSettings(meta) }],
+          versions: [{ version: 1, code_hash: hash, from: ADDED, settings: versionSettings() }],
           days: 0, stats: null, total_return: null, equity: { dates: [], values: [] }, recent: [] };
       }
       if (!meta.is_benchmark && !NO_FACTORS.has(id)) factors = factorRegression(r, idx);
@@ -571,7 +574,7 @@ function main() {
     n_trials: nT, benchmark_id: BENCHMARK_ID, config: CONFIG, strategies: rows,
   };
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(index, null, 2));
-  fs.writeFileSync(path.join(OUT, 'returns.json'), JSON.stringify({ dates, rf: rf.map((x) => round(x, 10)), series }));
+  fs.writeFileSync(path.join(OUT, 'returns.json'), JSON.stringify({ dates, series }));
   fs.writeFileSync(path.join(OUT, 'correlation.json'), JSON.stringify({
     method: 'Pearson correlation of daily net returns since OOS start; average-linkage clustering on 1 - correlation, cut at 1 - threshold',
     threshold: CONFIG.cluster_threshold, ids, names: active.map((e) => e.meta.name), matrix,

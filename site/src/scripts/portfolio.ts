@@ -2,10 +2,9 @@
  * Portfolio builder (client-side), used by src/pages/portfolio.astro.
  *
  * Model: a fixed-weight mix rebalanced every day. On each date
- *   r_p = sum_i w_i * r_i + (1 - sum_i w_i) * rf
- * so unallocated weight earns the cash rate rf (zero by default, see engine/config.py
- * RISK_FREE_TICKER; weight above 100% borrows at it).
- * Only dates where rf, the benchmark and every selected series are non-null are used.
+ *   r_p = sum_i w_i * r_i
+ * Unallocated weight is cash and earns nothing; weight above 100% borrows for free.
+ * Only dates where the benchmark and every selected series are non-null are used.
  * Each strategy's returns are already net of its own trading costs; the daily rebalancing
  * between strategies is assumed free.
  */
@@ -13,8 +12,8 @@ import { lineChart } from './charts';
 import { pct, num, DASH } from '../lib/format';
 import { BLUE, INK } from '../lib/colors';
 
-interface Returns { dates: string[]; rf: (number | null)[]; series: Record<string, (number | null)[]> }
-interface ReturnsIndex { dates: string[]; rf: (number | null)[]; shards: string[][] }
+interface Returns { dates: string[]; series: Record<string, (number | null)[]> }
+interface ReturnsIndex { dates: string[]; shards: string[][] }
 
 /**
  * results/returns.json, served in pieces: /data/returns/index.json (dates, which file holds which
@@ -26,7 +25,7 @@ async function openReturns(base: string) {
     return r.json();
   });
   const head: ReturnsIndex = await get('index');
-  const ret: Returns = { dates: head.dates, rf: head.rf, series: {} };
+  const ret: Returns = { dates: head.dates, series: {} };
   const shardOf = new Map<string, number>();
   head.shards.forEach((ids, k) => ids.forEach((id) => shardOf.set(id, k)));
   const asked = new Map<number, Promise<void>>();
@@ -69,21 +68,20 @@ function yearsBetween(first: string, last: string) {
 }
 
 /**
- * CAGR, volatility, Sharpe (vs rf), max drawdown and the growth-of-$1 curve.
+ * CAGR, volatility, Sharpe, max drawdown and the growth-of-$1 curve.
  * `dates` are the dates of `r`; CAGR uses calendar years so that a 100% weight in one
  * strategy reproduces the CAGR on its strategy page exactly.
  */
-function summarise(r: number[], rf: number[], dates: string[]) {
+function summarise(r: number[], dates: string[]) {
   const curve: number[] = [];
   let v = 1, peak = 1, mdd = 0;
   for (const x of r) { v *= 1 + x; curve.push(v); peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1); }
-  const ex = r.map((x, i) => x - rf[i]);
   const years = dates.length > 1 ? yearsBetween(dates[0], dates[dates.length - 1]) : 0;
   return {
     curve,
     cagr: years > 0 && v > 0 ? v ** (1 / years) - 1 : NaN,
     vol: std(r) * Math.sqrt(252),
-    sharpe: (mean(ex) / std(ex)) * Math.sqrt(252),
+    sharpe: (mean(r) / std(r)) * Math.sqrt(252),
     mdd,
   };
 }
@@ -181,7 +179,6 @@ export async function initPortfolio(base: string) {
     const bench = ret.series[benchId] ?? null;
     const rows: number[] = [];
     for (let t = 0; t < ret.dates.length; t++) {
-      if (ret.rf[t] === null) continue;
       if (bench && bench[t] === null) continue;
       if (ids.every((id) => ret.series[id][t] !== null)) rows.push(t);
     }
@@ -191,10 +188,9 @@ export async function initPortfolio(base: string) {
       return;
     }
     status.textContent = '';
-    const rf = rows.map((t) => ret.rf[t] as number);
-    const pr = rows.map((t, k) => ids.reduce((s, id, i) => s + w[i] * (ret.series[id][t] as number), 0) + (1 - total) * rf[k]);
+    const pr = rows.map((t) => ids.reduce((s, id, i) => s + w[i] * (ret.series[id][t] as number), 0));
     const labels = rows.map((t) => ret.dates[t]);
-    const p = summarise(pr, rf, labels);
+    const p = summarise(pr, labels);
     out('pf-cagr', pct(p.cagr));
     out('pf-vol', pct(p.vol));
     out('pf-sharpe', num(p.sharpe));
@@ -204,7 +200,7 @@ export async function initPortfolio(base: string) {
     if (bench) {
       const br = rows.map((t) => bench[t] as number);
       out('pf-beta', num(corr(pr, br)));
-      series.push({ label: benchName, values: summarise(br, rf, labels).curve, color: INK });
+      series.push({ label: benchName, values: summarise(br, labels).curve, color: INK });
     } else {
       out('pf-beta', DASH);
     }

@@ -136,7 +136,7 @@ class Swing(BaseStrategy):
 
 
 def test_live_ledger_matches_the_backtest(tmp_path, mkt):
-    full = bt.run_backtest(Swing(), mkt, cost_bps=5.0)
+    full = bt.run_backtest(Swing(), mkt)
     d = full.returns.index
     reg = {}
 
@@ -145,7 +145,7 @@ def test_live_ledger_matches_the_backtest(tmp_path, mkt):
         sessions = mkt.intraday.sessions.loc[:end]
         raw = {t: f[f.index.normalize() <= end] for t, f in mkt.intraday.raw.items()}
         m = make_market(mkt.prices.loc[idx], mkt.rf.loc[idx], None, intra.IntradayData.from_minutes(raw, sessions))
-        return ledger.track_strategy(reg, "s", "h", Swing(), m, 5.0, bt.run_backtest(Swing(), m, 5.0), tmp_path)
+        return ledger.track_strategy(reg, "s", "h", Swing(), m, bt.run_backtest(Swing(), m), tmp_path)
 
     track(d[5])
     for k in range(6, 45):

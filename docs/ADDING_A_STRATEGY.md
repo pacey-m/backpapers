@@ -19,7 +19,7 @@ Copy an existing one, such as `strategies/gtaa-faber-2007/meta.json`, and edit i
 - `rules` describes in plain English exactly what `strategy.py` does, so a reviewer can audit one against the other.
 - `paper.noted` (optional: `sharpe`, `annual_return`, `annual_vol`, `source_note`) holds figures nobody has checked yet; the site marks them. `paper.reported.*` stays `null` until someone has checked it against the paper, and `source_note` says where the number came from (CLAUDE.md rule 6).
 - `verified` stays `false` until a human has checked the code against the paper (rule 4).
-- `cost_bps` is `null` to use `config.DEFAULT_COST_BPS` (5 bps per unit traded). Set a number only if the instruments cost clearly more to trade.
+- `cost_bps` is always `null`: the engine knows what each instrument costs to trade (`engine/costs.py`).
 - For a paper that can't be replicated with free data, set `"status": "not_replicable"`, give a `status_reason`, set `"instruments": []` and leave out `strategy.py`. The site still lists it. If its meta.json breaks the schema, it shows as `failed` (`meta.json invalid: ...`).
 - The schema also enforces: every status other than `active` needs a `status_reason`; `not_replicable` needs empty `instruments`; `paper` is required unless `is_benchmark` is true.
 
@@ -53,7 +53,7 @@ class Strategy(BaseStrategy):
 What the engine guarantees:
 - `prices` holds adjusted closes for `universe` only. Rows end at the decision date and include it, and there are at most `lookback` of them. The frame is a copy.
 - `ctx` (`Context`) gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`. It also gives the positions held at that close: `ctx.holdings` (`{ticker: weight}`), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`.
-- The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash, which earns nothing. Negative cash (leverage) pays `BORROW_SPREAD_BPS` a year.
+- The returned weights are fractions of NAV. Missing tickers get 0, and negative means short. Whatever is left over is cash, which earns nothing. Borrowed cash (weights above 100%) pays the federal funds rate plus `BORROW_SPREAD_BPS` a year, a short position `SHORT_BORROW_BPS` (`HARD_TO_BORROW_BPS` for the funds in `HARD_TO_BORROW`), and a trade half the ticker's bid-ask spread plus `COST_BPS`.
 - Returning `None` means "no change": nothing is traded and positions keep drifting. A single ticker set to `None` keeps just that position (`{"SPY": None, "TLT": 0.0}`).
 - The order executes at the close of the next session (`EXEC_LAG = 1`). Between rebalances, holdings drift with prices.
 - The engine places one forced first decision two sessions before 2018-01-01, so the portfolio is already invested when reporting starts. That decision is usually not a month-end, so don't assume `ctx.is_month_end` is true.
@@ -107,7 +107,7 @@ class Strategy(BaseStrategy):
 What the engine does:
 - `decision_times`: `"HH:MM"` (US Eastern), `"close"` or `"close-N"` (N minutes before the close, which also works on early-close days).
 - `prices`: the last `lookback` bars completed by the decision time (a bar still in progress is left out), indexed by bar end time. One column per ticker for `fields = ["close"]`, otherwise `(field, ticker)` columns. Bars never span two sessions, and adjust for splits and dividends.
-- Orders fill at the price one minute after the decision (`config.INTRADAY_EXEC_LAG_MIN`). A `"close"` decision fills at the next session's open. Each trade pays `cost_bps`.
+- Orders fill at the price one minute after the decision (`config.INTRADAY_EXEC_LAG_MIN`). A `"close"` decision fills at the next session's open. Trades cost the same as for daily strategies.
 - Positions held at the close stay open overnight. `ctx.time`, `ctx.is_close`, `ctx.entry_date` (the fill time) and `ctx.entry_price` (the fill price) are available.
 - Results are still daily (close to close), so intraday and daily strategies are compared on the same footing.
 
@@ -137,7 +137,7 @@ A strategy whose tickers are all currency pairs written `BASE_QUOTE` (`EUR_USD`,
 - Every weekday is a session, holidays included. `lookback` counts weekdays, `ctx.is_week_end` is Friday, annualise with 260.
 - Prices are QUOTE per BASE from the ECB's daily reference rates (from 1999, free, one file). +0.5 on `EUR_USD` is long euros worth half of NAV against dollars; -0.5 on `USD_JPY` is long yen against dollars. Positions need no cash, so gross exposure is the leverage.
 - Each session a position earns its base currency's short-term rate and pays its quote currency's (the rollover, `engine/forex.py`, rates from FRED used only once they were known), minus the broker markup `config.FOREX_FINANCING_SPREAD_BPS` (1% a year) on every open position. Strategies read the rate difference as `ctx.carry[pair]` (a yearly fraction) for carry signals.
-- Trades cost `config.FOREX_COST_BPS` (2 bps). The benchmark is `fx-dollar-basket`; `fx-carry-lustig-2011` is a worked example of a carry strategy.
+- Trades cost half the pair's spread (`config.FOREX_HALF_SPREAD_BPS`) plus `config.FOREX_COST_BPS` (1 bp). The benchmark is `fx-dollar-basket`; `fx-carry-lustig-2011` is a worked example of a carry strategy.
 - Intraday (`"I"`): Dukascopy's free 1-minute bid bars (no keys) from `config.FOREX_INTRADAY_DATA_START`. A session runs 17:00 to 17:00 New York time; `decision_times` are New York clock times (any minute but 17:00, which is `"close"`, or `"close-N"`). The first download of a pair takes 10-20 minutes.
 
 ```python
@@ -157,7 +157,7 @@ A strategy whose tickers are all futures, written like Yahoo's continuous ticker
 - `prices` are back-adjusted: every daily return is the return of the contract actually held, and the last price is a real settlement price. Earlier levels are scaled, and a new roll rescales them, so use returns, ratios and moving averages, not fixed levels. Never compare `ES=F` with `ES2=F` price levels; use `ctx.carry`.
 - `ctx.carry[ticker]` is the annualised roll yield of the contract held against the next listed month (+ = backwardation). It is a signal only: the prices already include it. Missing when unknown.
 - Weights are notional exposure. Positions need no cash and pay no borrow rate (futures returns are excess returns), so gross exposure is the leverage.
-- Trades cost `config.FUTURES_COST_BPS` (3 bps), and every roll pays it twice on the position (sell the old contract, buy the new one). Daily only (`D`, `W`, `M`). The benchmark is `spy-buy-hold` (same sessions).
+- Trades cost half the market's spread (`config.FUTURES_HALF_SPREAD_BPS`) plus `config.FUTURES_COST_BPS` (1 bp), and every roll pays that twice on the position (sell the old contract, buy the new one). Daily only (`D`, `W`, `M`). The benchmark is `spy-buy-hold` (same sessions).
 - Contracts are large: note the capital needed in the deviations.
 
 ```python
@@ -177,7 +177,7 @@ To pick stocks, put the index name in the universe instead of tickers: `universe
 - On each decision date `prices` has one column per stock that was in the S&P 500 that day and has a price, plus the extra tickers. Membership is point in time (`engine/universe.py`): stocks later removed, taken over or bankrupt are there while they were members.
 - The columns change between decisions, so take tickers from `prices.columns`. A stock listed recently has NaN at the start of the window; skip stocks without the history a signal needs.
 - Weights may only name today's columns. A held stock that left the index is sold at the next decision; a held stock whose prices stop (delisted) is closed at its last price.
-- Prices are Alpaca's adjusted daily closes from 2016 (keys needed to download; `.env` or GitHub secrets), so `lookback` can be at most about 500. Daily rebalancing only (D, W or M).
+- Prices are adjusted daily closes from 2016 (Yahoo for today's members, Alpaca for stocks that left; keys needed to download: `.env` or GitHub secrets), so `lookback` can be at most about 500. Daily rebalancing only (D, W or M).
 - `data_coverage` checks that at least `config.UNIVERSE_MIN_COVERAGE` (97%) of the members have a price on every session, and its detail says how the membership was assembled. `momentum-jegadeesh-1993` is a worked example.
 - Never hard-code a list of today's large stocks: that is the survivorship bias this universe avoids.
 
@@ -228,7 +228,7 @@ A ticker that fails to download is dropped with a warning, and every strategy th
 
 The first time `track.py` sees a strategy that is `active` and passes validation, it adds the strategy to `ledger/registry.json`:
 - `live_start` is the last completed NYSE session.
-- It gets version 1 with `from` = `live_start`, the `code_hash` (sha256 of `strategy.py` with LF line endings, first 12 hex characters) and the `settings` that also move live returns (`cost_bps`, `exec_lag`, `borrow_spread_bps`, `risk_free_ticker`).
+- It gets version 1 with `from` = `live_start`, the `code_hash` (sha256 of `strategy.py` with LF line endings, first 12 hex characters) and the `settings` that also move live returns (`ledger.version_settings`: execution lag, costs, borrowing rates).
 - `ledger/<id>.csv` is created with a header only. NAV is 1.0 at the close of `live_start`, holding the backtest's portfolio.
 
 From then on, the daily GitHub Action appends one row per new session with the columns `date, version, ret, cost, nav, weights`. Each run simulates forward from the last recorded holdings; rows are never re-derived from a fresh backtest. If a day is missed (an outage) and the code is unchanged, the next run fills the missed sessions with the same frozen code. Running `track.py` twice on the same day appends nothing.
@@ -243,7 +243,7 @@ Ledger rows are append-only (CLAUDE.md rule 3). Never edit, delete or regenerate
   3. The new code makes a forced initial decision at this run's close. It executes at the close of `from` and pays cost on the move from the recorded holdings to the new target.
 
   Old rows stay as they were. The site shows the live record with its version history. Describe the change in `meta.json` (`replication.deviations`) when it changes behaviour.
-- **Change a setting.** A change to the strategy's effective `cost_bps` or to `EXEC_LAG`, `BORROW_SPREAD_BPS` or `RISK_FREE_TICKER` in `engine/config.py` also starts a new version, the same way.
+- **Change a setting.** A change to `EXEC_LAG` or to the costs and borrowing rates of the strategy's market in `engine/config.py` also starts a new version, the same way.
 - **Change only comments or docstrings.** That still changes the hash and starts a new version. This is deliberate, because the hash is the only proof of which code produced which rows.
 - **Retire.** Set `"status": "retired"` and give a `status_reason` in `meta.json`. `track.py` stops appending, the existing ledger stays as a frozen record, and run.py still backtests the code if it is valid. Retired strategies are left out of the deflated-Sharpe trial count and the correlation clusters.
 - **Rename the id.** Don't, because the ledger is keyed by id. Retire the old one and add a new one.

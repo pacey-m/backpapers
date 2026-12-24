@@ -1,31 +1,19 @@
 """Building the market from closes: late, dead and unknown tickers, the cash rate, factors (engine/data.py)."""
+import numpy as np
 import pandas as pd
 import pytest
 
 from engine import calendar as cal
-from engine import config, data
+from engine import config, data, forex, store
+from helpers import write_rates
 
 T = pd.Timestamp
-
-
-@pytest.fixture
-def t_bills(monkeypatch):
-    """The optional T-bill cash rate switched on (the tests below check it)."""
-    monkeypatch.setattr(config, "RISK_FREE_TICKER", "^IRX")
-
-
-def test_cash_earns_nothing_by_default():
-    last = {"A": T("2018-06-29")}            # no T-bill series is needed (or downloaded)
-    mkt = data.load_market(["A"], now_utc=T("2018-06-29 23:00", tz="UTC"), provider=fake_provider(last),
-                           with_factors=False)
-    assert (mkt.rf == 0.0).all() and len(mkt.rf) == len(mkt.prices)
 
 
 def fake_provider(last_dates):
     def provider(ticker, start):
         idx = cal.sessions(start, last_dates[ticker])
-        value = 2.0 if ticker == config.RISK_FREE_TICKER else 100.0
-        return pd.Series(value, index=idx, name=ticker) * (1 + 0.001 * pd.Series(range(len(idx)), index=idx))
+        return pd.Series(100.0, index=idx, name=ticker) * (1 + 0.001 * pd.Series(range(len(idx)), index=idx))
     return provider
 
 
@@ -41,18 +29,25 @@ def test_a_late_ticker_holds_back_only_its_own_strategies():
     assert dead.end == T("2022-06-30") and dead.prices["DEAD"].isna().iloc[-1]
 
 
-def test_cash_accrues_at_previous_sessions_yield(t_bills):
-    # Yield rises every session; day d must earn the yield known at the close of d-1.
-    last = {"A": T("2018-06-29"), config.RISK_FREE_TICKER: T("2018-06-29")}
-    mkt = data.load_market(["A"], now_utc=T("2018-06-29 23:00", tz="UTC"), provider=fake_provider(last),
-                           with_factors=False)
-    irx = fake_provider(last)(config.RISK_FREE_TICKER, T(config.DATA_START)).reindex(mkt.rf.index)
-    assert mkt.rf.iloc[1:].to_numpy() == pytest.approx((irx.shift(1) / 100 / 252).iloc[1:].to_numpy())
-    assert mkt.rf.iloc[0] == pytest.approx(irx.iloc[0] / 100 / 252)
+def test_the_cash_rate_is_the_fed_funds_rate_of_the_day_before():
+    write_rates(config.CACHE_DIR)
+    path = config.CACHE_DIR / forex.RATES_FILE
+    rates = store.read_csv(path)
+    rates["USD"] = np.where(rates.index < T("2018-06-13"), 1.75, 2.0)          # the Fed's decision of 2018-06-13
+    store.write_csv(path, rates)
+    cash = forex.cash_rate(cal.sessions("2018-06-01", "2018-06-29"))
+    assert cash.loc["2018-06-13"] == pytest.approx(0.0175) and cash.loc["2018-06-14"] == pytest.approx(0.02)
 
 
-def test_a_failed_ticker_is_left_out_but_all_failing_raises(t_bills):
-    last = {"A": T("2018-06-29"), config.RISK_FREE_TICKER: T("2018-06-29")}
+def test_without_interest_rates_nothing_is_backtested(monkeypatch):
+    """Never free borrowing: a real market needs the cash rate."""
+    monkeypatch.setattr(data, "_ASKED", {("forex", ""), ("nyse", "A"), ("spread", "A")})
+    with pytest.raises(forex.ForexError):
+        data.load_market(["A"], now_utc=T("2018-06-29 23:00", tz="UTC"), with_factors=False)
+
+
+def test_a_failed_ticker_is_left_out_but_all_failing_raises():
+    last = {"A": T("2018-06-29")}
     good = fake_provider(last)
 
     def provider(ticker, start):

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -71,6 +72,16 @@ def http_fetch(keys: tuple[str, str] | None = None) -> Fetch:
     return fetch
 
 
+def symbol(ticker: str) -> str:
+    """Alpaca's name of a ticker (share classes: BRK.B)."""
+    return ticker.replace("-", ".")
+
+
+def is_listed(ticker: str) -> bool:
+    """Is ``ticker`` written like a US stock or ETF (not an index, a rate or a foreign listing)?"""
+    return re.fullmatch(r"[A-Z]{1,5}([-.][A-Z])?", ticker) is not None
+
+
 def get_bars(fetch: Fetch, symbols: list[str], timeframe: str, start: pd.Timestamp, end: pd.Timestamp,
              adjustment: str = "raw", asof: pd.Timestamp | None = None) -> dict[str, list[dict]]:
     """All bars of ``symbols`` between two UTC times (follows the page tokens; stops 16 minutes ago).
@@ -114,6 +125,26 @@ def fetch_closes(fetch: Fetch, symbols: list[str], first: pd.Timestamp, last: pd
     hi = pd.Timestamp(last).tz_localize("UTC") + pd.Timedelta(hours=23)
     got = get_bars(fetch, symbols, "1Day", lo, hi, adjustment, asof)
     return {s: daily_closes(b) for s, b in got.items()}
+
+
+# --------------------------------------------------------------------------- #
+# quotes
+# --------------------------------------------------------------------------- #
+def fetch_half_spreads(fetch: Fetch, symbols: list[str], start: pd.Timestamp, seconds: int) -> dict[str, float]:
+    """Half the best bid-ask spread of each symbol in bps: the median quote in the ``seconds`` from
+    ``start`` (US Eastern). A symbol without a quote is left out."""
+    lo = pd.Timestamp(start).tz_localize(ET).tz_convert("UTC")
+    params = {"symbols": ",".join(symbols), "start": f"{lo:%Y-%m-%dT%H:%M:%SZ}", "feed": config.ALPACA_FEED,
+              "end": f"{lo + pd.Timedelta(seconds=seconds):%Y-%m-%dT%H:%M:%SZ}", "limit": PAGE, "sort": "asc"}
+    seen: dict[str, list[float]] = {}
+    while True:
+        page = fetch("quotes", params)
+        for sym, quotes in (page.get("quotes") or {}).items():
+            seen.setdefault(sym, []).extend((q["ap"] - q["bp"]) / (q["ap"] + q["bp"]) * 1e4
+                                            for q in quotes if q["ap"] > q["bp"] > 0)
+        if not page.get("next_page_token"):
+            return {s: float(pd.Series(x).median()) for s, x in seen.items() if x}
+        params = dict(params, page_token=page["next_page_token"])
 
 
 # --------------------------------------------------------------------------- #

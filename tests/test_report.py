@@ -221,7 +221,8 @@ def test_results_files_are_strict_json_with_required_keys(tmp_path, library):
 
     ret = strict_load(out / "returns.json")
     assert set(ret["series"]) == {config.BENCHMARK_ID, "alpha-a-2010", "beta-b-2011"}
-    assert all(len(v) == len(ret["dates"]) for v in ret["series"].values()) and len(ret["rf"]) == len(ret["dates"])
+    assert all(len(v) == len(ret["dates"]) for v in ret["series"].values())
+    assert "rf" not in ret
     corr = strict_load(out / "correlation.json")
     assert len(corr["matrix"]) == len(corr["ids"]) == 3
     assert sorted(m for c in corr["clusters"] for m in c["members"]) == sorted(corr["ids"])
@@ -286,7 +287,7 @@ def test_track_registers_then_appends_and_is_idempotent(tmp_path, library):
     assert len(live["recent"]) == 30 and live["recent"][-1]["date"] == "2019-03-29"
     assert live["recent"][-1]["version"] == 1
     assert [v["version"] for v in live["versions"]] == [1] and live["versions"][0]["from"] == "2019-01-31"
-    assert live["versions"][0]["settings"]["cost_bps"] == config.DEFAULT_COST_BPS
+    assert live["versions"][0]["settings"]["cost_bps"] == config.COST_BPS
 
 
 def test_last_rebalance_is_null_without_an_executed_rebalance():
@@ -295,7 +296,7 @@ def test_last_rebalance_is_null_without_an_executed_rebalance():
     idx = pd.DatetimeIndex(["2018-01-02", "2018-01-03"])
     zero = pd.Series(0.0, index=idx)
     res = BacktestResult(returns=zero, gross=zero, costs=zero, trades=zero,
-                         holdings=pd.DataFrame({"A": [1.0, 1.0]}, index=idx), rf=zero,
+                         holdings=pd.DataFrame({"A": [1.0, 1.0]}, index=idx), funding=zero,
                          decisions=[pd.Timestamp("2017-12-28"), pd.Timestamp("2018-01-03")])
     cw = report.current_weights(res)
     assert cw["last_rebalance"] is None  # 12-28 executed before reporting; 01-03's order is pending
@@ -322,8 +323,7 @@ def test_bad_ticker_fails_only_its_strategy(tmp_path):
         if ticker == "ZZZQX":
             raise RuntimeError("Yahoo download failed for ZZZQX: empty response")
         idx = cal.sessions(start, "2019-03-29")
-        level = 2.0 if ticker == config.RISK_FREE_TICKER else 100.0
-        return pd.Series(level + np.arange(len(idx)) * 0.001, index=idx, name=ticker)
+        return pd.Series(100.0 + np.arange(len(idx)) * 0.001, index=idx, name=ticker)
 
     sdir = tmp_path / "strategies"
     write_strategy(sdir, "good-a-2010", strategy_code(["A"], "return {'A': 1.0}"), valid_meta("good-a-2010", ["A"]))

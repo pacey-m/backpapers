@@ -56,7 +56,6 @@ class StrategyRun:
     error: str | None
     validation: dict | None
     result: bt.BacktestResult | None
-    cost_bps: float
     strategy_cls: type | None = None   # the validated Strategy class (None unless the backtest ran)
 
     @property
@@ -103,40 +102,32 @@ def required_intraday_tickers(entries: list[StrategyEntry]) -> list[str]:
     return sorted(out)
 
 
-def cost_of(entry: StrategyEntry) -> float:
-    """The strategy's cost per unit traded in bps: its own (meta.cost_bps) or its calendar's."""
-    cost = (entry.meta or {}).get("cost_bps")
-    return float(config.CALENDARS[calendar_of_meta(entry.meta)]["cost_bps"] if cost is None else cost)
-
-
 def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
     """Validate and backtest one strategy. Never raises; failures become status 'failed'."""
-    cost_bps = cost_of(entry)
     if entry.meta is None:
-        return StrategyRun(entry, "failed", entry.meta_error, None, None, cost_bps)
+        return StrategyRun(entry, "failed", entry.meta_error, None, None)
     if entry.status == "not_replicable":
         report = validate_meta_only(entry)
         if not report["passed"]:
-            return StrategyRun(entry, "failed", f"meta.json invalid: {report['checks'][0]['detail']}",
-                               report, None, cost_bps)
-        return StrategyRun(entry, "not_replicable", None, report, None, cost_bps)
+            return StrategyRun(entry, "failed", f"meta.json invalid: {report['checks'][0]['detail']}", report, None)
+        return StrategyRun(entry, "not_replicable", None, report, None)
     try:
         report, cls = validate(entry, market)
     except Exception as exc:  # a bug in validation itself should not stop the run
-        return StrategyRun(entry, "failed", f"validation crashed: {type(exc).__name__}: {exc}", None, None, cost_bps)
+        return StrategyRun(entry, "failed", f"validation crashed: {type(exc).__name__}: {exc}", None, None)
     if not report["passed"]:
         bad = [f"{c['name']}: {c['detail']}" for c in report["checks"]
                if not c["passed"] and not c["detail"].startswith("skipped")]
-        return StrategyRun(entry, "failed", "validation failed. " + " | ".join(bad), report, None, cost_bps)
+        return StrategyRun(entry, "failed", "validation failed. " + " | ".join(bad), report, None)
     try:
-        result = bt.check_traded(bt.run_backtest(cls(), market, cost_bps=cost_bps))
+        result = bt.check_traded(bt.run_backtest(cls(), market))
     except bt.StrategyError as exc:
-        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None, cost_bps)
+        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None)
     except Exception as exc:
         tb = traceback.format_exc(limit=3)
-        return StrategyRun(entry, "failed", f"backtest crashed: {type(exc).__name__}: {exc}\n{tb}", report, None, cost_bps)
+        return StrategyRun(entry, "failed", f"backtest crashed: {type(exc).__name__}: {exc}\n{tb}", report, None)
     status = entry.status if entry.status in ("retired", "failed") else "active"
-    return StrategyRun(entry, status, None, report, result, cost_bps, cls)
+    return StrategyRun(entry, status, None, report, result, cls)
 
 
 BENCHMARK_IDS = (config.BENCHMARK_ID, config.CRYPTO_BENCHMARK_ID, config.FOREX_BENCHMARK_ID)
@@ -221,8 +212,7 @@ def run_library(entries: list[StrategyEntry], market: MarketData | None,
 # --------------------------------------------------------------------------- #
 def write_run(folder: Path, run: StrategyRun, **about) -> None:
     """Store a finished run (compressed pickle) with ``about`` it: key, parts, prefix, full."""
-    kept = {"status": run.status, "error": run.error, "validation": run.validation, "result": run.result,
-            "cost_bps": run.cost_bps}
+    kept = {"status": run.status, "error": run.error, "validation": run.validation, "result": run.result}
     path = Path(folder) / f"{run.id}.run"
     part = path.with_suffix(".part")
     part.write_bytes(zstd.compress(pickle.dumps(about | {"run": kept}, protocol=pickle.HIGHEST_PROTOCOL)))
@@ -276,7 +266,6 @@ def extend_one(entry: StrategyEntry, market: MarketData | None, previous: bt.Bac
     """Like run_one, but the backtest carries ``previous`` on over the new sessions
     (bt.extend_backtest) instead of starting again from 2018. Validation runs in full, as in
     run_one. Falls back to run_one whenever the extension is not possible."""
-    cost_bps = cost_of(entry)
     if entry.meta is None or entry.status == "not_replicable" or market is None:
         return run_one(entry, market)
     try:
@@ -286,15 +275,15 @@ def extend_one(entry: StrategyEntry, market: MarketData | None, previous: bt.Bac
     if not report["passed"]:
         return run_one(entry, market)        # reports the failure exactly as a full run does
     try:
-        result = bt.extend_backtest(cls(), market, previous, cost_bps)
+        result = bt.extend_backtest(cls(), market, previous)
     except bt.StrategyError as exc:
-        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None, cost_bps)
+        return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None)
     except Exception:
         return run_one(entry, market)
     if result is None:
         return run_one(entry, market)
     status = entry.status if entry.status in ("retired", "failed") else "active"
-    return StrategyRun(entry, status, None, report, result, cost_bps, cls)
+    return StrategyRun(entry, status, None, report, result, cls)
 
 
 @contextmanager
@@ -321,7 +310,7 @@ def _run(entry: StrategyEntry, market: MarketData | None, previous: bt.BacktestR
         with _time_limit(config.STRATEGY_TIMEOUT_S):
             return run_one(entry, market) if previous is None else extend_one(entry, market, previous)
     except TimeoutError as exc:
-        return StrategyRun(entry, "failed", str(exc), None, None, cost_of(entry))
+        return StrategyRun(entry, "failed", str(exc), None, None)
 
 
 def _worker_init(market: MarketData | None, entries: list[StrategyEntry], previous: dict | None = None) -> None:
@@ -331,7 +320,7 @@ def _worker_init(market: MarketData | None, entries: list[StrategyEntry], previo
 def _worker_run(i: int) -> tuple:
     e = _WORKER["entries"][i]
     run = _run(e, _WORKER["market"], _WORKER["previous"].get(e.id))
-    return run.status, run.error, run.validation, run.result, run.cost_bps
+    return run.status, run.error, run.validation, run.result
 
 
 def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: int,
@@ -386,7 +375,7 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 # The engine code a backtest runs through. Everything else reaches a backtest only as market data,
 # which each strategy's own fingerprint covers (MarketHasher), or comes after it (ledger, metrics,
 # report): a change there reruns nothing. The intraday modules count for intraday strategies only.
-_ENGINE = ("backtest.py", "calendar.py", "interface.py", "library.py", "loader.py", "validate.py")
+_ENGINE = ("backtest.py", "calendar.py", "costs.py", "interface.py", "library.py", "loader.py", "validate.py")
 _ENGINE_INTRADAY = ("intraday.py", "alpaca.py", "coinbase.py", "dukascopy.py")
 # Settings that cannot change a backtest: folders, addresses, and how the work is spread.
 _NOT_BACKTEST = ("ROOT", "RUN_WORKERS", "EXTEND_FULL_DAYS", "RESUME_SESSIONS", "STRATEGY_TIMEOUT_S", "FF_FILES",
@@ -444,8 +433,8 @@ class MarketHasher:
     """Fingerprints of the market data each strategy can read (run_library's cache keys).
 
     A strategy's validation and backtest read one market (``market.for_universe``), and from it
-    only the calendar, sessions, cash rate and data errors; its instruments' prices, carry and
-    rolls (an index universe: the whole price and membership tables); and, for an intraday
+    only the calendar, sessions, cash rate and data errors; its instruments' prices, bid-ask
+    spread, carry and rolls (an index universe: the whole price and membership tables); and, for an intraday
     strategy, its instruments' minute bars. So a new ticker, a new crypto day or a forex update
     leaves every other strategy's key as it was. Hashes are computed once per run.
     """
@@ -514,6 +503,7 @@ class MarketHasher:
                 _add(h, None)
             for frame in (m.carry, m.rolls):
                 _add(h, self._cut(frame[t]) if frame is not None and t in frame.columns else None)
+            _add(h, m.spreads.get(t))
             data = m.intraday
             if minutes and data is not None and t in data.raw:
                 if self.upto is None:
@@ -549,6 +539,7 @@ class MarketHasher:
                 cols = [c for c in m.prices.columns if c in members.columns or c not in m.members.columns]
             for x in (*self._prices(m, cols), members, m.universe_key, m.carry, m.rolls):
                 _add(h, self._cut(x))
+            _add(h, [(t, m.spreads.get(t)) for t in sorted(cols)])
             u = m.universes.get(m.universe_key[0]) if m.universe_key else None
             _add(h, self._cut(u.counts) if u is not None else None)
             if self.upto is None and u is not None:       # shown in the validation report

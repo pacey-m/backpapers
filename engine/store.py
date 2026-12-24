@@ -18,6 +18,7 @@ Files
     minute/<group>/days/<YYYY-MM-DD>.parquet    the running month: one file a day, all tickers
     minute/<group>/state.json                   {"<TICKER>": "<last day stored>"}
     minute/stocks/<TICKER>/daily.csv            date,close,index,split   turns raw bars into adjusted ones
+    spreads.csv                                 ticker,half_spread_bps,samples   stocks and ETFs, measured once
     forex/, factors/, universe/                 small source files (engine/forex.py, data.py, universe.py)
     futures/                                    CME data, written by the vault's own code (engine/futures.py)
 
@@ -122,6 +123,24 @@ def read_daily(root: Path | None, group: str, ticker: str) -> pd.DataFrame | Non
     """The stored ``close`` / ``index`` rows of a ticker (None if this folder does not have it)."""
     path = daily_path(root, group, ticker) if root is not None else None
     return read_csv(path) if path is not None and path.exists() else None
+
+
+def read_spreads(root: Path | None) -> dict[str, float]:
+    """{ticker: half its bid-ask spread in bps} (NaN: looked for, no quotes found)."""
+    path = root / "spreads.csv" if root is not None else None
+    if path is None or not path.exists():
+        return {}
+    df = pd.read_csv(path, keep_default_na=False, na_values={"half_spread_bps": [""]})     # "NA" is a ticker
+    return dict(zip(df["ticker"], df["half_spread_bps"].astype(float)))
+
+
+def add_spreads(root: Path, found: dict[str, tuple[float, int]]) -> None:
+    """Add {ticker: (half spread in bps, number of samples)}; a ticker already stored keeps its value."""
+    path = root / "spreads.csv"
+    rows = path.read_text(encoding="utf-8").splitlines()[1:] if path.exists() else []
+    have = {r.split(",")[0] for r in rows}
+    rows += [f"{t},{'' if v != v else format(v, '.4g')},{n}" for t, (v, n) in found.items() if t not in have]
+    write_text(path, "\n".join(["ticker,half_spread_bps,samples", *sorted(rows)]) + "\n")
 
 
 def adjusted(frame: pd.DataFrame) -> pd.Series:

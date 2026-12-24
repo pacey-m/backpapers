@@ -49,24 +49,35 @@ OOS_MIN_DAYS = 63
 # Decision at the close of session t, trade at the close of session t + EXEC_LAG.
 EXEC_LAG = 1
 
-# Cost charged per unit of traded notional, in basis points (one way).
-# A strategy's meta.json "cost_bps" overrides this.
-DEFAULT_COST_BPS = 5.0
-
-# Annual rate paid on borrowed cash (negative cash = leverage), in bps, on top of
-# the cash rate below (so with no cash rate, borrowing costs exactly this).
-BORROW_SPREAD_BPS = 50.0
+# --- Costs of stocks and ETFs (engine/costs.py; the other markets' are in their sections below) ---
+# Commission and slippage of a small account per unit traded (one way), in basis points. It comes
+# on top of half the instrument's own bid-ask spread.
+COST_BPS = 1.0
+# Half the bid-ask spread is measured for every stock and ETF from real quotes (engine/download.py:
+# spreads): the median over SPREAD_SECONDS from each of these times (US Eastern), which are spread
+# over the years, quiet and busy days, and the trading day. Measured once per ticker and then kept,
+# so a live record never changes its terms.
+SPREAD_TIMES = ("2019-03-13 11:00", "2020-09-16 15:30", "2021-11-10 13:00", "2023-04-19 15:45",
+                "2024-10-09 11:00", "2025-08-13 15:30", "2026-05-13 13:00", "2026-11-11 15:45")
+SPREAD_SECONDS = 4
+# Used where no quote was found (the median is about 2, 90% of the ETFs used are under 10).
+HALF_SPREAD_BPS = 5.0
+# Annual fee on short positions: what a broker charges for stocks and ETFs that are easy to borrow ...
+SHORT_BORROW_BPS = 50.0
+# ... and for the funds that are not: leveraged, inverse, volatility and single-commodity ones.
+HARD_TO_BORROW_BPS = 500.0
+HARD_TO_BORROW = frozenset((
+    "BOIL", "DRIP", "DUST", "ERX", "FAS", "FAZ", "GUSH", "JDST", "JNUG", "KOLD", "LABD", "LABU", "NUGT", "PSQ",
+    "QID", "QLD", "SCO", "SDOW", "SDS", "SH", "SOXL", "SOXS", "SPXL", "SPXS", "SPXU", "SQQQ", "SRTY", "SSO", "SVIX",
+    "SVXY", "TBT", "TMF", "TMV", "TNA", "TQQQ", "TZA", "UCO", "UDOW", "UNG", "UPRO", "URTY", "USO", "UVIX", "UVXY",
+    "VIXM", "VIXY", "VXX", "VXZ", "YANG", "YINN"))
+# Annual rate on borrowed cash (weights above 100%), on top of the cash rate: the effective federal
+# funds rate, known the day before (engine/forex.py: cash_rate). Idle cash earns nothing, because
+# interest on it is the investor's own choice, not part of a strategy.
+BORROW_SPREAD_BPS = 150.0
 
 # Hard limits every strategy must respect (enforced by engine/validate.py).
 MAX_GROSS_LEVERAGE = 2.0
-
-# Cash rate. None (the default): a strategy's idle cash earns nothing, because interest
-# on idle cash is the investor's own choice, not part of a strategy. Returns are then the
-# strategy's positions only, and Sharpe ratios are mean / volatility of those returns
-# (no risk-free rate subtracted). Set to "^IRX" (13-week T-bill yield from Yahoo) to credit
-# idle cash with the T-bill rate and subtract it in Sharpe ratios instead.
-# The factor regression always uses the Fama-French RF column (see metrics.factor_regression).
-RISK_FREE_TICKER: str | None = None
 
 # Default benchmark that every strategy is compared against.
 BENCHMARK_ID = "spy-buy-hold"
@@ -162,9 +173,12 @@ FOREX_PRIORITY = ("EUR", "GBP", "AUD", "NZD", "USD", "CAD", "CHF", "NOK", "SEK",
 FOREX_PAIRS = tuple(f"{a}{FOREX_SEPARATOR}{b}" for i, a in enumerate(FOREX_PRIORITY)
                     for b in FOREX_PRIORITY[i + 1:])
 FOREX_DAYS_PER_YEAR = 260
-# Half the bid-ask spread of a small retail account plus slippage, per unit traded (one way).
-# Majors cost less (about 1 bp), crosses and the Scandinavian currencies more.
-FOREX_COST_BPS = 2.0
+# Commission and slippage of a small account, on top of half the pair's bid-ask spread.
+FOREX_COST_BPS = 1.0
+# Half the bid-ask spread of each currency against the dollar in bps (an estimate from typical
+# quotes, not measured). A cross such as EUR_JPY pays both of its currencies' halves.
+FOREX_HALF_SPREAD_BPS = {"USD": 0.0, "EUR": 0.3, "JPY": 0.4, "GBP": 0.5, "CAD": 0.6, "CHF": 0.7, "AUD": 0.7,
+                         "NZD": 1.0, "NOK": 3.0, "SEK": 3.0}
 # Holding a pair overnight earns (or pays) the interest-rate difference between its two
 # currencies (the rollover, computed from the rates below). Brokers keep a markup on it:
 # this annual rate is paid on every open position, long or short (gross exposure).
@@ -274,37 +288,42 @@ FUTURES_MAX_RANK = 3
 FUTURES_ROLL_CANDIDATES = 4
 # Where the vault's futures files are.
 FUTURES_DATA_DIR = VAULT_DIR / "data" / "futures"
-# Half the bid-ask spread plus commission and slippage of a small account, per unit traded
-# (one way). Liquid markets cost less (E-mini S&P under 1 bp), grains, livestock and the
-# thin CME softs look-alikes more. Rolling to the next contract trades twice (sell the old
-# one, buy the new one), so a roll costs 2 x this on the position (engine/backtest.py).
-FUTURES_COST_BPS = 3.0
+# Commission and slippage of a small account per unit traded (one way), on top of half the market's
+# bid-ask spread below. Rolling to the next contract trades twice (engine/costs.py).
+FUTURES_COST_BPS = 1.0
+# Half the bid-ask spread in bps: half a tick at the median price of 2012-2026 where the market is
+# usually one tick wide, more for the thinner ones (an estimate: the vault has no quotes).
+FUTURES_HALF_SPREAD_BPS = {
+    "ES": 0.3, "NQ": 0.2, "RTY": 0.5, "YM": 0.4, "ZT": 0.2, "ZF": 0.35, "ZN": 0.6, "ZB": 1.1, "UB": 1, "SR3": 0.3,
+    "CL": 0.8, "BZ": 1, "NG": 2.0, "RB": 2.0, "HO": 2.0, "GC": 0.5, "SI": 1.5, "HG": 1.0, "PL": 3.0, "PA": 10.0,
+    "ZC": 2.8, "ZS": 1.2, "ZW": 2.0, "KE": 3.0, "ZM": 1.5, "ZL": 2.0, "LE": 2.0, "HE": 3.0, "GF": 4.0, "KT": 10.0,
+    "YO": 10.0, "CJ": 10.0, "TT": 10.0, "6E": 0.2, "6J": 0.3, "6B": 0.4, "6A": 0.4, "6C": 0.4, "6S": 0.4, "6M": 1.0,
+    "6N": 0.6}
 # A futures position needs no cash (only margin, which stays in the account and earns
 # nothing, like all idle cash here), so futures returns are excess returns, weights are
 # notional exposure and leverage or shorts pay no borrow rate. Compared with the S&P 500
 # (same sessions).
 FUTURES_BENCHMARK_ID = BENCHMARK_ID
 
-# Per-calendar settings. "nyse" is everything listed on a US exchange (stocks, ETFs,
-# indices, Yahoo FX rates used as signals); "crypto", "forex" and "futures" are the
-# calendars above. financing_spread_bps is paid on gross exposure (forex rollover markup).
-# credit_carry: the market's carry (forex rollover) is credited to returns each session;
+# Per-calendar settings. "nyse" is everything listed on a US exchange (stocks, ETFs, indices, Yahoo
+# FX rates used as signals); "crypto", "forex" and "futures" are the calendars above. engine/costs.py
+# explains the costs. half_spread_bps is for instruments without their own. needs_cash: positions
+# are paid for in cash. credit_carry: the market's carry (forex rollover) is part of the return;
 # futures carry (roll yield) is already in the futures prices, so it is a signal only.
-# roll_cost: rolling a futures position to the next contract pays 2 x cost_bps on it.
 CALENDARS = {
-    "nyse": {"periods_per_year": TRADING_DAYS, "cost_bps": DEFAULT_COST_BPS,
-             "borrow_spread_bps": BORROW_SPREAD_BPS, "short_borrow_bps": 0.0, "financing_spread_bps": 0.0,
-             "benchmark_id": BENCHMARK_ID, "credit_carry": False, "roll_cost": False},
-    "crypto": {"periods_per_year": CRYPTO_DAYS_PER_YEAR, "cost_bps": CRYPTO_COST_BPS,
-               "borrow_spread_bps": CRYPTO_BORROW_SPREAD_BPS, "short_borrow_bps": CRYPTO_BORROW_SPREAD_BPS,
-               "financing_spread_bps": 0.0, "benchmark_id": CRYPTO_BENCHMARK_ID,
-               "credit_carry": False, "roll_cost": False},
-    # Forex positions are financed by the rollover, so leverage and shorts pay no borrow rate.
-    "forex": {"periods_per_year": FOREX_DAYS_PER_YEAR, "cost_bps": FOREX_COST_BPS,
-              "borrow_spread_bps": 0.0, "short_borrow_bps": 0.0,
-              "financing_spread_bps": FOREX_FINANCING_SPREAD_BPS, "benchmark_id": FOREX_BENCHMARK_ID,
-              "credit_carry": True, "roll_cost": False},
-    "futures": {"periods_per_year": TRADING_DAYS, "cost_bps": FUTURES_COST_BPS,
-                "borrow_spread_bps": 0.0, "short_borrow_bps": 0.0, "financing_spread_bps": 0.0,
-                "benchmark_id": FUTURES_BENCHMARK_ID, "credit_carry": False, "roll_cost": True},
+    "nyse": {"periods_per_year": TRADING_DAYS, "cost_bps": COST_BPS, "half_spread_bps": HALF_SPREAD_BPS,
+             "short_borrow_bps": SHORT_BORROW_BPS, "borrow_spread_bps": BORROW_SPREAD_BPS, "borrow_at_cash_rate": True,
+             "financing_spread_bps": 0.0, "needs_cash": True, "credit_carry": False, "benchmark_id": BENCHMARK_ID},
+    "crypto": {"periods_per_year": CRYPTO_DAYS_PER_YEAR, "cost_bps": CRYPTO_COST_BPS, "half_spread_bps": 0.0,
+               "short_borrow_bps": CRYPTO_BORROW_SPREAD_BPS, "borrow_spread_bps": CRYPTO_BORROW_SPREAD_BPS,
+               "borrow_at_cash_rate": False, "financing_spread_bps": 0.0, "needs_cash": True, "credit_carry": False,
+               "benchmark_id": CRYPTO_BENCHMARK_ID},
+    "forex": {"periods_per_year": FOREX_DAYS_PER_YEAR, "cost_bps": FOREX_COST_BPS, "half_spread_bps": 2.0,
+              "short_borrow_bps": 0.0, "borrow_spread_bps": 0.0, "borrow_at_cash_rate": False,
+              "financing_spread_bps": FOREX_FINANCING_SPREAD_BPS, "needs_cash": False, "credit_carry": True,
+              "benchmark_id": FOREX_BENCHMARK_ID},
+    "futures": {"periods_per_year": TRADING_DAYS, "cost_bps": FUTURES_COST_BPS, "half_spread_bps": 3.0,
+                "short_borrow_bps": 0.0, "borrow_spread_bps": 0.0, "borrow_at_cash_rate": False,
+                "financing_spread_bps": 0.0, "needs_cash": False, "credit_carry": False,
+                "benchmark_id": FUTURES_BENCHMARK_ID},
 }

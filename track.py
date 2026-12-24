@@ -49,7 +49,7 @@ def track_runs(runs: list[library.StrategyRun], market: data.MarketData,
             continue
         try:
             _, notes[run.id] = ledger.track_strategy(registry, run.id, run.entry.code_hash, run.strategy_cls(),
-                                                     market, run.cost_bps, run.result, ledger_dir)
+                                                     market, run.result, ledger_dir)
         except bt.StrategyError as exc:  # nothing was written for this strategy
             notes[run.id] = f"NOT tracked today: {str(exc)[:200]}"
     if json.dumps(registry, sort_keys=True) != before or not ledger.registry_path(ledger_dir).exists():

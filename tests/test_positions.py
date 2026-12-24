@@ -108,14 +108,14 @@ def test_flip_from_long_to_short_starts_a_new_entry():
 
 
 def test_live_ledger_rebuilds_entries_and_matches_the_backtest(tmp_path, mkt):
-    full = bt.run_backtest(Timed(), mkt, cost_bps=5.0)
+    full = bt.run_backtest(Timed(), mkt)
     d = full.returns.index
     reg = {}
 
     def track(end):
         idx = mkt.prices.index[mkt.prices.index <= end]
         m = make_market(mkt.prices.loc[idx], mkt.rf.loc[idx])
-        return ledger.track_strategy(reg, "s", "h", Timed(), m, 5.0, bt.run_backtest(Timed(), m, 5.0), tmp_path)
+        return ledger.track_strategy(reg, "s", "h", Timed(), m, bt.run_backtest(Timed(), m), tmp_path)
 
     track(d[20])
     # One session at a time, so every exit depends on an entry dated from the recorded rows

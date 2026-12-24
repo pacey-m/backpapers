@@ -9,30 +9,21 @@ Timeline for a decision at the close of session t (index i)
    as held".
 2. The target is executed at the close of session ``i + EXEC_LAG``. Executing
    means the drifted holdings are replaced by the target weights; a kept ticker
-   keeps its drifted weight. The trading cost
-   ``cost_bps / 1e4 * sum|w_target - w_drifted|`` is subtracted from that
-   day's return (a simplification: it is charged on start-of-day NAV).
+   keeps its drifted weight. The trading cost (engine/costs.py: half the bid-ask
+   spread plus commission, per ticker) is paid out of the NAV at that close.
 3. From the next session on, the position earns asset returns.
 
 Daily accounting on session d (holdings h are weights of NAV at the previous close)
-    cash      = 1 - sum(h)
-    cash_rate = rf_d                                   if cash >= 0  (rf_d = 0 by default: cash earns nothing)
-              = rf_d + borrow_spread / P               if cash <  0 (leverage)
-    gross_d   = sum(h_i * r_i,d) + cash * cash_rate - short_borrow / P * sum(|h_i| for h_i < 0)
-                + sum(h_i * carry_i,d-1) / P - financing / P * sum(|h_i|)
+    gross_d   = sum(h_i * r_i,d) + overnight(h)         (engine/costs.py: forex rollover, fees on
+                                                         shorts, interest on borrowed cash)
     h_i      <- h_i * (1 + r_i,d) / (1 + gross_d)       (holdings drift)
-    net_d     = gross_d - cost_d                       (cost_d from step 2, if a trade executes at d's close)
-with the calendar's settings (config.CALENDARS): P = sessions a year (252 NYSE and
-futures, 365 crypto, 260 forex), borrow_spread (BORROW_SPREAD_BPS / CRYPTO_BORROW_SPREAD_BPS,
-in bps; 0 for forex and futures), short_borrow (0 on NYSE; on crypto, shorts pay the
-crypto borrow rate too) and financing (forex: the broker's rollover markup, on gross
-exposure). carry_i,d-1 is the forex rollover rate r(base) - r(quote) known at the
-previous close (engine/forex.py; zero elsewhere: futures carry is a signal only).
+    cost_d    = (1 + gross_d) * trading(change in h)    (if a trade executes at d's close)
+    net_d     = gross_d - cost_d
+Idle cash earns nothing.
 
 Futures rolls: when a futures ticker's continuous series moves to its next contract
-at the close of d (market.rolls, engine/futures.py), cost_d also includes
-``cost_bps / 1e4 * 2 * |h_i|`` on the position held after that close (the old
-contract is sold and the new one bought), and the trade counts in turnover.
+at the close of d (market.rolls, engine/futures.py), the position held after that
+close is also traded twice (the old contract is sold and the new one bought).
 
 Calendars
 ---------
@@ -98,7 +89,7 @@ import numpy as np
 import pandas as pd
 
 from engine import calendar as cal
-from engine import config
+from engine import config, costs
 from engine import universe as uni
 from engine.data import MarketData, MarketError
 from engine.interface import BaseStrategy, Context
@@ -118,10 +109,10 @@ class BacktestResult:
         costs:     cost charged each day (fraction of NAV)
         trades:    traded notional each day, sum |w_target - w_drifted| (two-sided turnover)
         holdings:  post-trade, end-of-day weights (columns = universe)
-        rf:        daily return earned by cash (zero unless config.RISK_FREE_TICKER is set)
+        funding:   what the invested cash could have earned each day (engine/costs.py: funding)
         decisions: decision dates (including the forced initial one, which is before OOS_START)
-        cost_bps:  cost per unit of traded notional used in this run
-        calendar:  "nyse", "crypto" or "forex" (the sessions the series are indexed by)
+        flat_bps:  the flat cost per unit traded this run was asked to use, None for the real ones
+        calendar:  "nyse", "crypto", "forex" or "futures" (the sessions the series are indexed by)
         periods_per_year: sessions a year on that calendar (annualisation)
         start_note: why the backtest starts after OOS_START (a late start), else None
         state:     the portfolio config.RESUME_SESSIONS sessions before the end: {"date": that
@@ -134,9 +125,9 @@ class BacktestResult:
     costs: pd.Series
     trades: pd.Series
     holdings: pd.DataFrame
-    rf: pd.Series
+    funding: pd.Series
     decisions: list[pd.Timestamp] = field(default_factory=list)
-    cost_bps: float = config.DEFAULT_COST_BPS
+    flat_bps: float | None = None
     calendar: str = "nyse"
     periods_per_year: int = config.TRADING_DAYS
     start_note: str | None = None
@@ -144,7 +135,7 @@ class BacktestResult:
 
     def __post_init__(self) -> None:
         first = pd.Timestamp(config.OOS_START)
-        for name in ("returns", "gross", "costs", "trades", "holdings", "rf"):
+        for name in ("returns", "gross", "costs", "trades", "holdings", "funding"):
             obj = getattr(self, name)
             if len(obj) and obj.index.min() < first:
                 raise ValueError(f"BacktestResult.{name} contains dates before OOS_START {config.OOS_START}; "
@@ -154,6 +145,12 @@ class BacktestResult:
     def nav(self) -> pd.Series:
         """Growth of $1 (net), compounded from the first reported session."""
         return (1.0 + self.returns).cumprod()
+
+    @property
+    def cost_bps(self) -> float | None:
+        """What a trade cost on average, in bps of its value (None if nothing was traded)."""
+        traded = float(self.trades.sum())
+        return float(self.costs.sum()) / traded * 1e4 if traded > 0 else None
 
 
 def first_oos_index(index: pd.DatetimeIndex, oos_start: str | pd.Timestamp = config.OOS_START) -> int:
@@ -360,13 +357,14 @@ def entry_rows(history: pd.DataFrame, columns: list[str], index: pd.DatetimeInde
     return out
 
 
-def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: float,
+def simulate(market: MarketData, columns: list[str], start: int, h0, flat_bps: float | None = None,
              decide=(), strategy: BaseStrategy | None = None, entry0=None, keep_from: int | None = None) -> SimPath:
     """The event loop shared by the backtest and the live ledger.
 
     ``h0`` are the post-trade weights (in ``columns`` order) at the close of row
     ``start``. Every later row earns its return on the previous close's holdings,
-    drifts, then executes the order decided EXEC_LAG rows earlier. ``decide`` is
+    drifts, then executes the order decided EXEC_LAG rows earlier. Costs are
+    engine/costs.py's (``flat_bps`` overrides those of trading). ``decide`` is
     the set of rows at which ``strategy.weights`` is called (rows before ``start``
     are allowed: their orders execute after ``start``). The strategy only ever
     sees its own universe, which must be a subset of ``columns``; columns outside
@@ -392,15 +390,7 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     arr = px.to_numpy(float)
     with np.errstate(divide="ignore", invalid="ignore"):
         rets = np.vstack([np.full((1, m), np.nan), arr[1:] / arr[:-1] - 1.0])
-    rf = market.rf.reindex(index).to_numpy(float)
-    per = market.periods_per_year
-    spread = market.spec["borrow_spread_bps"] / 1e4 / per
-    short_rate = market.spec["short_borrow_bps"] / 1e4 / per
-    financing = market.spec.get("financing_spread_bps", 0.0) / 1e4 / per
-    carry = (market.carry.reindex(index=index, columns=columns).fillna(0.0).to_numpy(float) / per
-             if market.carry is not None and market.spec.get("credit_carry", False) else None)
-    rolls = (market.rolls.reindex(index=index, columns=columns).fillna(False).to_numpy(bool)
-             if market.rolls is not None and market.spec.get("roll_cost", False) else None)
+    cost = costs.of(market, columns, flat_bps)
     dyn = (np.isin(np.asarray(columns, dtype=object), np.asarray(list(market.members.columns), dtype=object))
            if market.members is not None else np.zeros(m, dtype=bool))
     rows_at = universe_rows(market, universe, columns) if strategy is not None else None
@@ -428,30 +418,23 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                     bad = [columns[k] for k in np.where(no_px & ~dyn)[0]]
                     raise StrategyError(f"{index[i]:%Y-%m-%d}: no price for held ticker(s) {bad}")
             r = np.where(held & ~no_px, r, 0.0)
-            cash = 1.0 - h.sum()
-            g = (float(h @ r) + cash * (rf[i] + (spread if cash < 0 else 0.0))
-                 - short_rate * float(-h[h < 0].sum()) - financing * float(np.abs(h).sum()))
-            if carry is not None:
-                g += float(h @ carry[i - 1])
+            g = float(h @ r) + cost.overnight(i, h)
             h = h * (1.0 + r) / (1.0 + g) if g > -1.0 else np.zeros(m)
             if no_px.any():   # index member without prices any more: closed at its last price, now cash
                 h = np.where(no_px, 0.0, h)
                 entry = np.where(no_px, -1, entry)
-            # 2) execute an order decided EXEC_LAG sessions ago
+            # 2) execute an order decided EXEC_LAG sessions ago, and roll futures
+            traded = np.zeros(m)
             if i in pending:
                 target = pending.pop(i)
                 target = np.where(np.isnan(target), h, target)   # NaN = keep the drifted weight
                 target = np.where(dyn & np.isnan(arr[i]), 0.0, target)   # no price today: not filled
-                trade = float(np.abs(target - h).sum())
-                out.trade[i], out.cost[i] = trade, cost_bps / 1e4 * trade
+                traded = np.abs(target - h)
                 new, old = np.sign(target), np.sign(h)
                 entry = np.where(new == 0, -1, np.where(new != old, i, entry))
                 h = target.copy()
-            if rolls is not None and rolls[i].any():
-                # futures roll at this close: sell the old contract and buy the next one
-                rolled = 2.0 * float(np.abs(h[rolls[i]]).sum())
-                out.trade[i] += rolled
-                out.cost[i] += cost_bps / 1e4 * rolled
+            traded = traded + cost.rolled(i, h)
+            out.trade[i], out.cost[i] = traded.sum(), max(1.0 + g, 0.0) * cost.trading(traded)
             if g - out.cost[i] <= -1.0:   # bankrupt: nothing left to trade with
                 out.gross[i] = out.cost[i] - 1.0
                 if keep_from is not None and out.kept is None:
@@ -511,7 +494,7 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     Starts in cash at the forced initial decision t0 (see module docstring), later
     if an instrument started trading too late for the warm-up (:func:`report_start`).
     ``market`` may be the NYSE market: a crypto universe runs on ``market.crypto``.
-    ``cost_bps`` defaults to the calendar's cost (config.CALENDARS).
+    Trades cost what engine/costs.py says, or ``cost_bps`` per unit if given.
     Raises StrategyError if the strategy raises, returns invalid weights, or a
     universe ticker has no price inside a window it needs.
     """
@@ -519,7 +502,6 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         market = market.for_universe(strategy.universe)
     except MarketError as exc:
         raise StrategyError(str(exc)) from exc
-    cost_bps = float(market.spec["cost_bps"]) if cost_bps is None else float(cost_bps)
     if strategy.rebalance == "I":   # intraday: minute data and timed decisions (engine/intraday.py)
         from engine import intraday
         return intraday.run_backtest(strategy, market, cost_bps, oos_start)
@@ -534,23 +516,24 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     decisions = decision_indices(market, strategy.rebalance, start)
     columns = list(market.prices.columns) if market.members is not None else plain
     path = simulate(market, columns, decisions[0], np.zeros(len(columns)), cost_bps, decisions, strategy, keep_from=f)
+    invested = pd.Series(path.holdings.sum(axis=1), index=index)
 
     sl = slice(f, len(index))
     dates = index[sl]
     gross = pd.Series(path.gross[sl], index=dates, name="gross")
-    costs = pd.Series(path.cost[sl], index=dates, name="cost")
+    paid = pd.Series(path.cost[sl], index=dates, name="cost")
     holdings = pd.DataFrame(path.holdings[sl], index=dates, columns=columns)
     if market.members is not None:   # keep only the stocks that were ever held (an index has hundreds)
         holdings = holdings.loc[:, (holdings != 0).any(axis=0)]
     return BacktestResult(
-        returns=(gross - costs).rename("ret"),
+        returns=(gross - paid).rename("ret"),
         gross=gross,
-        costs=costs,
+        costs=paid,
         trades=pd.Series(path.trade[sl], index=dates, name="trade"),
         holdings=holdings,
-        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
+        funding=costs.funding(market, invested)[sl],
         decisions=[index[i] for i in decisions],
-        cost_bps=cost_bps,
+        flat_bps=cost_bps,
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
         start_note=note,
@@ -559,7 +542,7 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
 
 
 def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestResult,
-                    cost_bps: float) -> BacktestResult | None:
+                    cost_bps: float | None = None) -> BacktestResult | None:
     """``old`` brought up to date with ``market``: the same result a full :func:`run_backtest`
     gives, for a fraction of the work (library.run_library).
 
@@ -571,7 +554,7 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
     Raises StrategyError as run_backtest would.
     """
     state = old.state
-    if state is None or config.EXEC_LAG != 1 or float(cost_bps) != float(old.cost_bps):
+    if state is None or config.EXEC_LAG != 1 or cost_bps != old.flat_bps:
         return None
     if (old.returns.to_numpy() <= -1.0).any():
         return None
@@ -583,7 +566,7 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
         return None
     if strategy.rebalance == "I":
         from engine import intraday
-        return intraday.extend_backtest(strategy, market, old, float(cost_bps))
+        return intraday.extend_backtest(strategy, market, old, cost_bps)
     index = market.prices.index
     last = pd.Timestamp(state["date"])
     if last not in index or last not in old.returns.index:
@@ -604,26 +587,26 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
     flags = rebalance_flags(market, strategy.rebalance)
     decide = [i for i in range(s, n) if flags[i]]
     path = simulate(market, columns, s, h0, cost_bps, decide, strategy, entry0, keep_from=s)
+    invested = pd.Series(path.holdings.sum(axis=1), index=index)
 
     sl = slice(s + 1, n)
     dates = index[sl]
     gross = pd.Series(path.gross[sl], index=dates, name="gross")
-    costs = pd.Series(path.cost[sl], index=dates, name="cost")
+    paid = pd.Series(path.cost[sl], index=dates, name="cost")
     holdings = pd.DataFrame(path.holdings[sl], index=dates, columns=columns)
     holdings = pd.concat([old.holdings.loc[:last], holdings]).fillna(0.0)
     if market.members is not None:
         holdings = holdings.loc[:, (holdings != 0).any(axis=0)]
     holdings = holdings[[t for t in columns if t in holdings.columns]]
-    f = int(index.get_loc(old.returns.index[0]))
     return BacktestResult(
-        returns=pd.concat([old.returns.loc[:last], (gross - costs).rename("ret")]),
+        returns=pd.concat([old.returns.loc[:last], (gross - paid).rename("ret")]),
         gross=pd.concat([old.gross.loc[:last], gross]),
-        costs=pd.concat([old.costs.loc[:last], costs]),
+        costs=pd.concat([old.costs.loc[:last], paid]),
         trades=pd.concat([old.trades.loc[:last], pd.Series(path.trade[sl], index=dates, name="trade")]),
         holdings=holdings,
-        rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:], index=index[f:], name="rf"),
+        funding=pd.concat([old.funding.loc[:last], costs.funding(market, invested)[sl]]),
         decisions=[d for d in old.decisions if d <= last] + [index[i] for i in decide if i > s],
-        cost_bps=float(cost_bps),
+        flat_bps=cost_bps,
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
         start_note=old.start_note,

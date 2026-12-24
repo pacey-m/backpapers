@@ -26,3 +26,10 @@ def _own_data_folders(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(config, "VAULT_DIR", base / "vault")
     monkeypatch.setattr(config, "FUTURES_DATA_DIR", base / "vault" / "data" / "futures")
     monkeypatch.setattr(config, "CACHE_DIR", base / "cache")
+
+
+@pytest.fixture(autouse=True)
+def _no_alpaca_keys(monkeypatch):
+    """No test asks Alpaca for anything, even where a .env file holds real keys."""
+    from engine import alpaca
+    monkeypatch.setattr(alpaca, "api_keys", lambda: None)

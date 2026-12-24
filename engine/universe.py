@@ -25,9 +25,10 @@ Membership (free)
 index on that session (changes take effect at the open of their effective date, and
 are announced days before, so knowing them at that close is not look-ahead).
 
-Prices (Alpaca, free; keys needed to download)
-----------------------------------------------
-Split- and dividend-adjusted daily closes from config.UNIVERSE_DATA_START (2016). A
+Prices (engine/download.py: universe)
+-------------------------------------
+Split- and dividend-adjusted daily closes from config.UNIVERSE_DATA_START (2016). Today's
+members come from Yahoo, stocks that left the index from Alpaca (Yahoo forgets them): such a
 ticker is requested "as of" the last day it was a member, so a ticker later renamed
 (FB, now META) or reused by another company still maps to the right company, and a
 delisted one (TWTR, SIVB) is priced until its last trading day. Prices stop there:
@@ -284,16 +285,23 @@ def last_membership(members: pd.DataFrame) -> dict[str, pd.Timestamp]:
     return {t: idx[np.nonzero(arr[:, k])[0][-1]] for k, t in enumerate(members.columns) if arr[:, k].any()}
 
 
-def wanted_prices(members: pd.DataFrame, done: dict[str, dict], end: pd.Timestamp) -> dict[str | None, list[str]]:
-    """{"as of" day (None: today): tickers whose stored prices are missing or due an update}.
+def members_today(members: pd.DataFrame) -> list[str]:
+    """The tickers that are members on the last session."""
+    return list(members.columns[members.iloc[-1].to_numpy(bool)])
+
+
+def wanted_prices(members: pd.DataFrame, done: dict[str, dict], end: pd.Timestamp) -> dict[str, list[str]]:
+    """{"as of" day: stocks that left the index on it whose stored prices are missing or due an update}.
 
     ``done`` is index.json: {ticker: {"asof": ..., "end": last session asked for}}.
     """
     sessions = members.index
     recent = sessions[max(0, len(sessions) - 1 - config.UNIVERSE_EXIT_SESSIONS)]
-    todo: dict[str | None, list[str]] = {}
+    todo: dict[str, list[str]] = {}
     for t, last in last_membership(members).items():
-        asof = None if last >= sessions[-1] else f"{last:%Y-%m-%d}"
+        if last >= sessions[-1]:
+            continue
+        asof = f"{last:%Y-%m-%d}"
         info = done.get(t)
         if (info is None or info["asof"] != asof
                 or (last >= recent and pd.Timestamp(info["end"]) < pd.Timestamp(end))):

@@ -1,7 +1,7 @@
 """The daily data collection: brings the private data vault up to date, so that backtests only read.
 
     python -m engine.collect                      # everything the library uses
-    python -m engine.collect --only minutes       # one part: daily, forex, factors, universe, minutes
+    python -m engine.collect --only minutes       # one part: daily, forex, factors, universe, spreads, minutes
     python -m engine.collect --if-due             # nothing if every market is complete (scheduled runs)
     python -m engine.collect --workers 4          # more Alpaca requests at once (a first big download)
 
@@ -27,7 +27,7 @@ from engine import calendar as cal
 from engine import config, download, ledger, library, loader, store
 from engine import universe as uni
 
-PARTS = ("daily", "forex", "factors", "universe", "minutes")
+PARTS = ("daily", "forex", "factors", "universe", "spreads", "minutes")
 #: Sessions a market may stand still before the run fails.
 MAX_LAG = {cal.NYSE: 2, cal.CRYPTO: 3, cal.FOREX: 5}
 #: The ticker that decides whether a session's prices are out, and the share of the others that must have one.
@@ -45,12 +45,17 @@ def needs(entries: list[loader.StrategyEntry] | None = None, ledger_dir: Path = 
     tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, exclude=index_ids))
     names, plain = uni.split_universe(tickers)
     out: dict[str, set[str]] = {n: {t for t in plain if cal.calendar_of_ticker(t) == n} for n in config.CALENDARS}
-    out[cal.NYSE] |= {KEY_TICKER[cal.NYSE]} | ({config.RISK_FREE_TICKER} if config.RISK_FREE_TICKER else set())
+    out[cal.NYSE] |= {KEY_TICKER[cal.NYSE]}
     out[cal.CRYPTO] |= {KEY_TICKER[cal.CRYPTO]}
     out["index"] = set(names)
     out["minutes"] = (set(library.required_intraday_tickers(entries))
                       | set(ledger.held_tickers(ledger_dir, ids=intraday_ids)))
     return out
+
+
+def index_stocks(root: Path, names: set[str]) -> set[str]:
+    """Every stock of the indices ``names`` with stored prices."""
+    return {p.stem for n in names for p in (root / "daily" / uni.GROUPS[n]).glob("*.csv")}
 
 
 def complete_through(root: Path, calendar: str, tickers: set[str], end: pd.Timestamp) -> pd.Timestamp | None:
@@ -102,6 +107,7 @@ def collect(root: Path, parts: tuple[str, ...] = PARTS, workers: int = 1, need: 
         "forex": [("forex rates", lambda: download.forex(root, ends[cal.FOREX]))],
         "factors": [("Fama-French factors", lambda: download.factors(root))],
         "universe": [(name, lambda name=name: download.universe(root, name, ends[cal.NYSE])) for name in sorted(need["index"])],
+        "spreads": [("bid-ask spreads", lambda: download.spreads(root, sorted(need[cal.NYSE] | index_stocks(root, need["index"]))))],
         "minutes": [(f"minute bars of {len(minute[n])} {n} tickers",
                      lambda n=n, g=g: download.minutes(root, g, sorted(minute[n]), ends[n], by_day=True, workers=workers))
                     for n, g in ((cal.NYSE, "stocks"), (cal.CRYPTO, "crypto"), (cal.FOREX, "forex"))],

@@ -12,11 +12,19 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, futures
+from engine import config, costs, futures, store
 from engine.data import load_market, make_market
 from engine.interface import BaseStrategy
 from engine.validate import check_data_coverage, check_interface
-from helpers import synth_prices, valid_meta
+from helpers import synth_prices, valid_meta, write_rates
+
+
+@pytest.fixture(autouse=True)
+def interest_rates():
+    """The cash rate every real market needs, in the (test's own) data vault."""
+    root = config.VAULT_DIR / "data"
+    write_rates(root)
+    store.write_json(root / "status.json", {})
 
 
 # --------------------------------------------------------------------------- #
@@ -41,7 +49,7 @@ def test_futures_calendar():
     # futures sessions are NYSE sessions
     assert cal.sessions("2024-01-01", "2024-01-31", cal.FUTURES).equals(cal.sessions("2024-01-01", "2024-01-31"))
     spec = config.CALENDARS[cal.FUTURES]
-    assert spec["borrow_spread_bps"] == 0 and spec["roll_cost"] and not spec["credit_carry"]
+    assert spec["borrow_spread_bps"] == spec["short_borrow_bps"] == 0 and not spec["needs_cash"] and not spec["credit_carry"]
 
 
 # --------------------------------------------------------------------------- #
@@ -212,16 +220,16 @@ def test_a_lagging_vault_ends_the_futures_market_and_the_ledger_waits(tmp_path, 
     assert m.end == pd.Timestamp("2019-06-28") and m.clock_end == pd.Timestamp("2019-08-15")
     assert check_data_coverage(Long, m)["passed"]      # not a dead market
     registry = {}
-    n, note = ledger.track_strategy(registry, "fut-x", "h1", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    n, note = ledger.track_strategy(registry, "fut-x", "h1", Long(), m, bt.run_backtest(Long(), m), ledger_dir)
     assert n == 0 and registry["fut-x"]["live_start"] == "2019-08-15" and "2019-06-28" in note
     m = market("2019-08-20 23:00")                     # the code changes while the data still lags
-    ledger.track_strategy(registry, "fut-x", "h2", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    ledger.track_strategy(registry, "fut-x", "h2", Long(), m, bt.run_backtest(Long(), m), ledger_dir)
     assert registry["fut-x"]["versions"][1]["from"] == "2019-08-21"
 
     _write_vault(vault_dir, cal.sessions("2014-10-01", "2019-09-30"))   # the top-up fills the gap
     m = market("2019-10-01 23:00")
     assert m.end == pd.Timestamp("2019-09-30")
-    n, _ = ledger.track_strategy(registry, "fut-x", "h2", Long(), m, 3.0, bt.run_backtest(Long(), m), ledger_dir)
+    n, _ = ledger.track_strategy(registry, "fut-x", "h2", Long(), m, bt.run_backtest(Long(), m), ledger_dir)
     rows = ledger.read_rows(ledger_dir, "fut-x")
     assert n == len(rows) > 0
     assert rows.index.min() == pd.Timestamp("2019-08-16") and rows.index.max() == pd.Timestamp("2019-09-30")
@@ -250,14 +258,14 @@ def _futures_market(rolls_on=None, carry=None):
     return make_market(px, calendar=cal.FUTURES, rolls=rolls, carry=carry)
 
 
-def test_roll_costs_twice_cost_bps_on_the_position():
+def test_a_roll_trades_the_position_twice():
     plain = bt.run_backtest(HoldBoth(), _futures_market())
     rolled = bt.run_backtest(HoldBoth(), _futures_market(["2018-03-15", "2018-06-15"]))
     extra = rolled.costs - plain.costs
-    cost = config.FUTURES_COST_BPS / 1e4
+    cost = costs.of(_futures_market(), ["ES=F"]).trade[0]
     for d in ("2018-03-15", "2018-06-15"):
         w = plain.holdings.loc[d, "ES=F"]
-        assert math.isclose(extra.loc[d], 2 * cost * abs(w), rel_tol=1e-9)
+        assert math.isclose(extra.loc[d], 2 * cost * abs(w) * (1 + plain.gross.loc[d]), rel_tol=1e-6)
     assert math.isclose(extra.sum(), extra.loc["2018-03-15"] + extra.loc["2018-06-15"])
     assert rolled.trades.loc["2018-03-15"] > plain.trades.loc["2018-03-15"]
 

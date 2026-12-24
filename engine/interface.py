@@ -17,7 +17,7 @@ How the engine calls a daily strategy (rebalance "D", "W" or "M")
 * The return value is the target portfolio as ``{ticker: weight}``. Weights are
   fractions of NAV: 0.25 means 25%, and negative means short. Tickers left out
   get weight 0. Whatever is not invested (1 - sum of weights) sits in cash, which
-  earns nothing. Negative cash (leverage) pays the borrow rate (config.BORROW_SPREAD_BPS).
+  earns nothing. Borrowed cash, short positions and trades cost what engine/costs.py says.
 * "No change" (for entry/exit strategies): return ``None`` to keep every
   position as it is, or give a ticker the value ``None`` to keep just that one
   (``{"SPY": None, "TLT": 0.0}`` keeps SPY and closes TLT). A kept position is
@@ -70,7 +70,7 @@ Crypto (a universe of crypto pairs such as "BTC-USD", "ETH-USD")
   and LTC-USD only; ``decision_times`` are UTC clock times "HH:MM" from 00:01
   to 23:59, "close" (24:00 UTC) or "close-N". The market never closes, so a
   "close" decision fills one minute into the next day, like any other decision.
-* Trading costs 25 bps per unit traded by default, and both leverage and short
+* Trading costs 25 bps per unit traded, and both leverage and short
   positions pay a borrow rate of 10% a year (crypto borrowing is expensive).
 
 Forex (a universe of currency pairs such as "EUR_USD", "USD_JPY")
@@ -92,7 +92,7 @@ Forex (a universe of currency pairs such as "EUR_USD", "USD_JPY")
   + carry. ``ctx.carry[pair]`` is that annual rate difference r(base) - r(quote) as
   a fraction (0.03 = 3% a year), known at the decision date: the input for carry
   strategies. The broker's markup (config.FOREX_FINANCING_SPREAD_BPS) is paid on
-  every open position, and trades cost config.FOREX_COST_BPS per unit traded.
+  every open position; trades pay half the pair's spread plus config.FOREX_COST_BPS.
 * Intraday forex (rebalance "I"): Dukascopy 1-minute bid bars; a session runs
   from 17:00 New York time the day before to 17:00 on the day; ``decision_times``
   are New York clock times "HH:MM" (any minute; "17:00" is the "close"),
@@ -121,8 +121,8 @@ Futures (a universe of futures such as "ES=F", "CL=F", "ZN=F")
   (+0.05 = backwardation of 5% a year, which a long position earns as the contract
   converges; negative = contango). It is a signal: prices already include it. A
   ticker is missing from ``ctx.carry`` when no later month is priced.
-* A universe is either all futures or none. Trades cost config.FUTURES_COST_BPS per
-  unit traded, and each roll pays it twice on the position (sell old, buy new).
+* A universe is either all futures or none. Trades pay half the market's
+  spread plus config.FUTURES_COST_BPS, and each roll trades the position twice (sell old, buy new).
 * Contracts are large (one E-mini S&P is about $300k): note the capital a strategy
   needs. Prices come from the owner's private data vault and start in 2012.
 

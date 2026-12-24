@@ -12,7 +12,7 @@ The code must implement `meta.rules` **exactly**: a reviewer will check it again
 
 - `prices` holds adjusted closes for `universe` only, one column per ticker, rows ending at and including the decision date, at most `lookback` rows. It is a copy. (With an index universe, the columns are that day's members; see below.)
 - `ctx` gives `date`, `session_of_month`, `sessions_left_in_month`, `is_month_end` and `is_week_end`, plus the positions held at the decision date's close: `ctx.holdings` ({ticker: weight}, held tickers only), `ctx.entry_date` and `ctx.entry_price` (the session that opened each position and its adjusted close), and `ctx.sessions_held(ticker, prices)`. Forex and futures strategies also get `ctx.carry`.
-- Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash, which earns nothing; negative cash (leverage) pays a borrow rate. Gross exposure (sum of absolute weights, kept positions included) must be at most {{MAX_GROSS}}.
+- Weights are fractions of NAV; missing tickers get 0; negative means short. The rest is cash, which earns nothing; borrowed cash (leverage) and short positions pay fees, which the engine charges. Gross exposure (sum of absolute weights, kept positions included) must be at most {{MAX_GROSS}}.
 - Returning `None` means "no change": nothing is traded. A ticker whose value is `None` keeps its current position untouched.
 - Orders execute at the next session's close. Holdings drift between rebalances.
 

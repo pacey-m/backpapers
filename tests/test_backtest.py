@@ -29,11 +29,11 @@ def const_market():
 
 def test_hand_computed_first_day(const_market):
     res = bt.run_backtest(make({"A": 0.5, "B": 0.3}), const_market, cost_bps=10)
-    # Day F: holdings 0.5/0.3 set at the previous close, 0.2 in cash.
-    gross = 0.5 * 0.01 + 0.3 * -0.02 + 0.2 * 0.0001          # -0.00098
+    # Day F: holdings 0.5/0.3 set at the previous close; the 0.2 in cash earns nothing.
+    gross = 0.5 * 0.01 + 0.3 * -0.02                          # -0.001
     h_a, h_b = 0.5 * 1.01 / (1 + gross), 0.3 * 0.98 / (1 + gross)  # drifted
     trade = abs(0.5 - h_a) + abs(0.3 - h_b)                   # back to target at the close of F
-    cost = 10 / 1e4 * trade
+    cost = 10 / 1e4 * trade * (1 + gross)                     # paid from the account as it is at the close
     assert res.gross.loc[F] == pytest.approx(gross, abs=1e-15)
     assert res.costs.loc[F] == pytest.approx(cost, abs=1e-15)
     assert res.returns.loc[F] == pytest.approx(gross - cost, abs=1e-15)
@@ -41,7 +41,7 @@ def test_hand_computed_first_day(const_market):
     assert res.holdings.loc[F].tolist() == pytest.approx([0.5, 0.3])  # post-trade
 
 
-def test_leverage_pays_borrow_spread(const_market):
+def test_borrowed_cash_pays_the_cash_rate_and_a_spread(const_market):
     res = bt.run_backtest(make({"A": 1.5}), const_market, cost_bps=0)
     expected = 1.5 * 0.01 + (-0.5) * (0.0001 + SPREAD)
     assert res.returns.loc[F] == pytest.approx(expected, abs=1e-15)
@@ -54,7 +54,7 @@ def test_drift_between_rebalances(const_market):
     assert res.holdings.loc[F].tolist() == pytest.approx([0.5, 0.3])
     h = [0.5, 0.3]
     for d in res.returns.index[1:6]:  # Jan 3-9 2018: no trades
-        g = h[0] * 0.01 + h[1] * -0.02 + (1 - sum(h)) * 0.0001
+        g = h[0] * 0.01 + h[1] * -0.02
         assert res.returns.loc[d] == pytest.approx(g, abs=1e-14)
         h = [h[0] * 1.01 / (1 + g), h[1] * 0.98 / (1 + g)]
         assert res.holdings.loc[d].tolist() == pytest.approx(h, abs=1e-14)
@@ -76,7 +76,7 @@ def test_execution_lag_one_session():
     nxt, nxt2 = res.returns.index[res.returns.index.get_loc(switch) + 1: res.returns.index.get_loc(switch) + 3]
     assert res.holdings.loc[switch, "A"] == 0.0     # decided at the close of t ...
     assert res.holdings.loc[nxt, "A"] == 1.0        # ... bought at the close of t+1
-    assert res.returns.loc[nxt] == 0.0              # rf = 0: cash on t+1
+    assert res.returns.loc[nxt] == 0.0              # in cash on t+1
     assert res.returns.loc[nxt2] == pytest.approx(a_ret.loc[nxt2])  # first exposed return
 
 
@@ -93,7 +93,7 @@ def test_forced_initial_allocation_and_no_pre_oos_returns():
 def test_result_refuses_dates_before_oos_start():
     s = pd.Series([0.0], index=[T("2017-12-29")])
     with pytest.raises(ValueError, match="before OOS_START"):
-        bt.BacktestResult(returns=s, gross=s, costs=s, trades=s, holdings=s.to_frame(), rf=s)
+        bt.BacktestResult(returns=s, gross=s, costs=s, trades=s, holdings=s.to_frame(), funding=s)
 
 
 def test_late_inception_too_short_raises():

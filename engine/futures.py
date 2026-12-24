@@ -57,7 +57,7 @@ It is a signal only: futures prices already contain it, so it is not credited ag
 Rolls cost money
 ----------------
 Rolling sells one contract and buys the next, so on every roll the backtest pays
-2 x cost_bps on the position (config.CALENDARS["futures"]["roll_cost"], engine/backtest.py).
+the cost of trading the position twice (engine/costs.py: rolled).
 """
 from __future__ import annotations
 
@@ -362,7 +362,7 @@ def carry_frame(tickers: list[str], sessions: pd.DatetimeIndex) -> pd.DataFrame:
 
 
 def roll_frame(tickers: list[str], sessions: pd.DatetimeIndex) -> pd.DataFrame:
-    """True where a ticker's contract changes at that session's close (a roll; costs 2 x cost_bps)."""
+    """True where a ticker's contract changes at that session's close (a roll, which trades the position twice)."""
     out = {}
     for t in tickers:
         root, rank = parse_ticker(t)

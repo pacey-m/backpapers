@@ -187,9 +187,9 @@ def test_missing_rates_fail_data_coverage(tmp_path):
 
 
 def test_ledger_versions_record_the_forex_markup():
-    s = ledger.version_settings(2.0, calendar="forex")
+    s = ledger.version_settings("forex")
     assert s["calendar"] == "forex" and s["financing_spread_bps"] == config.FOREX_FINANCING_SPREAD_BPS
-    assert "financing_spread_bps" not in ledger.version_settings(5.0)
+    assert ledger.version_settings()["financing_spread_bps"] == 0
 
 
 def test_forex_strategies_are_compared_with_the_dollar_basket():
@@ -204,8 +204,8 @@ def test_ledger_tracks_a_forex_strategy(tmp_path):
     res = bt.run_backtest(strat, mkt, cost_bps=2.0)
     reg = {}
     early = make_market(mkt.prices.loc[:"2018-02-20"], calendar=cal.FOREX, carry=mkt.carry.loc[:"2018-02-20"])
-    ledger.track_strategy(reg, "fx", "h1", strat, early, 2.0, res, tmp_path)
-    n, _ = ledger.track_strategy(reg, "fx", "h1", strat, mkt, 2.0, res, tmp_path)
+    ledger.track_strategy(reg, "fx", "h1", strat, early, res, tmp_path)
+    n, _ = ledger.track_strategy(reg, "fx", "h1", strat, mkt, res, tmp_path)
     rows = ledger.read_rows(tmp_path, "fx")
     assert n == 6 and list(rows.index)[0] == T("2018-02-21")                  # weekdays only
     fin = config.FOREX_FINANCING_SPREAD_BPS / 1e4 / 260

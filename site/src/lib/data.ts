@@ -20,10 +20,13 @@ export type Status = 'active' | 'not_replicable' | 'failed' | 'retired';
 export interface Config {
   oos_start: string;
   exec_lag: number;
-  default_cost_bps: number;
-  borrow_spread_bps: number;
+  /** Stocks and ETFs: a trade costs half the ticker's bid-ask spread (half_spread_bps if unknown) + cost_bps. */
+  cost_bps: number;
+  half_spread_bps: number;
+  borrow_spread_bps: number;         // a year on borrowed cash, on top of the cash rate
+  short_borrow_bps: number;          // a year on short positions; hard_to_borrow_bps for some funds
+  hard_to_borrow_bps: number;
   max_gross_leverage: number;
-  risk_free_ticker: string | null;   // null: cash earns nothing (the default)
   factor_model: string;
   factor_se: string;
   cluster_threshold: number;
@@ -100,7 +103,7 @@ export interface Index {
 /** Keys of backtest.stats / benchmark_stats / live.stats. */
 export interface Stats {
   total_return: number | null; cagr: number | null; vol: number | null;
-  sharpe: number | null; sortino: number | null;
+  sharpe: number | null; sharpe_above_cash?: number | null; sortino: number | null;
   max_drawdown: number | null; max_drawdown_start: string | null; max_drawdown_end: string | null;
   calmar: number | null; skew: number | null; kurtosis: number | null;
   best_month: number | null; worst_month: number | null; pct_positive_months: number | null;
@@ -184,10 +187,10 @@ export interface LiveVersion {
   version: number;
   code_hash: string | null;
   from: string;
-  settings: { cost_bps?: number | null; exec_lag?: number | null; borrow_spread_bps?: number | null; risk_free_ticker?: string | null } | null;
+  settings: { cost_bps?: number | null; exec_lag?: number | null; borrow_spread_bps?: number | null; short_borrow_bps?: number | null } | null;
 }
 
-export interface Returns { dates: string[]; rf: (number | null)[]; series: Record<string, (number | null)[]> }
+export interface Returns { dates: string[]; series: Record<string, (number | null)[]> }
 
 export interface Correlation {
   method: string; threshold: number; ids: string[]; names: string[];
@@ -233,7 +236,7 @@ export function loadDetail(id: string): Detail | null {
 
 /** results/returns.json, or an empty structure if missing. */
 export function loadReturns(): Returns {
-  return readJson<Returns>('returns.json', false) ?? { dates: [], rf: [], series: {} };
+  return readJson<Returns>('returns.json', false) ?? { dates: [], series: {} };
 }
 
 /**

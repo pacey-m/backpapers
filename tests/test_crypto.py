@@ -8,7 +8,7 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, download, ledger, metrics, report, store
+from engine import config, costs, download, ledger, metrics, report, store
 from engine import library as lib
 from engine import intraday as intra
 from engine.data import make_market
@@ -64,7 +64,7 @@ def test_crypto_backtest_earns_every_day_with_crypto_costs():
     assert res.returns.index[0] == T("2018-01-01") and T("2018-01-06") in res.returns.index   # a Saturday
     assert len(res.returns) == 90                                                              # Jan 1 .. Mar 31
     np.testing.assert_allclose(res.returns, 0.001, atol=1e-12)
-    assert res.cost_bps == config.CRYPTO_COST_BPS
+    assert costs.of(mkt, ["BTC-USD"]).trade.tolist() == [config.CRYPTO_COST_BPS / 1e4]
 
 
 def test_young_coin_starts_the_backtest_late_on_calendar_days():
@@ -101,7 +101,8 @@ def test_crypto_shorts_and_leverage_pay_the_borrow_rate():
     lev = bt.run_backtest(make(["BTC-USD", "ETH-USD"], {"BTC-USD": 1.5}, "M"), mkt, cost_bps=0.0)
     assert lev.returns.iloc[0] == pytest.approx(-0.5 * daily, rel=1e-12)
     stocks = synth_market(("A",), start="2017-06-01", end="2018-02-28", daily_returns={"A": 0.0})
-    assert bt.run_backtest(make(["A"], {"A": -1.0}, "M"), stocks, cost_bps=0.0).returns.abs().max() == 0.0
+    short = bt.run_backtest(make(["A"], {"A": -1.0}, "M"), stocks, cost_bps=0.0)
+    assert short.returns.iloc[0] == pytest.approx(-config.SHORT_BORROW_BPS / 1e4 / 252, rel=1e-12)
 
 
 # --------------------------------------------------------------------------- #
@@ -117,12 +118,11 @@ def test_to_sessions_folds_the_weekend_into_monday():
 def test_annualisation_uses_365_days_for_crypto():
     idx = cal.sessions("2018-01-01", "2019-02-04", cal.CRYPTO)
     r = pd.Series(np.random.default_rng(0).normal(0.001, 0.02, len(idx)), index=idx)
-    zero = pd.Series(0.0, index=idx)
-    s = metrics.compute_stats(r, zero, periods=365)
+    s = metrics.compute_stats(r, periods=365)
     assert s["vol"] == pytest.approx(r.std() * math.sqrt(365))
     assert s["sharpe"] == pytest.approx(r.mean() / r.std() * math.sqrt(365))
     # deflated-Sharpe inputs are per NYSE session
-    assert metrics.daily_sharpe(r, zero, 365) == pytest.approx(r.mean() / r.std() * math.sqrt(365 / 252))
+    assert metrics.daily_sharpe(r, 365) == pytest.approx(r.mean() / r.std() * math.sqrt(365 / 252))
 
 
 # --------------------------------------------------------------------------- #
@@ -180,7 +180,7 @@ def test_report_uses_the_bitcoin_benchmark_and_nyse_sessions_for_cross_views(tmp
     coin = json.loads((out / "strategies" / "coin-a-2010.json").read_text(encoding="utf-8"))
     b = coin["backtest"]
     assert (b["calendar"], b["periods_per_year"], b["benchmark_id"]) == ("crypto", 365, config.CRYPTO_BENCHMARK_ID)
-    assert b["cost_bps"] == config.CRYPTO_COST_BPS
+    assert b["cost_bps"] == pytest.approx(config.CRYPTO_COST_BPS, rel=0.01)
     assert b["equity"]["dates"][0] == "2018-01-01" and "2018-01-06" in b["equity"]["dates"]
     assert len(b["equity"]["benchmark"]) == len(b["equity"]["values"])
     assert coin["factors"] is not None                       # regressed on NYSE sessions
@@ -208,11 +208,11 @@ def test_the_ledger_records_every_crypto_day(tmp_path):
     s = make(["BTC-USD"], {"BTC-USD": 1.0}, "M")
     reg = {}
     m = cut("2018-03-02")                                    # Friday
-    ledger.track_strategy(reg, "c", "h", s, m, 25.0, bt.run_backtest(s, m, 25.0), tmp_path)
+    ledger.track_strategy(reg, "c", "h", s, m, bt.run_backtest(s, m), tmp_path)
     assert reg["c"]["versions"][0]["settings"]["calendar"] == "crypto"
     nyse = synth_market(("SPY",), start="2017-06-01", end="2018-03-05", seed=1)
     nyse.crypto = cut("2018-03-05")                          # Monday: the NYSE market carries crypto along
-    n, _ = ledger.track_strategy(reg, "c", "h", s, nyse, 25.0, bt.run_backtest(s, nyse, 25.0), tmp_path)
+    n, _ = ledger.track_strategy(reg, "c", "h", s, nyse, bt.run_backtest(s, nyse), tmp_path)
     rows = ledger.read_rows(tmp_path, "c")
     assert n == 3 and list(rows.index) == [T("2018-03-03"), T("2018-03-04"), T("2018-03-05")]
     assert len(reg["c"]["versions"]) == 1

@@ -11,8 +11,9 @@ The market ends on the last session the vault is complete for (``store.through``
 completed session where there is no vault.
 
 * Prices: Yahoo closes adjusted for splits and dividends (total returns).
-* Cash rate: zero by default (config.RISK_FREE_TICKER is None). If set to ``^IRX`` (13-week T-bill
-  yield, percent a year), it is ``IRX / 100 / 252`` a day, known at the previous close.
+* Cash rate: the effective federal funds rate, per session, known the day before (engine/forex.py:
+  cash_rate). Borrowed cash pays it; idle cash earns nothing (engine/costs.py).
+* Bid-ask spreads of stocks and ETFs: measured once per ticker (engine/download.py: spreads).
 * Factors: Ken French's daily FF5 (2x3) and momentum, as fractions.
 
 Calendars
@@ -66,7 +67,7 @@ class MarketData:
     Attributes:
         prices:   adjusted closes, index = sessions from DATA_START to ``end``,
                   one column per ticker; NaN before a ticker's inception.
-        rf:       daily simple cash return per session (same index; zero by default).
+        rf:       the cash rate per session (fractions, same index), paid on borrowed cash.
         cal:      calendar_frame for the same sessions (Context flags).
         end:      last completed session (last row of ``prices``).
         factors:  daily Fama-French factors (fractions) or None if unavailable.
@@ -81,13 +82,14 @@ class MarketData:
                   futures: annual roll yield per ticker (engine/futures.py), a signal
                   only (config.CALENDARS "credit_carry"). Else None.
         rolls:    futures: True where a ticker rolls to its next contract at that
-                  session's close (charged 2 x cost_bps on the position); else None.
+                  session's close (which trades the position twice); else None.
         universes: index universes loaded alongside an NYSE market ({"SP500": UniverseData}).
         members:  on a market made by for_universe for an index universe: True where a
                   ticker was an index member that session (columns = member tickers); else None.
         base:     ``prices`` before each column is scaled to its last real price: the stored
                   index, whose old rows never change (engine/store.py). report.MarketHasher
                   tells by it whether old data changed. None for a market built by hand.
+        spreads:  half the bid-ask spread per ticker, in bps, where one is known (engine/costs.py).
         clock_end: the last completed session by the clock (None: same as ``end``). Later than
                   ``end`` when data lags: the ledger starts new strategies and versions after
                   this session, so none is credited with a session from before it existed.
@@ -112,11 +114,12 @@ class MarketData:
     data_error: str | None = None    # futures: why the vault's data is missing (fails data_coverage)
     clock_end: pd.Timestamp | None = None
     base: pd.DataFrame | None = None
+    spreads: dict[str, float] = field(default_factory=dict)
     _derived: dict = field(default_factory=dict, repr=False)
 
     @property
     def spec(self) -> dict:
-        """This calendar's settings (config.CALENDARS): periods_per_year, cost_bps, borrow rates, benchmark_id."""
+        """This calendar's settings (config.CALENDARS): periods_per_year, costs, benchmark_id."""
         return config.CALENDARS[self.calendar]
 
     @property
@@ -208,7 +211,7 @@ class MarketData:
             base = pd.concat([*parts, data.base.reindex(self.prices.index)], axis=1)
         market = MarketData(prices=prices, rf=self.rf, cal=self.cal, end=self.end, factors=self.factors,
                             calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key,
-                            clock_end=self.clock_end, base=base)
+                            clock_end=self.clock_end, base=base, spreads=self.spreads)
         self._derived[key] = market
         return market
 
@@ -217,7 +220,8 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
                 intraday=None, calendar: str = cal.NYSE, crypto: MarketData | None = None,
                 carry: pd.DataFrame | None = None, forex: MarketData | None = None,
                 universes: dict | None = None, rolls: pd.DataFrame | None = None,
-                futures: MarketData | None = None, base: pd.DataFrame | None = None) -> MarketData:
+                futures: MarketData | None = None, base: pd.DataFrame | None = None,
+                spreads: dict[str, float] | None = None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
     ``prices`` must be indexed by sessions of ``calendar``. ``rf`` may be a scalar daily rate.
@@ -244,7 +248,7 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
         rolls = rolls.reindex(idx).fillna(False).astype(bool)
     return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
                       intraday=intraday, calendar=calendar, crypto=crypto, forex=forex, futures=futures,
-                      carry=carry, rolls=rolls, universes=dict(universes or {}), base=base)
+                      carry=carry, rolls=rolls, universes=dict(universes or {}), base=base, spreads=dict(spreads or {}))
 
 
 # --------------------------------------------------------------------------- #
@@ -305,6 +309,21 @@ def ensure_forex(end: pd.Timestamp) -> None:
             log.warning("%s", problem)
 
 
+def half_spreads(tickers: list[str]) -> dict[str, float]:
+    """Half the bid-ask spread (bps) of the stocks and ETFs in ``tickers`` that have one, measured
+    first for a ticker that was never looked at (Alpaca keys needed)."""
+    from engine import download
+
+    known = store.read_spreads(store.local()) | store.read_spreads(store.vault())
+    new = sorted(t for t in tickers if t not in known and ("spread", t) not in _ASKED)
+    if new:
+        for problem in download.spreads(store.local(), new):
+            log.warning("%s", problem)
+        _ASKED.update(("spread", t) for t in new)
+        known |= store.read_spreads(store.local())
+    return {t: known[t] for t in tickers if t in known and known[t] == known[t]}
+
+
 def prefetch(instruments: list[str], intraday: bool = False) -> list[str]:
     """Download what the vault lacks of ``instruments`` into the local folder, so that code run
     later without keys or patience (the pipeline's child processes) finds it there. Returns what
@@ -333,6 +352,8 @@ def prefetch(instruments: list[str], intraday: bool = False) -> list[str]:
         else:
             got = load_daily(name, mine, end)
             problems += [f"{t}: no daily prices" for t in mine if t not in got]
+            if name == cal.NYSE:
+                half_spreads(mine)
         if intraday:
             problems += intra.prefetch(mine, end, name)
     return problems
@@ -344,15 +365,6 @@ def market_end(calendar: str, now_utc: pd.Timestamp | None = None) -> pd.Timesta
     end = cal.last_completed_session(now_utc, calendar)
     through = store.through(calendar)
     return end if through is None else min(end, through)
-
-
-def cash_rate(irx: pd.Series, sessions: pd.DatetimeIndex, periods_per_year: int = config.TRADING_DAYS) -> pd.Series:
-    """Daily simple return of cash on session d from the ^IRX yield known at the *previous* close,
-    / 100 / periods_per_year (forward-filled), so cash never accrues at a yield published only at
-    d's close. The first session uses its own yield."""
-    daily = irx / 100.0 / periods_per_year
-    on_session = daily.reindex(daily.index.union(sessions)).ffill().reindex(sessions)
-    return on_session.shift(1).bfill().rename("rf")
 
 
 # --------------------------------------------------------------------------- #
@@ -459,6 +471,18 @@ def _closes(name: str, tickers: list[str], idx: pd.DatetimeIndex,
             pd.DataFrame(base, index=idx, columns=order, dtype=float) if len(base) == len(order) else None)
 
 
+def _spreads(name: str, tickers: list[str]) -> dict[str, float]:
+    """Half the bid-ask spread (bps) per ticker on calendar ``name``, where one is known."""
+    if name == cal.NYSE:
+        return half_spreads(tickers)
+    if name == cal.FOREX:
+        return {t: sum(config.FOREX_HALF_SPREAD_BPS[c] for c in t.split(config.FOREX_SEPARATOR)) for t in tickers}
+    if name == cal.FUTURES:
+        from engine import futures as fut
+        return {t: config.FUTURES_HALF_SPREAD_BPS[fut.parse_ticker(t)[0]] for t in tickers}
+    return {}
+
+
 def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provider: PriceProvider | None = None,
                 with_factors: bool = True, intraday_tickers: list[str] | None = None,
                 universe_loader: Callable | None = None) -> MarketData:
@@ -504,14 +528,13 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provide
                         f"{clock_end:%Y-%m-%d}")
         idx = cal.sessions(config.DATA_START, end, name)
         prices, base = _closes(name, mine, idx, provider)
-        rf: pd.Series | float = 0.0
-        if config.RISK_FREE_TICKER is not None:
-            irx, _ = _closes(cal.NYSE, [config.RISK_FREE_TICKER], cal.sessions(config.DATA_START, end), provider)
-            if irx.empty or not irx.shape[1]:
-                raise RuntimeError(f"no prices for the cash rate {config.RISK_FREE_TICKER}")
-            rf = cash_rate(irx.iloc[:, 0].dropna(), idx, int(config.CALENDARS[name]["periods_per_year"]))
-        if real and name == cal.FOREX and prices.shape[1]:
+        rf, spreads = 0.0, {}
+        if real:
             from engine import forex as fx
+            ensure_forex(idx[-1])
+            rf = fx.cash_rate(idx) / config.CALENDARS[name]["periods_per_year"]
+            spreads = _spreads(name, mine)
+        if real and name == cal.FOREX and prices.shape[1]:
             try:
                 carry = fx.carry_frame(list(prices.columns), idx)
             except Exception as exc:           # forex strategies then fail data_coverage
@@ -528,7 +551,8 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provide
                 intraday = intra.load(sorted(set(wanted)), idx[-1], calendar=name)
             except Exception as exc:
                 log.warning("intraday data unavailable (%s): %s", name, exc)
-        markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry, rolls=rolls, base=base)
+        markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry, rolls=rolls, base=base,
+                                    spreads=spreads)
         markets[name].carry_error, markets[name].data_error = carry_error, data_error
         markets[name].clock_end = clock_end
     if tickers and not index_names and all(m.prices.shape[1] == 0 and m.data_error is None for m in markets.values()):
@@ -539,6 +563,8 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provide
     for n in sorted(index_names) if loader is not None else []:
         try:
             nyse.universes[n] = loader(n, nyse.prices.index)
+            if real:
+                nyse.spreads |= half_spreads(list(nyse.universes[n].prices.columns))
         except Exception as exc:               # strategies using the index then fail data_coverage
             log.warning("index universe %s unavailable: %s", n, exc)
     return nyse

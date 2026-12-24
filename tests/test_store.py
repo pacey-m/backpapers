@@ -9,7 +9,7 @@ import pytest
 from engine import calendar as cal
 from engine import collect, config, data, download, store
 from engine import intraday as intra
-from helpers import valid_meta, write_strategy, strategy_code
+from helpers import strategy_code, valid_meta, write_rates, write_strategy
 
 T = pd.Timestamp
 
@@ -164,6 +164,110 @@ def test_daily_download_updates_what_it_can(tmp_path):
     assert store.daily_path(tmp_path, "nyse", "B").read_bytes() == before
 
 
+# --------------------------------------------------------------------------- #
+# the second source: payouts Yahoo missed
+# --------------------------------------------------------------------------- #
+def two_sources(yahoo_paid, alpaca_paid, moves=None, n=300):
+    """(Yahoo closes, adjusted, Alpaca closes, adjusted) of a stock at about $100, with {row: payout (a
+    fraction of the price)} as each source has them and ``moves`` {row: that day's traded return}."""
+    r = np.random.default_rng(5).normal(0.0003, 0.01, n)
+    for k, x in (moves or {}).items():
+        r[k] = x
+    idx = cal.sessions("2018-01-02", "2026-12-01")[:n]
+    close = pd.Series(100 * np.cumprod(1 + r), index=idx)
+
+    def adjusted(paid):
+        gain = np.ones(n)
+        for k, x in paid.items():
+            gain[k] = 1 + x
+        total = close * np.cumprod(gain)
+        return total * close.iloc[-1] / total.iloc[-1]
+    return close, adjusted(yahoo_paid), close.round(2), adjusted(alpaca_paid).round(2)
+
+
+def daily_returns(s):
+    return s.pct_change()
+
+
+def test_a_payout_yahoo_missed_is_added_and_only_that_day_changes():
+    close, adj, raw, full = two_sources({}, {150: 0.02})
+    fixed = download.with_missed_payouts(close, adj, raw, full)
+    gain = daily_returns(fixed) - daily_returns(adj)
+    assert gain.iloc[150] == pytest.approx(0.02, abs=5e-4)
+    assert gain.drop(gain.index[150]).abs().max() < 1e-12
+
+
+@pytest.mark.parametrize("yahoo_paid, alpaca_paid", [
+    ({150: 0.02}, {150: 0.04}),                  # Alpaca counts a payout twice
+    ({140: 0.02}, {140: 0.02, 150: 0.02}),       # or again a few days later
+    ({150: 0.02}, {}),                           # or lacks one
+])
+def test_a_payout_only_alpaca_doubts_changes_nothing(yahoo_paid, alpaca_paid):
+    close, adj, raw, full = two_sources(yahoo_paid, alpaca_paid)
+    pd.testing.assert_series_equal(download.with_missed_payouts(close, adj, raw, full), adj)
+
+
+def test_a_large_payout_counts_if_the_price_fell_by_it():
+    close, adj, raw, full = two_sources({130: 0.01}, {130: 0.01, 150: 0.6}, moves={150: -0.38})       # a spin-off
+    fixed = download.with_missed_payouts(close, adj, raw, full)
+    assert daily_returns(fixed).iloc[150] == pytest.approx(0.62 * 1.6 - 1, abs=1e-3)
+    close, adj, raw, full = two_sources({130: 0.01}, {130: 0.01, 150: 0.6})                           # the price did not move
+    pd.testing.assert_series_equal(download.with_missed_payouts(close, adj, raw, full), adj)
+
+
+def test_without_the_second_source_old_corrections_stay(tmp_path):
+    close, adj, raw, full = two_sources({}, {150: 0.02})
+    fetch = lambda names, start: {"A": pd.DataFrame({"close": close, "adj": adj})}      # noqa: E731
+
+    def check(path, params):
+        s = raw if params["adjustment"] == "raw" else full
+        return {"bars": {"A": [{"t": f"{d:%Y-%m-%d}T05:00:00Z", "c": x} for d, x in s.items()]}, "next_page_token": None}
+
+    def down(path, params):
+        from engine import alpaca
+        raise alpaca.AlpacaError("no answer")
+
+    assert download.daily(tmp_path, "nyse", ["A"], close.index[-2], fetch, check) == []
+    before = store.read_daily(tmp_path, "nyse", "A")
+    assert daily_returns(before["index"]).iloc[150] - daily_returns(adj).iloc[150] == pytest.approx(0.02, abs=5e-4)
+    problems = download.daily(tmp_path, "nyse", ["A"], close.index[-1], fetch, down)
+    after = store.read_daily(tmp_path, "nyse", "A")
+    assert "no answer" in problems[0] and len(after) == len(before) + 1
+    pd.testing.assert_frame_equal(after.iloc[:-1], before)
+
+
+def test_a_stock_that_split_up_ends_at_its_last_good_price():
+    close, _, raw, full = two_sources({}, {})
+    asof = f"{close.index[200]:%Y-%m-%d}"
+    broken = full.copy()
+    broken.iloc[220:] *= 0.5                                                # the ticker now means another company
+    assert download._until_renamed(raw, broken, asof).index[-1] == close.index[219]
+    assert download._until_renamed(raw, full, asof) is full
+
+
+# --------------------------------------------------------------------------- #
+# bid-ask spreads
+# --------------------------------------------------------------------------- #
+def test_spreads_are_measured_once_and_kept(tmp_path):
+    asked = []
+
+    def quotes(path, params):
+        asked.append(params["symbols"])
+        k = len(asked) % 2                                                  # half spreads of 2 and 4 bps in turn
+        q = {"bp": 100 - 0.02 * (1 + k), "ap": 100 + 0.02 * (1 + k), "t": params["start"]}
+        return {"quotes": {"A": [q] * 5}, "next_page_token": None}
+
+    assert download.spreads(tmp_path, ["A", "NONE", "^VIX"], quotes) == []
+    found = store.read_spreads(tmp_path)
+    assert set(found) == {"A", "NONE"} and found["A"] == pytest.approx(3.0, rel=0.01) and np.isnan(found["NONE"])
+    n = len(asked)
+    download.spreads(tmp_path, ["A", "NONE"], quotes)
+    assert len(asked) == n                                                  # one without quotes is not asked for again
+    store.add_spreads(tmp_path, {"A": (9.0, 8), "NA": (1.0, 8)})
+    again = store.read_spreads(tmp_path)
+    assert again["A"] == found["A"] and again["NA"] == 1.0
+
+
 def alpaca_fake(tickers, log=None, silent=()):
     """Minute and daily bars for ``tickers``: two regular minutes a session; none on the days in ``silent``."""
     from engine import alpaca
@@ -257,6 +361,7 @@ def vault(tmp_path, monkeypatch):
     root = tmp_path / "vault" / "data"
     series = {t: closes(400, k) for k, t in enumerate(["A", "SPY", "NEW"])}
     download.daily(root, "nyse", ["A", "SPY"], T("2018-06-28"), yahoo(series))
+    write_rates(root)
     store.write_json(root / "status.json", {"through": {"nyse": "2018-06-28"}})
     return root, series
 
