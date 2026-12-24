@@ -153,7 +153,7 @@ The prices come from the vault's own `collect` workflow (00:37 and 05:37 UTC, fu
 
 `.github/workflows/pipeline.yml` runs the AI pipeline (`python -m pipeline cycle`) every hour with the `CLAUDE_CODE_OAUTH_TOKEN` secret (logs in the Actions run). Each batch commits `strategies/` and `pipeline/queue|review/` only. A strategy's live record starts when a daily run registers it, so the pipeline starts `daily.yml` after a push that brought new strategies, at most every 90 minutes (`cycle.start_tracking`).
 
-Cloudflare rebuilds `site/` on every push to its production branch, which should be `live` (build `npm run build`, path `site`, deploy `npx wrangler deploy` with `site/wrangler.jsonc`). Until the owner has switched it from `main` to `live`, the daily run also commits `results/` to main. See the README for deployment steps.
+Cloudflare rebuilds `site/` on every push to its production branch, `live` (build `npm run build`, path `site`, deploy `npx wrangler deploy` with `site/wrangler.jsonc`). (The owner switched it from `main` on 2026-12-24; `results/` is not tracked on main.) See the README for deployment steps.
 
 ## Pipeline rules
 - AI output never lands in `strategies/` unless it passed `engine.validate` and the publish gate. Failed attempts go to `pipeline/review/failed/<id>/`, because the test suite imports every `strategies/*/strategy.py`.
