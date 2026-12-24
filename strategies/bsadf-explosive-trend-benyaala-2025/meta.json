@@ -1,0 +1,89 @@
+{
+  "id": "bsadf-explosive-trend-benyaala-2025",
+  "name": "Explosive-Regime (Backward SADF) Trend on Multi-Asset ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "EFA",
+    "EEM",
+    "EWZ",
+    "INDA",
+    "EWJ",
+    "GLD",
+    "SLV",
+    "DBC",
+    "TLT",
+    "VNQ"
+  ],
+  "instrument_description": "Twelve liquid ETFs across US, developed and emerging equities, gold, silver, commodities, long bonds and REITs, each tested separately for an explosive price regime.",
+  "rebalance": "W",
+  "summary": "Hold an ETF only while a backward sup-ADF test on its log price signals an explosive (bubble-like) regime; otherwise stay in cash.",
+  "rationale": "Right-tailed unit-root tests such as SADF and GSADF flag periods when prices grow faster than a random walk, which the paper links to speculative bubbles and high-volatility regimes. If explosive episodes persist for a while before they burst, riding them with a clear detection and exit rule can capture the run-up.\n\nThe rule is out of any ETF most of the time, since explosive regimes are rare, so its returns should differ from buy-and-hold. The paper only detects and describes bubbles and does not trade them, so the trading rule is our own construction.",
+  "rules": [
+    "Universe: SPY, QQQ, EFA, EEM, EWZ, INDA, EWJ, GLD, SLV, DBC, TLT, VNQ. Decisions are made on the last session of each week (W).",
+    "For each ETF, take the natural log of the adjusted close over the last 250 sessions, ending on the decision date.",
+    "Compute the backward sup-ADF (BSADF) statistic. For every start index s such that the window [s, end] has at least 40 observations (start indices stepping by 5 sessions), run an ADF regression with intercept and 1 lagged difference: dy_t = a + b*y_{t-1} + c*dy_{t-1} + e. The ADF statistic is the t-statistic of b. BSADF is the maximum of these statistics over all s.",
+    "An ETF is in an explosive regime if BSADF > 1.6. This is a fixed approximation of the 95% right-tail critical value for a 250-session sample, and it is not bootstrapped.",
+    "Target weights: each ETF in an explosive regime gets +1/12 of NAV (equal slot, so the maximum gross exposure is 100%). All other ETFs get 0 and the remainder stays in cash. Positions are held while the signal stays on and closed when it turns off at a later weekly decision.",
+    "No shorting and no leverage. The portfolio is expected to be fully in cash a substantial share of the time, and typically only a few ETFs are held."
+  ],
+  "paper": {
+    "title": "Detecting and analyzing explosive bubbles and their relationship with volatility: evidence from Tunisia",
+    "authors": [
+      "Sirine Ben Yaâla",
+      "Jamel Eddine Henchiri"
+    ],
+    "year": 2025,
+    "journal": "RAUSP Management Journal",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/rausp-05-2024-0097",
+    "url": "https://doi.org/10.1108/rausp-05-2024-0097",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-05",
+    "sample_start": 2004,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper does not trade; it only detects bubbles in the Tunisian market (SADF/GSADF with bootstrap critical values) and relates them to Markov-switching GARCH volatility regimes. The long-when-explosive trading rule is our own construction.",
+      "The Tunisian market is not tradable with free data, so liquid global ETFs are used as a proxy.",
+      "A fixed critical value (1.6), a 250-session window, a 40-session minimum window and a 1-lag ADF replace the paper's Monte Carlo and bootstrap critical values.",
+      "The Markov-switching GARCH volatility regime is not used.",
+      "BSADF is evaluated only at the decision date, with a 5-session stepping of start points to limit computation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 12 ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "bubbles",
+    "SADF",
+    "GSADF",
+    "explosive",
+    "trend following",
+    "unit root"
+  ]
+}

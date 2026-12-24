@@ -1,0 +1,82 @@
+{
+  "id": "attention-gated-anomaly-ls-jiang-2021",
+  "name": "Attention-Gated Momentum Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members for the long-short stock legs. SPY is used only as a market-attention signal and is never traded.",
+  "rebalance": "D",
+  "summary": "Run a long-short 12-1 momentum portfolio on S&P 500 stocks only after high-attention days, proxied by large absolute market moves, and stay in cash otherwise.",
+  "rationale": "The paper finds that anomaly returns are larger after days when investors pay more attention, because inattentive investors underreact to the signals and large traders trade the anomalies more aggressively when attention is high. Attention cannot be measured directly with free prices. A day with an unusually large absolute market move is a plausible proxy, since such days draw heavy news and investor focus.\n\nSwitching a market-neutral momentum spread on only after such days should give returns that differ from the stock market and concentrate exposure on the days the paper says the anomaly pays.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date (point-in-time). SPY is used only as a signal and always has weight 0.",
+    "Decision daily at the close of each session t.",
+    "Attention proxy: compute SPY's absolute daily close-to-close return for session t. Take the last 250 sessions of SPY absolute returns, including t. Day t is a high-attention day if its absolute return is at or above the 70th percentile of that window.",
+    "Momentum signal for each stock: cumulative return from 252 sessions before t to 21 sessions before t (12-1 momentum). Exclude stocks with missing prices over that window.",
+    "If day t is a high-attention day: rank stocks by momentum. Go long the top decile with equal weights summing to +1.0 and short the bottom decile with equal weights summing to -1.0. Gross exposure is 2.0.",
+    "If day t is not a high-attention day: all weights are 0 (cash, earning nothing).",
+    "Trades execute at the next session's close under the engine's standard rule. Expect the strategy to be invested roughly 30% of sessions and in cash otherwise."
+  ],
+  "paper": {
+    "title": "Investor Attention and Asset Pricing Anomalies",
+    "authors": [
+      "Lei Jiang",
+      "Jinyu Liu",
+      "Lin Peng",
+      "Baolian Wang"
+    ],
+    "year": 2021,
+    "journal": "European Finance Review",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rof/rfab032",
+    "url": "https://doi.org/10.1093/rof/rfab032",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's attention measures (such as news, search and trading activity) need data we do not have. We proxy attention with the absolute SPY daily return versus its trailing 250-day 70th percentile.",
+      "We test only one anomaly, 12-1 momentum, with decile sorts and equal weights. The paper studies many anomalies, mostly based on accounting data.",
+      "The S&P 500 replaces the paper's broader stock universe.",
+      "The position is held one session after the attention day, with the engine's next-close execution.",
+      "Switching in and out raises turnover and costs relative to the paper's return-only analysis."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "investor attention",
+    "momentum",
+    "anomaly timing",
+    "long-short",
+    "S&P 500"
+  ]
+}

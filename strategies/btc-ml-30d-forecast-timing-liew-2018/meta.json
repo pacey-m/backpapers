@@ -1,0 +1,79 @@
+{
+  "id": "btc-ml-30d-forecast-timing-liew-2018",
+  "name": "Bitcoin 30-Day Return Forecast Timing with Rolling Regularised Regression",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded long or flat.",
+  "rebalance": "D",
+  "summary": "Each day, fit a rolling ridge regression of Bitcoin's 30-day forward return on lagged price features, and hold Bitcoin only when the forecast is positive.",
+  "rationale": "The paper finds that machine-learning models fed with past returns, moving-average ratios and rolling volatility can predict the direction of 30-day Bitcoin returns slightly better than chance (about 50-65% accuracy), and that LASSO-type linear models did best. Turning the forecast sign into a long-or-flat position tests whether that small edge is tradable after costs.\n\nThe position is out of the market whenever the regression predicts a negative 30-day return, so it differs from buy-and-hold. It is expected to be flat roughly 30-50% of the time. The paper itself only shows accuracy, not trading results, so this is our own derived test.",
+  "rules": [
+    "Use daily closes of BTC-USD (UTC calendar days). Decide each day (D) using the history up to and including that day. The trade fills at the next close.",
+    "Features on day t, all using closes up to and including day t: (1) 10-day return, (2) 30-day return, (3) close / 10-day SMA - 1, (4) close / 30-day SMA - 1, (5) standard deviation of daily returns over the last 15 days, (6) standard deviation of daily returns over the last 30 days.",
+    "Target for a past day s: P[s+30] / P[s] - 1, usable only if s+30 <= t (no leakage).",
+    "Training set: all days s with a complete feature vector and a known target, within the last ~700 days of history. Require at least 100 training rows, otherwise hold no position (weight 0).",
+    "Standardise each feature by the training mean and standard deviation. Fit a ridge regression in numpy with an intercept, lambda = 10 on standardised features, using the closed-form solution.",
+    "Predict the 30-day return from today's standardised features. If the prediction is > 0, set the BTC-USD weight to 1.0. Otherwise set it to 0 (cash, no interest).",
+    "Never short and never lever. Expected to be flat about 30-50% of the time."
+  ],
+  "paper": {
+    "title": "Crypto-Currency Investing Examined",
+    "authors": [
+      "Jim Kyung-Soo Liew",
+      "Richard Li",
+      "Tamás Budavári",
+      "Avinash Sharma"
+    ],
+    "year": 2018,
+    "journal": "The Journal of British Blockchain Association",
+    "volume": "2(2)",
+    "pages": null,
+    "doi": "10.31585/jbba-2-2-(2)2019",
+    "url": "https://doi.org/10.31585/jbba-2-2-(2)2019",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 2015,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper reports only prediction accuracy and gives no trading rule. The long/flat rule on the forecast sign is our own construction.",
+      "Ridge regression in numpy replaces the paper's 11 scikit-learn algorithms (LASSO was best). The ridge lambda of 10 is our assumption.",
+      "No volume, S&P 500, MSCI, commodity or cross-crypto features, because they are unavailable in a crypto-only universe. Only six BTC price features are used.",
+      "Training uses a rolling window of at most about 700 days rather than the paper's expanding window.",
+      "Only Bitcoin is traded, not the 57-100 cryptocurrencies. The signal is not weighted by coin size or volatility."
+    ],
+    "data_needed": [
+      "Daily BTC-USD closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "bitcoin",
+    "machine learning",
+    "ridge regression",
+    "return forecast",
+    "long-flat"
+  ]
+}
