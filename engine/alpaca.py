@@ -204,7 +204,11 @@ def load_symbol(ticker: str, end: pd.Timestamp, fetch: Fetch | None) -> tuple[pd
             config.INTRADAY_CACHE_DIR.mkdir(parents=True, exist_ok=True)
             minutes.to_parquet(mpath)
     if fetch is not None and (daily is None or daily.index.max() < end):
-        lo, hi = _utc(first), _utc(end + pd.Timedelta(hours=23))
+        # The free plan refuses any request reaching into the latest 15 minutes (HTTP 403
+        # "recent SIP data", 2026-12-23), so the end never passes now - 16 minutes.
+        lo = _utc(first)
+        hi = min(_utc(end + pd.Timedelta(hours=23)),
+                 pd.Timestamp.now(tz="UTC").floor("min") - pd.Timedelta(minutes=16))
         daily = daily_frame(get_bars(fetch, ticker, "1Day", lo, hi, "raw"),
                             get_bars(fetch, ticker, "1Day", lo, hi, "split"),
                             get_bars(fetch, ticker, "1Day", lo, hi, "all"))
