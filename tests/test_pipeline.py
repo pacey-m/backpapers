@@ -590,46 +590,18 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
     assert not rep["passed"] and "did not finish" in rep["checks"][0]["detail"]
 
 
-def test_fixtures_are_refreshed_even_when_run_py_times_out(paths, monkeypatch):
-    calls = []
-
-    def fake_run(cmd, *a, **kw):
-        calls.append(cmd)
-        if "run.py" in cmd:
-            raise subprocess.TimeoutExpired(cmd, 1)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(process.subprocess, "run", fake_run)
-    monkeypatch.setattr(process.shutil, "which", lambda name: "npm")
-    assert process.rebuild_results(paths, log=lambda m: None) is False
-    assert ["npm", "run", "fixtures"] in calls       # CI fails if the fixtures lag behind strategies/
-
-
-def test_run_py_is_cut_short_to_finish_in_time(paths, monkeypatch):
-    seen = []
-
-    def fake_run(cmd, *a, **kw):
-        seen.append((cmd, kw.get("timeout")))
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(process.subprocess, "run", fake_run)
-    monkeypatch.setattr(process.shutil, "which", lambda name: "npm")
-    monkeypatch.setattr(process.time, "monotonic", lambda: 1000.0)
-    monkeypatch.setattr(process, "FINISH_BY", 1000.0 + process.FINISH_MARGIN_S + 600)
-    assert process.rebuild_results(paths, log=lambda m: None)
-    assert seen[0][1] == 600                          # 10 minutes left for run.py, not RESULTS_TIMEOUT_S
-    seen.clear()
-    monkeypatch.setattr(process, "FINISH_BY", 1000.0 + process.FINISH_MARGIN_S)   # no time left
-    assert not process.rebuild_results(paths, log=lambda m: None)
-    assert [c for c, _ in seen] == [["npm", "run", "fixtures"]]                    # fixtures still refreshed
-
-
 # --------------------------------------------------------------------------- #
 # orchestrator
 # --------------------------------------------------------------------------- #
+@pytest.fixture(autouse=True)
+def _no_downloads(monkeypatch):
+    """The data is synthetic (``market``): process_one must not ask Yahoo and the others for it."""
+    monkeypatch.setattr(process.data, "prefetch", lambda instruments, intraday: [])
+
+
 def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
     kw.setdefault("backlog", True)   # the batch tests are about processing, not about which papers are new
-    return process.run_batch(paths, llm, publish=False, today=TODAY, model="test-model", log=lambda m: None,
+    return process.run_batch(paths, llm, today=TODAY, model="test-model", log=lambda m: None,
                              fetch=fetch, tickers=no_tickers,
                              validator=lambda f: validate_folder(f, market), gate=gate, **kw)
 
@@ -647,7 +619,7 @@ def test_each_step_uses_its_own_model(paths, market, monkeypatch):
             made.append(model)
 
     monkeypatch.setattr(process, "ClaudeCLI", Recorder)
-    process.run_batch(paths, None, publish=False, today=TODAY, model="opus-x", log=lambda m: None, limit=0)
+    process.run_batch(paths, None, today=TODAY, model="opus-x", log=lambda m: None, limit=0)
     assert made == [settings.EXTRACT_MODEL, "opus-x"]
 
 
@@ -727,14 +699,14 @@ def test_process_skips_papers_without_full_text_when_required(paths, market, mon
     monkeypatch.setattr(settings, "REQUIRE_FULL_TEXT", True)
     append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
     llm = FakeLLM([envelope("reject")])
-    recs = process.run_batch(paths, llm, limit=1, publish=False, today=TODAY, log=lambda m: None, backlog=True,
+    recs = process.run_batch(paths, llm, limit=1, today=TODAY, log=lambda m: None, backlog=True,
                              fetch=lambda c: (None, "abstract only") if c["key"].endswith("1") else fake_text(c),
                              tickers=no_tickers, validator=lambda f: validate_folder(f, market),
                              gate=lambda p, sid, has_code: (True, "ok"))
     assert [r["outcome"] for r in recs] == ["no_text", "rejected"]      # the skip did not use the limit
     assert len(llm.calls) == 1 and process.pending(paths) == []
     assert "skipped: no open full text       1" in metrics.report(paths)
-    recs = process.run_batch(paths, FakeLLM([envelope("reject")]), keys=["arxiv:2611.00001"], publish=False,
+    recs = process.run_batch(paths, FakeLLM([envelope("reject")]), keys=["arxiv:2611.00001"],
                              today=TODAY, log=lambda m: None, allow_abstract=True,
                              fetch=lambda c: (None, "abstract only"), tickers=no_tickers)
     assert recs[0]["outcome"] == "rejected"                              # --allow-abstract sends it to Claude
@@ -801,8 +773,7 @@ def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
 
 
 def test_daily_forex_data_outage_is_a_data_error_not_a_failed_paper(paths, market, monkeypatch):
-    from engine import forex
-    monkeypatch.setattr(forex, "prefetch_daily", lambda: "FRED hanging")
+    monkeypatch.setattr(process.data, "prefetch", lambda instruments, intraday: ["FRED hanging"])
     append_jsonl(paths.candidates, [cand()])
     llm = FakeLLM([envelope(instruments=["EUR_USD", "GBP_USD"])])
     recs = run_batch(paths, market, llm)

@@ -1,41 +1,41 @@
-"""Daily live tracking: append new ledger rows, then rebuild results/.
+﻿"""The daily run: backtest the library, add the new days to the live record, write results/.
 
-Run after the US close (the GitHub Action does it at 22:30 UTC on weekdays)::
+    python track.py               everything on this machine
+    python track.py --shard 3/10  one of 10 machines: backtest and record its share of the strategies
+    python track.py --merge       put the shares together: ledger/ and results/
 
-    .\\.venv\\Scripts\\python track.py
+GitHub runs the last two (.github/workflows/daily.yml): the shares at the same time, each into
+data/runs-cache/ (its finished backtests) and data/ledger-parts/<k>/ (its records), then --merge.
 
-Steps
-1. Update market data through the last completed NYSE session (crypto: through the
-   last completed UTC day, so a Monday run also appends Saturday and Sunday rows;
-   forex: through the last weekday the ECB has published).
-2. Validate and backtest every strategy (report.run_library, as run.py does).
-3. For each strategy with meta.status "active" that passed:
-   - not yet in ledger/registry.json -> register with live_start = last completed
-     session, version 1, code_hash; its CSV starts with a header only;
-   - same code and settings -> append rows for sessions strictly after the last
-     recorded date, simulated forward from the last recorded holdings;
-   - code hash or settings changed -> close the old version (unrecorded sessions
-     held with no trades) and start a new version from the NEXT session, so new
-     code is never credited with a session that closed before it ran
-     (engine/ledger.py: track_strategy).
-4. Write results/ (report.write_results) so the site shows the new live data.
+For every strategy with meta.status "active" that passed validation (engine/ledger.py):
 
-Idempotent: a second run on the same day appends nothing. Ledger rows are
-never edited or deleted (CLAUDE.md rule 3).
+* not in ledger/registry.json yet: registered, live from the last completed session;
+* same code and settings: rows for the sessions after its last one, simulated forward from the
+  last recorded holdings;
+* code or settings changed: the old version ends, the new one starts with the NEXT session, so new
+  code is never credited with a session that closed before it ran.
+
+Running it twice adds nothing twice. Recorded rows are never edited or deleted (CLAUDE.md rule 3);
+--merge refuses a share that would.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import os
+import shutil
 import sys
 from pathlib import Path
 
 from engine import backtest as bt
-from engine import config, data, ledger, loader, report
+from engine import config, data, ledger, library, loader, report
+
+#: --merge publishes results only if at most this share of the strategies has no finished backtest.
+MAX_MISSING = 0.01
 
 
-def track_runs(runs: list[report.StrategyRun], market: data.MarketData,
+def track_runs(runs: list[library.StrategyRun], market: data.MarketData,
                ledger_dir: Path = config.LEDGER_DIR) -> dict:
     """Update the ledger for every trackable run (through ``market.end``). Returns {id: note}."""
     registry = ledger.read_registry(ledger_dir)
@@ -57,36 +57,92 @@ def track_runs(runs: list[report.StrategyRun], market: data.MarketData,
     return notes
 
 
+def backtest_and_record(entries: list, ledger_dir: Path) -> tuple[list[library.StrategyRun], data.MarketData]:
+    """Backtest ``entries`` (reusing what has not changed) and add their new rows to ``ledger_dir``."""
+    # Also price what the ledger still holds, so a ticker dropped from a universe can be sold
+    # (index-universe strategies hold index stocks, which are priced with the index).
+    ids = {e.id for e in entries}
+    on_index = {e.id for e in entries if e.meta and any(t in config.UNIVERSES for t in e.meta.get("instruments") or [])}
+    minute = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
+    tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, ids - on_index))
+    intraday = set(library.required_intraday_tickers(entries)) | set(ledger.held_tickers(ledger_dir, minute))
+    market = data.load_market(sorted(tickers), intraday_tickers=sorted(intraday), with_factors=False)
+    for name in ("APCA_API_KEY_ID", "APCA_API_SECRET_KEY"):
+        os.environ.pop(name, None)       # the data is loaded: strategy code runs without the keys
+    print("data through " + ", ".join(f"{m.calendar} {m.end:%Y-%m-%d}" for m in
+                                      (market, market.crypto, market.forex, market.futures) if m is not None))
+    runs = library.run_library(entries, market, cache_dir=config.RUNS_CACHE_DIR)
+    print(f"backtests: {library.LAST_REUSE}")
+    print("\nledger:")
+    for sid, note in track_runs(runs, market, ledger_dir).items():
+        print(f"  {sid:38} {note}")
+    return runs, market
+
+
+def shard(k: int, n: int) -> int:
+    """Machine ``k`` of ``n`` (1 .. n): its strategies' backtests and records."""
+    entries = [e for e in loader.discover(config.STRATEGIES_DIR) if library.shard_of(e.id, n) == k - 1]
+    part = config.LEDGER_PARTS_DIR / str(k)
+    shutil.rmtree(part, ignore_errors=True)
+    ledger.copy_part([e.id for e in entries], part, config.LEDGER_DIR)
+    runs, _ = backtest_and_record(entries, part)
+    (part / "backtests.json").write_text(json.dumps(library.LAST_REUSE), encoding="utf-8")
+    keep = {f"{e.id}.run" for e in entries}      # strategies removed, or another machine's by now
+    for path in config.RUNS_CACHE_DIR.iterdir():
+        if path.name not in keep:
+            path.unlink()
+    report.print_summary(runs)
+    return 0
+
+
+def merge() -> int:
+    """Put the machines' shares together. Exit code 0: results/ is complete, 3: written, but a few
+    strategies are missing, 1: too many are missing and results/ was not touched. The records are
+    added to the ledger in every case."""
+    counts: dict = {}
+    for part in sorted(config.LEDGER_PARTS_DIR.iterdir()):
+        if not (part / "backtests.json").exists():
+            continue                             # it stopped halfway: its days are added next time
+        print(f"machine {part.name}: {ledger.absorb_part(part, config.LEDGER_DIR)} records grew")
+        for key, x in json.loads((part / "backtests.json").read_text(encoding="utf-8")).items():
+            if isinstance(x, dict):
+                counts[key] = {r: counts.get(key, {}).get(r, 0) + x.get(r, 0) for r in counts.get(key, {}) | x}
+            else:
+                counts[key] = counts.get(key, 0) + x
+    entries = loader.discover(config.STRATEGIES_DIR)
+    runs, missing = library.load_runs(entries, config.RUNS_CACHE_DIR)
+    if missing:
+        print(f"::warning::no finished backtest for {len(missing)} strategies: {', '.join(missing[:20])}")
+    if len(missing) > MAX_MISSING * len(entries) or set(missing) & set(library.BENCHMARK_IDS):
+        print("::error::too many strategies are missing: results/ stays as it is")
+        return 1
+    library.LAST_REUSE.clear()
+    library.LAST_REUSE.update(counts)
+    report.write_results(runs, data.load_market(["SPY", *config.UNIVERSES]), config.RESULTS_DIR, config.LEDGER_DIR)
+    failed = [r for r in runs if r.status == "failed"]
+    print(f"results: {len(runs)} strategies, {len(failed)} failed")
+    for r in failed:
+        print(f"  {r.id}: {(r.error or '').splitlines()[0][:200]}")
+    return 3 if missing else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--refresh", action="store_true", help="re-download all market data")
+    ap.add_argument("--shard", metavar="K/N", help="only this machine's share of the strategies")
+    ap.add_argument("--merge", action="store_true", help="put the shares together")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     from pipeline import host
     if host.here() == "github" and not host.allowed():
         print(host.refusal())   # the PC keeps the ledger (pipeline/host.py); never two writers
         return 0
-
-    entries = loader.discover()
-    # Also price what the ledger still holds, so a ticker dropped from a universe can be sold
-    # (index-universe strategies hold index stocks, which are priced with the index).
-    index_ids = {e.id for e in entries if e.meta and any(t in config.UNIVERSES for t in e.meta.get("instruments") or [])}
-    tickers = sorted(set(report.required_tickers(entries)) | set(ledger.held_tickers(exclude=index_ids)))
-    intraday_ids = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
-    intraday = sorted(set(report.required_intraday_tickers(entries)) | set(ledger.held_tickers(ids=intraday_ids)))
-    market = data.load_market(tickers, refresh=args.refresh, intraday_tickers=intraday)
-    print(f"last completed session: {market.end:%Y-%m-%d}"
-          + (f"; crypto day: {market.crypto.end:%Y-%m-%d}" if market.crypto is not None else "")
-          + (f"; forex day: {market.forex.end:%Y-%m-%d}" if market.forex is not None else ""))
-    # Kept in config.RUNS_CACHE_DIR: the pipeline's runs later the same day, on the same data,
-    # reuse these backtests (the GitHub workflows carry that folder over in their cache).
-    runs = report.run_library(entries, market, cache_dir=config.RUNS_CACHE_DIR)
-    print(f"backtests: {report.LAST_REUSE}")
-    notes = track_runs(runs, market)
-    print("\nledger:")
-    for sid, note in notes.items():
-        print(f"  {sid:38} {note}")
-    rows = report.write_results(runs, market)
+    if args.shard:
+        return shard(*(int(x) for x in args.shard.split("/")))
+    if args.merge:
+        return merge()
+    runs, market = backtest_and_record(loader.discover(config.STRATEGIES_DIR), config.LEDGER_DIR)
+    market.factors = data.load_factors()
+    rows = report.write_results(runs, market, config.RESULTS_DIR, config.LEDGER_DIR)
     report.print_summary(runs, rows)
     attempted = [r for r in runs if r.status != "not_replicable"]
     return 1 if attempted and not any(r.ok for r in attempted) else 0

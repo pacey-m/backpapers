@@ -7,11 +7,10 @@ Usage (from the repo root)::
                                                 # benchmark: S&P 500, bitcoin for crypto, the
                                                 # dollar basket for forex),
                                                 # print checks and stats, write nothing
-    .\\.venv\\Scripts\\python run.py --refresh    # force re-download of all market data
 
 Exit code is 0 unless every strategy with code failed (or --only <id> failed).
 The ledger is not touched here; track.py does that and then calls the same
-functions (report.run_library + report.write_results).
+functions (library.run_library + report.write_results).
 """
 from __future__ import annotations
 
@@ -19,13 +18,12 @@ import argparse
 import logging
 import sys
 
-from engine import config, data, loader, report
+from engine import config, data, library, loader, report
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", metavar="ID", help="dry run for one strategy (writes nothing)")
-    ap.add_argument("--refresh", action="store_true", help="re-download all market data")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
@@ -35,11 +33,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"unknown strategy id {args.only!r}; folders: {', '.join(e.id for e in entries)}")
             return 2
         target = next(e for e in entries if e.id == args.only)
-        bench = config.CALENDARS[report.calendar_of_meta(target.meta)]["benchmark_id"]   # S&P 500 or bitcoin
+        bench = config.CALENDARS[library.calendar_of_meta(target.meta)]["benchmark_id"]   # S&P 500 or bitcoin
         entries = [e for e in entries if e.id in (args.only, bench)]
 
-    market = data.load_market(report.required_tickers(entries), refresh=args.refresh,
-                              intraday_tickers=report.required_intraday_tickers(entries))
+    market = data.load_market(library.required_tickers(entries),
+                              intraday_tickers=library.required_intraday_tickers(entries))
     print(f"data: {market.prices.shape[1]} tickers, sessions {market.prices.index[0]:%Y-%m-%d}.."
           f"{market.end:%Y-%m-%d}; factors {'to ' + format(market.factors.index[-1], '%Y-%m-%d') if market.factors is not None else 'unavailable'}")
     if market.crypto is not None:
@@ -52,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {u.members.shape[1]} stocks priced, {int(u.members.iloc[-1].sum())} members today; "
               f"{len(u.missing)} former members without prices")
     # A full run reuses unchanged backtests (same code, engine and data); a dry run computes afresh.
-    runs = report.run_library(entries, market, cache_dir=None if args.only else config.RUNS_CACHE_DIR)
+    runs = library.run_library(entries, market, cache_dir=None if args.only else config.RUNS_CACHE_DIR)
 
     if args.only:
         target = next(r for r in runs if r.id == args.only)
@@ -64,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         passed = bool((target.validation or {}).get("passed"))
         return 0 if passed and (target.ok or target.status == "not_replicable") else 1
 
-    print(f"backtests: {report.LAST_REUSE}")
+    print(f"backtests: {library.LAST_REUSE}")
     rows = report.write_results(runs, market)
     report.print_summary(runs, rows)
     print(f"\nwrote {config.RESULTS_DIR}")

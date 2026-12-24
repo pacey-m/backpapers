@@ -63,7 +63,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from engine import alpaca, config
+from engine import alpaca, config, store
 from engine import calendar as cal
 
 log = logging.getLogger(__name__)
@@ -203,57 +203,72 @@ class IntradayData:
         return self._cache[key]
 
 
-def load(tickers: list[str], end: pd.Timestamp, fetch=None, calendar: str = cal.NYSE) -> IntradayData:
-    """Minute data for ``tickers`` through session ``end``.
+#: calendar -> folder of its minute files (engine/store.py)
+GROUPS = {cal.NYSE: "stocks", cal.CRYPTO: "crypto", cal.FOREX: "forex"}
 
-    NYSE: Alpaca (downloads with keys, else cache only). Crypto: Coinbase (no keys).
-    Forex: Dukascopy (no keys). A ticker that cannot be loaded is left out with a
-    warning (strategies using it fail data_coverage). Raises AlpacaError /
-    CoinbaseError / DukascopyError if none could be loaded.
+
+def _root(ticker: str, end: pd.Timestamp, calendar: str):
+    """The folder with ``ticker``'s minute bars: the vault, or the local one when the vault has none."""
+    vault, group = store.vault(), GROUPS[calendar]
+    return vault if vault is not None and store.has_minutes(vault, group, ticker, end) else store.local()
+
+
+def prefetch(tickers: list[str], end: pd.Timestamp, calendar: str = cal.NYSE, fetch=None) -> list[str]:
+    """Download the minute bars the vault does not have into the local folder. Returns the problems."""
+    from engine import download
+
+    mine = [t for t in sorted(set(tickers)) if _root(t, end, calendar) == store.local()]
+    return download.minutes(store.local(), GROUPS[calendar], mine, end, fetch)
+
+
+def load(tickers: list[str], end: pd.Timestamp, fetch=None, calendar: str = cal.NYSE) -> IntradayData:
+    """Minute data for ``tickers`` through session ``end``: stored bars, downloaded first for a ticker
+    the vault does not have (stocks: Alpaca, keys needed; crypto: Coinbase; forex: Dukascopy).
+
+    A ticker that cannot be loaded is left out with a warning (strategies using it fail
+    data_coverage). Raises RuntimeError if none could be loaded.
     """
-    if calendar == cal.FOREX:
-        from engine import dukascopy
-        sessions = dukascopy.session_times(config.FOREX_INTRADAY_DATA_START, end)
-        raw, errors = {}, []
-        for t in sorted(set(tickers)):
-            try:
-                raw[t] = dukascopy.load_symbol(t, end, fetch)
-            except Exception as exc:
-                log.warning("no intraday data for %s: %s", t, exc)
-                errors.append(f"{t}: {exc}")
-        if not raw:
-            raise dukascopy.DukascopyError("no forex minute data could be loaded: " + "; ".join(errors)[:500])
-        return IntradayData.from_minutes(raw, sessions, continuous=True)
-    if calendar == cal.CRYPTO:
-        from engine import coinbase
-        sessions = coinbase.session_times(config.CRYPTO_INTRADAY_DATA_START, end)
-        raw, errors = {}, []
-        for t in sorted(set(tickers)):
-            try:
-                raw[t] = coinbase.load_symbol(t, end, fetch)
-            except Exception as exc:
-                log.warning("no intraday data for %s: %s", t, exc)
-                errors.append(f"{t}: {exc}")
-        if not raw:
-            raise coinbase.CoinbaseError("no crypto minute data could be loaded: " + "; ".join(errors)[:500])
-        return IntradayData.from_minutes(raw, sessions, continuous=True)
-    if fetch is None:
-        keys = alpaca.api_keys()
-        fetch = alpaca.http_fetch(keys) if keys else None
-    sessions = alpaca.session_times(config.INTRADAY_DATA_START, end)
-    raw, factors, errors = {}, {}, []
+    from engine import coinbase, dukascopy
+
+    group = GROUPS[calendar]
+    problems = prefetch(tickers, end, calendar, fetch)
+    source, start = {cal.NYSE: (alpaca, config.INTRADAY_DATA_START),
+                     cal.CRYPTO: (coinbase, config.CRYPTO_INTRADAY_DATA_START),
+                     cal.FOREX: (dukascopy, config.FOREX_INTRADAY_DATA_START)}[calendar]
+    sessions = source.session_times(start, end)
+    raw, factors = {}, {}
     for t in sorted(set(tickers)):
-        try:
-            minutes, daily = alpaca.load_symbol(t, end, fetch)
-        except Exception as exc:
-            log.warning("no intraday data for %s: %s", t, exc)
-            errors.append(f"{t}: {exc}")
+        root = _root(t, end, calendar)
+        bars = store.read_minutes(root, group, t)
+        have = sessions
+        if calendar == cal.FOREX and len(bars):       # never a half-filled session
+            have = dukascopy.complete_sessions(sessions, store.minute_state(root, group)[t])
+        daily = store.read_daily_factors(root, t) if calendar == cal.NYSE else None
+        if not len(bars) or not len(have) or (calendar == cal.NYSE and daily is None):
+            log.warning("no intraday data for %s", t)
             continue
-        raw[t] = minutes
-        factors[t] = alpaca.price_factors(daily, sessions.index)
+        raw[t] = bars[(bars.index > have["open"].iloc[0]) & (bars.index <= have["close"].iloc[-1])]
+        factors[t] = (price_factors(daily, sessions.index) if daily is not None else
+                      (np.ones(len(sessions)), np.ones(len(sessions))))
     if not raw:
-        raise alpaca.AlpacaError("no intraday data could be loaded: " + "; ".join(errors)[:500])
-    return IntradayData(sessions, raw, factors)
+        raise RuntimeError("no intraday data could be loaded: " + "; ".join(problems)[:500])
+    return IntradayData(sessions, raw, factors, continuous=calendar != cal.NYSE)
+
+
+def price_factors(daily: pd.DataFrame, sessions: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray]:
+    """Per session: what a raw price is multiplied by (dividends and splits after it) and what raw
+    volume is divided by (splits), from the stored daily closes. 1 on the last day; the nearest
+    known value where a day is missing."""
+    out = []
+    for col in ("index", "split"):
+        f = (daily[col] / daily["close"]).replace([np.inf, -np.inf], np.nan).dropna()
+        f = f[f > 0]
+        if not len(f):
+            out.append(np.ones(len(sessions)))
+            continue
+        f = f.reindex(f.index.union(sessions)).ffill().bfill().reindex(sessions).to_numpy(float)
+        out.append(f / f[-1])
+    return out[0], out[1]
 
 
 # --------------------------------------------------------------------------- #
@@ -315,12 +330,14 @@ class SimState:
 
 @dataclass
 class IntradayRun:
-    """Output of :func:`simulate`: daily SimPath, final state, last simulated row, decision times."""
+    """Output of :func:`simulate`: daily SimPath, final state, last simulated row, decision times and,
+    with ``keep_from``, the state config.RESUME_SESSIONS sessions before the end as (row, state)."""
 
     path: object
     state: SimState
     last_row: int
     decisions: list[pd.Timestamp]
+    kept: tuple[int, SimState] | None = None
 
 
 def _window(bars: pd.DataFrame, t: pd.Timestamp, lookback: int) -> pd.DataFrame:
@@ -329,7 +346,8 @@ def _window(bars: pd.DataFrame, t: pd.Timestamp, lookback: int) -> pd.DataFrame:
 
 
 def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strategy=None,
-             decide_from: int | None = None, entry0: SimState | None = None, until: int | None = None) -> IntradayRun:
+             decide_from: int | None = None, entry0: SimState | None = None, until: int | None = None,
+             keep_from: int | None = None) -> IntradayRun:
     """The intraday event loop (module docstring), shared by the backtest and the live ledger.
 
     ``start`` is a row of market.prices (a session) whose close holds ``h0``
@@ -337,7 +355,8 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     data for every column (or ``until``) are simulated. The strategy decides
     from the close of session ``decide_from`` (default ``start``: only its
     "close" decision) onward. ``entry0`` gives the entry time/price of the
-    ``h0`` positions (default: opened at the close of ``start``).
+    ``h0`` positions (default: opened at the close of ``start``). ``keep_from``: as in
+    engine/backtest.py: simulate.
     """
     from engine import backtest as bt   # late import: backtest imports this module lazily too
 
@@ -386,6 +405,8 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
     out.holdings[start] = h
     decisions: list[pd.Timestamp] = []
     pending_open: np.ndarray | None = None
+    keep = max(keep_from, last_row - config.RESUME_SESSIONS) if keep_from is not None else -1
+    kept = None
 
     for r in range(start, last_row + 1):
         s = int(sess_pos[r])
@@ -482,7 +503,9 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
         if r > start:
             out.gross[r], out.cost[r], out.trade[r] = nav - 1.0 + day_cost, day_cost, day_trade
             out.holdings[r] = h
-    return IntradayRun(out, SimState(h, entry_time, entry_px), last_row, decisions)
+        if r == keep:
+            kept = (r, SimState(h.copy(), entry_time.copy(), entry_px.copy()))
+    return IntradayRun(out, SimState(h, entry_time, entry_px), last_row, decisions, kept)
 
 
 def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_START):
@@ -492,7 +515,7 @@ def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_
     universe = list(strategy.universe)
     index = market.prices.index
     f = bt.first_oos_index(index, oos_start)
-    run = simulate(market, universe, f - 1, np.zeros(len(universe)), cost_bps, strategy, decide_from=f - 1)
+    run = simulate(market, universe, f - 1, np.zeros(len(universe)), cost_bps, strategy, decide_from=f - 1, keep_from=f)
     if run.last_row < f:
         raise bt.StrategyError("no intraday data on or after OOS_START")
     sl = slice(f, run.last_row + 1)
@@ -506,27 +529,25 @@ def run_backtest(strategy, market, cost_bps: float, oos_start: str = config.OOS_
         holdings=pd.DataFrame(p.holdings[sl], index=dates, columns=universe),
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[sl], index=dates, name="rf"),
         decisions=run.decisions, cost_bps=cost_bps, calendar=market.calendar,
-        periods_per_year=market.periods_per_year, state=_end_state(run, universe, index))
+        periods_per_year=market.periods_per_year, state=_state(run, universe, index))
 
 
-def _end_state(run: IntradayRun, columns: list[str], index: pd.DatetimeIndex) -> dict:
-    """Positions at the close of the last simulated session (BacktestResult.state)."""
-    st = run.state
+def _state(run: IntradayRun, columns: list[str], index: pd.DatetimeIndex) -> dict:
+    """The kept portfolio as BacktestResult.state."""
+    row, st = run.kept
     held = np.nonzero(st.h)[0]
-    return {"date": index[run.last_row],
+    return {"date": index[row],
             "h": {columns[k]: float(st.h[k]) for k in held},
             "entry": {columns[k]: pd.Timestamp(st.entry_time[k]) for k in held if not np.isnat(st.entry_time[k])},
             "entry_px": {columns[k]: float(st.entry_px[k]) for k in held if not np.isnan(st.entry_px[k])}}
 
 
 def extend_backtest(strategy, market, old, cost_bps: float):
-    """``old`` (an intraday BacktestResult) carried on over the sessions after it: the same
-    result as a full run_backtest, as engine/backtest.py: extend_backtest for daily strategies.
-
-    The simulation resumes at the close of ``old``'s last session from the saved positions
-    and entries; it decides again at that close (the "close" decision, whose order fills at
-    the next open), so that decision is not listed twice. ``market`` is the strategy's own
-    market (for_universe). Returns None when it cannot; raises StrategyError as run_backtest.
+    """``old`` (an intraday BacktestResult) brought up to date, as engine/backtest.py:
+    extend_backtest does for daily strategies: on from the portfolio of session
+    ``old.state["date"]``, deciding again at its close (whose order fills at the next open).
+    ``market`` is the strategy's own market (for_universe). Returns None when it cannot;
+    raises StrategyError as run_backtest.
     """
     from engine import backtest as bt
 
@@ -534,7 +555,7 @@ def extend_backtest(strategy, market, old, cost_bps: float):
     universe = list(strategy.universe)
     index = market.prices.index
     last = pd.Timestamp(state["date"])
-    if last not in index or not len(old.returns) or old.returns.index[-1] != last:
+    if last not in index or last not in old.returns.index:
         return None
     if any(t not in universe for t in state["h"]) or list(old.holdings.columns) != universe:
         return None
@@ -546,27 +567,27 @@ def extend_backtest(strategy, market, old, cost_bps: float):
                       np.array([np.datetime64(pd.Timestamp(entries[t]), "ns") if t in entries else nat
                                 for t in universe], dtype="datetime64[ns]"),
                       np.array([pxs.get(t, np.nan) for t in universe], dtype=float))
-    run = simulate(market, universe, s, h0, cost_bps, strategy, decide_from=s, entry0=entry0)
-    if run.last_row <= s:
-        return old
+    run = simulate(market, universe, s, h0, cost_bps, strategy, decide_from=s, entry0=entry0, keep_from=s)
+    if run.last_row < s:
+        return None
     sl = slice(s + 1, run.last_row + 1)
     dates = index[sl]
     p = run.path
     gross = pd.Series(p.gross[sl], index=dates, name="gross")
     costs = pd.Series(p.cost[sl], index=dates, name="cost")
-    seen = old.decisions[-1] if old.decisions else None
+    close = market.intraday.sessions["close"].loc[last]
     f = int(index.get_loc(old.returns.index[0]))
     return bt.BacktestResult(
-        returns=pd.concat([old.returns, (gross - costs).rename("ret")]),
-        gross=pd.concat([old.gross, gross]),
-        costs=pd.concat([old.costs, costs]),
-        trades=pd.concat([old.trades, pd.Series(p.trade[sl], index=dates, name="trade")]),
-        holdings=pd.concat([old.holdings, pd.DataFrame(p.holdings[sl], index=dates, columns=universe)]),
+        returns=pd.concat([old.returns.loc[:last], (gross - costs).rename("ret")]),
+        gross=pd.concat([old.gross.loc[:last], gross]),
+        costs=pd.concat([old.costs.loc[:last], costs]),
+        trades=pd.concat([old.trades.loc[:last], pd.Series(p.trade[sl], index=dates, name="trade")]),
+        holdings=pd.concat([old.holdings.loc[:last], pd.DataFrame(p.holdings[sl], index=dates, columns=universe)]),
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:run.last_row + 1], index=index[f:run.last_row + 1],
                      name="rf"),
-        decisions=list(old.decisions) + [t for t in run.decisions if seen is None or t > seen],
+        decisions=[t for t in old.decisions if t < close] + run.decisions,
         cost_bps=float(cost_bps), calendar=market.calendar, periods_per_year=market.periods_per_year,
-        start_note=old.start_note, state=_end_state(run, universe, index))
+        start_note=old.start_note, state=_state(run, universe, index))
 
 
 def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int, h0, cost_bps: float,
@@ -670,7 +691,8 @@ def coverage(cls, market) -> tuple[bool, str]:
                             "inside the first decision's lookback")
     _, _, starts, _ = data.grid()
     lo = int(data.sessions.index.searchsorted(session_of(t0, market.calendar)))
-    hi = data.last_session(list(cls.universe)) + 1
+    end = int(data.sessions.index.searchsorted(market.prices.index[-1], side="right"))
+    hi = min(data.last_session(list(cls.universe)) + 1, end)
     for t in cls.universe:
         no_trades = np.isnan(data.filled(t)["open"][starts[:-1]][lo:hi])
         if no_trades.any():
@@ -678,7 +700,7 @@ def coverage(cls, market) -> tuple[bool, str]:
             problems.append(f"{t}: no trades on {len(gaps)} session(s), first {gaps[0]:%Y-%m-%d}")
     if problems:
         return False, "; ".join(problems)
-    last = data.sessions.index[data.last_session(list(cls.universe))]
+    last = data.sessions.index[hi - 1]
     return True, (f"intraday {cls.bar} bars for all tickers from {window.index[0]:%Y-%m-%d %H:%M} "
                   f"(warm-up start) to {last:%Y-%m-%d}")
 
@@ -692,7 +714,7 @@ def sample_calls(cls, market, k: int) -> list[tuple[pd.Timestamp, Callable[[], p
     index = market.prices.index
     f = bt.first_oos_index(index)
     p0 = data.sessions.index.searchsorted(index[f])
-    p1 = data.last_session(list(cls.universe))
+    p1 = min(data.last_session(list(cls.universe)), int(data.sessions.index.searchsorted(index[-1], side="right")) - 1)
     picks = sorted(set(np.linspace(p0, p1, max(1, k)).round().astype(int).tolist())) if p1 >= p0 else []
     out = []
     t0 = first_decision(cls, market)

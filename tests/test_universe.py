@@ -7,9 +7,9 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, ledger
+from engine import config, download, ledger
 from engine import universe as uni
-from engine.data import MarketError, make_market
+from engine.data import make_market
 from engine.interface import BaseStrategy
 from engine.loader import discover
 from engine.validate import check_interface, validate
@@ -146,32 +146,32 @@ def fake_alpaca(log, stop=None):
     return fetch
 
 
-def test_prices_are_requested_as_of_the_last_membership_day(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "UNIVERSE_CACHE_DIR", tmp_path)
+def test_prices_are_requested_as_of_the_last_membership_day(monkeypatch):
+    root, now = config.CACHE_DIR, {}
+    monkeypatch.setattr(uni, "fetch_source", lambda name, key: "x")
+    monkeypatch.setattr(uni, "load_membership", lambda name, sessions, root: (now["members"], []))
     sessions = cal.sessions("2017-06-01", "2018-12-31")
     members = pd.DataFrame({"AAA": sessions < T("2018-06-01"), "BBB": True, "GONE": sessions < T("2017-07-01")},
                            index=sessions)
-    log = []
+    now["members"], log = members, []
     fetch = fake_alpaca(log, stop={"AAA": "2018-06-15"})
-    px, missing = uni.load_prices(members, sessions[-1], fetch)
+    assert download.universe(root, "SP500", sessions[-1], fetch) == []
     asof = {sym: a for syms, a in log for sym in syms.split(",")}
     assert asof["BBB"] is None and asof["AAA"] == "2018-05-31" and asof["GONE"] == "2017-06-30"
-    assert px.loc["2018-06-15", "AAA"] > 0 and np.isnan(px.loc["2018-06-18", "AAA"])   # delisted: NaN after
-    assert missing == []
-    # same day again: everything is cached
+    data = uni.load("SP500", sessions, root)
+    assert data.prices.loc["2018-06-15", "AAA"] > 0 and np.isnan(data.prices.loc["2018-06-18", "AAA"])   # delisted
+    assert data.missing == [] and (data.base["BBB"] == data.prices["BBB"]).all()
+    # same day again: nothing is asked for
     n = len(log)
-    uni.load_prices(members, sessions[-1], fetch)
+    download.universe(root, "SP500", sessions[-1], fetch)
     assert len(log) == n
-    # a later session: only the current member is downloaded again (dividends change its history)
+    # a later session: only the current member is updated
     later = cal.sessions("2017-06-01", "2019-01-31")
-    members2 = members.reindex(later).fillna(False).astype(bool)
-    members2["BBB"] = True
-    uni.load_prices(members2, later[-1], fetch)
-    assert [s for s, _ in log[n:]] == ["BBB"]
-    # without keys (no fetch) the cache is used as it is
-    monkeypatch.setattr(uni.alpaca, "api_keys", lambda: None)
-    px2, _ = uni.load_prices(members2, later[-1])
-    assert px2["BBB"].notna().sum() > 0
+    now["members"] = members.reindex(later).fillna(False).astype(bool)
+    now["members"]["BBB"] = True
+    download.universe(root, "SP500", later[-1], fetch)
+    assert {s for s, _ in log[n:]} == {"BBB"}
+    assert uni.load("SP500", later, root).prices["BBB"].notna().all()
 
 
 # --------------------------------------------------------------------------- #

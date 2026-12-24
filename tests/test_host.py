@@ -116,7 +116,8 @@ def test_daily_does_nothing_on_the_wrong_host_and_runs_track_on_the_pc(tmp_path,
     (tmp_path / host.HOST_FILE).write_text("pc\n", encoding="utf-8")
     assert host.daily(tmp_path, fake, log=lambda m: None) == 0
     assert any(c[-1] == "track.py" for c in calls)
-    assert ["git", "push"] in calls
+    assert ["git", "push"] in calls and ["git", "add", "ledger"] in calls
+    assert calls[-1][-2:] == ["engine.publish", "push"]              # the website's data, on its own branch
 
 
 def test_track_py_does_nothing_on_github_while_the_pc_hosts(monkeypatch, capsys):

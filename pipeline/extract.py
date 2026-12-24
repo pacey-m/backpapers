@@ -321,7 +321,7 @@ def check_tickers(tickers: list[str]) -> list[str]:
     names ("SP500") are not tickers and are skipped here (engine/universe.py loads them)."""
     import pandas as pd
 
-    from engine import data, forex, futures
+    from engine import data, futures
 
     end = cal.last_completed_session()
     need_from = latest_first_price(end)
@@ -330,13 +330,13 @@ def check_tickers(tickers: list[str]) -> list[str]:
         if t in config.UNIVERSES:
             continue
         crypto = cal.is_crypto(t)
-        provider, where = data.yahoo_close, "Yahoo Finance"
+        where = "Yahoo Finance"
         if cal.is_forex(t):
             if t not in config.FOREX_PAIRS:
                 problems.append(f"{t}: not a supported currency pair (two of {', '.join(config.FOREX_CURRENCIES)}, "
                                 "market order, e.g. EUR_USD, USD_JPY)")
                 continue
-            provider, where = forex.ecb_close, "the ECB reference rates"
+            where = "the ECB reference rates"
         if cal.is_future(t):
             try:
                 futures.parse_ticker(t)
@@ -360,12 +360,12 @@ def check_tickers(tickers: list[str]) -> list[str]:
                                 "data (the CME softs look-alikes stopped trading), use another market")
             continue
         try:
-            s = data.load_close(t, end, provider).dropna()
+            s = data.daily_closes(t, end).dropna()
         except Exception as exc:
             problems.append(f"{t}: no price data on {where} ({type(exc).__name__}); use a ticker that exists")
             continue
         if s.empty:
-            problems.append(f"{t}: no prices on Yahoo Finance")
+            problems.append(f"{t}: no prices on {where}")
         elif s.index[0] > pd.Timestamp(need_from):
             problems.append(f"{t}: prices start {s.index[0]:%Y-%m-%d}, but the backtest needs "
                             f"{config.MIN_BACKTEST_YEARS} years after the warm-up, so they are needed from "

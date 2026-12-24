@@ -15,8 +15,9 @@ cleared volume per contract and trading day) and Databento's daily bars (vault/f
 there). The data is licensed and private: this module only reads it, and nothing derived
 from it but strategy results is written into this repo.
 
-A contract's price on a session is its official settlement price, or, where the
-statistics have none, the close of its daily bar.
+A contract's price on a session is its official settlement price. Where the statistics leave a
+contract out for a long time (natural gas from mid-2025: its symbols changed), the close of its
+daily bar stands in (:func:`contracts`).
 
 The vault grows only while its daily top-up (Databento, costs money) is switched on.
 Until then the futures market ends on the vault's last date (:func:`last_date`):
@@ -76,6 +77,7 @@ log = logging.getLogger(__name__)
 _MEMO: dict[tuple, "Continuous"] = {}
 _LAST: dict[tuple, "pd.Timestamp | None"] = {}
 FILL_LIMIT = 3    # trading days a contract's last price is carried over a gap in its data
+HOLIDAY_GAP_DAYS = 10   # settlements missing for longer than this are missing data, not holidays
 ROLL_MIN_SHARE = 0.05   # a month competes for the roll with at least this share of the largest open interest
 
 
@@ -158,14 +160,18 @@ def _read(schema: str, root: str, columns: list[str]) -> pd.DataFrame:
 def contracts(root: str) -> pd.DataFrame:
     """Every contract of ``root`` on every trading day it has data: one row per (date, expiry).
 
-    Columns: date (Timestamp), expiry ("YYYY-MM"), price (the settlement; the bar's close
-    only on dates the statistics don't cover yet), oi (open interest of that day, published
-    the next morning), volume (cleared volume, else the bar's volume). Weekend rows
-    (Sunday evening bars) and non-trading weekdays are dropped.
+    Columns: date (Timestamp), expiry ("YYYY-MM"), price, oi (open interest of that day, published
+    the next morning), volume (cleared volume, else the bar's volume). Weekend rows (Sunday evening
+    bars) and non-trading weekdays are dropped.
+
+    ``price`` is the settlement. The bar's close stands in only where the statistics have nothing
+    for the contract within HOLIDAY_GAP_DAYS: before its first settlement, after its last, or in a
+    long hole. A shorter hole is a holiday (a short evening session without a settlement) or a
+    contract that did not trade, and gives no price.
     """
     if not available():
         raise FuturesError(f"futures data not found in {data_dir()} (the private data vault, repo "
-                           "backpapers-data; set BACKPAPERS_FUTURES_DIR to its data/futures folder)")
+                           "backpapers-data; set BACKPAPERS_VAULT_DIR to its folder)")
     stats = _read("statistics", root, ["settle", "open_interest", "cleared_volume"])
     bars = _read("ohlcv-1d", root, ["close", "volume"])
     df = pd.merge(stats, bars, on=["date", "expiry"], how="outer")
@@ -178,23 +184,27 @@ def contracts(root: str) -> pd.DataFrame:
     # CME lists a settlement of exactly 0 for months without one (far, untraded ones): missing.
     # (Negative settlements are real: WTI's May 2020 contract settled at -37.63.)
     df["settle"] = df["settle"].where(df["settle"] != 0)
-    # Where CME's statistics cover a date, prices are settlements only. Outside their
-    # coverage (before the first, after the last: a top-up still on its way) the bars'
-    # closes stand in. A weekday inside the coverage without any settlement was not a
-    # trading day (a holiday's short evening session), so it is dropped.
-    settled = df.loc[df["settle"].notna(), "date"]
-    if len(settled):
-        first, last, days = settled.min(), settled.max(), set(settled)
-        on_stats = df["date"].isin(days)
-        df = df[on_stats | (df["date"] < first) | (df["date"] > last)]
-        price = df["settle"].where(df["date"].isin(days), df["close"])
-    else:
-        price = df["close"]
+    settled = df["settle"].notna().to_numpy()
+    day = df["date"].to_numpy("datetime64[D]").astype("int64")
+    contract_day = day + 1_000_000 * df["expiry"].map(_months).to_numpy("int64")     # a time line for each contract
+    holiday = ~np.isin(day, day[settled]) & _in_short_hole(day, day[settled])
+    untraded = _in_short_hole(contract_day, contract_day[settled])
+    price = df["settle"].where(settled | holiday | untraded, df["close"])
     out = pd.DataFrame({"date": df["date"], "expiry": df["expiry"].astype(str), "price": price,
                         "oi": df["open_interest"],
                         "volume": df["cleared_volume"].where(df["cleared_volume"].notna(), df["volume"])})
     out = out.dropna(subset=["price"]).sort_values(["date", "expiry"])
     return out.drop_duplicates(["date", "expiry"], keep="last").reset_index(drop=True)
+
+
+def _in_short_hole(days: np.ndarray, known: np.ndarray) -> np.ndarray:
+    """For each of ``days`` (day numbers): is it between two ``known`` days at most HOLIDAY_GAP_DAYS apart?"""
+    known = np.unique(known)
+    if not len(known):
+        return np.zeros(len(days), dtype=bool)
+    at = np.searchsorted(known, days)
+    gap = known[np.minimum(at, len(known) - 1)] - known[np.maximum(at - 1, 0)]
+    return (at > 0) & (at < len(known)) & (gap <= HOLIDAY_GAP_DAYS)
 
 
 def _months(expiry: str) -> int:
@@ -230,8 +240,10 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
     dates, exp = price.index, list(price.columns)
     months = np.array([_months(e) for e in exp])
     # A contract missing a price for a day or two (no trade and no settlement row) keeps its
-    # last price, so a gap gives a 0% day and the move is caught up next day, never lost.
-    px = price.ffill(limit=FILL_LIMIT).to_numpy(float)
+    # last price, so a gap gives a 0% day and the move is caught up next day, never lost. An
+    # expired contract has no price: it is over, unless its data may just be late.
+    over = price.bfill().isna().to_numpy() & (np.arange(len(dates)) < len(dates) - FILL_LIMIT)[:, None]
+    px = price.ffill(limit=FILL_LIMIT).mask(over).to_numpy(float)
     # Known at the close of row i: open interest and volume of row i - 1 (published the next morning).
     oi_known = np.vstack([np.full((1, len(exp)), np.nan), oi.to_numpy(float)[:-1]])
     vol_known = np.vstack([np.full((1, len(exp)), np.nan), vol.to_numpy(float)[:-1]])
@@ -272,7 +284,6 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
     rolled = np.zeros((n, ranks), dtype=bool)
     carry = np.full((n, ranks), np.nan)
     for r in range(ranks):
-        level, last_level = np.nan, np.nan
         rets = np.full(n, np.nan)
         for i in range(n):
             c = held[i, r]

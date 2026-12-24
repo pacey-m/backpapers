@@ -6,13 +6,22 @@ ROOT = Path(__file__).resolve().parent.parent
 STRATEGIES_DIR = ROOT / "strategies"
 RESULTS_DIR = ROOT / "results"
 LEDGER_DIR = ROOT / "ledger"
+# Market data (engine/store.py). The private data vault (repo backpapers-data) holds every series
+# the library uses, updated daily by engine/collect.py; CACHE_DIR (gitignored) holds the same
+# files for series the vault does not have yet. By default the vault is the folder next to this one.
+VAULT_DIR = Path(os.environ.get("BACKPAPERS_VAULT_DIR") or ROOT.parent / "backpapers-data")
 CACHE_DIR = ROOT / "data" / "cache"
-# run.py's finished backtests (gitignored), reused while a strategy's code, meta.json, the
-# engine and the market data it sees are all unchanged (engine/report.py: run_library).
-RUNS_CACHE_DIR = ROOT / "data" / "runs-cache"
-# Processes that backtest the library side by side (report.run_library; GitHub's runners
+RUNS_CACHE_DIR = ROOT / "data" / "runs-cache"        # finished backtests, reused by the next run (library.py)
+LEDGER_PARTS_DIR = ROOT / "data" / "ledger-parts"    # new records of each machine of the daily run (track.py)
+# Processes that backtest the library side by side (library.run_library; GitHub's runners
 # have 4 cores). Environment variable BACKPAPERS_WORKERS overrides it (1 = one at a time).
 RUN_WORKERS = int(os.environ.get("BACKPAPERS_WORKERS") or min(4, os.cpu_count() or 1))
+# A finished backtest is kept with its state this many sessions before its end. The next run goes on
+# from there (bt.extend_backtest), so a price corrected within these sessions costs nothing extra.
+RESUME_SESSIONS = 10
+# A strategy still running after this long is stopped and fails (Linux), so that one endless loop
+# never holds up the daily run.
+STRATEGY_TIMEOUT_S = 40 * 60
 # A stored backtest carried on over new sessions (bt.extend_backtest) is still run again in
 # full every this many days to twice that (spread by strategy): extensions ignore dividends
 # rescaling older adjusted prices, so this keeps any rule on price levels in step.
@@ -83,7 +92,7 @@ FF_FILES = {
     "ff5": "F-F_Research_Data_5_Factors_2x3_daily_CSV.zip",
     "mom": "F-F_Momentum_Factor_daily_CSV.zip",
 }
-FF_REFRESH_DAYS = 7
+FF_REFRESH_DAYS = 7           # the library publishes once a month
 FACTOR_MODEL = "FF5+MOM"
 FACTOR_NAMES = ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "MOM"]
 NEWEY_WEST_LAGS = 5
@@ -107,7 +116,6 @@ VALIDATION_SAMPLES = 24
 INTRADAY_EXEC_LAG_MIN = 1
 # First date of downloaded 1-minute history (Alpaca's free history starts in 2016).
 INTRADAY_DATA_START = "2016-01-04"
-INTRADAY_CACHE_DIR = CACHE_DIR / "intraday"
 # Alpaca market data (free plan: historical SIP data, all US exchanges, except the latest
 # 15 minutes). Keys come from the environment or a local .env file (never committed):
 # APCA_API_KEY_ID and APCA_API_SECRET_KEY. Paper-trading keys are enough.
@@ -213,9 +221,6 @@ UNIVERSES = {
     },
 }
 UNIVERSE_DATA_START = "2016-01-04"     # Alpaca's free daily history starts here
-UNIVERSE_CACHE_DIR = CACHE_DIR / "universe"
-# Membership files are downloaded again after this many hours.
-UNIVERSE_REFRESH_HOURS = 20
 # A removed stock's prices are still refreshed for this many sessions after it left the
 # index, so a strategy holding it can sell it at real prices.
 UNIVERSE_EXIT_SESSIONS = 30
@@ -223,6 +228,11 @@ UNIVERSE_EXIT_SESSIONS = 30
 # few days (2026-12-21's changes were still missing from it the next day): a dated change
 # at most this many days old wins over the list where the two disagree.
 UNIVERSE_LIST_LAG_DAYS = 14
+# A ticker without the latest close (Yahoo late, a foreign holiday) holds back only the strategies
+# that use it, to its last real close, for at most this many sessions; after that it counts as
+# dead. Index members get less time: a stock without a price is usually a finished takeover.
+LATE_SESSIONS = 10
+LATE_MEMBER_SESSIONS = 2
 # data_coverage fails if fewer index members than this have a price on some session.
 UNIVERSE_MIN_COVERAGE = 0.97
 
@@ -262,11 +272,8 @@ FUTURES_MAX_RANK = 3
 # real open interest (so short-rate futures, whose open interest peaks a year or more out,
 # stay near the front; engine/futures.py).
 FUTURES_ROLL_CANDIDATES = 4
-# Where the vault's futures files are (data/futures in the backpapers-data repo). The
-# environment variable wins (GitHub Actions checks the vault out inside the workspace);
-# by default the vault folder next to this repo.
-FUTURES_DATA_DIR = Path(os.environ.get("BACKPAPERS_FUTURES_DIR")
-                        or ROOT.parent / "backpapers-data" / "data" / "futures")
+# Where the vault's futures files are.
+FUTURES_DATA_DIR = VAULT_DIR / "data" / "futures"
 # Half the bid-ask spread plus commission and slippage of a small account, per unit traded
 # (one way). Liquid markets cost less (E-mini S&P under 1 bp), grains, livestock and the
 # thin CME softs look-alikes more. Rolling to the next contract trades twice (sell the old

@@ -115,10 +115,9 @@ class BacktestResult:
         calendar:  "nyse", "crypto" or "forex" (the sessions the series are indexed by)
         periods_per_year: sessions a year on that calendar (annualisation)
         start_note: why the backtest starts after OOS_START (a late start), else None
-        state:     where the simulation ended (daily strategies): {"date": last session,
-                   "h": {ticker: post-trade weight}, "entry": {ticker: session the position
-                   opened}}. :func:`extend_backtest` carries the run on from there when new
-                   sessions arrive. None for intraday strategies.
+        state:     the portfolio config.RESUME_SESSIONS sessions before the end: {"date": that
+                   session, "h": {ticker: post-trade weight}, "entry": {ticker: session the
+                   position opened}}. :func:`extend_backtest` goes on from there.
     """
 
     returns: pd.Series
@@ -327,7 +326,7 @@ class SimPath:
     trade: np.ndarray      # (n,) traded notional
     holdings: np.ndarray   # (n, len(columns)) post-trade end-of-day weights
     columns: list[str]
-    entry: np.ndarray | None = None   # (len(columns),) row each position held on the last row opened (-1: none)
+    kept: tuple | None = None         # (row, weights, row each position was opened): see simulate(keep_from)
 
 
 def entry_rows(history: pd.DataFrame, columns: list[str], index: pd.DatetimeIndex) -> list[int]:
@@ -353,7 +352,7 @@ def entry_rows(history: pd.DataFrame, columns: list[str], index: pd.DatetimeInde
 
 
 def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: float,
-             decide=(), strategy: BaseStrategy | None = None, entry0=None) -> SimPath:
+             decide=(), strategy: BaseStrategy | None = None, entry0=None, keep_from: int | None = None) -> SimPath:
     """The event loop shared by the backtest and the live ledger.
 
     ``h0`` are the post-trade weights (in ``columns`` order) at the close of row
@@ -367,6 +366,9 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     ``entry0`` gives, per column, the row at which the ``h0`` position was opened
     (see :func:`entry_rows`; -1 = not held). Omitted, held positions count as
     opened at ``start``. Entries feed ``ctx.entry_date`` / ``ctx.entry_price``.
+
+    With ``keep_from`` the portfolio config.RESUME_SESSIONS rows before the end (but not
+    before that row) is returned in ``kept``.
 
     With an index universe (market.members), the tradable tickers change from row
     to row (:func:`universe_rows`), and a held member whose prices stop is closed
@@ -405,6 +407,7 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
     pending: dict[int, np.ndarray] = {}
     out = SimPath(np.zeros(n), np.zeros(n), np.zeros(n), np.zeros((n, m)), list(columns))
     out.holdings[start] = h
+    keep = max(keep_from, n - 1 - config.RESUME_SESSIONS) if keep_from is not None else -1
     for i in range(lo, n):
         if i > start:
             # 1) earn the day's return on holdings from the previous close, then drift
@@ -441,6 +444,8 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 out.trade[i] += rolled
                 out.cost[i] += cost_bps / 1e4 * rolled
             out.gross[i], out.holdings[i] = g, h
+        if i == keep:
+            out.kept = (i, h.copy(), entry.copy())
         # 3) decide at today's close
         if i in decide:
             tickers, pos = rows_at(i)
@@ -465,16 +470,15 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
             for k, x in zip(pos, check_weights(w, tickers, index[i], h[pos])):
                 target[k] = x
             pending[i + config.EXEC_LAG] = target
-    out.entry = entry
     return out
 
 
-def _end_state(path: SimPath, index: pd.DatetimeIndex) -> dict:
-    """The simulation's state on its last row (BacktestResult.state)."""
-    h, cols = path.holdings[-1], path.columns
-    return {"date": index[-1],
-            "h": {cols[k]: float(h[k]) for k in np.nonzero(h)[0]},
-            "entry": {cols[k]: index[int(path.entry[k])] for k in np.nonzero(h)[0] if path.entry[k] >= 0}}
+def _state(path: SimPath, index: pd.DatetimeIndex) -> dict:
+    """The kept portfolio as BacktestResult.state."""
+    row, h, entry = path.kept
+    held = np.nonzero(h)[0]
+    return {"date": index[row], "h": {path.columns[k]: float(h[k]) for k in held},
+            "entry": {path.columns[k]: index[int(entry[k])] for k in held if entry[k] >= 0}}
 
 
 def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | None = None,
@@ -506,7 +510,7 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
     f = first_oos_index(index, start)
     decisions = decision_indices(market, strategy.rebalance, start)
     columns = list(market.prices.columns) if market.members is not None else plain
-    path = simulate(market, columns, decisions[0], np.zeros(len(columns)), cost_bps, decisions, strategy)
+    path = simulate(market, columns, decisions[0], np.zeros(len(columns)), cost_bps, decisions, strategy, keep_from=f)
 
     sl = slice(f, len(index))
     dates = index[sl]
@@ -527,22 +531,20 @@ def run_backtest(strategy: BaseStrategy, market: MarketData, cost_bps: float | N
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
         start_note=note,
-        state=_end_state(path, index),
+        state=_state(path, index),
     )
 
 
 def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestResult,
                     cost_bps: float) -> BacktestResult | None:
-    """``old`` carried on over the sessions ``market`` has after it: the same result a full
-    :func:`run_backtest` gives, for a fraction of the work (report.run_library).
+    """``old`` brought up to date with ``market``: the same result a full :func:`run_backtest`
+    gives, for a fraction of the work (library.run_library).
 
-    The caller must have checked that the data up to ``old``'s last session is exactly what
-    ``old`` was computed on (report.MarketHasher.prefix); then every row up to it comes out
-    the same, and the simulation resumes from the saved state (holdings, entry sessions),
-    deciding again at the last old session, whose order executes on the first new one.
-    Intraday strategies resume the same way (engine/intraday.py: extend_backtest).
-    Returns None when it cannot (no saved state, an EXEC_LAG other than 1, a different cost
-    or calendar): the caller runs the full backtest instead.
+    The caller must have checked that the data up to ``old.state["date"]`` is what ``old`` was
+    computed on (library.MarketHasher.prefix); then every row up to it comes out the same. The
+    simulation goes on from the portfolio of that session, deciding again at its close, and
+    replaces everything after it. Returns None when it cannot (no state, an EXEC_LAG other than
+    1, a different cost or calendar): the caller runs the full backtest instead.
     Raises StrategyError as run_backtest would.
     """
     state = old.state
@@ -559,11 +561,9 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
         return intraday.extend_backtest(strategy, market, old, float(cost_bps))
     index = market.prices.index
     last = pd.Timestamp(state["date"])
-    if last not in index or not len(old.returns) or old.returns.index[-1] != last:
+    if last not in index or last not in old.returns.index:
         return None
     s, n = int(index.get_loc(last)), len(index)
-    if s == n - 1:
-        return old
     universe = list(strategy.universe)
     _, plain = uni.split_universe(universe)
     if any(t not in market.prices.columns for t in plain):
@@ -578,32 +578,29 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
     entry0 = [int(index.get_loc(pd.Timestamp(entries[t]))) if t in entries else -1 for t in columns]
     flags = rebalance_flags(market, strategy.rebalance)
     decide = [i for i in range(s, n) if flags[i]]
-    path = simulate(market, columns, s, h0, cost_bps, decide, strategy, entry0)
+    path = simulate(market, columns, s, h0, cost_bps, decide, strategy, entry0, keep_from=s)
 
     sl = slice(s + 1, n)
     dates = index[sl]
     gross = pd.Series(path.gross[sl], index=dates, name="gross")
     costs = pd.Series(path.cost[sl], index=dates, name="cost")
     holdings = pd.DataFrame(path.holdings[sl], index=dates, columns=columns)
+    holdings = pd.concat([old.holdings.loc[:last], holdings]).fillna(0.0)
     if market.members is not None:
         holdings = holdings.loc[:, (holdings != 0).any(axis=0)]
-        both = set(old.holdings.columns) | set(holdings.columns)
-        order = [t for t in columns if t in both]
-        holdings = pd.concat([old.holdings, holdings]).reindex(columns=order).fillna(0.0)
-    else:
-        holdings = pd.concat([old.holdings, holdings[list(old.holdings.columns)]])
+    holdings = holdings[[t for t in columns if t in holdings.columns]]
     f = int(index.get_loc(old.returns.index[0]))
     return BacktestResult(
-        returns=pd.concat([old.returns, (gross - costs).rename("ret")]),
-        gross=pd.concat([old.gross, gross]),
-        costs=pd.concat([old.costs, costs]),
-        trades=pd.concat([old.trades, pd.Series(path.trade[sl], index=dates, name="trade")]),
+        returns=pd.concat([old.returns.loc[:last], (gross - costs).rename("ret")]),
+        gross=pd.concat([old.gross.loc[:last], gross]),
+        costs=pd.concat([old.costs.loc[:last], costs]),
+        trades=pd.concat([old.trades.loc[:last], pd.Series(path.trade[sl], index=dates, name="trade")]),
         holdings=holdings,
         rf=pd.Series(market.rf.reindex(index).to_numpy(float)[f:], index=index[f:], name="rf"),
-        decisions=list(old.decisions) + [index[i] for i in decide if i > s],
+        decisions=[d for d in old.decisions if d <= last] + [index[i] for i in decide if i > s],
         cost_bps=float(cost_bps),
         calendar=market.calendar,
         periods_per_year=market.periods_per_year,
         start_note=old.start_note,
-        state=_end_state(path, index),
+        state=_state(path, index),
     )

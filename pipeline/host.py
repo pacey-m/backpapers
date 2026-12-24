@@ -180,10 +180,10 @@ def switch(target: str, root: Path = ROOT, run: Run = subprocess.run, log: Log =
 
 def daily(root: Path = ROOT, run: Run = subprocess.run, log: Log = print, force: bool = False,
           sleep: Callable[[float], None] = time.sleep) -> int:
-    """The PC's version of .github/workflows/daily.yml: pull, track.py, commit ledger/ + results/, push.
+    """The PC's version of .github/workflows/daily.yml: pull, track.py, push ledger/, publish the results.
 
     Waits for a running ``cycle`` (same lock, same folder) up to LOCK_WAIT_MINUTES. The private
-    data vault next to this folder (``../backpapers-data``) is pulled first for today's futures.
+    data vault next to this folder (``../backpapers-data``) is pulled first for today's prices.
     """
     from pipeline import cycle
     if not force and not allowed(root):
@@ -216,17 +216,16 @@ def _daily(root: Path, run: Run, log: Log) -> int:
     if t.returncode != 0:
         log(f"track.py failed (exit {t.returncode})")
         return 1
-    _git(root, run, "add", "ledger", "results")
-    if _git(root, run, "diff", "--cached", "--quiet").returncode == 0:
-        log("no changes")
-        return 0
-    _git(root, run, "commit", "-m", f"daily: ledger + results {datetime.now(timezone.utc):%Y-%m-%d}")
-    for _ in range(5):
-        if _git(root, run, "push").returncode == 0:
-            log("pushed ledger and results")
-            return 0
-        # the pipeline may have pushed meanwhile: rebase onto it (this commit wins a results/ conflict)
-        if _git(root, run, "pull", "--rebase", "-X", "theirs").returncode != 0:
-            _git(root, run, "rebase", "--abort")
-    log("could not push; the next run appends the same rows again")
-    return 1
+    _git(root, run, "add", "ledger")
+    if _git(root, run, "diff", "--cached", "--quiet").returncode != 0:
+        _git(root, run, "commit", "-m", f"daily: live records {datetime.now(timezone.utc):%Y-%m-%d}")
+        for _ in range(5):
+            if _git(root, run, "push").returncode == 0:
+                log("pushed the live records")
+                break
+            if _git(root, run, "pull", "--rebase").returncode != 0:     # the pipeline pushed meanwhile
+                _git(root, run, "rebase", "--abort")
+        else:
+            log("could not push; the next run tries again")
+            return 1
+    return run([sys.executable, "-m", "engine.publish", "push"], cwd=str(root)).returncode

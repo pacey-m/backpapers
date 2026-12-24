@@ -2,29 +2,29 @@
 
 Usage (from the repo root)::
 
-    python -m pipeline process                 # next DAILY_LIMIT new papers, then rebuild results/
+    python -m pipeline process                 # the next DAILY_LIMIT new papers
     python -m pipeline cycle                   # the scheduled run: pull, discover, every new paper, push
     python -m pipeline process --limit 1       # just one
     python -m pipeline process --backlog       # also older papers (the one-off bulk scan)
     python -m pipeline process --key arxiv:2401.01234
-    python -m pipeline process --no-publish    # add strategies but do not rerun run.py / fixtures
-    python -m pipeline process --commit        # also git-commit the outcome (CI uses this)
+    python -m pipeline process --commit        # also git-commit the outcome
 
 Per candidate:
 
 1. Fetch the open full text in memory (fulltext.py).
 2. extract.run: meta.json draft (decision replicate / not_replicable / reject).
-3. replicate: coder.run writes strategy.py in pipeline/staging/<id>/ and validates it
-   (up to CODE_REPAIR_ROUNDS repairs). not_replicable: no code.
+3. replicate: load the market data it needs (engine/data.py: prefetch), then coder.run writes
+   strategy.py in pipeline/staging/<id>/ and validates it (up to CODE_REPAIR_ROUNDS repairs).
+   not_replicable: no code.
 4. Gate: the folder is copied to strategies/<id>/, then ``run.py --only <id>`` (dry run,
    exit 0) and the meta/strategy tests must pass. A failure moves the folder to
    pipeline/review/failed/<id>/ with status "failed" and the reason, so failed code never
-   sits in strategies/ (the daily job runs the tests on everything there).
+   sits in strategies/.
 5. Every outcome is appended to pipeline/queue/runs.jsonl; a review note for the human
    check goes to pipeline/review/<id>.md.
 
-After the batch, ``run.py`` rewrites results/ and ``npm run fixtures`` refreshes the site
-fixtures. ledger/ is never touched: the next track.py run registers new strategies.
+The pipeline only adds strategies. The live record (ledger/) and the results on the website are
+made by the daily run (track.py), which picks new strategies up by itself.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
-from engine import alpaca, coinbase, dukascopy, forex
+from engine import alpaca, data
 from engine import calendar as cal
 from engine import universe as uni
 from pipeline import coder, discover, extract, settings
@@ -53,11 +53,6 @@ from pipeline.store import (Paths, append_jsonl, library_identities, read_jsonl,
 TERMINAL = {"published", "not_replicable", "rejected", "failed", "no_text"}
 Gate = Callable[[Paths, str, bool], tuple[bool, str]]
 Log = Callable[[str], None]
-
-# time.monotonic() by which the whole cycle must be done (cycle.run sets it from --finish-minutes).
-# run.py is cut short to fit, so a batch is still committed and pushed before GitHub ends the job.
-FINISH_BY: float | None = None
-FINISH_MARGIN_S = 300        # left after run.py for the fixtures, the commit and the push
 
 
 # --------------------------------------------------------------------------- #
@@ -176,7 +171,7 @@ def _last(cand: dict) -> int:
 def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) -> int:
     """Queue the paper's other distinct strategies as their own candidates. Returns how many were added."""
     known = {c["key"] for c in read_jsonl(paths.candidates)}
-    new = []
+    new: list[dict] = []
     for v in variants:
         key = f"{cand['key']}#{extract.slug(v['name'])[:60] or len(new) + 1}"
         if key in known:
@@ -255,7 +250,7 @@ def review_note(meta: dict, cand: dict, rec: dict, ex: extract.ExtractResult, cr
         "- [ ] strategy.py does exactly what `rules` say",
         "- [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`",
         "- [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`",
-        "- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:",
+        "- [ ] then set `verified: true` and record the verdict:",
         f"      `python -m pipeline review {meta['id']} --match yes` (or `--match no --note \"...\"`)", "",
     ]
     return "\n".join(lines)
@@ -320,55 +315,21 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         rec["variants_queued"] = queue_variants(paths, cand, ex.variants, today)
         log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
             "from this paper")
-    names = [t for t in meta.get("instruments") or [] if uni.is_universe(t)]
-    if ex.decision == "replicate" and names:
-        # Index universe (S&P 500): members' prices come from Alpaca (keys needed), downloaded
-        # here in the parent process, so the generated code is validated from the cache.
-        if alpaca.api_keys() is None:
+    if ex.decision == "replicate":
+        # Loaded here, in the parent process (Alpaca needs the keys), so the generated code is
+        # validated in child processes from the data on disk.
+        instruments, intraday = list(meta.get("instruments") or []), meta.get("rebalance") == "I"
+        from_alpaca = [t for t in instruments
+                       if uni.is_universe(t) or (intraday and cal.calendar_of_ticker(t) == cal.NYSE)]
+        if from_alpaca and alpaca.api_keys() is None:
             rec.update(outcome="deferred", stage="data",
-                       reason=f"index universe {names[0]}: waits until the Alpaca keys (APCA_API_KEY_ID / "
+                       reason=f"{', '.join(from_alpaca[:5])}: waits until the Alpaca keys (APCA_API_KEY_ID / "
                               "APCA_API_SECRET_KEY) are set")
             return rec
-        failed = uni.prefetch(names)
-        if failed:
-            rec.update(outcome="error", stage="data", reason=f"index universe could not be loaded: {failed}")
+        problems = data.prefetch(instruments, intraday)
+        if problems:
+            rec.update(outcome="error", stage="data", reason=f"data could not be loaded: {'; '.join(problems)}"[:1000])
             return rec
-    instruments = list(meta.get("instruments") or [])
-    if ex.decision == "replicate" and meta.get("rebalance") != "I" and instruments \
-            and all(cal.is_forex(t) for t in instruments):
-        # Daily forex: ECB and FRED data are downloaded here, once, in the parent process. A
-        # download that hangs inside the validation child only shows up as a 15-minute timeout.
-        why_not = forex.prefetch_daily()
-        if why_not:
-            rec.update(outcome="error", stage="data", reason=f"daily forex data could not be loaded: {why_not}")
-            return rec
-    if ex.decision == "replicate" and meta.get("rebalance") == "I":
-        # Intraday: minute data is downloaded here, in the parent process (Alpaca needs the keys;
-        # Coinbase crypto and Dukascopy forex need none, but a first download takes 10-40 minutes
-        # per instrument), so the generated code is validated in child processes from the cache.
-        instruments = list(meta.get("instruments") or [])
-        if instruments and all(cal.is_crypto(t) for t in instruments):
-            failed = coinbase.prefetch(instruments)
-            if failed:
-                rec.update(outcome="error", stage="data", reason=f"Coinbase minute data download failed for {failed}")
-                return rec
-        elif instruments and all(cal.is_forex(t) for t in instruments):
-            failed = dukascopy.prefetch(instruments)
-            if failed:
-                rec.update(outcome="error", stage="data", reason=f"Dukascopy minute data download failed for {failed}")
-                return rec
-        else:
-            if alpaca.api_keys() is None:
-                rec.update(outcome="deferred", stage="data",
-                           reason="intraday strategy: waits until the Alpaca keys (APCA_API_KEY_ID / "
-                                  "APCA_API_SECRET_KEY) are set")
-                return rec
-            why: dict[str, str] = {}
-            failed = alpaca.prefetch(instruments, errors=why)
-            if failed:
-                rec.update(outcome="error", stage="data",
-                           reason=f"Alpaca minute data download failed for {failed}: {'; '.join(why.values())[:500]}")
-                return rec
     work = paths.staging / sid
     if work.exists():
         shutil.rmtree(work)
@@ -408,69 +369,9 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 # --------------------------------------------------------------------------- #
 # after the batch
 # --------------------------------------------------------------------------- #
-def prefetch_library(paths: Paths, log: Log = print) -> None:
-    """Bring the minute-data and index-universe caches up to date (Alpaca needs the keys).
-
-    run.py then runs without keys (child process) and reads the cache only.
-    """
-    from engine import loader, report
-
-    entries = loader.discover(paths.strategies)
-    tickers = report.required_intraday_tickers(entries)
-    crypto = [t for t in tickers if cal.is_crypto(t)]
-    fx = [t for t in tickers if cal.is_forex(t)]
-    stocks = [t for t in tickers if not cal.is_crypto(t) and not cal.is_forex(t)]
-    failed = coinbase.prefetch(crypto) if crypto else []
-    failed += dukascopy.prefetch(fx) if fx else []
-    if stocks and alpaca.api_keys() is not None:
-        failed += alpaca.prefetch(stocks)
-    names = sorted({t for t in report.required_tickers(entries) if uni.is_universe(t)})
-    if names and alpaca.api_keys() is not None:
-        failed += uni.prefetch(names)
-    if failed:
-        log(f"data download failed for {failed}; run.py uses the cached data")
-
-
-def rebuild_results(paths: Paths, log: Log = print) -> bool:
-    """``run.py`` (rewrites results/) and ``npm run fixtures`` (site/fixtures). Returns True if both ran.
-
-    run.py reuses the backtests of unchanged strategies (engine/report.py: run_library), so
-    after the first batch of a run only the new strategies are backtested. If it still takes
-    longer than settings.RESULTS_TIMEOUT_S, results/ stays as it was and the next rebuild
-    (next batch, or the daily run) brings it up to date. The fixtures are refreshed either way:
-    they only copy strategies/*/meta.json, and CI fails if they lag behind the strategies.
-    run.py also stops in time for the cycle to finish by FINISH_BY.
-    """
-    timeout = float(settings.RESULTS_TIMEOUT_S)
-    if FINISH_BY is not None:
-        timeout = min(timeout, FINISH_BY - time.monotonic() - FINISH_MARGIN_S)
-    ran = False
-    if timeout < 60:
-        log("no time left for run.py before the cycle must finish; results/ is rebuilt next time")
-    else:
-        try:
-            proc = subprocess.run([sys.executable, "run.py"], cwd=str(paths.root), capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=timeout, env=safe_env())
-            ran = proc.returncode == 0
-            log(f"run.py exited {proc.returncode}")
-            if not ran:
-                log(_tail(proc.stdout + proc.stderr, 800))
-        except subprocess.TimeoutExpired:
-            log(f"run.py did not finish within {timeout:.0f} s; results/ is rebuilt next time")
-            subprocess.run(["git", "checkout", "--", "results"], cwd=str(paths.root), capture_output=True)
-    npm = shutil.which("npm")
-    if npm is None:
-        log("npm not found: run `cd site; npm run fixtures` before committing (CI checks the fixtures)")
-        return False
-    fx = subprocess.run([npm, "run", "fixtures"], cwd=str(paths.root / "site"), capture_output=True, text=True,
-                        encoding="utf-8", errors="replace", timeout=600, env=safe_env())
-    log(f"npm run fixtures exited {fx.returncode}")
-    return ran and fx.returncode == 0
-
-
 def git_commit(paths: Paths, added: list[str], log: Log = print) -> bool:
     """Commit the pipeline's outputs (never ledger/). Returns True if a commit was made."""
-    targets = ["strategies", "results", "site/fixtures", "pipeline/queue", "pipeline/review"]
+    targets = ["strategies", "pipeline/queue", "pipeline/review"]
     subprocess.run(["git", "add", "-A", "--", *targets], cwd=str(paths.root), check=True)
     staged = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(paths.root))
     if staged.returncode == 0:
@@ -533,7 +434,7 @@ def write_register(paths: Paths) -> int:
 
 
 def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | None = settings.DAILY_LIMIT,
-              keys: list[str] | None = None, publish: bool = True, commit: bool = False,
+              keys: list[str] | None = None, commit: bool = False,
               today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
               allow_abstract: bool = False, backlog: bool = False,
               max_minutes: float | None = settings.MAX_RUN_MINUTES, **stage_overrides) -> list[dict]:
@@ -600,9 +501,6 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
         log(f"skipped {skipped} paper(s) without open full text (no Claude calls)")
     write_register(paths)
     added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable")]
-    if added and publish:
-        prefetch_library(paths, log)
-        rebuild_results(paths, log)
     if commit:
         git_commit(paths, added, log)
     return records

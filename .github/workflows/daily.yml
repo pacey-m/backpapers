@@ -1,145 +1,205 @@
-# Daily live tracking: append ledger rows, register new strategies, rebuild results.
-# Runs Mon-Fri at 22:30 UTC (17:30 New York in winter, 18:30 in summer); GitHub often starts
-# scheduled runs hours late or skips them. Late rows are harmless (a run catches up every
-# missed session), but a strategy's live record starts only when a run registers it, so it
-# also runs:
-# - when the AI pipeline has published new strategies (pipeline/cycle.py starts it), and
-# - when a person pushes strategies or a change to this file (the pipeline's own pushes
-#   trigger nothing: GitHub doesn't start workflows from pushes made with GITHUB_TOKEN).
-# Extra runs are harmless: track.py never appends a session twice.
-# Commits ledger/ and results/; Cloudflare rebuilds the site on push.
+# The daily run: backtests, live records and the website's data.
+#
+#   plan   is anything new (prices, strategies, code)? If not, the run ends here after seconds.
+#   shard  ten machines at the same time, each with a tenth of the strategies (track.py --shard)
+#   merge  puts the shares together (track.py --merge), commits ledger/ and publishes the results
+#
+# Every two hours, because GitHub starts scheduled runs late or skips them. Also after the AI
+# pipeline published strategies (pipeline/cycle.py starts it) and after a person's push.
+# The market data is read from the private repo backpapers-data (deploy key VAULT_SSH_KEY). It is
+# licensed: never put it in a cache or an artifact here, both are public.
+# By hand with "dry_run": everything runs, but no records are committed and nothing is published.
 name: daily
 
 on:
   # host:github-only (`python -m pipeline host pc` comments these lines out; pipeline/host.py)
   schedule:
-    - cron: "30 22 * * 1-5"
+    - cron: "47 1-23/2 * * *"
   push:
     branches: [main]
-    paths: ["strategies/**", ".github/workflows/daily.yml"]
+    paths: ["strategies/**", "engine/**", "schemas/**", "site/**", "track.py", "requirements.txt", ".github/workflows/daily.yml"]
   # host:end
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test: commit and publish nothing"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: daily-tracking
+  group: daily-tracking${{ inputs.dry_run && '-dry-run' || '' }}
   cancel-in-progress: false
 
+env:
+  BACKPAPERS_VAULT_DIR: ${{ github.workspace }}/backpapers-data
+
 jobs:
-  track:
+  plan:
     runs-on: ubuntu-latest
-    # The first minute-data download for a new intraday ticker takes a few minutes (Alpaca)
-    # or about 35 minutes (a Coinbase crypto pair); after that the cache below has it.
-    # A change to the engine reruns every backtest once (2-3 hours for ~400 strategies).
-    timeout-minutes: 300
+    timeout-minutes: 10
+    outputs:
+      go: ${{ inputs.dry_run && 'true' || steps.plan.outputs.go }}
+      code: ${{ steps.commits.outputs.code }}
+      vault: ${{ steps.commits.outputs.vault }}
     steps:
       - uses: actions/checkout@v7
-
-      # Futures prices live in the owner's PRIVATE data vault (repo backpapers-data). With the
-      # secret VAULT_SSH_KEY (the private half of a read-only deploy key of that repo) its
-      # futures folder is checked out next to the code for this run only (never committed:
-      # .gitignore); without it, futures strategies fail data_coverage.
-      - name: Is the data vault connected?
-        id: vault
-        env:
-          VAULT_SSH_KEY: ${{ secrets.VAULT_SSH_KEY }}
-        run: if [ -n "$VAULT_SSH_KEY" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
-
-      # A vault that can't be read (wrong key) must not stop the ledger: the run goes on without
-      # futures and fails only at the very end, so GitHub emails the owner.
-      - name: Futures data (private vault)
-        id: vault_checkout
-        if: steps.vault.outputs.connected == 'true'
-        continue-on-error: true
+        with:
+          # the newest commit, not the one that queued this run
+          ref: ${{ github.ref }}
+      - name: Market data (private vault, only its commit)
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/backpapers-data
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
-          sparse-checkout: data/futures
+          filter: blob:none
+          sparse-checkout: data/status.json
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-
-      # Headroom against running out of memory (daily #8 died that way, 2026-12-11).
-      - name: More memory headroom
+      - id: commits
         run: |
-          sudo fallocate -l 8G /mnt/backpapers.swap && sudo chmod 600 /mnt/backpapers.swap \
-            && sudo mkswap /mnt/backpapers.swap >/dev/null && sudo swapon /mnt/backpapers.swap \
-            || echo "could not add swap"
-          free -m; df -h / /mnt
+          echo "code=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "vault=$(git -C backpapers-data rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: plan
+        run: python3 -m engine.publish plan --vault backpapers-data
 
+  shard:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false      # one machine failing never stops the others
+      matrix:
+        k: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.code }}
+      - name: Market data (private vault)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/backpapers-data
+          ref: ${{ needs.plan.outputs.vault }}
+          ssh-key: ${{ secrets.VAULT_SSH_KEY }}
+          path: backpapers-data
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
+      - run: pip install -r requirements.txt
 
-      - name: Install
-        run: pip install -r requirements.txt
-
-      - name: Restore market-data cache
-        uses: actions/cache@v6
-        with:
-          path: data/cache
-          key: market-data-${{ github.run_id }}
-          restore-keys: market-data-
-
-      # Finished backtests (engine/report.py: run_library): reused while a strategy's code and
-      # data are unchanged. Saved by "Save reusable backtests" below even when tracking fails or
-      # runs out of time, so the next run carries on from there instead of starting over.
-      - name: Restore reusable backtests
-        uses: actions/cache/restore@v6
+      # Finished backtests: reused while code and data are unchanged, carried on over new days.
+      - uses: actions/cache/restore@v6
         with:
           path: data/runs-cache
-          key: runs-${{ github.run_id }}
-          restore-keys: runs-
+          key: runs-${{ matrix.k }}of10-${{ github.run_id }}
+          restore-keys: runs-${{ matrix.k }}of10-
 
-      # The engine's tests. The per-strategy tests are skipped ("-"): no strategy code changes
-      # here, and track.py validates every strategy on real data anyway.
-      - name: Tests
+      - name: Backtest and record
+        timeout-minutes: 150      # what is finished by then is kept, and the next run carries on
         env:
-          BACKPAPERS_TEST_ONLY: "-"
-        run: python -m pytest -q
-
-      - name: Track and rebuild results
-        env:
-          # Optional: Alpaca keys for intraday strategies' minute data (README, "Intraday data").
+          # only for prices the vault does not have yet; track.py removes them before strategy code runs
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
-          BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
-        # Under the job's limit, so the save below still runs if this step runs out of time.
-        timeout-minutes: 270
-        run: python track.py
+        run: python track.py --shard ${{ matrix.k }}/10
 
-      - name: Save reusable backtests
-        if: always() && hashFiles('data/runs-cache/*.pkl') != ''
-        uses: actions/cache/save@v6
+      - uses: actions/cache/save@v6
+        if: always() && hashFiles('data/runs-cache/*.run') != ''
         with:
           path: data/runs-cache
-          key: runs-${{ github.run_id }}
+          key: runs-${{ matrix.k }}of10-${{ github.run_id }}-${{ github.run_attempt }}
+      # Results only (returns, weights, statistics), no market data.
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('data/runs-cache/*.run') != ''
+        with:
+          name: shard-${{ matrix.k }}
+          path: |
+            data/runs-cache
+            data/ledger-parts
+          retention-days: 1
+          overwrite: true
 
-      - name: Commit
+  merge:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: write        # deletes old caches
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.code }}
+      - name: Market data (private vault)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/backpapers-data
+          ref: ${{ needs.plan.outputs.vault }}
+          ssh-key: ${{ secrets.VAULT_SSH_KEY }}
+          path: backpapers-data
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shard-*
+          path: data
+          merge-multiple: true
+
+      - name: Put the shares together
+        id: merge
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: |
+          code=0; python track.py --merge || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "::notice::live record rows added: $(git diff --numstat -- 'ledger/*.csv' | awk '{n+=$1} END {print n+0}'), removed: $(git diff --numstat -- 'ledger/*.csv' | awk '{n+=$2} END {print n+0}')"
+
+      - name: Commit the live records
+        if: ${{ !inputs.dry_run }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ledger results
-          if git diff --cached --quiet; then
-            echo "No changes"
-            exit 0
-          fi
-          git commit -m "daily: ledger + results $(date -u +%Y-%m-%d)"
-          # The AI pipeline may push while this runs: rebase onto it (this commit wins a results/
-          # conflict, since it has today's ledger rows) and try again.
+          git add ledger
+          # Until Cloudflare builds from the branch "live", it builds from main and needs results/ there.
+          if [ "${{ steps.merge.outputs.code }}" != 1 ] && [ -n "$(git ls-files results | head -1)" ]; then git add results; fi
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -qm "daily: live records $(date -u +%Y-%m-%d)"
           for attempt in 1 2 3 4 5; do
-            if git push; then exit 0; fi
-            sleep $((attempt * 20))
-            git pull --rebase -X theirs || git rebase --abort
+            # the pipeline may have pushed meanwhile (it never touches ledger/ or results/)
+            git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((attempt * 15))
           done
-          echo "could not push; the next run appends the same rows again"
+          echo "::error::could not push the live records; the next run adds the same rows again"
           exit 1
 
-      - name: Was the data vault readable?
-        if: steps.vault_checkout.outcome == 'failure'
+      - name: Publish the website's data
+        if: ${{ !inputs.dry_run && steps.merge.outputs.code != '1' }}
         run: |
-          echo "::error::The private data vault (backpapers-data) could not be read with the VAULT_SSH_KEY secret, so futures strategies were skipped. The secret must hold the PRIVATE key (it starts with -----BEGIN OPENSSH PRIVATE KEY-----) whose public half is a deploy key of backpapers-data."
-          exit 1
+          # what is published is the code the results were made with
+          git checkout -q ${{ needs.plan.outputs.code }} -- site .gitignore
+          python -m engine.publish push --vault backpapers-data --code ${{ needs.plan.outputs.code }} ${{ steps.merge.outputs.code == '3' && '--partial' || '' }}
+
+      - name: Delete old caches
+        if: always() && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --limit 500 --json id,key,createdAt --jq '
+            [.[] | select(.key | startswith("runs-"))] | group_by(.key | split("-")[1]) | .[]
+            | sort_by(.createdAt) | reverse | .[1:][] | .id' | while read -r id; do gh cache delete "$id" || true; done
+
+      - name: Did it work?
+        if: ${{ !cancelled() && steps.merge.outputs.code == '1' }}
+        run: exit 1

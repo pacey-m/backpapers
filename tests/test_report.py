@@ -12,6 +12,7 @@ import pytest
 import track
 from engine import calendar as cal
 from engine import config, metrics, report
+from engine import library as lib
 from engine.data import make_market
 from engine.loader import discover
 from helpers import strategy_code, synth_prices, valid_meta, write_strategy
@@ -65,11 +66,11 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
     """run.py's cache: the same library on the same data is not backtested again, and gives the same results."""
     cache = tmp_path / "runs-cache"
     mkt = market_until("2019-03-29")
-    first = report.run_library(library, mkt, cache_dir=cache, workers=1)
+    first = lib.run_library(library, mkt, cache_dir=cache, workers=1)
     calls = []
-    real = report.run_one
-    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
-    again = report.run_library(library, mkt, cache_dir=cache, workers=1)
+    real = lib.run_one
+    monkeypatch.setattr(lib, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    again = lib.run_library(library, mkt, cache_dir=cache, workers=1)
     assert calls == []
     assert [(r.id, r.status, r.error) for r in again] == [(r.id, r.status, r.error) for r in first]
     for a, b in zip(first, again):
@@ -83,15 +84,15 @@ def test_run_library_reuses_unchanged_runs(tmp_path, library, monkeypatch):
         assert (out1 / name).read_text() == (out2 / name).read_text()
     # One more day of data: the backtests are carried on (tests/test_extend.py); only the broken
     # strategy (fails validation) and the stub (no backtest) go through run_one again.
-    report.run_library(library, market_until("2019-04-01"), cache_dir=cache, workers=1)
+    lib.run_library(library, market_until("2019-04-01"), cache_dir=cache, workers=1)
     assert sorted(calls) == ["broken-c-2012", "stub-d-2013"]
-    assert report.LAST_REUSE["extended"] == 3
+    assert lib.LAST_REUSE["extended"] == 3
 
 
 def test_finished_runs_are_cached_one_by_one_so_a_run_cut_short_keeps_its_progress(tmp_path, library, monkeypatch):
     cache = tmp_path / "runs-cache"
     mkt = market_until("2019-03-29")
-    real = report.run_one
+    real = lib.run_one
     done = []
 
     def stop_after_two(e, m):
@@ -100,14 +101,14 @@ def test_finished_runs_are_cached_one_by_one_so_a_run_cut_short_keeps_its_progre
         done.append(e.id)
         return real(e, m)
 
-    monkeypatch.setattr(report, "run_one", stop_after_two)
+    monkeypatch.setattr(lib, "run_one", stop_after_two)
     with pytest.raises(KeyboardInterrupt):
-        report.run_library(library, mkt, cache_dir=cache, workers=1)
-    assert sorted(p.stem for p in cache.glob("*.pkl")) == sorted(done)
+        lib.run_library(library, mkt, cache_dir=cache, workers=1)
+    assert sorted(p.stem for p in cache.glob("*.run")) == sorted(done)
 
     calls = []
-    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
-    report.run_library(library, mkt, cache_dir=cache, workers=1)
+    monkeypatch.setattr(lib, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    lib.run_library(library, mkt, cache_dir=cache, workers=1)
     assert sorted(calls) == sorted(e.id for e in library if e.id not in done)
 
 
@@ -116,27 +117,31 @@ def test_a_new_ticker_or_one_changed_series_reruns_only_the_strategies_that_read
     (or a revised price of one ticker) does not make the whole library run again."""
     cache = tmp_path / "runs-cache"
     mkt = market_until("2019-03-29")
-    report.run_library(library, mkt, cache_dir=cache, workers=1)
+    lib.run_library(library, mkt, cache_dir=cache, workers=1)
     calls = []
-    real = report.run_one
-    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    real = lib.run_one
+    monkeypatch.setattr(lib, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
 
     wider = mkt.prices.copy()
     wider["NEW"] = wider["A"] * 1.1                                  # a ticker a new strategy brought
-    report.run_library(library, make_market(wider, 0.00005, mkt.factors), cache_dir=cache, workers=1)
+    lib.run_library(library, make_market(wider, 0.00005, mkt.factors), cache_dir=cache, workers=1)
     assert calls == []
 
     revised = mkt.prices.copy()
-    revised.iloc[-5, revised.columns.get_loc("B")] *= 1.01           # one series changes
-    report.run_library(library, make_market(revised, 0.00005, mkt.factors), cache_dir=cache, workers=1)
+    revised.iloc[-5, revised.columns.get_loc("B")] *= 1.01           # B corrected in the last days
+    lib.run_library(library, make_market(revised, 0.00005, mkt.factors), cache_dir=cache, workers=1)
+    assert calls == [] and lib.LAST_REUSE["extended"] == 2            # carried on from before the correction
+
+    revised.iloc[-200, revised.columns.get_loc("B")] *= 1.01          # an old price of B changes
+    lib.run_library(library, make_market(revised, 0.00005, mkt.factors), cache_dir=cache, workers=1)
     assert sorted(calls) == ["alpha-a-2010", "beta-b-2011"]           # they hold B; SPY's benchmark does not
+    assert lib.LAST_REUSE["why"] == {"older data": 2}
 
     calls.clear()
     other_factors = mkt.factors.copy()
-    other_factors.iloc[0, 0] += 0.001                                 # shared data: everyone again
-    report.run_library(library, make_market(revised, 0.00005, other_factors), cache_dir=cache, workers=1)
-    assert len(calls) == len(library)
-    assert report.LAST_REUSE == {"reused": 0, "rerun": len(library), "extended": 0, "why": {"data": len(library)}}
+    other_factors.iloc[0, 0] += 0.001                                 # the factors only describe results
+    lib.run_library(library, make_market(revised, 0.00005, other_factors), cache_dir=cache, workers=1)
+    assert calls == [] and lib.LAST_REUSE["reused"] == len(library)
 
 
 def test_another_markets_new_day_does_not_rerun_this_markets_strategies(tmp_path, library, monkeypatch):
@@ -148,19 +153,19 @@ def test_another_markets_new_day_does_not_rerun_this_markets_strategies(tmp_path
         btc = synth_prices(("BTC-USD",), start="2016-06-01", end=end, seed=3, calendar=cal.CRYPTO)
         return make_market(mkt.prices, 0.00005, mkt.factors, crypto=make_market(btc, 0.0, calendar=cal.CRYPTO))
 
-    report.run_library(library, with_crypto("2019-03-29"), cache_dir=cache, workers=1)
+    lib.run_library(library, with_crypto("2019-03-29"), cache_dir=cache, workers=1)
     calls = []
-    real = report.run_one
-    monkeypatch.setattr(report, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
-    report.run_library(library, with_crypto("2019-03-30"), cache_dir=cache, workers=1)
+    real = lib.run_one
+    monkeypatch.setattr(lib, "run_one", lambda e, m: calls.append(e.id) or real(e, m))
+    lib.run_library(library, with_crypto("2019-03-30"), cache_dir=cache, workers=1)
     assert calls == []
-    assert report.LAST_REUSE == {"reused": len(library), "rerun": 0, "extended": 0, "why": {}}
+    assert lib.LAST_REUSE == {"reused": len(library), "rerun": 0, "extended": 0, "why": {}}
 
 
 def test_run_library_in_parallel_gives_the_same_runs(library, caplog):
     mkt = market_until("2019-03-29")
-    one = report.run_library(library, mkt, workers=1)
-    two = report.run_library(library, mkt, workers=2)
+    one = lib.run_library(library, mkt, workers=1)
+    two = lib.run_library(library, mkt, workers=2)
     assert "parallel backtests stopped" not in caplog.text      # really ran in the worker processes
     assert [(r.id, r.status, r.error) for r in two] == [(r.id, r.status, r.error) for r in one]
     for a, b in zip(one, two):
@@ -173,7 +178,7 @@ def test_run_library_in_parallel_gives_the_same_runs(library, caplog):
 
 def test_results_files_are_strict_json_with_required_keys(tmp_path, library):
     mkt = market_until("2019-03-29")
-    runs = report.run_library(library, mkt)
+    runs = lib.run_library(library, mkt)
     status = {r.id: r.status for r in runs}
     assert status == {config.BENCHMARK_ID: "active", "alpha-a-2010": "active", "beta-b-2011": "active",
                       "broken-c-2012": "failed", "stub-d-2013": "not_replicable"}
@@ -231,7 +236,7 @@ def test_late_start_strategy_in_results(tmp_path):
                    valid_meta("late-l-2010", ["A", "B"]))
     mkt = market_until("2022-12-30")
     mkt.prices.loc[mkt.prices.index < pd.Timestamp("2019-06-03"), "B"] = np.nan
-    runs = report.run_library(discover(sdir), mkt)
+    runs = lib.run_library(discover(sdir), mkt)
     assert all(r.ok for r in runs), [r.error for r in runs]
     out = tmp_path / "results"
     report.write_results(runs, mkt, out_dir=out, ledger_dir=tmp_path / "ledger")
@@ -258,14 +263,14 @@ def test_late_start_strategy_in_results(tmp_path):
 def test_track_registers_then_appends_and_is_idempotent(tmp_path, library):
     led, out = tmp_path / "ledger", tmp_path / "results"
     day1 = market_until("2019-01-31")
-    notes = track.track_runs(report.run_library(library, day1), day1, led)
+    notes = track.track_runs(lib.run_library(library, day1), day1, led)
     assert "registered" in notes["alpha-a-2010"] and "broken-c-2012" in notes  # failed one is reported, not tracked
     reg = json.loads((led / "registry.json").read_text())
     assert set(reg) == {config.BENCHMARK_ID, "alpha-a-2010", "beta-b-2011"}
     assert reg["alpha-a-2010"]["live_start"] == "2019-01-31"
 
     day2 = market_until("2019-03-29")   # 40 sessions later (19 in Feb, 21 in Mar)
-    runs2 = report.run_library(library, day2)
+    runs2 = lib.run_library(library, day2)
     track.track_runs(runs2, day2, led)
     csv_before = (led / "alpha-a-2010.csv").read_bytes()
     reg_before = (led / "registry.json").read_bytes()
@@ -301,19 +306,17 @@ def test_invalid_not_replicable_meta_fails(tmp_path):
     meta = valid_meta("nr-x-2020", ["SPY"], status="not_replicable")   # must have no instruments
     del meta["rules"]
     entry = discover(write_strategy(tmp_path, "nr-x-2020", None, meta).parent)[0]
-    run = report.run_one(entry, None)
+    run = lib.run_one(entry, None)
     assert run.status == "failed" and run.error.startswith("meta.json invalid")
     assert "rules" in run.error and "instruments" in run.error
     assert not run.validation["passed"]
 
 
-def test_bad_ticker_fails_only_its_strategy(tmp_path, monkeypatch):
+def test_bad_ticker_fails_only_its_strategy(tmp_path):
     """A ticker with no data (typo, delisted) must not stop the other strategies."""
     from engine import calendar as cal
     from engine import data
 
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path / "cache")
-    data._FETCHED_THIS_PROCESS.clear()
 
     def provider(ticker, start):
         if ticker == "ZZZQX":
@@ -327,12 +330,9 @@ def test_bad_ticker_fails_only_its_strategy(tmp_path, monkeypatch):
     write_strategy(sdir, "typo-b-2011", strategy_code(["A", "ZZZQX"], "return {'A': 1.0}"),
                    valid_meta("typo-b-2011", ["A", "ZZZQX"]))
     entries = discover(sdir)
-    try:
-        mkt = data.load_market(report.required_tickers(entries), now_utc=pd.Timestamp("2019-03-30", tz="UTC"),
-                               provider=provider, with_factors=False)
-    finally:
-        data._FETCHED_THIS_PROCESS.clear()
+    mkt = data.load_market(lib.required_tickers(entries), now_utc=pd.Timestamp("2019-03-30", tz="UTC"),
+                           provider=provider, with_factors=False)
     assert "ZZZQX" not in mkt.prices.columns
-    runs = {r.id: r for r in report.run_library(entries, mkt)}
+    runs = {r.id: r for r in lib.run_library(entries, mkt)}
     assert runs["good-a-2010"].ok
     assert runs["typo-b-2011"].status == "failed" and "ZZZQX: no price data was downloaded" in runs["typo-b-2011"].error

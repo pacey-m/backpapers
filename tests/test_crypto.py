@@ -8,7 +8,8 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import coinbase, config, ledger, metrics, report
+from engine import config, download, ledger, metrics, report, store
+from engine import library as lib
 from engine import intraday as intra
 from engine.data import make_market
 from engine.interface import BaseStrategy
@@ -170,7 +171,7 @@ def test_report_uses_the_bitcoin_benchmark_and_nyse_sessions_for_cross_views(tmp
                    valid_meta("mixed-c-2012", ["SPY", "BTC-USD"]))
     nyse = synth_market(("SPY",), start="2016-06-01", end="2019-03-29", seed=7, factors=True)
     nyse.crypto = synth_market(("BTC-USD", "ETH-USD"), start="2016-06-01", end="2019-03-31", seed=8)
-    runs = report.run_library(discover(sdir), nyse)
+    runs = lib.run_library(discover(sdir), nyse)
     status = {r.id: r.status for r in runs}
     assert status["coin-a-2010"] == "active" and status["mixed-c-2012"] == "failed"
     out, led = tmp_path / "results", tmp_path / "ledger"
@@ -236,22 +237,23 @@ def fake_coinbase(calls):
     return fetch
 
 
-def test_coinbase_cache_downloads_each_minute_once(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "INTRADAY_CACHE_DIR", tmp_path)
+def test_coinbase_minutes_are_downloaded_once_and_read_back(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CRYPTO_INTRADAY_DATA_START", "2018-01-30")
     calls = []
-    df = coinbase.load_symbol("BTC-USD", T("2018-02-01"), fake_coinbase(calls))
+    fetch = fake_coinbase(calls)
+    assert download.minutes(config.CACHE_DIR, "crypto", ["BTC-USD"], T("2018-02-01"), fetch) == []
+    df = store.read_minutes(config.CACHE_DIR, "crypto", "BTC-USD")
     # Jan 30 .. Feb 1: bars END 00:01 .. 24:00; bars starting at a minute divisible by 7 had no trade
     assert df.index[0] == T("2018-01-30 00:02") and df.index[-1] == T("2018-02-02 00:00")
     assert len(df) == 3 * 24 * 51
     row = df.loc[T("2018-01-30 00:02")]
     assert row["low"] == row["open"] - 1 and row["high"] == row["open"] + 1 and row["close"] == row["open"] + 0.5
-    folder = tmp_path / "coinbase" / "BTC-USD"
+    folder = config.CACHE_DIR / "minute" / "crypto" / "BTC-USD"
     assert sorted(p.name for p in folder.glob("*.parquet")) == ["2018-01.parquet", "2018-02.parquet"]
     assert len(calls) == 15                                  # 300 minutes per request
     calls.clear()
-    df2 = coinbase.load_symbol("BTC-USD", T("2018-02-02"), fake_coinbase(calls))
+    download.minutes(config.CACHE_DIR, "crypto", ["BTC-USD"], T("2018-02-02"), fetch)
     assert calls and all(c.startswith("2018-02-02") for c in calls)     # only the new day
-    assert len(df2) == 4 * 24 * 51 and df2.index[-1] == T("2018-02-03 00:00")
-    data = intra.load(["BTC-USD"], T("2018-02-02"), fake_coinbase([]), calendar="crypto")
+    data = intra.load(["BTC-USD"], T("2018-02-02"), calendar="crypto")
+    assert data.raw["BTC-USD"].index[-1] == T("2018-02-03 00:00") and len(data.raw["BTC-USD"]) == 4 * 24 * 51
     assert data.continuous and (data.sessions["minutes"] == 1440).all() and len(data.sessions) == 4

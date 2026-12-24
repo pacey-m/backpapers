@@ -5,8 +5,8 @@ universe. On each decision date it then sees the stocks that were in the index o
 that date, including the ones later removed, merged away or bankrupt, so its
 backtest does not only pick from today's survivors.
 
-Membership (free, refreshed daily)
-----------------------------------
+Membership (free)
+-----------------
 1. The hand-checked daily membership history 1996 onward (config.UNIVERSES "history_url",
    MIT licence): rows ``date, "T1,T2,..."``, each the members from that date on, with
    tickers as they were on that date (FB until 2022, META after).
@@ -25,8 +25,8 @@ Membership (free, refreshed daily)
 index on that session (changes take effect at the open of their effective date, and
 are announced days before, so knowing them at that close is not look-ahead).
 
-Prices (Alpaca, free; keys needed to download, engine/alpaca.py)
-----------------------------------------------------------------
+Prices (Alpaca, free; keys needed to download)
+----------------------------------------------
 Split- and dividend-adjusted daily closes from config.UNIVERSE_DATA_START (2016). A
 ticker is requested "as of" the last day it was a member, so a ticker later renamed
 (FB, now META) or reused by another company still maps to the right company, and a
@@ -34,33 +34,28 @@ delisted one (TWTR, SIVB) is priced until its last trading day. Prices stop ther
 a held stock with no more prices is closed at its last price (engine/backtest.py).
 A ticker change makes the old ticker leave and the new one join on the change date.
 
-Cache (``data/cache/universe/``, gitignored): the three membership sources (refreshed
-after config.UNIVERSE_REFRESH_HOURS) and one parquet file of closes per ticker.
-Current members, and stocks removed within config.UNIVERSE_EXIT_SESSIONS sessions,
-are downloaded again whenever a newer session is due (dividends change every adjusted
-close before them); older removed stocks are downloaded once.
+Files (engine/store.py; in the data vault, else downloaded into the local folder by
+engine/download.py): the three membership sources, ``universe/<NAME>.<history|changes|current>.txt``,
+and one file of closes per ticker, ``daily/sp500/<TICKER>.csv``, with ``index.json`` saying how
+far each goes. Members, and stocks removed within the last config.UNIVERSE_EXIT_SESSIONS
+sessions, are kept up to date; the prices of others are final.
 """
 from __future__ import annotations
 
 import io
-import json
 import logging
 import re
-import ssl
-import time
-import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from engine import alpaca
-from engine import calendar as cal
-from engine import config
+from engine import config, store, web
 
 log = logging.getLogger(__name__)
 
-ET = "America/New_York"
+SOURCES = ("history", "changes", "current")
 
 
 class UniverseError(RuntimeError):
@@ -79,6 +74,8 @@ class UniverseData:
         missing: tickers that were members but have no prices (left out of ``prices``).
         counts:  number of index members per session (including those without prices).
         notes:   how the membership was assembled (for validation output).
+        base:    ``prices`` before they are scaled to today's level: the stored index, whose old
+                 rows never change (engine/store.py). None for a universe built by hand.
     """
 
     name: str
@@ -87,6 +84,7 @@ class UniverseData:
     missing: list[str] = field(default_factory=list)
     counts: pd.Series | None = None
     notes: list[str] = field(default_factory=list)
+    base: pd.DataFrame | None = None
 
     def coverage(self) -> pd.Series:
         """Per session: the fraction of index members that have a price that session."""
@@ -109,40 +107,15 @@ def split_universe(tickers) -> tuple[list[str], list[str]]:
 # --------------------------------------------------------------------------- #
 # membership sources
 # --------------------------------------------------------------------------- #
-def _get(url: str) -> str:
-    try:
-        import certifi   # yfinance's dependency; Wikipedia's chain needs a current CA bundle
-        ctx = ssl.create_default_context(cafile=certifi.where())
-    except ImportError:   # pragma: no cover
-        ctx = ssl.create_default_context()
-    last: Exception | None = None
-    for attempt in range(3):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "backpapers-engine"})
-            with urllib.request.urlopen(req, timeout=120, context=ctx) as resp:
-                return resp.read().decode("utf-8")
-        except Exception as exc:
-            last = exc
-            time.sleep(2 * (attempt + 1))
-    raise UniverseError(f"download failed for {url}: {last}")
+def source_path(root: Path, name: str, key: str) -> Path:
+    return root / "universe" / f"{name}.{key}.txt"
 
 
-def _source(name: str, key: str, refresh: bool) -> str:
-    """One membership source as text, cached for UNIVERSE_REFRESH_HOURS (stale cache if offline)."""
-    path = config.UNIVERSE_CACHE_DIR / f"{name}.{key}.txt"
-    fresh = path.exists() and (time.time() - path.stat().st_mtime) < config.UNIVERSE_REFRESH_HOURS * 3600
-    if fresh and not refresh:
-        return path.read_text(encoding="utf-8")
-    try:
-        text = _get(config.UNIVERSES[name][f"{key}_url"])
-        config.UNIVERSE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return text
-    except UniverseError as exc:
-        if path.exists():
-            log.warning("using cached %s %s list: %s", name, key, exc)
-            return path.read_text(encoding="utf-8")
-        raise
+def fetch_source(name: str, key: str) -> str:
+    """One membership source, downloaded now and checked to parse (so a changed page never replaces a good copy)."""
+    text = web.get(config.UNIVERSES[name][f"{key}_url"], timeout=120, tries=3).decode("utf-8")
+    {"history": parse_history, "changes": parse_changes, "current": parse_current}[key](text)
+    return text
 
 
 def parse_history(text: str) -> list[tuple[pd.Timestamp, frozenset[str]]]:
@@ -289,153 +262,76 @@ def build_membership(history: list[tuple[pd.Timestamp, frozenset[str]]], changes
     return pd.DataFrame(arr, index=sessions, columns=tickers), notes
 
 
-def load_membership(name: str, sessions: pd.DatetimeIndex, refresh: bool = False) -> tuple[pd.DataFrame, list[str]]:
-    """Members frame for ``name`` on ``sessions`` (downloads cached sources; module docstring)."""
-    history = parse_history(_source(name, "history", refresh))
-    changes = parse_changes(_source(name, "changes", refresh))
-    current = parse_current(_source(name, "current", refresh))
-    return build_membership(history, changes, current, sessions)
+def load_membership(name: str, sessions: pd.DatetimeIndex, root: Path) -> tuple[pd.DataFrame, list[str]]:
+    """Members frame for ``name`` on ``sessions`` from the sources stored in ``root``, and notes."""
+    try:
+        text = {k: source_path(root, name, k).read_text(encoding="utf-8") for k in SOURCES}
+    except FileNotFoundError as exc:
+        raise UniverseError(f"the {name} membership files are missing: {exc}") from exc
+    return build_membership(parse_history(text["history"]), parse_changes(text["changes"]),
+                            parse_current(text["current"]), sessions)
 
 
 # --------------------------------------------------------------------------- #
 # prices
 # --------------------------------------------------------------------------- #
-def _price_dir():
-    return config.UNIVERSE_CACHE_DIR / "prices"
+GROUPS = {"SP500": "sp500"}      # universe -> folder of its daily files
 
 
-def _index_path():
-    return _price_dir() / "index.json"
+def last_membership(members: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """{ticker: the last session it was a member}, for every ticker that ever was one."""
+    arr, idx = members.to_numpy(bool), members.index
+    return {t: idx[np.nonzero(arr[:, k])[0][-1]] for k, t in enumerate(members.columns) if arr[:, k].any()}
 
 
-def _safe(ticker: str) -> str:
-    return "".join(c if c.isalnum() or c in "-_." else "_" for c in ticker)
+def wanted_prices(members: pd.DataFrame, done: dict[str, dict], end: pd.Timestamp) -> dict[str | None, list[str]]:
+    """{"as of" day (None: today): tickers whose stored prices are missing or due an update}.
 
-
-def _no_prices() -> pd.Series:
-    return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-
-
-def daily_closes(bars: list[dict]) -> pd.Series:
-    """Alpaca daily bars -> closes indexed by session date (New York)."""
-    if not bars:
-        return _no_prices()
-    idx = pd.to_datetime([b["t"] for b in bars], utc=True).tz_convert(ET).tz_localize(None).normalize()
-    s = pd.Series([float(b["c"]) for b in bars], index=idx)
-    return s[~s.index.duplicated(keep="last")].sort_index()
-
-
-def fetch_closes(fetch: alpaca.Fetch, symbols: list[str], asof: pd.Timestamp | None,
-                 end: pd.Timestamp) -> dict[str, pd.Series]:
-    """Adjusted daily closes for ``symbols`` (one request series, following page tokens)."""
-    params = {"symbols": ",".join(symbols), "timeframe": "1Day",
-              "start": f"{pd.Timestamp(config.UNIVERSE_DATA_START):%Y-%m-%d}T00:00:00Z",
-              "end": f"{pd.Timestamp(end):%Y-%m-%d}T23:00:00Z", "adjustment": "all",
-              "feed": config.ALPACA_FEED, "limit": 10000, "sort": "asc"}
-    if asof is not None:
-        params["asof"] = f"{pd.Timestamp(asof):%Y-%m-%d}"
-    bars: dict[str, list[dict]] = {}
-    while True:
-        page = fetch("bars", params)
-        for sym, rows in (page.get("bars") or {}).items():
-            bars.setdefault(sym, []).extend(rows)
-        token = page.get("next_page_token")
-        if not token:
-            break
-        params = dict(params, page_token=token)
-    return {s: daily_closes(b) for s, b in bars.items()}
-
-
-def load_prices(members: pd.DataFrame, end: pd.Timestamp, fetch: alpaca.Fetch | None = None,
-                batch: int = 100) -> tuple[pd.DataFrame, list[str]]:
-    """Adjusted closes for every ticker in ``members`` (cached; see module docstring).
-
-    ``fetch`` defaults to Alpaca with the keys from the environment / .env; without
-    keys only the cache is used. Returns (prices on members.index, tickers without prices).
+    ``done`` is index.json: {ticker: {"asof": ..., "end": last session asked for}}.
     """
-    if fetch is None:
-        keys = alpaca.api_keys()
-        fetch = alpaca.http_fetch(keys) if keys else None
     sessions = members.index
-    end = pd.Timestamp(end)
-    index = json.loads(_index_path().read_text(encoding="utf-8")) if _index_path().exists() else {}
-    last_member = {t: sessions[np.nonzero(members[t].to_numpy())[0][-1]] for t in members.columns
-                   if members[t].any()}
     recent = sessions[max(0, len(sessions) - 1 - config.UNIVERSE_EXIT_SESSIONS)]
-    wanted: dict[str, tuple[pd.Timestamp | None, bool]] = {}
-    for t, last in last_member.items():
-        current = last >= sessions[-1]
-        asof = None if current else last
-        live = last >= recent
-        wanted[t] = (asof, live)
     todo: dict[str | None, list[str]] = {}
-    for t, (asof, live) in wanted.items():
-        key = None if asof is None else f"{asof:%Y-%m-%d}"
-        info = index.get(t)
-        have = info is not None and (_price_dir() / f"{_safe(t)}.parquet").exists()
-        stale = (not have or info.get("asof") != key
-                 or (live and pd.Timestamp(info.get("end", "1900-01-01")) < end))
-        if stale:
-            todo.setdefault(key, []).append(t)
-    if todo and fetch is not None:
-        _price_dir().mkdir(parents=True, exist_ok=True)
-        n = sum(len(v) for v in todo.values())
-        log.info("universe prices: downloading %d tickers from Alpaca", n)
-        for key, tickers in todo.items():
-            for k in range(0, len(tickers), batch):
-                chunk = tickers[k:k + batch]
-                got = fetch_closes(fetch, chunk, None if key is None else pd.Timestamp(key), end)
-                for t in chunk:
-                    s = got.get(t)
-                    s = _no_prices() if s is None or s.empty else s[s.index <= end]
-                    s.to_frame("close").to_parquet(_price_dir() / f"{_safe(t)}.parquet")
-                    index[t] = {"asof": key, "end": f"{end:%Y-%m-%d}", "rows": int(len(s))}
-                _index_path().write_text(json.dumps(index, indent=0, sort_keys=True), encoding="utf-8")
-    elif todo:
-        log.warning("universe prices: %d tickers need downloading but no Alpaca keys are set (using the cache)",
-                    sum(len(v) for v in todo.values()))
-    cols, missing = {}, []
-    for t in wanted:
-        path = _price_dir() / f"{_safe(t)}.parquet"
-        s = pd.read_parquet(path)["close"] if path.exists() else _no_prices()
-        if s.empty:
-            missing.append(t)
-            continue
-        s = s[(s.index <= end) & (s > 0)]
-        if s.empty:
-            missing.append(t)
-            continue
-        last = s.index.max()
-        filled = s.reindex(s.index.union(sessions)).ffill(limit=5).reindex(sessions)
-        filled[filled.index > last] = np.nan
-        cols[t] = filled
-    prices = pd.DataFrame(cols, index=sessions).reindex(columns=sorted(cols))
-    return prices, sorted(missing)
+    for t, last in last_membership(members).items():
+        asof = None if last >= sessions[-1] else f"{last:%Y-%m-%d}"
+        info = done.get(t)
+        if (info is None or info["asof"] != asof
+                or (last >= recent and pd.Timestamp(info["end"]) < pd.Timestamp(end))):
+            todo.setdefault(asof, []).append(t)
+    return todo
 
 
-def load(name: str, sessions: pd.DatetimeIndex, refresh: bool = False,
-         fetch: alpaca.Fetch | None = None) -> UniverseData:
-    """Membership and prices of universe ``name`` on NYSE ``sessions``. Raises UniverseError if unusable."""
+def load(name: str, sessions: pd.DatetimeIndex, root: Path | None = None) -> UniverseData:
+    """Membership and prices of universe ``name`` on NYSE ``sessions``, from the data vault (or
+    ``root``). Without a vault copy they are downloaded into the local folder first (Alpaca keys
+    needed). Raises UniverseError if unusable."""
     if not is_universe(name):
         raise UniverseError(f"unknown universe {name!r}; known: {', '.join(config.UNIVERSES)}")
-    members, notes = load_membership(name, sessions, refresh)
-    prices, missing = load_prices(members, sessions[-1], fetch)
-    if prices.shape[1] == 0:
+    group = GROUPS[name]
+    if root is None:
+        root = store.vault()
+        if root is None or not (root / "daily" / group / "index.json").exists():
+            from engine import download
+            root = store.local()
+            problems = download.universe(root, name, sessions[-1])
+            if problems:
+                log.warning("%s: %s", name, "; ".join(problems))
+    members, notes = load_membership(name, sessions, root)
+    base, prices, missing = {}, {}, []
+    for t in last_membership(members):
+        rows = store.read_daily(root, group, t)
+        rows = rows[(rows.index <= sessions[-1]) & (rows["index"] > 0)] if rows is not None else None
+        if rows is None or rows.empty:
+            missing.append(t)
+            continue
+        s = rows["index"]
+        filled = s.reindex(s.index.union(sessions)).ffill(limit=5).reindex(sessions)
+        filled[filled.index > s.index[-1]] = np.nan
+        base[t], prices[t] = filled, filled * store.scale(rows)
+    if not prices:
         raise UniverseError(f"no {name} prices: set APCA_API_KEY_ID / APCA_API_SECRET_KEY (README) "
                             "so they can be downloaded from Alpaca")
+    cols = sorted(prices)
     counts = members.sum(axis=1)
-    members = members.reindex(columns=prices.columns, fill_value=False)
-    return UniverseData(name, prices, members, missing, counts, notes)
-
-
-def prefetch(names: list[str], end: pd.Timestamp | None = None) -> list[str]:
-    """Fill the cache of each universe through the last completed NYSE session. Returns the names that failed."""
-    end = cal.last_completed_session() if end is None else end
-    failed = []
-    for n in sorted(set(names)):
-        try:
-            load(n, cal.sessions(config.DATA_START, end))
-        except Exception as exc:
-            log.warning("universe %s could not be loaded: %s", n, exc)
-            failed.append(n)
-    return failed
+    return UniverseData(name, pd.DataFrame(prices, index=sessions)[cols], members.reindex(columns=cols, fill_value=False),
+                        sorted(missing), counts, notes, pd.DataFrame(base, index=sessions)[cols])

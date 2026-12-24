@@ -14,8 +14,7 @@ day around 16:00 Frankfurt time, measured at about 14:15 (config.ECB_RATES_URL: 
 full history since 1999 in one small file). A pair is the cross of two euro rates:
 ``price(BASE_QUOTE) = rate(QUOTE) / rate(BASE)`` with ``rate(EUR) = 1``. A weekday
 without a rate (a TARGET holiday such as Christmas) repeats the previous one in
-engine/data.py (forward fill, at most 5 sessions). The file is cached in
-``data/cache/forex/ecb.parquet`` and fetched again once a newer weekday is due.
+engine/data.py (forward fill, at most 5 sessions).
 
 Carry (the rollover)
 --------------------
@@ -32,27 +31,26 @@ value for day d counts from the next day; a monthly average (OECD) for month M f
 the first day of month M + 2, by when it has certainly been published. So no rate is
 ever used before it was known, and published history is never revised by it. The
 latest value is carried forward (a warning is logged once a series is over 120 days
-old). Cached in ``data/cache/forex/rates.parquet``, refreshed daily.
+old).
+
+Files (engine/store.py; in the data vault, else downloaded into the local folder by
+engine/download.py): ``forex/ecb.csv`` (date x currency) and ``forex/rates.csv`` (date x
+currency, percent, blank where a series has no value that day).
 """
 from __future__ import annotations
 
 import io
 import logging
-import time
-import urllib.error
-import urllib.request
 import zipfile
 
 import numpy as np
 import pandas as pd
 
-from engine import calendar as cal
-from engine import config
+from engine import config, store, web
 
 log = logging.getLogger(__name__)
 
-CACHE = config.CACHE_DIR / "forex"
-_MEMO: dict[str, pd.DataFrame] = {}
+ECB_FILE, RATES_FILE = "forex/ecb.csv", "forex/rates.csv"
 
 
 class ForexError(RuntimeError):
@@ -72,24 +70,24 @@ def split_pair(pair: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 # downloads
 # --------------------------------------------------------------------------- #
-FRED_PAUSE_S = 2.0            # between FRED series: it refuses (403) bursts of quick requests
-FRED_RETRY_S = 2 * 3600      # after a failed FRED download, use the cached rates this long before asking again
+def _recent(df):
+    """Rows from a year before config.DATA_START (what a rate known on the first day needs)."""
+    return df[df.index >= pd.Timestamp(config.DATA_START) - pd.DateOffset(years=1)]
 
 
-def _get(url: str, retries: int = 3) -> bytes:
-    """GET with retries. FRED leaves requests with a browser-like user agent ("Mozilla/5.0 ...")
-    hanging (since about 2026-12-18; it answers plain agents at once), hence a plain one."""
-    last: Exception | None = None
-    for attempt in range(retries):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "backpapers-engine/1.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return resp.read()
-        except Exception as exc:   # network errors: retry with backoff (longer when refused: FRED throttles bursts)
-            last = exc
-            refused = isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429)
-            time.sleep((10 if refused else 2) * (attempt + 1))
-    raise ForexError(f"download failed for {url}: {last}")
+def fetch_ecb() -> pd.DataFrame:
+    """The ECB's euro reference rates (date x currency), downloaded now."""
+    return _recent(parse_ecb(web.get(config.ECB_RATES_URL)))
+
+
+def fetch_rates() -> pd.DataFrame:
+    """The FRED interest rates (date x currency, percent), downloaded now. FRED refuses quick
+    bursts (403), so the series are asked for slowly; the first failure ends it (WebError)."""
+    limit = web.RateLimit(0.5)
+    raw = {ccy: parse_fred(web.get(config.FRED_CSV_URL + sid, limit=limit, tries=3, timeout=30, busy=(403, 429),
+                                   headers={"User-Agent": web.PYTHON_AGENT}).decode("utf-8"))
+           for ccy, (sid, _) in config.FOREX_RATE_SERIES.items()}
+    return _recent(pd.DataFrame(raw).sort_index())
 
 
 def parse_ecb(payload: bytes) -> pd.DataFrame:
@@ -105,29 +103,16 @@ def parse_ecb(payload: bytes) -> pd.DataFrame:
     return out.where(out > 0).astype(float)
 
 
-def ecb_rates(end: pd.Timestamp | None = None, refresh: bool = False) -> pd.DataFrame:
-    """Euro reference rates (date x currency), cached; downloaded again when a newer weekday is due.
+def _read(name: str) -> pd.DataFrame:
+    for root in (store.vault(), store.local()):
+        if root is not None and (root / name).exists():
+            return store.read_csv(root / name)
+    raise ForexError(f"{name} is neither in the data vault nor downloaded")
 
-    ``end`` is the last completed forex session (defaults to now). A download error
-    falls back to the cache with a warning; with no cache it raises ForexError.
-    """
-    if "ecb" in _MEMO and not refresh:
-        return _MEMO["ecb"]
-    path = CACHE / "ecb.parquet"
-    end = cal.last_completed_session(calendar=cal.FOREX) if end is None else pd.Timestamp(end)
-    cached = pd.read_parquet(path) if path.exists() else None
-    if cached is None or refresh or cached.index.max() < end:
-        try:
-            fresh = parse_ecb(_get(config.ECB_RATES_URL))
-            CACHE.mkdir(parents=True, exist_ok=True)
-            fresh.to_parquet(path)
-            cached = fresh
-        except Exception as exc:
-            if cached is None:
-                raise ForexError(f"ECB reference rates unavailable: {exc}") from exc
-            log.warning("using cached ECB rates: %s", exc)
-    _MEMO["ecb"] = cached
-    return cached
+
+def ecb_rates() -> pd.DataFrame:
+    """The stored euro reference rates (date x currency)."""
+    return _read(ECB_FILE)
 
 
 def pair_prices(rates: pd.DataFrame, pair: str) -> pd.Series:
@@ -136,10 +121,10 @@ def pair_prices(rates: pd.DataFrame, pair: str) -> pd.Series:
     return (rates[quote] / rates[base]).dropna().rename(pair)
 
 
-def ecb_close(pair: str, start: pd.Timestamp) -> pd.Series:
-    """Price provider for engine/data.py: daily closes of ``pair`` from ``start`` (ECB crosses)."""
-    s = pair_prices(ecb_rates(), pair)
-    return s[s.index >= pd.Timestamp(start)]
+def closes(pairs: list[str]) -> dict[str, pd.Series]:
+    """Daily closes of ``pairs`` (ECB crosses)."""
+    rates = ecb_rates()
+    return {p: pair_prices(rates, p) for p in pairs}
 
 
 # --------------------------------------------------------------------------- #
@@ -173,63 +158,22 @@ def effective_rates(raw: dict[str, pd.Series], freqs: dict[str, str], days: pd.D
     return pd.DataFrame(out, index=days)
 
 
-def load_rates(refresh: bool = False) -> tuple[dict[str, pd.Series], dict[str, str]]:
-    """Raw FRED series per currency (percent) and their frequencies; cached for a day."""
-    path = CACHE / "rates.parquet"
-    freqs = {c: f for c, (_, f) in config.FOREX_RATE_SERIES.items()}
-    if path.exists() and not refresh and (time.time() - path.stat().st_mtime) < 20 * 3600:
-        df = pd.read_parquet(path)
-        return {c: df[c].dropna() for c in df.columns}, freqs
-    failed_marker = CACHE / "rates.failed"
-    if path.exists() and failed_marker.exists() and (time.time() - failed_marker.stat().st_mtime) < FRED_RETRY_S:
-        df = pd.read_parquet(path)       # FRED failed a moment ago: do not wait for it again
-        return {c: df[c].dropna() for c in df.columns}, freqs
-    raw, errors = {}, []
-    for k, (ccy, (sid, _)) in enumerate(config.FOREX_RATE_SERIES.items()):
-        try:
-            if k:
-                time.sleep(FRED_PAUSE_S)
-            raw[ccy] = parse_fred(_get(config.FRED_CSV_URL + sid).decode("utf-8"))
-        except Exception as exc:
-            errors.append(f"{ccy} ({sid}): {exc}")
-            break                        # FRED is down or blocking: the other series would fail the same way
-    if errors:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        failed_marker.touch()
-        if path.exists():
-            log.warning("using cached interest rates: %s", "; ".join(errors)[:300])
-            df = pd.read_parquet(path)
-            return {c: df[c].dropna() for c in df.columns}, freqs
-        raise ForexError("interest rates unavailable from FRED: " + "; ".join(errors)[:300])
-    CACHE.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(raw).to_parquet(path)
-    failed_marker.unlink(missing_ok=True)
-    return raw, freqs
+def load_rates() -> tuple[dict[str, pd.Series], dict[str, str]]:
+    """The stored FRED series per currency (percent) and their frequencies."""
+    df = _read(RATES_FILE)
+    return ({c: df[c].dropna().astype(float) for c in df.columns if c in config.FOREX_RATE_SERIES},
+            {c: f for c, (_, f) in config.FOREX_RATE_SERIES.items()})
 
 
-def prefetch_daily() -> str | None:
-    """Download the daily forex data (ECB rates, FRED interest rates) now. Returns None when both
-    are usable (fresh or from the cache), else the reason. Used by the pipeline in the parent
-    process so a data outage is not mistaken for slow strategy code (2026-12-18..20: about 50
-    forex strategies each lost 30 minutes to validation timeouts)."""
-    try:
-        ecb_rates()
-        load_rates()
-    except Exception as exc:
-        return str(exc)[:300]
-    return None
-
-
-def carry_frame(pairs: list[str], sessions: pd.DatetimeIndex, rates: pd.DataFrame | None = None,
-                refresh: bool = False) -> pd.DataFrame:
+def carry_frame(pairs: list[str], sessions: pd.DatetimeIndex, rates: pd.DataFrame | None = None) -> pd.DataFrame:
     """Annual carry ``r(BASE) - r(QUOTE)`` (fraction) per session and pair, known at that session.
 
     ``rates`` (percent per currency on calendar days, as :func:`effective_rates`
-    returns) defaults to the FRED rates. A pair whose rates are not yet known on a
-    session gets 0 there (before 1999 for some series; never inside the backtest).
+    returns) defaults to the stored FRED rates. A pair whose rates are not yet known on a
+    session gets 0 there (never inside the backtest).
     """
     if rates is None:
-        raw, freqs = load_rates(refresh)
+        raw, freqs = load_rates()
         days = pd.date_range(min(s.index.min() for s in raw.values()), sessions[-1], freq="D")
         rates = effective_rates(raw, freqs, days)
         for ccy, s in raw.items():

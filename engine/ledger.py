@@ -58,6 +58,10 @@ from engine.interface import BaseStrategy
 COLUMNS = ["date", "version", "ret", "cost", "nav", "weights"]
 
 
+class LedgerError(RuntimeError):
+    """A record would have been changed instead of extended."""
+
+
 def registry_path(ledger_dir: Path = config.LEDGER_DIR) -> Path:
     return Path(ledger_dir) / "registry.json"
 
@@ -106,6 +110,45 @@ def write_registry(registry: dict, ledger_dir: Path = config.LEDGER_DIR) -> None
     text = json.dumps(ordered, indent=2) + "\n"
     with open(registry_path(ledger_dir), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
+
+
+# --------------------------------------------------------------------------- #
+# the daily run on several machines (track.py): each records its own strategies in a copy
+# --------------------------------------------------------------------------- #
+def copy_part(ids: list[str], part: Path, ledger_dir: Path = config.LEDGER_DIR) -> None:
+    """Copy the records of strategies ``ids`` into the folder ``part``: one machine's share."""
+    registry = read_registry(ledger_dir)
+    write_registry({sid: registry[sid] for sid in ids if sid in registry}, part)
+    for sid in ids:
+        if csv_path(ledger_dir, sid).exists():
+            csv_path(part, sid).write_bytes(csv_path(ledger_dir, sid).read_bytes())
+
+
+def absorb_part(part: Path, ledger_dir: Path = config.LEDGER_DIR) -> int:
+    """Take the records in ``part`` over into the ledger. Returns the number of CSVs that grew.
+
+    Raises LedgerError, and changes nothing, if a record would be anything but longer: a row or a
+    version that was already there must still be there, to the byte (CLAUDE.md rule 3).
+    """
+    registry, new = read_registry(ledger_dir), read_registry(part)
+    grown = {}
+    for sid, entry in new.items():
+        old = registry.get(sid)
+        if old is not None and (entry["live_start"] != old["live_start"]
+                                or entry["versions"][:len(old["versions"])] != old["versions"]):
+            raise LedgerError(f"{sid}: the registry entry was changed instead of extended")
+        before = csv_path(ledger_dir, sid).read_bytes() if csv_path(ledger_dir, sid).exists() else b""
+        after = csv_path(part, sid).read_bytes() if csv_path(part, sid).exists() else before
+        if not after.startswith(before):
+            raise LedgerError(f"{sid}: recorded rows were changed instead of new ones added")
+        if after != before:
+            grown[sid] = after
+    Path(ledger_dir).mkdir(parents=True, exist_ok=True)
+    for sid, content in grown.items():
+        csv_path(ledger_dir, sid).write_bytes(content)
+    if any(registry.get(sid) != entry for sid, entry in new.items()):
+        write_registry(registry | new, ledger_dir)
+    return len(grown)
 
 
 def read_rows(ledger_dir: Path, sid: str) -> pd.DataFrame:

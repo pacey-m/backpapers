@@ -1,12 +1,13 @@
 """Extending a stored backtest by the new sessions gives exactly the full backtest (engine/backtest.py:
-extend_backtest), and run_library extends only when the old data is unchanged (report.MarketHasher.prefix)."""
+extend_backtest), and run_library extends only when the old data is unchanged (lib.MarketHasher.prefix)."""
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from engine import backtest as bt
-from engine import report
+from engine import config
+from engine import library as lib
 from engine.data import make_market
 from engine.loader import discover, load_strategy_class
 from helpers import strategy_code, synth_market, valid_meta, write_strategy
@@ -44,7 +45,7 @@ def market(end, revise=False):
 @pytest.fixture(autouse=True)
 def no_periodic_rerun(monkeypatch):
     """The tests jump a month ahead; the periodic full rerun (tested on its own) is kept out of the way."""
-    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 1000)
+    monkeypatch.setattr(config, "EXTEND_FULL_DAYS", 1000)
 
 
 @pytest.fixture
@@ -69,7 +70,7 @@ def test_an_extended_backtest_is_exactly_the_full_backtest(library, ends):
     for e in library:
         cls = load_strategy_class(e)
         old = bt.run_backtest(cls(), short, cost_bps=10.0)
-        assert old.state is not None and old.state["date"] == old.returns.index[-1]
+        assert old.state is not None and old.state["date"] == old.returns.index[-1 - config.RESUME_SESSIONS]
         extended = bt.extend_backtest(cls(), long, old, 10.0)
         assert extended is not None, e.id
         assert_same(extended, bt.run_backtest(cls(), long, cost_bps=10.0))
@@ -103,16 +104,16 @@ def test_no_extension_when_it_would_not_be_exact(library):
 
 def test_run_library_extends_on_new_sessions_and_reruns_when_old_data_changed(tmp_path, library, monkeypatch):
     cache = tmp_path / "runs-cache"
-    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
+    lib.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
     full_calls = []
-    real = report.run_one
-    monkeypatch.setattr(report, "run_one", lambda e, m: full_calls.append(e.id) or real(e, m))
+    real = lib.run_one
+    monkeypatch.setattr(lib, "run_one", lambda e, m: full_calls.append(e.id) or real(e, m))
 
     longer = market("2018-12-31")
-    runs = report.run_library(library, longer, cache_dir=cache, workers=1)
+    runs = lib.run_library(library, longer, cache_dir=cache, workers=1)
     assert full_calls == []                                            # nothing ran from 2018 again
-    assert report.LAST_REUSE["extended"] == len(library) and report.LAST_REUSE["rerun"] == 0
-    fresh = report.run_library(library, longer, workers=1)
+    assert lib.LAST_REUSE["extended"] == len(library) and lib.LAST_REUSE["rerun"] == 0
+    fresh = lib.run_library(library, longer, workers=1)
     for a, b in zip(runs, fresh):
         assert (a.id, a.status, a.error) == (b.id, b.status, b.error)
         assert_same(a.result, b.result)
@@ -120,9 +121,9 @@ def test_run_library_extends_on_new_sessions_and_reruns_when_old_data_changed(tm
 
     # Old prices of A rewritten: the strategies that read A run in full; the index one is extended.
     full_calls.clear()
-    runs = report.run_library(library, market("2019-01-31", revise=True), cache_dir=cache, workers=1)
+    runs = lib.run_library(library, market("2019-01-31", revise=True), cache_dir=cache, workers=1)
     assert sorted(full_calls) == ["exit-a-2010", "mom-b-2011", "mom-c-2012"]
-    fresh = report.run_library(library, market("2019-01-31", revise=True), workers=1)
+    fresh = lib.run_library(library, market("2019-01-31", revise=True), workers=1)
     for a, b in zip(runs, fresh):
         assert_same(a.result, b.result)
 
@@ -150,14 +151,14 @@ def test_a_dividend_rescaling_old_prices_still_extends(tmp_path, library, monkey
     """A dividend rescales every older adjusted close (an S&P 500 stock has one most days):
     the returns are unchanged, so the stored backtests are carried on, not rerun from 2018."""
     cache = tmp_path / "runs-cache"
-    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
+    lib.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
     full_calls = []
-    real = report.run_one
-    monkeypatch.setattr(report, "run_one", lambda e, m: full_calls.append(e.id) or real(e, m))
+    real = lib.run_one
+    monkeypatch.setattr(lib, "run_one", lambda e, m: full_calls.append(e.id) or real(e, m))
     longer = dividend(market("2018-12-31"))
-    runs = report.run_library(library, longer, cache_dir=cache, workers=1)
-    assert full_calls == [] and report.LAST_REUSE["extended"] == len(library)
-    for a, b in zip(runs, report.run_library(library, longer, workers=1)):
+    runs = lib.run_library(library, longer, cache_dir=cache, workers=1)
+    assert full_calls == [] and lib.LAST_REUSE["extended"] == len(library)
+    for a, b in zip(runs, lib.run_library(library, longer, workers=1)):
         assert_close(a.result, b.result)
 
 
@@ -167,26 +168,26 @@ def test_a_stock_joining_the_index_later_does_not_stop_the_extension(library):
     m = market("2018-12-31")
     u = m.universes["SP500"]
     entry = next(e for e in library if e.id == "index-d-2013")
-    h1 = report.MarketHasher(m).prefix(entry, "2018-02-28")
+    h1 = lib.MarketHasher(m).prefix(entry, "2018-02-28")
     mem = u.members.copy()
     mem.loc["2018-12-03":, "S21"] = True                    # a stock joins after the stored run
     joined = make_market(m.prices, 0.0, None, universes={"SP500": replace(u, members=mem)})
-    assert report.MarketHasher(joined).prefix(entry, "2018-02-28") == h1
+    assert lib.MarketHasher(joined).prefix(entry, "2018-02-28") == h1
     mem.loc["2018-02-01":, "S21"] = True                    # ... but a join before it counts
     earlier = make_market(m.prices, 0.0, None, universes={"SP500": replace(u, members=mem)})
-    assert report.MarketHasher(earlier).prefix(entry, "2018-02-28") != h1
+    assert lib.MarketHasher(earlier).prefix(entry, "2018-02-28") != h1
 
 
 def test_extended_runs_get_a_periodic_full_rerun(tmp_path, library, monkeypatch):
     cache = tmp_path / "runs-cache"
-    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
-    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 1)      # due after a day
-    report.run_library(library, market("2018-12-31"), cache_dir=cache, workers=1)
-    assert report.LAST_REUSE["extended"] == 0 and report.LAST_REUSE["rerun"] == len(library)
-    monkeypatch.setattr(report.config, "EXTEND_FULL_DAYS", 28)
-    report.run_library(library, market("2019-01-04"), cache_dir=cache, workers=1)
-    assert report.LAST_REUSE["extended"] == len(library)
-    assert report._full_rerun_due("x", pd.Timestamp("2018-01-01"), market("2018-03-31"))      # 89 days >= 28..55
+    lib.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)
+    monkeypatch.setattr(config, "EXTEND_FULL_DAYS", 1)      # due after a day
+    lib.run_library(library, market("2018-12-31"), cache_dir=cache, workers=1)
+    assert lib.LAST_REUSE["extended"] == 0 and lib.LAST_REUSE["rerun"] == len(library)
+    monkeypatch.setattr(config, "EXTEND_FULL_DAYS", 28)
+    lib.run_library(library, market("2019-01-04"), cache_dir=cache, workers=1)
+    assert lib.LAST_REUSE["extended"] == len(library)
+    assert lib._full_rerun_due("x", pd.Timestamp("2018-01-01"), market("2018-03-31"))      # 89 days >= 28..55
 
 
 def intraday_strategy(universe, times, bar, rule):
@@ -249,10 +250,10 @@ def test_an_extended_intraday_backtest_is_exactly_the_full_backtest(case):
     for end in pd.date_range("2018-02-05", "2018-03-08", freq="3D"):
         short = cut_intraday(long, end)           # the same data, fewer sessions
         old = bt.run_backtest(s, short, cost_bps=10.0)
-        assert old.state is not None and old.state["date"] == old.returns.index[-1]
+        assert old.state is not None and old.state["date"] == old.returns.index[-1 - config.RESUME_SESSIONS]
         held += bool(old.state["h"])
-        assert (report.MarketHasher(short).prefix(entry, old.state["date"])
-                == report.MarketHasher(long).prefix(entry, old.state["date"]))
+        assert (lib.MarketHasher(short).prefix(entry, old.state["date"])
+                == lib.MarketHasher(long).prefix(entry, old.state["date"]))
         extended = bt.extend_backtest(s, long, old, 10.0)
         assert extended is not None and len(extended.returns) > len(old.returns)
         assert_same(extended, full)
@@ -268,12 +269,12 @@ def test_intraday_prefix_ignores_a_dividend_but_not_changed_minutes():
     d = long.intraday
     entry = SimpleNamespace(id="i", meta={"instruments": ["A"], "rebalance": "I"}, code="c", status="active")
     upto = pd.Timestamp("2018-02-14")
-    base = report.MarketHasher(long).prefix(entry, upto)
+    base = lib.MarketHasher(long).prefix(entry, upto)
 
     def variant(raw, px_mult):
         m = make_market(long.prices, 0.0, None, calendar=long.calendar)
         m.intraday = IntradayData(d.sessions, {"A": raw}, {"A": (px_mult, d.factors["A"][1])}, d.continuous)
-        return report.MarketHasher(m).prefix(entry, upto)
+        return lib.MarketHasher(m).prefix(entry, upto)
 
     k = int(d.sessions.index.get_indexer([pd.Timestamp("2018-03-01")])[0])
     mult = d.factors["A"][0].copy()
@@ -286,21 +287,39 @@ def test_intraday_prefix_ignores_a_dividend_but_not_changed_minutes():
 
 def test_extension_in_worker_processes_matches(tmp_path, library):
     cache = tmp_path / "runs-cache"
-    report.run_library(library, market("2018-11-30"), cache_dir=cache, workers=2)
-    runs = report.run_library(library, market("2018-12-31"), cache_dir=cache, workers=2)
-    assert report.LAST_REUSE["extended"] == len(library)
-    for a, b in zip(runs, report.run_library(library, market("2018-12-31"), workers=1)):
+    lib.run_library(library, market("2018-11-30"), cache_dir=cache, workers=2)
+    runs = lib.run_library(library, market("2018-12-31"), cache_dir=cache, workers=2)
+    assert lib.LAST_REUSE["extended"] == len(library)
+    for a, b in zip(runs, lib.run_library(library, market("2018-12-31"), workers=1)):
         assert_same(a.result, b.result)
 
 
-def test_a_data_loader_change_does_not_rerun_daily_strategies(monkeypatch):
-    """forex.py, futures.py, ... reach a backtest only through the data (hashed per strategy)."""
-    base = report._engine_fingerprint(False), report._engine_fingerprint(True)
-    orig = Path.read_bytes
-    for name in ("forex.py", "universe.py"):
-        monkeypatch.setattr(Path, "read_bytes", lambda p, n=name: orig(p) + (b"#changed" if p.name == n else b""))
-        assert (report._engine_fingerprint(False), report._engine_fingerprint(True)) == base
-    monkeypatch.setattr(Path, "read_bytes", lambda p: orig(p) + (b"#changed" if p.name == "intraday.py" else b""))
-    assert report._engine_fingerprint(False) == base[0] and report._engine_fingerprint(True) != base[1]
-    monkeypatch.setattr(Path, "read_bytes", lambda p: orig(p) + (b"#changed" if p.name == "backtest.py" else b""))
-    assert report._engine_fingerprint(False) != base[0]
+def test_only_code_a_backtest_runs_through_counts(monkeypatch):
+    """The data loaders reach a backtest only through the data (hashed per strategy), comments not at all."""
+    prints = lambda: (lib._engine_fingerprint(False), lib._engine_fingerprint(True))   # noqa: E731
+    base, orig = prints(), Path.read_text
+
+    def edited(name, text):
+        monkeypatch.setattr(Path, "read_text", lambda p, **kw: orig(p, **kw) + (text if p.name == name else ""))
+        return prints()
+
+    for name in ("forex.py", "universe.py", "store.py", "report.py", "ledger.py"):
+        assert edited(name, "\nX = 1\n") == base
+    assert edited("backtest.py", "\n# a comment\n") == base
+    daily, intraday = edited("intraday.py", "\nX = 1\n")
+    assert daily == base[0] and intraday != base[1]
+    daily, intraday = edited("backtest.py", "\nX = 1\n")
+    assert daily != base[0] and intraday != base[1]
+
+
+@pytest.mark.parametrize("day", ["2018-11-26", "2018-11-30"])
+def test_a_price_corrected_in_the_last_days_is_taken_over(library, day):
+    """Yahoo posts some dividends days late: the extension starts again before them."""
+    old_market, new_market = market("2018-11-30"), market("2018-12-05")
+    px = new_market.prices.copy()
+    px.loc[day:, "A"] *= 1.004                       # that day's return corrected by 0.4%
+    corrected = make_market(px, 0.0, None, universes=new_market.universes)
+    for e in library[:3]:
+        cls = load_strategy_class(e)
+        old = bt.run_backtest(cls(), old_market, cost_bps=10.0)
+        assert_same(bt.extend_backtest(cls(), corrected, old, 10.0), bt.run_backtest(cls(), corrected, cost_bps=10.0))

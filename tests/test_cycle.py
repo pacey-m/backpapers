@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import subprocess
-import time
 
 import pytest
 
-from pipeline import cycle, process, settings
+from pipeline import cycle, settings
 from pipeline.store import Paths, append_jsonl
 
 
@@ -89,33 +88,24 @@ def test_cycle_takes_every_new_paper_in_batches_and_pushes_each(paths):
     assert git.count("push") == 4                                  # after each batch, and once at the end
 
 
-def test_cycle_sets_the_finish_time_for_run_py_and_clears_it(paths):
-    seen = []
-
-    def batch(*a, **kw):
-        seen.append(process.FINISH_BY)
-        return []
-
-    t0 = time.monotonic()
-    run(paths, batch, finish_minutes=325)
-    assert seen and seen[0] is not None and 325 * 60 - 5 < seen[0] - t0 <= 325 * 60 + 5
-    assert process.FINISH_BY is None                               # not left behind for later runs
-    seen.clear()
-    run(paths, batch)
-    assert seen == [None]                                          # no finish time: run.py's own limit
-
-
-def test_cycle_starts_the_ledger_job_after_pushing_new_strategies(paths, monkeypatch):
+def test_cycle_starts_the_daily_run_once_after_pushing_new_strategies(paths, monkeypatch):
     monkeypatch.setattr(cycle.time, "sleep", lambda s: None)
     started = []
-    run(paths, FakeBatch(new=4), FakeGit(new="strategies/x-2026/meta.json"), track=started.append)
-    assert len(started) == 3                                       # after each batch's push, and the final one
+    new = "strategies/x-2026/meta.json"
+    run(paths, FakeBatch(new=4), FakeGit(new=new), track=started.append)
+    assert len(started) == 1                                       # at the end, not after every batch
     started.clear()
     run(paths, FakeBatch(new=4), FakeGit(new=""), track=started.append)
-    assert started == []                                           # nothing published: no extra ledger run
-    run(paths, FakeBatch(new=4), FakeGit(new="strategies/x-2026/meta.json", fail={"push": 99}),
-        track=started.append)
+    assert started == []                                           # nothing published: no extra run
+    run(paths, FakeBatch(new=4), FakeGit(new=new, fail={"push": 99}), track=started.append)
     assert started == []                                           # not on GitHub yet: nothing to register
+
+
+def test_a_long_cycle_also_starts_the_daily_run_on_the_way(paths):
+    clock, started = FakeClock(), []                               # every batch takes an hour
+    run(paths, FakeBatch(new=12, clock=clock), FakeGit(new="strategies/x-2026/meta.json"), clock=clock,
+        track=lambda log: started.append(clock.t / 3600))
+    assert len(started) == 3 and started[0] == 2                   # after 2 h (over 90 minutes), 4 h, and the end
 
 
 def test_start_tracking_runs_only_on_github_actions(monkeypatch):
@@ -270,10 +260,9 @@ def test_finish_interrupted_keeps_finished_work_and_drops_the_rest(tmp_path):
     g("config", "user.email", "test@example.com")
     g("config", "user.name", "test")
     g("config", "core.autocrlf", "false")
-    for d in ("strategies", "results", "site/fixtures", "pipeline/queue", "pipeline/review"):
+    for d in ("strategies", "pipeline/queue", "pipeline/review"):
         (root / d).mkdir(parents=True)
         (root / d / ".keep").write_text("")
-    (root / "results" / "index.json").write_text("{}")
     paths.runs.write_text("")
     g("add", "-A")
     g("commit", "-qm", "init")
@@ -282,12 +271,9 @@ def test_finish_interrupted_keeps_finished_work_and_drops_the_rest(tmp_path):
         (paths.strategies / sid).mkdir()
         (paths.strategies / sid / "meta.json").write_text("{}")
     append_jsonl(paths.runs, [{"key": "k1", "id": "done-x-2026", "outcome": "published"}])
-    (root / "results" / "index.json").write_text("{half-writ")    # killed while writing results/
-    rebuilt = []
-    cycle.finish_interrupted(paths, lambda m: None, rebuild=lambda: rebuilt.append(1))
+    cycle.finish_interrupted(paths, lambda m: None)
 
     assert (paths.strategies / "done-x-2026" / "meta.json").exists()
     assert not (paths.strategies / "half-y-2026").exists()        # never passed the gate: processed again later
-    assert rebuilt == [1] and (root / "results" / "index.json").read_text() == "{}"
     assert g("status", "--porcelain") == ""
     assert g("log", "-1", "--format=%s").strip() == "pipeline: done-x-2026"

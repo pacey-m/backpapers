@@ -6,9 +6,9 @@
 # usage limit; the next run carries on. Only one run at a time (concurrency below).
 # A run fails (and GitHub emails the owner) only when something needs a person: e.g. Claude
 # refusing every call for a reason other than the usage limit, i.e. an expired login.
-# Commits strategies/, results/, site/fixtures/ and pipeline/queue|review/ (never ledger/).
-# After a push that brought new strategies it starts daily.yml (GH_TOKEN below), which registers
-# them for live tracking; waiting for daily.yml's own schedule could cost days of live record.
+# Commits strategies/ and pipeline/queue|review/, nothing else. After it pushed new strategies it
+# starts daily.yml (GH_TOKEN below), which backtests them, starts their live record and puts them
+# on the website.
 #
 # Runs here because the repo is public (unlimited Actions minutes; owner's decision, 2026-12-06).
 # Don't also run the pipeline on a computer or server (pipeline/local_setup.ps1, server_setup.sh):
@@ -48,35 +48,23 @@ concurrency:
 jobs:
   cycle:
     runs-on: ubuntu-latest
-    # cycle starts no paper after --max-minutes 270 and is pushed by --finish-minutes 325 (run.py
-    # is cut short to fit), leaving time for the setup steps and the cache upload. Run #21
-    # (2026-12-14) ran past the job limit: its last run.py took over an hour and the batch was lost.
+    # cycle starts no paper after --max-minutes 270; the rest is for finishing the last one.
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
 
-      # Futures prices live in the owner's PRIVATE data vault (repo backpapers-data). With the
-      # secret VAULT_SSH_KEY (the private half of a read-only deploy key of that repo) its
-      # futures folder is checked out for this run only (never committed: .gitignore), and
-      # Claude may then use futures; without it, futures papers get ETF proxies.
-      - name: Is the data vault connected?
+      # Market data, futures included, is read from the owner's PRIVATE repo backpapers-data (a
+      # read-only deploy key; never cached or committed here). If it can't be read, the papers go
+      # on without it (prices are downloaded, futures papers get ETF proxies) and the run fails at
+      # the very end, so GitHub emails the owner.
+      - name: Market data (private vault)
         id: vault
-        env:
-          VAULT_SSH_KEY: ${{ secrets.VAULT_SSH_KEY }}
-        run: if [ -n "$VAULT_SSH_KEY" ]; then echo "connected=true" >> "$GITHUB_OUTPUT"; fi
-
-      # A vault that can't be read (wrong key) must not stop the papers: the run goes on without
-      # futures (ETF proxies) and fails only at the very end, so GitHub emails the owner.
-      - name: Futures data (private vault)
-        id: vault_checkout
-        if: steps.vault.outputs.connected == 'true'
         continue-on-error: true
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/backpapers-data
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
-          sparse-checkout: data/futures
           persist-credentials: false
 
       # Runs died with "The hosted runner lost communication with the server" (2026-12-09..13),
@@ -96,7 +84,7 @@ jobs:
           python-version: "3.14"
           cache: pip
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7      # for the Claude Code CLI
         with:
           node-version: "24"
 
@@ -106,21 +94,13 @@ jobs:
           npm install -g @anthropic-ai/claude-code@latest
           claude --version
 
-      - name: Restore market-data cache
+      # Only what the vault does not have yet (prices of tickers new to the library).
+      - name: Restore downloaded prices
         uses: actions/cache@v6
         with:
           path: data/cache
-          key: market-data-${{ github.run_id }}
-          restore-keys: market-data-
-
-      # Finished backtests (engine/report.py: run_library): after a batch of papers, run.py
-      # backtests only the new strategies; the rest are reused while code and data are unchanged.
-      - name: Restore reusable backtests
-        uses: actions/cache@v6
-        with:
-          path: data/runs-cache
-          key: runs-${{ github.run_id }}
-          restore-keys: runs-
+          key: new-prices-${{ github.run_id }}
+          restore-keys: new-prices-
 
       # The engine's tests. The per-strategy tests are skipped ("-"): the publish gate runs
       # each new strategy's own tests before it is published.
@@ -144,7 +124,7 @@ jobs:
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
           BACKLOG: ${{ inputs.backlog || vars.BACKLOG_PER_RUN || '100' }}
           LIMIT: ${{ inputs.limit }}
-          BACKPAPERS_FUTURES_DIR: ${{ github.workspace }}/backpapers-data/data/futures
+          BACKPAPERS_VAULT_DIR: ${{ github.workspace }}/backpapers-data
           # Lets the cycle start daily.yml (`gh workflow run`); kept from generated code too.
           GH_TOKEN: ${{ github.token }}
           # Self-chaining (cycle.chaining_on): a run that used its whole time budget with papers
@@ -153,9 +133,6 @@ jobs:
           # CHAIN_RUNS overrides it. Owner, 2026-12-23: chaining for one week (spare Claude usage),
           # off early only if the owner asks.
           CHAIN_RUNS: ${{ vars.CHAIN_RUNS || '2026-12-30T20:00-08:00' }}
-          # run.py after each batch mostly reuses finished backtests: 2 processes are enough
-          # here and leave memory for the rest of the cycle (the daily run uses 4).
-          BACKPAPERS_WORKERS: "2"
         run: |
           # Watch free memory and disk; report the lowest seen, and warn while they run low.
           (low_m=999999; low_d=999999; warned=0
@@ -170,14 +147,14 @@ jobs:
              fi
            done) &
           code=0
-          python -m pipeline cycle --max-minutes 270 --finish-minutes 325 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
+          python -m pipeline cycle --max-minutes 270 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
           kill %1 2>/dev/null || true
           read -r low_m low_d < "$RUNNER_TEMP/lowest" || true
           echo "::notice::lowest during the cycle: ${low_m:-?} MB memory available, ${low_d:-?} MB disk free"
           exit $code
 
       - name: Was the data vault readable?
-        if: steps.vault_checkout.outcome == 'failure'
+        if: ${{ !cancelled() && steps.vault.outcome == 'failure' }}
         run: |
-          echo "::error::The private data vault (backpapers-data) could not be read with the VAULT_SSH_KEY secret, so futures were not used. The secret must hold the PRIVATE key (it starts with -----BEGIN OPENSSH PRIVATE KEY-----) whose public half is a deploy key of backpapers-data."
+          echo "::error::The private data repo (backpapers-data) could not be read with the VAULT_SSH_KEY secret. The secret must hold the PRIVATE key (it starts with -----BEGIN OPENSSH PRIVATE KEY-----) whose public half is a deploy key of backpapers-data."
           exit 1

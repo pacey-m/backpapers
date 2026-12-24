@@ -165,7 +165,7 @@ def test_load_market_reads_the_vault(vault):
     assert fm.rolls["ES=F"].sum() > 10            # quarterly rolls over ~4.7 years
     assert fm.carry["ES=F"].notna().all()
     assert m.for_universe(["ES=F"]) is fm
-    assert not list((config.CACHE_DIR).glob("ES=F*.parquet"))   # never cached in data/cache
+    assert not config.CACHE_DIR.exists()          # licensed data is never copied into data/cache
 
 
 def test_missing_vault_fails_data_coverage(tmp_path, monkeypatch):
@@ -314,3 +314,12 @@ def test_validation_rejects_intraday_and_unknown_markets():
     b = check_interface(Unknown, valid_meta("y", ["VX=F"]))
     assert not a["passed"] and "daily only" in a["detail"]
     assert not b["passed"] and "not a supported futures market" in b["detail"]
+
+
+def test_the_bar_close_fills_only_long_holes_in_the_settlements():
+    """A holiday between two settlements gets no price; a stretch CME's statistics miss gets the bars' closes."""
+    day = lambda *d: np.array(d, dtype="datetime64[D]").astype("int64")
+    known = day("2026-01-02", "2026-01-06", "2026-03-02")
+    asked = day("2026-01-05", "2026-02-02", "2026-03-10", "2025-12-01")
+    # a holiday; inside the two-month hole; after the last settlement; before the first
+    assert futures._in_short_hole(asked, known).tolist()[:3] == [True, False, False]

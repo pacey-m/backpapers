@@ -8,11 +8,11 @@ because a job ends after 6 hours). It also runs on a computer or server in its o
    passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
 2. discovers new papers (no AI);
 3. processes every new paper (process.is_new: published at most settings.NEW_PAPERS_DAYS
-   days before it was found), in batches
-   of settings.DAILY_LIMIT; after each batch it commits (never ledger/) and pushes, so the site
-   grows during a long run and an interruption loses at most one batch; when the push brought
-   new strategies, it starts the daily ledger job on GitHub (start_tracking), so they enter the
-   live ledger within the hour instead of at the next scheduled daily run;
+   days before it was found), in batches of settings.DAILY_LIMIT; after each batch it commits
+   (strategies/ and the queue, nothing else) and pushes, so an interruption loses at most one
+   batch. When strategies were pushed, it starts the daily run on GitHub (start_tracking) at the
+   end, and every TRACK_EVERY_MINUTES of a long run: that backtests them, starts their live
+   record and puts them on the website;
 4. with ``--backlog N``, then up to N older papers, still taking newly found papers first
    (discovery runs again every DISCOVER_EVERY_HOURS during a long run).
 
@@ -42,6 +42,7 @@ Git = Callable[..., subprocess.CompletedProcess]
 Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
+TRACK_EVERY_MINUTES = 90      # a long run puts its new strategies on the website this often
 PUSH_TRIES = 3
 TRACKING_WORKFLOW = "daily.yml"   # .github/workflows/daily.yml: track.py, the only writer of ledger/
 PIPELINE_WORKFLOW = "pipeline.yml"   # this run's own workflow (start_next_run)
@@ -95,13 +96,12 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
-def finish_interrupted(paths: Paths, log: Log, run_git: Git = git, rebuild: Callable[[], None] | None = None) -> None:
+def finish_interrupted(paths: Paths, log: Log, run_git: Git = git) -> None:
     """Clean up after a run that was killed (PC shut down, Windows Update restart...).
 
     A strategy folder that is not committed and has no published / not_replicable record in
     runs.jsonl never passed the gate: it is deleted (its paper is not marked done, so it is
-    processed again). results/ and site/fixtures/ may be half-written: they are reset and, if
-    finished strategies were left uncommitted, rebuilt. Then the finished work is committed.
+    processed again). Then the finished work is committed.
     """
     root = paths.root
     if (root / ".git" / "rebase-merge").exists() or (root / ".git" / "rebase-apply").exists():
@@ -122,16 +122,13 @@ def finish_interrupted(paths: Paths, log: Log, run_git: Git = git, rebuild: Call
         else:
             shutil.rmtree(root / rel, ignore_errors=True)
             log(f"removed {rel.as_posix()}: an interrupted run left it before it passed the gate")
-    run_git(root, "checkout", "--", "results", "site/fixtures")
-    run_git(root, "clean", "-fdq", "--", "results", "site/fixtures")
     if recovered:
         log(f"finishing an interrupted run: {', '.join(recovered)}")
-        (rebuild or (lambda: (process.prefetch_library(paths, log), process.rebuild_results(paths, log))))()
     process.git_commit(paths, recovered, log)
 
 
 def update(paths: Paths, log: Log, run_git: Git = git) -> bool:
-    """``git pull --rebase`` (local commits win results/ conflicts); pip install if requirements changed.
+    """``git pull --rebase`` (local commits win a conflict); pip install if requirements.txt changed.
 
     Returns False when the clone cannot be brought up to date (offline, conflict): the cycle
     then stops and the next one tries again.
@@ -150,10 +147,9 @@ def update(paths: Paths, log: Log, run_git: Git = git) -> bool:
 
 
 def push(paths: Paths, log: Log, run_git: Git = git, tries: int = PUSH_TRIES, wait_s: float = 30) -> bool:
-    """Push the local commits, rebasing onto what GitHub got meanwhile (e.g. the daily ledger job).
+    """Push the local commits, rebasing onto what GitHub got meanwhile (e.g. the daily ledger rows).
 
-    results/ conflicts keep this run's copy (the next track.py run regenerates results/ anyway);
-    the append-only queue files merge line by line (.gitattributes ``merge=union``).
+    The append-only queue files merge line by line (.gitattributes ``merge=union``).
     """
     ahead = run_git(paths.root, "rev-list", "--count", "@{u}..HEAD")
     if ahead.returncode == 0 and ahead.stdout.strip() == "0":
@@ -294,32 +290,21 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
         max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic,
-        track: Callable[[Log], None] = start_tracking, finish_minutes: float | None = None,
+        track: Callable[[Log], None] = start_tracking,
         chain: Callable[[Log], None] = start_next_run) -> int:
     """One cycle (see the module docstring). Returns a process exit code (0 = fine).
 
     ``max_minutes``: start no paper after this many minutes (GitHub Actions jobs end at 6 hours).
-    ``finish_minutes``: be done (pushed) by then: run.py is cut short to fit (process.FINISH_BY).
-    ``track``: called after a push that brought new strategies (start_tracking).
+    ``track``: called after pushes that brought new strategies: at the end, and at most every
+    TRACK_EVERY_MINUTES before that (start_tracking).
     ``chain``: called at the end when the time budget ran out while Claude still answered
     (papers are waiting): start_next_run.
     """
-    process.FINISH_BY = None if finish_minutes is None else time.monotonic() + finish_minutes * 60
-    try:
-        return _run(paths, limit, backlog, do_push, model, log, run_git, batch, find, max_minutes, clock, track,
-                    chain)
-    finally:
-        process.FINISH_BY = None
-
-
-def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, model: str | None, log: Log,
-         run_git: Git, batch: Batch, find: Callable[[Paths], object] | None, max_minutes: float | None,
-         clock: Callable[[], float], track: Callable[[Log], None], chain: Callable[[Log], None]) -> int:
-    """The body of :func:`run`."""
     paths = paths or Paths.default()
     find = find or (lambda p: discover.run(p))
     t_start = clock()
     answered, refusals = [0], []        # papers Claude answered; why Claude refused
+    untracked, last_track = [False], [t_start]      # strategies pushed since the daily run was last started
 
     def noted_batch(*args, **kwargs) -> list[dict]:
         recs = batch(*args, **kwargs)
@@ -337,11 +322,15 @@ def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, mo
         left = minutes_left()
         return left is not None and left <= 0
 
-    def publish() -> None:
-        if do_push:
-            new = unpushed_strategies(paths, run_git)
-            if push(paths, log, run_git) and new:
-                track(log)
+    def publish(final: bool = False) -> None:
+        if not do_push:
+            return
+        new = unpushed_strategies(paths, run_git)
+        if push(paths, log, run_git) and new:
+            untracked[0] = True
+        if untracked[0] and (final or clock() - last_track[0] >= TRACK_EVERY_MINUTES * 60):
+            track(log)
+            untracked[0], last_track[0] = False, clock()
 
     def look() -> None:
         try:
@@ -380,7 +369,7 @@ def _run(paths: Paths | None, limit: int | None, backlog: int, do_push: bool, mo
                 log(f"time budget of {max_minutes:g} minutes used; the rest waits for the next run")
             if run_git(paths.root, "status", "--porcelain", "--", "pipeline/queue").stdout.strip():
                 process.git_commit(paths, [], log)
-            publish()
+            publish(final=True)
             log(f"cycle finished in {(clock() - started) / 60:.0f} min")
             # A full run whose papers Claude still answered: more are waiting, so start the next
             # run now (never after the usage limit, an empty queue or a short run: no loop). Full
@@ -420,7 +409,7 @@ class _Tee:
 
 
 def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
-         max_minutes: float | None = None, finish_minutes: float | None = None, anywhere: bool = False) -> int:
+         max_minutes: float | None = None, anywhere: bool = False) -> int:
     """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run.
 
     Does nothing when the configured host (pipeline/host.py) is elsewhere, unless ``anywhere``.
@@ -442,7 +431,7 @@ def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
             log(f"=== cycle start: new papers{'' if limit is None else f' (up to {limit})'}"
                 f"{f', then up to {backlog} backlog papers' if backlog else ''}")
             code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log,
-                       max_minutes=max_minutes, finish_minutes=finish_minutes)
+                       max_minutes=max_minutes)
             print(metrics.report(paths))
             return code
         finally:

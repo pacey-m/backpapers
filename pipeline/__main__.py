@@ -5,7 +5,7 @@ From the repo root::
     python -m pipeline discover [--backfill] [--dry-run]   # find papers (no AI)
     python -m pipeline add <arXiv id | DOI>                # queue one specific paper
     python -m pipeline classics                            # queue the pre-2010 classics (processed last)
-    python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M]
+    python -m pipeline process [--limit N] [--key KEY] [--commit] [--model M]
     python -m pipeline cycle [--backlog N] [--limit N] [--max-minutes M]   # the scheduled run: pull, discover, all new papers, push
     python -m pipeline status                              # funnel metrics and queue size
     python -m pipeline doctor [--live]                     # check the setup (--live: one tiny Claude call)
@@ -78,8 +78,7 @@ def cmd_review(paths: Paths, sid: str, match: str, note: str) -> int:
                                         "note": note}])
     print(f"recorded: {sid} {'matches' if ok else 'does NOT match'} the paper")
     if ok:
-        print(f"if you have not already: set \"verified\": true in strategies/{sid}/meta.json, "
-              "then run `cd site; npm run fixtures`")
+        print(f"if you have not already: set \"verified\": true in strategies/{sid}/meta.json")
     else:
         print(f"fix strategies/{sid}/strategy.py and meta.json (or set status 'retired' with a status_reason); "
               "track.py starts a new ledger version for changed code")
@@ -88,7 +87,6 @@ def cmd_review(paths: Paths, sid: str, match: str, note: str) -> int:
 
 def cmd_doctor(paths: Paths, live: bool, model: str | None) -> int:
     """Check the setup. With --live, one tiny Claude call checks the login (uses a little quota)."""
-    import shutil
     import subprocess
 
     from pipeline.llm import ClaudeCLI, LLMError, find_claude
@@ -110,8 +108,6 @@ def cmd_doctor(paths: Paths, live: bool, model: str | None) -> int:
         print("[ OK ] pypdf installed (arXiv/open-access PDFs can be read)")
     except ImportError:
         print("[WARN] pypdf missing: pip install -r requirements.txt (only arXiv HTML and abstracts will be used)")
-    print(f"[{' OK ' if shutil.which('npm') else 'WARN'}] npm {'found' if shutil.which('npm') else 'not found'} "
-          "(needed to refresh site/fixtures after a strategy is added)")
     from engine import alpaca
     print(f"[{' OK ' if alpaca.api_keys() else 'WARN'}] Alpaca keys "
           + ("set (intraday and S&P 500 strategies can be processed)" if alpaca.api_keys() else
@@ -167,7 +163,6 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("process", help="extract, code, validate and publish queued papers (uses Claude)")
     p.add_argument("--limit", type=int, default=settings.DAILY_LIMIT)
     p.add_argument("--key", action="append", help="process this candidate key (repeatable)")
-    p.add_argument("--no-publish", action="store_true", help="skip run.py and npm run fixtures afterwards")
     p.add_argument("--commit", action="store_true", help="git-commit the outputs (CI)")
     p.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
     p.add_argument("--allow-abstract", action="store_true",
@@ -185,17 +180,15 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--no-push", action="store_true", help="no git pull or push (commits stay in this folder)")
     c.add_argument("--max-minutes", type=float, default=None,
                    help="start no paper after this many minutes (default: no limit)")
-    c.add_argument("--finish-minutes", type=float, default=None,
-                   help="be pushed by this many minutes: run.py is cut short to fit (default: no limit)")
     c.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
     c.add_argument("--anywhere", action="store_true",
                    help="run even if pipeline/host.txt names the other host (GitHub vs this computer)")
     h = sub.add_parser("host", help="show or switch where the scheduled work runs: github or pc (pipeline/host.py)")
     h.add_argument("target", nargs="?", choices=["github", "pc"])
-    dl = sub.add_parser("daily", help="the PC's daily ledger run (track.py, commit, push); used when the host is pc")
+    dl = sub.add_parser("daily", help="the PC's daily run (track.py, commit, publish); used when the host is pc")
     dl.add_argument("--force", action="store_true", help="run even if the host is github")
     sub.add_parser("status", help="funnel metrics")
-    dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, npm, queue)")
+    dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, data, queue)")
     dr.add_argument("--live", action="store_true", help="also send one tiny test message to Claude")
     dr.add_argument("--model", default=settings.MODEL)
     sub.add_parser("setup-token", help="make the CLAUDE_CODE_OAUTH_TOKEN for GitHub Actions (claude setup-token)")
@@ -221,8 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         classics.queue(paths)
         return 0
     if args.cmd == "process":
-        recs = process.run_batch(paths, limit=args.limit, keys=args.key, publish=not args.no_publish,
-                                 commit=args.commit, model=args.model or None,
+        recs = process.run_batch(paths, limit=args.limit, keys=args.key, commit=args.commit, model=args.model or None,
                                  allow_abstract=args.allow_abstract, backlog=args.backlog,
                                  max_minutes=args.max_minutes)
         print()
@@ -231,8 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "cycle":
         from pipeline import cycle
         return cycle.main(limit=args.limit, backlog=args.backlog, do_push=not args.no_push,
-                          model=args.model or None, max_minutes=args.max_minutes,
-                          finish_minutes=args.finish_minutes, anywhere=args.anywhere)
+                          model=args.model or None, max_minutes=args.max_minutes, anywhere=args.anywhere)
     if args.cmd == "host":
         from pipeline import host
         if args.target is None:

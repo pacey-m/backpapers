@@ -1,6 +1,5 @@
-﻿"""Forex (24/5 calendar): pairs, calendar, ECB crosses, carry, accounting, validation, intraday, Dukascopy cache."""
+"""Forex (24/5 calendar): pairs, calendar, ECB crosses, carry, accounting, validation, intraday, Dukascopy cache."""
 import io
-import json
 import lzma
 import struct
 import zipfile
@@ -11,7 +10,8 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, dukascopy, forex, ledger, report
+from engine import config, data, download, dukascopy, forex, ledger, store, web
+from engine import library as lib
 from engine import intraday as intra
 from engine.data import make_market
 from engine.interface import BaseStrategy
@@ -194,8 +194,8 @@ def test_ledger_versions_record_the_forex_markup():
 
 def test_forex_strategies_are_compared_with_the_dollar_basket():
     assert config.CALENDARS["forex"]["benchmark_id"] == "fx-dollar-basket"
-    assert "fx-dollar-basket" in report.BENCHMARK_IDS
-    assert report.calendar_of_meta({"instruments": ["EUR_USD"]}) == "forex"
+    assert "fx-dollar-basket" in lib.BENCHMARK_IDS
+    assert lib.calendar_of_meta({"instruments": ["EUR_USD"]}) == "forex"
 
 
 def test_ledger_tracks_a_forex_strategy(tmp_path):
@@ -270,26 +270,31 @@ def test_dukascopy_day_files_are_parsed_to_new_york_bar_ends():
     assert dukascopy.day_url("EUR_USD", day).endswith("/EURUSD/2018/00/09/BID_candles_min_1.bi5")
 
 
-def test_dukascopy_cache_returns_only_complete_sessions(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "INTRADAY_CACHE_DIR", tmp_path)
+def test_only_complete_forex_sessions_are_used(monkeypatch):
     monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-08")
     calls = []
 
     def fetch(url):
         calls.append(url)
         y, m, d = (int(x) for x in url.split("/")[-4:-1])
-        day = T(year=y, month=m + 1, day=d)
         rows = [(k * 60, 120000 + k, 120000 + k, 120000 + k, 120000 + k, 1.0) for k in range(0, 1440, 60)]
-        return bi5(rows) if day.day_of_week != 5 else b""
+        return bi5(rows)
+
+    def load(now, end):
+        monkeypatch.setattr(dukascopy, "last_full_day", lambda now_utc=None, real=last_full_day: real(T(now)))
+        assert download.minutes(config.CACHE_DIR, "forex", ["EUR_USD"], T(end), fetch) == []
+        return intra.load(["EUR_USD"], T(end), calendar="forex")
+
+    last_full_day = dukascopy.last_full_day
     # now: Tuesday 2018-01-09 03:00 UTC -> UTC days through Monday the 8th are over
-    out = dukascopy.load_symbol("EUR_USD", T("2018-01-10"), fetch, now_utc=T("2018-01-09 03:00"))
+    out = load("2018-01-09 03:00", "2018-01-10")
     assert len(calls) == 2                                                   # Sunday 7th and Monday 8th
-    assert out.index.min() > T("2018-01-07 17:00") and out.index.max() <= T("2018-01-08 17:00")   # Monday's session
-    state = json.loads((tmp_path / "dukascopy" / "EUR_USD" / "state.json").read_text())
-    assert state["through"] == "2018-01-09"
-    out = dukascopy.load_symbol("EUR_USD", T("2018-01-10"), fetch, now_utc=T("2018-01-11 03:00"))
+    minutes = out.raw["EUR_USD"].index
+    assert minutes.min() > T("2018-01-07 17:00") and minutes.max() <= T("2018-01-08 17:00")     # Monday's session
+    assert store.minute_state(config.CACHE_DIR, "forex") == {"EUR_USD": T("2018-01-08")}
+    out = load("2018-01-11 03:00", "2018-01-10")
     assert len(calls) == 4                                                   # only the two new days
-    assert T("2018-01-09 17:00") < out.index.max() <= T("2018-01-10 17:00")
+    assert T("2018-01-09 17:00") < out.raw["EUR_USD"].index.max() <= T("2018-01-10 17:00")
 
 
 def test_fx_strategies_in_the_library_validate_on_synthetic_data():
@@ -301,26 +306,20 @@ def test_fx_strategies_in_the_library_validate_on_synthetic_data():
         assert report_["passed"], (sid, report_)
 
 
-def test_a_failing_rates_download_stops_at_the_first_series_and_is_not_retried_for_hours(tmp_path, monkeypatch):
-    """FRED hanging cost 50 pipeline validations 30 minutes each (2026-12-18..20): fail fast, use the cache."""
-    monkeypatch.setattr(forex, "CACHE", tmp_path)
-    ccys = list(config.FOREX_RATE_SERIES)
-    cached = pd.DataFrame({c: [1.0, 1.1] for c in ccys}, index=pd.to_datetime(["2020-01-01", "2020-01-02"]))
-    cached.to_parquet(tmp_path / "rates.parquet")
-    old = pd.Timestamp.now().timestamp() - 30 * 3600           # older than the one-day cache
-    import os
-    os.utime(tmp_path / "rates.parquet", (old, old))
-    calls = []
+def test_when_fred_is_down_the_stored_rates_stay_in_use(monkeypatch):
+    """FRED hanging cost 50 pipeline validations 30 minutes each (2026-12-18..20): ask once, use what is stored."""
+    root, calls = config.CACHE_DIR, []
+    days = pd.to_datetime(["2020-01-01", "2020-01-02"])
+    store.write_csv(root / forex.ECB_FILE, pd.DataFrame({c: [1.0, 1.1] for c in config.FOREX_CURRENCIES}, index=days))
+    store.write_csv(root / forex.RATES_FILE, pd.DataFrame({c: [1.0, 1.1] for c in config.FOREX_RATE_SERIES}, index=days))
 
-    def down(url, retries=3):
+    def down(url, *a, **k):
         calls.append(url)
-        raise forex.ForexError("hanging")
+        raise web.WebError("hanging")
 
-    monkeypatch.setattr(forex, "_get", down)
-    raw, _ = forex.load_rates()
-    assert len(calls) == 1 and set(raw) == set(ccys)           # one attempt, then the cache
-    forex.load_rates()
-    assert len(calls) == 1                                     # not asked again within FRED_RETRY_S
-    monkeypatch.setattr(forex, "_MEMO", {})
-    monkeypatch.setattr(forex, "ecb_rates", lambda *a, **k: None)
-    assert forex.prefetch_daily() is None                      # the cache is enough
+    monkeypatch.setattr(web, "get", down)
+    monkeypatch.setattr(data, "_ASKED", set())
+    assert len(data.daily_closes("EUR_USD", T("2020-01-10"))) == 2
+    assert len(calls) == 2                                     # the ECB and the first FRED series, once each
+    data.ensure_forex(T("2020-01-10"))
+    assert len(calls) == 2 and set(forex.load_rates()[0]) == set(config.FOREX_RATE_SERIES)

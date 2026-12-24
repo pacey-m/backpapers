@@ -1,5 +1,4 @@
 """Intraday strategies (rebalance "I"): bars, execution timing, costs, no look-ahead, ledger, validation, Alpaca parsing."""
-import json
 
 import numpy as np
 import pandas as pd
@@ -219,40 +218,21 @@ def test_minute_frame_uses_end_times_and_regular_hours():
     assert df["open"].tolist() == [2.0, 3.0]
 
 
-def test_load_symbol_downloads_only_new_sessions_and_pages(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "INTRADAY_CACHE_DIR", tmp_path)
-    monkeypatch.setattr(config, "INTRADAY_DATA_START", "2018-01-02")
+def test_bars_are_fetched_page_by_page():
     calls = []
 
     def fetch(path, params):
-        calls.append(dict(params))
-        if params["timeframe"] == "1Day":
-            adj = {"raw": 1.0, "split": 0.5, "all": 0.45}[params["adjustment"]]
-            days = pd.bdate_range(params["start"][:10], params["end"][:10])
-            return {"bars": {"X": [{"t": f"{d:%Y-%m-%d}T05:00:00Z", "o": 1, "h": 1, "l": 1, "c": 100 * adj, "v": 1}
-                                   for d in days if d.weekday() < 5]}}
-        sess = alpaca.session_times(params["start"][:10], params["end"][:10])
-        utc_opens = sess["open"].dt.tz_localize(alpaca.ET).dt.tz_convert("UTC")
-        two = [bar((o + pd.Timedelta(minutes=k)).strftime("%Y-%m-%dT%H:%M:%SZ"), 100.0)
-               for o in utc_opens for k in range(2)]
-        if "page_token" not in params:
-            return {"bars": {"X": two[:1]}, "next_page_token": "p2"}
-        return {"bars": {"X": two[1:]}, "next_page_token": None}
+        calls.append(params)
+        k = 1 if "page_token" in params else 0
+        return {"bars": {"X": [bar(f"2018-01-03T14:3{k}:00Z", 100.0)]}, "next_page_token": None if k else "p2"}
 
-    m1, d1 = alpaca.load_symbol("X", T("2018-01-03"), fetch)
-    assert len(m1) == 4 and any("page_token" in c for c in calls)        # 2 sessions x 2 bars, 2 pages
-    n_before = len(calls)
-    m2, _ = alpaca.load_symbol("X", T("2018-01-03"), fetch)          # cached: no new request at all
-    assert len(calls) == n_before and len(m2) == 4
-    m3, _ = alpaca.load_symbol("X", T("2018-01-04"), fetch)          # one new session only
-    minute_calls = [c for c in calls if c["timeframe"] == "1Min"]
-    assert minute_calls[-1]["start"].startswith("2018-01-04")
-    px, vol = alpaca.price_factors(d1, pd.DatetimeIndex([T("2018-01-02")]))
-    assert px[0] == pytest.approx(0.45) and vol[0] == pytest.approx(0.5)
-    without_keys, _ = alpaca.load_symbol("X", T("2018-01-04"), None)  # no keys: cache only
-    assert len(without_keys) == len(m3)
+    got = alpaca.fetch_minutes(fetch, ["X", "NONE"], T("2018-01-03"), T("2018-01-03"))
+    assert len(calls) == 2 and list(got["X"].index) == [T("2018-01-03 09:31"), T("2018-01-03 09:32")]
+    assert got["NONE"].empty
     with pytest.raises(alpaca.AlpacaError, match="APCA_API_KEY_ID"):
-        alpaca.load_symbol("NOPE", T("2018-01-04"), None)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(alpaca, "api_keys", lambda: None)
+            alpaca.http_fetch()
 
 
 def test_adjustment_factors_scale_prices_and_volume():
