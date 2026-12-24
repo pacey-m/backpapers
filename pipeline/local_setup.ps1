@@ -44,8 +44,13 @@ if (-not (Test-Path (Join-Path $Dir ".git"))) {
     git clone -q $url $Dir
     if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 } else {
-    git -C $Dir pull -q --rebase --autostash
-    if ($LASTEXITCODE -ne 0) { throw "git pull in $Dir failed" }
+    # Take GitHub's version as it is: main's history was rewritten on 2026-12-24 (1.8 GB of old results
+    # removed), so an older clone cannot be pulled. Its old state stays on the branch "before-setup".
+    git -C $Dir fetch -q origin
+    if ($LASTEXITCODE -ne 0) { throw "git fetch in $Dir failed" }
+    git -C $Dir branch -f before-setup HEAD
+    git -C $Dir checkout -q -f -B main origin/main
+    if ($LASTEXITCODE -ne 0) { throw "git checkout in $Dir failed" }
 }
 
 # The private data vault (futures prices): the engine looks for it next to the repo folder.
