@@ -17,7 +17,7 @@ Copy an existing one, such as `strategies/gtaa-faber-2007/meta.json`, and edit i
 - `instruments` lists the exact Yahoo tickers the code trades. It must equal `Strategy.universe`.
 - `rebalance` must equal `Strategy.rebalance`: `"D"` is daily, `"W"` is the last session of each week, `"M"` is the last session of each month, `"I"` is intraday (see below).
 - `rules` describes in plain English exactly what `strategy.py` does, so a reviewer can audit one against the other.
-- `paper.reported.*` stays `null` until someone has checked it against the paper, and `source_note` says where the number came from (CLAUDE.md rule 6).
+- `paper.noted` (optional: `sharpe`, `annual_return`, `annual_vol`, `source_note`) holds figures nobody has checked yet; the site marks them. `paper.reported.*` stays `null` until someone has checked it against the paper, and `source_note` says where the number came from (CLAUDE.md rule 6).
 - `verified` stays `false` until a human has checked the code against the paper (rule 4).
 - `cost_bps` is `null` to use `config.DEFAULT_COST_BPS` (5 bps per unit traded). Set a number only if the instruments cost clearly more to trade.
 - For a paper that can't be replicated with free data, set `"status": "not_replicable"`, give a `status_reason`, set `"instruments": []` and leave out `strategy.py`. The site still lists it. If its meta.json breaks the schema, it shows as `failed` (`meta.json invalid: ...`).
@@ -248,3 +248,4 @@ Ledger rows are append-only (CLAUDE.md rule 3). Never edit, delete or regenerate
 - **Retire.** Set `"status": "retired"` and give a `status_reason` in `meta.json`. `track.py` stops appending, the existing ledger stays as a frozen record, and run.py still backtests the code if it is valid. Retired strategies are left out of the deflated-Sharpe trial count and the correlation clusters.
 - **Rename the id.** Don't, because the ledger is keyed by id. Retire the old one and add a new one.
 - **Broken code.** If a live strategy fails validation or errors, `track.py` prints `NOT tracked today` and skips it. The site shows status `failed` with the error. Once it is fixed, the next run appends the missed sessions under the OLD version, holding the last recorded weights with no trades, and the fixed code starts as a new version from the session after that run (as above). The fixed code is never credited with sessions that closed while it was broken.
+- **Never trades.** A strategy that takes no position in the whole backtest is shown as `failed`: its rules can never fire. Look for conditions that contradict each other and for scaling errors in a formula.

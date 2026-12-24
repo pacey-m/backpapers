@@ -1,6 +1,6 @@
 # Milestone 2: AI paper ingestion
 
-The pipeline finds new papers, has Claude turn each one into a `strategies/<id>/` folder (`meta.json` + `strategy.py`, or a `not_replicable` `meta.json` on its own), checks the result with the same validation gate `run.py` uses, and publishes it. Everything downstream already exists: `run.py` backtests and publishes the strategy, and the next `track.py` run starts its live record.
+The pipeline finds new papers, has Claude turn each one into a `strategies/<id>/` folder (`meta.json` + `strategy.py`, or a `not_replicable` `meta.json` on its own), checks the result with the same validation gate `run.py` uses, and publishes it. It only ever **adds strategies**. Backtesting the library, the live records and the website's data are the daily run's job (`daily.yml`), so a slow or failed one never holds up the other.
 
 ## Quick start (Windows PowerShell, from the repo root)
 
@@ -20,7 +20,7 @@ python -m pipeline discover --dry-run     # fetch and filter, write nothing
 python -m pipeline classics               # once: queue the pre-2010 classics in pipeline/classics.csv (processed LAST)
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
-python -m pipeline process [--limit N] [--key KEY] [--no-publish] [--commit] [--model M] [--allow-abstract]
+python -m pipeline process [--limit N] [--key KEY] [--commit] [--model M] [--allow-abstract]
 python -m pipeline process --backlog --limit 30   # bulk scan: older papers too
 python -m pipeline cycle [--backlog N] [--max-minutes M]   # the scheduled run: pull, discover, every new paper (+ N backlog), push
 python -m pipeline review <id> --match yes|no [--note "..."]   # record your check of an AI strategy
@@ -31,12 +31,12 @@ python -m pipeline setup-token            # make the CLAUDE_CODE_OAUTH_TOKEN sec
 
 ## The schedule (GitHub Actions)
 
-The repo is public, so GitHub Actions minutes are unlimited and the scheduled pipeline runs there: `.github/workflows/pipeline.yml` starts `python -m pipeline cycle --max-minutes 270 --finish-minutes 325 --backlog <BACKLOG_PER_RUN>` every hour (at :23). No computer needs to stay on. GitHub runs one at a time; a run lasts until the queue is empty, Claude's usage limit is hit, or the 270-minute budget is used (no paper starts after it; by 325 minutes the run has pushed, cutting the results rebuild short if needed, so the job's 350-minute limit never loses a batch) (a job may last at most 6 hours), and the next hourly run carries on.
+The repo is public, so GitHub Actions minutes are unlimited and the scheduled pipeline runs there: `.github/workflows/pipeline.yml` starts `python -m pipeline cycle --max-minutes 270 --backlog <BACKLOG_PER_RUN>` every hour (at :23). No computer needs to stay on. GitHub runs one at a time; a run lasts until the queue is empty, Claude's usage limit is hit, or the 270-minute budget is used (no paper starts after it), and the next hourly run carries on.
 
 Each cycle (`pipeline/cycle.py`):
 1. `git pull` (on a computer it first tidies up after an interrupted run);
 2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
-3. processes every new paper (see point 5 below) in batches of 30 (`settings.DAILY_LIMIT`), committing and pushing after each batch, so Cloudflare rebuilds the site as strategies arrive;
+3. processes every new paper (see point 5 below) in batches of 10 (`settings.DAILY_LIMIT`), committing and pushing after each batch, so an interrupted run loses at most the papers in hand; the daily run is started for the new strategies at most every 90 minutes;
 4. then up to `--backlog N` older papers, still taking newly found papers first.
 
 - **Backlog per run:** repository variable `BACKLOG_PER_RUN` (Settings → Secrets and variables → Actions → Variables), default 100, which means as many as fit. `0` = new papers only.
@@ -66,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1               
 powershell -ExecutionPolicy Bypass -File pipeline\local_setup.ps1 -Backlog 10   # ...plus up to 10 backlog papers per run
 ```
 
-It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env` and `data\cache`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`. It also clones the private data vault next to the clone, and copies `data\runs-cache`. With `-Daily` it registers **Backpapers daily**: `python -m pipeline daily` (pull, `track.py`, commit `ledger/` and `results/`, push) on weekdays at 22:30 UTC, waiting for a running cycle to finish first.
+It clones the repo into `%USERPROFILE%\backpapers-pipeline` (outside OneDrive; the runs never touch the folder you work in, and nobody should edit the clone by hand), makes its `.venv`, copies `.env`, and registers the Task Scheduler task **Backpapers pipeline**: `python -m pipeline cycle` every 4 hours (01:00, 05:00, ... local time) in a hidden window, while you are logged in. A run missed while the computer was off or asleep starts as soon as it is back. Run the script again to change `-EveryHours` or `-Backlog`. It also clones the private data vault next to the clone and copies `data\cache` and `data\runs-cache`, if there are any. With `-Daily` it registers **Backpapers daily**: `python -m pipeline daily` (pull, `track.py`, commit `ledger/`, publish the results on the branch `live`) on weekdays at 22:30 UTC, waiting for a running cycle to finish first.
 
 The cycle is the same as above. Only one cycle runs at a time on the computer. Logs: `%USERPROFILE%\backpapers-pipeline\logs\pipeline-<date>.log`.
 
@@ -112,11 +112,11 @@ discover (no AI) ──► queue/candidates.jsonl ──► fetch open full text
                                                     │
                     pass ──► copy to strategies/<id>/ ──► gate: run.py --only <id> (exit 0) + meta/strategy tests
                                                     │
-                                 gate passes ──► run.py (rewrites results/) + npm run fixtures ──► commit
+                                 gate passes ──► commit and push strategies/, queue and review notes
                 fail at code or gate ──► pipeline/review/failed/<id>/ (status "failed" + status_reason), kept for review
 ```
 
-The next `track.py` run (daily CI) registers each new strategy in `ledger/registry.json` and starts its live record. The pipeline never writes `ledger/`, but on GitHub Actions it starts the daily job (`daily.yml`) right after a push that brought new strategies, so they don't wait for the next scheduled daily run (`cycle.start_tracking`).
+The next daily run backtests each new strategy, registers it in `ledger/registry.json` and starts its live record. The pipeline never writes `ledger/` or `results/`; it starts the daily run after a push that brought new strategies, so they don't wait for the next scheduled one (`cycle.start_tracking`).
 
 ## Files
 
@@ -129,7 +129,7 @@ The next `track.py` run (daily CI) registers each new strategy in `ledger/regist
 | `pipeline/llm.py` | calls `claude -p` (no tools, empty working folder, prompt on stdin) and reads its answers |
 | `pipeline/extract.py` | stage 2: paper -> `meta.json` draft, forced fields, schema and ticker checks, repairs |
 | `pipeline/coder.py` | stage 3: `meta.json` -> `strategy.py`, validation in a child process, repairs |
-| `pipeline/process.py` | stages 2-4 for a batch: gate, review notes, failed folders, results rebuild, commit |
+| `pipeline/process.py` | stages 2-4 for a batch: gate, review notes, failed folders, commit |
 | `pipeline/metrics.py` | the funnel printed by `status` |
 | `pipeline/prompts/extract.md`, `code.md` | the instructions Claude gets (the paper and the draft are added by the code) |
 | `pipeline/queue/seen.jsonl` | every paper discover looked at, kept or not (dedupe memory). Committed. |
@@ -165,11 +165,10 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - Validation: `python -m engine.validate pipeline/staging/<id> --json` in a child process with a timeout and without secrets in its environment. On failure, the failing check `detail` strings (not the `skipped` ones) go back to Claude for up to 3 repair rounds; after that the attempt is marked `failed`. Two validation timeouts in a row end the repairs early (each costs the full timeout, 15 minutes).
 4. **Publish**
    - The folder is copied to `strategies/<id>/`. Gate: `python run.py --only <id>` (a dry run: exit 0 means validation passed, writes nothing) and `pytest tests/test_meta.py tests/test_strategies.py` must pass (the strategy tests for the new strategy only, `BACKPAPERS_TEST_ONLY=<id>`, so the gate stays fast as the library grows). On failure the folder is moved to `pipeline/review/failed/<id>/`.
-   - After the batch: `python run.py` rewrites `results/`, and `npm run fixtures` refreshes `site/fixtures/` (CI checks it).
-   - With `--commit`: `git add strategies results site/fixtures pipeline/queue pipeline/review` and commit. Never `ledger/`.
+   - With `--commit`: `git add strategies pipeline/queue pipeline/review` and commit. Never `ledger/` or `results/`.
 5. **New papers vs backlog**: `process` and `cycle` take only new papers by default: published at most `settings.NEW_PAPERS_DAYS` (30) days before discovery first found it, or queued by hand with `add`. "New" is fixed when the paper is found, so it stays new until processed: a computer that was off, or a usage limit, delays a paper but never drops it (the window is a month because OpenAlex lists many journal papers weeks after their date). A paper that `failed` is tried once more `FAILED_RETRY_DAYS` (7) days later, so engine fixes made in between can let it through. Since discovery looks back 35 days, the computer can be off for about three weeks without missing a paper. The backlog (also the one-off `discover --backfill`, which seeded the queue with the most-cited OpenAlex works since 2010) is processed only on request: `cycle --backlog N`, `process --backlog`, or the workflow run by hand with "backlog" ticked. Every run stops cleanly at the subscription's usage limit; `process` also starts no new paper after `--max-minutes` (default 270, so a GitHub run ends before the job timeout).
-6. **Intraday papers**: when extraction picks `rebalance` "I", the parent process downloads Alpaca minute data for the instruments (it has the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` keys); coding, validation and the gate then run in child processes without keys and read the cache. Without keys the paper is recorded as `deferred` after extraction (no code call) and comes back into the queue once the keys are set. Intraday **crypto** papers (BTC-USD, ETH-USD, LTC-USD) need no keys: the parent process downloads Coinbase 1-minute candles instead (about 35 minutes the first time per coin, then cached). Daily crypto papers use Yahoo closes on the 24/7 calendar like any other daily strategy. Intraday **forex** papers (pairs such as EUR_USD) need no keys either: the parent process downloads Dukascopy 1-minute candles (10-20 minutes the first time per pair). Daily forex papers use the ECB reference rates and FRED interest rates (no keys).
-7. **S&P 500 papers**: when the instruments contain `"SP500"` (a cross-sectional stock strategy on the index's point-in-time members), the parent process loads the membership and downloads the members' Alpaca daily closes (keys needed; the first download covers about 770 stocks). Without keys the paper is `deferred` like an intraday one. `prefetch_library` refreshes this cache after each batch so `run.py` (run without keys) reads it.
+6. **Intraday papers**: when extraction picks `rebalance` "I", the parent process loads the minute data (from the vault, else downloaded; it has the `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` keys); coding, validation and the gate then run in child processes without keys and read the cache. Without keys the paper is recorded as `deferred` after extraction (no code call) and comes back into the queue once the keys are set. Intraday **crypto** papers (BTC-USD, ETH-USD, LTC-USD) need no keys: the parent process downloads Coinbase 1-minute candles instead (about 35 minutes the first time per coin, then cached). Daily crypto papers use Yahoo closes on the 24/7 calendar like any other daily strategy. Intraday **forex** papers (pairs such as EUR_USD) need no keys either: the parent process downloads Dukascopy 1-minute candles (10-20 minutes the first time per pair). Daily forex papers use the ECB reference rates and FRED interest rates (no keys).
+7. **S&P 500 papers**: when the instruments contain `"SP500"` (a cross-sectional stock strategy on the index's point-in-time members), the parent process loads the membership and downloads the members' Alpaca daily closes (keys needed; the first download covers about 770 stocks). Without keys the paper is `deferred` like an intraday one. The vault has them already, so nothing is downloaded.
 
 ## Validating a candidate
 
@@ -181,7 +180,7 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 
 ## Where this differs from the original spec
 
-- **Reported paper statistics are not written to `meta.json`.** The site treats `paper.reported` as checked (CLAUDE.md rule 6), so figures the AI finds go into the review note (`pipeline/review/<id>.md`) with the table or page it cites. Copy them into `meta.json` after checking them in the paper. `settings.ALLOW_AI_REPORTED_STATS = True` writes them straight to `meta.json`, prefixed "AI-extracted, not yet checked by a person".
+- **Reported paper statistics are kept apart until checked.** The site treats `paper.reported` as checked (CLAUDE.md rule 6), so the figures the AI finds go into `paper.noted`, which the site shows marked as not checked, and into the review note (`pipeline/review/<id>.md`) with the table or page it cites. Copy them into `paper.reported` after checking them in the paper. `settings.ALLOW_AI_REPORTED_STATS = True` writes them straight to `meta.json`, prefixed "AI-extracted, not yet checked by a person".
 - **Failed attempts stay out of `strategies/`.** The test suite (and so the daily job) imports every `strategy.py` in `strategies/`, so a failed attempt goes to `pipeline/review/failed/<id>/` with `status: "failed"` and the reason instead.
 - **The publish gate also runs the tests** that the daily job runs, so a new strategy cannot break it.
 - **Ticker history is checked before any code is written**, which saves a coding call when an ETF launched too late.
@@ -203,4 +202,4 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 
 ## Metrics to track
 
-`python -m pipeline status` prints the share of candidates that reach each stage, the validation pass rate on the first attempt and after repairs, and how often a human review found that the code does not match the paper. If the success rate is low, improve the prompts in `pipeline/prompts/` (the schedule in `pipeline.yml` runs 3 times a day; comment it out to pause).
+`python -m pipeline status` prints the share of candidates that reach each stage, the validation pass rate on the first attempt and after repairs, and how often a human review found that the code does not match the paper. If the success rate is low, improve the prompts in `pipeline/prompts/` (to pause: Actions → pipeline → Disable workflow).

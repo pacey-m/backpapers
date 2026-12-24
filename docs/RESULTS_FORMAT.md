@@ -1,15 +1,15 @@
-﻿# Results format (engine â†’ site contract)
+﻿# Results format (engine → site contract)
 
-The engine (`run.py`) writes these files. The site (`site/`) only reads them. **If you change a field, update this file, the writer in `engine/report.py`, and the reader in `site/src/lib/data.ts` together.**
+The engine (`run.py`, and `track.py --merge` in the daily run) writes these files. The site (`site/`) only reads them, on the branch `live`, which every daily run replaces (`engine/publish.py`); `state.json` there remembers what they were made from. **If you change a field, update this file, the writer in `engine/report.py`, and the reader in `site/src/lib/data.ts` together.**
 
 General rules
 - Dates are strings `"YYYY-MM-DD"` (months are `"YYYY-MM"`).
 - Returns, volatility, drawdowns and weights are **fractions**: `0.12` means 12%. Sharpe ratios and t-stats are plain numbers.
 - Anything unknown or not computable is `null`, never `NaN`. Every file is valid strict JSON.
 - All performance figures are net of trading costs and start on the first NYSE session on or after `OOS_START` (2018-01-01), unless a field says otherwise.
-- Sharpe and Sortino are annualised (Ã—âˆš252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
-- **Crypto strategies** (every instrument a crypto pair such as `BTC-USD`) run on the 24/7 calendar: their series have one row per UTC day (weekends included, first day 2018-01-01), they are annualised with âˆš365 and compared with bitcoin buy and hold (`config.crypto.benchmark_id`). `backtest.calendar` / `backtest.periods_per_year` say which applies. Where all strategies share one date axis (`returns.json`, `correlation.json`, `factors`), crypto returns are compounded into NYSE sessions first (Saturday and Sunday count toward Monday).
-- **Forex strategies** (every instrument a currency pair such as `EUR_USD`) run on the 24/5 calendar: one row per weekday (holidays included, first day 2018-01-01), annualised with âˆš260 and compared with the dollar basket (`config.forex.benchmark_id`). Their returns include the daily rollover (interest-rate difference) minus the broker markup. They are put on NYSE sessions the same way as crypto (an NYSE holiday counts toward the next session).
+- Sharpe and Sortino are annualised (×√252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
+- **Crypto strategies** (every instrument a crypto pair such as `BTC-USD`) run on the 24/7 calendar: their series have one row per UTC day (weekends included, first day 2018-01-01), they are annualised with √365 and compared with bitcoin buy and hold (`config.crypto.benchmark_id`). `backtest.calendar` / `backtest.periods_per_year` say which applies. Where all strategies share one date axis (`returns.json`, `correlation.json`, `factors`), crypto returns are compounded into NYSE sessions first (Saturday and Sunday count toward Monday).
+- **Forex strategies** (every instrument a currency pair such as `EUR_USD`) run on the 24/5 calendar: one row per weekday (holidays included, first day 2018-01-01), annualised with √260 and compared with the dollar basket (`config.forex.benchmark_id`). Their returns include the daily rollover (interest-rate difference) minus the broker markup. They are put on NYSE sessions the same way as crypto (an NYSE holiday counts toward the next session).
 - **Futures strategies** (every instrument a futures ticker such as `ES=F`) run on the futures calendar: NYSE sessions, annualised with √252 and compared with `spy-buy-hold`. Prices are CME settlements of the contract held (rolled on open interest, back-adjusted); each roll costs twice the trading cost on the position. Their series sit on NYSE sessions directly. The data comes from the owner's private vault and is never written to this repo; only strategy results are.
 - **Index universes**: a strategy whose `instruments` contain `"SP500"` trades that index's point-in-time members. Its `current_weights` and ledger `weights` name individual stocks (Alpaca tickers such as `BRK.B`).
 - **In sample / out of sample** is split at the paper's publication: out of sample starts on 1 January of the year after `meta.paper.year` (`engine/metrics.py: publication_cutoff`). Benchmarks have no paper, so all of their data counts as out of sample. `OOS_START` is only the start of the reported backtest.
@@ -70,7 +70,7 @@ General rules
       "backtest": {"cagr": 0.05, "vol": 0.10, "sharpe": 0.4, "max_drawdown": -0.2, "total_return": 0.6,
                    "start": "2018-01-02", "start_note": null},  // null if not run; start_note as in the detail file
       "live": {"start": "2026-11-20", "end": "2026-11-20", "days": 0, "total_return": null, "sharpe": null},  // null if not tracked
-      "decay": {"paper_sharpe": null, "oos_start": "2018-01-02", "oos_sharpe": 0.4, "delta": null},  // oos = after publication; delta = oos_sharpe - paper_sharpe
+      "decay": {"paper_sharpe": null, "paper_sharpe_checked": false, "oos_start": "2018-01-02", "oos_sharpe": 0.4, "delta": null},  // oos = after publication; delta = oos_sharpe - paper_sharpe
       "deflated_sharpe": 0.31,                  // probability in [0,1], or null
       "turnover": 3.2,                          // annual, two-sided, as a fraction of NAV
       "breakeven_bps": 40.0,                    // cost per unit traded that would erase the excess return = gross (pre-cost) excess / turnover; null if gross excess <= 0 or turnover is 0
@@ -112,7 +112,9 @@ General rules
       "best_month": 0.08, "worst_month": -0.12, "pct_positive_months": 0.6,
       "avg_gross_exposure": 0.95, "turnover": 3.2, "breakeven_bps": 40.0,
       "psr": 0.9,                         // probabilistic Sharpe ratio vs SR*=0
-      "deflated_sharpe": 0.31,            // Bailey & Lopez de Prado (2014), n_trials = library size
+      "deflated_sharpe": 0.31,            // Bailey & Lopez de Prado (2014), n_trials = library size; the spread of the
+                                          // trials is taken from their middle half (IQR / 1.349), so that a few
+                                          // strategies ruined by trading costs do not set the bar for all
       "beta_to_benchmark": 0.4, "correlation_to_benchmark": 0.5
     },
     "benchmark_stats": { /* same keys as stats, for the benchmark over the same dates; null for the benchmark itself */ },
@@ -136,7 +138,8 @@ General rules
     "recent": [{"date": "2026-11-23", "version": 1, "return": 0.001, "nav": 1.001}]  // last 30 rows, newest last
   },
   "decay": {
-    "paper_sharpe": null,                 // meta.paper.reported.sharpe
+    "paper_sharpe": null,                 // meta.paper.reported.sharpe (checked by a person), else meta.paper.noted.sharpe (noted by the AI)
+    "paper_sharpe_checked": false,        // true only for meta.paper.reported; the site marks the others "not checked"
     "paper_sample_end": 2009,
     "publication_year": 2012,             // meta.paper.year: defines the in-sample / out-of-sample split
     "oos_start": "2018-01-02",            // first out-of-sample session: on/after 1 Jan of publication_year + 1
@@ -170,9 +173,10 @@ General rules
 }
 ```
 
-`status` is `failed` (with `error` set) when validation fails, the backtest raises, or, for a `not_replicable` strategy, when its meta.json does not match the schema (`error` starts with `meta.json invalid: `).
+`status` is `failed` (with `error` set) when validation fails, the backtest raises, the strategy never takes a position, or, for a `not_replicable` strategy, when its meta.json does not match the schema (`error` starts with `meta.json invalid: `).
 
 Notes on the backtest series
+- An account that loses everything stops there: that day's return is -1, `equity` stays 0 and nothing is traded afterwards (`max_drawdown` -1).
 - `equity.values[0]` is `1 + r` of the first reported day; the implicit starting value of 1.0 is not included. So `drawdown.values[0]` is negative if the first day lost money.
 - `equity.benchmark`, `drawdown.benchmark` and `annual_returns[].benchmark` are `null` only when the benchmark has no result. On the benchmark's own file they repeat its own series, `benchmark_stats` is `null`, and `beta_to_benchmark` / `correlation_to_benchmark` are 1.
 

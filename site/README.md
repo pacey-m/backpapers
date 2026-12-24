@@ -30,16 +30,17 @@ src/components/        LineChart (Chart.js figure), StatsTable, MonthlyGrid
 src/scripts/charts.ts  Chart.js setup shared by all charts (client side)
 src/scripts/portfolio.ts  portfolio builder maths (client side)
 src/pages/
-  index.astro              library table: filter + sort in the browser via data-* attributes
+  index.astro              library table: filter + sort in the browser via data-* attributes, 100 rows at a time
   strategies/[id].astro    one page per row of index.json
-  correlations.astro       heatmap table + clusters
-  portfolio.astro          builder; fetches /data/returns/ (index.json + one file per 100 strategies) and /data/index.json
+  correlations.astro       groups of similar strategies + a heatmap, loaded when opened
+  portfolio.astro          builder; fetches /data/index.json and, for the strategies given a weight, their files of /data/returns/ (10 strategies each) and /data/index.json
   methodology.astro        prose; numeric settings come from index.json "config"
   data/*.json.ts           static copies of index.json and returns.json (split: data/returns/) for client pages
+  robots.txt.ts, sitemap.xml.ts   for search engines (address: `site` in astro.config.mjs)
   404.astro
 scripts/make-fixtures.mjs  deterministic synthetic results (2018-2019) from the real meta.json files
 scripts/with-fixtures.mjs  runs astro with RESULTS_DIR=fixtures/results (cross-platform)
-fixtures/results/          generated fixtures, committed
+fixtures/results/          generated fixtures (`npm run fixtures`), not committed
 ```
 
 ## Rules
