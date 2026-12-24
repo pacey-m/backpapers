@@ -1,0 +1,77 @@
+{
+  "id": "btc-intraday-reversal-6h-catania-2019",
+  "name": "Bitcoin 6-Hour Reversal (Negative Intraday Autocorrelation)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded on 6-hour decision blocks using Coinbase 1-minute bars.",
+  "rebalance": "I",
+  "summary": "Every six hours, go long Bitcoin if the previous six-hour return was negative and short if it was positive, since returns at short intraday horizons are negatively autocorrelated.",
+  "rationale": "The authors find that Bitcoin's first-order autocorrelation is negative and significant at sampling intervals up to about six hours, and statistically zero at one day or longer. A negative autocorrelation means that short-horizon price moves partly reverse. The usual explanations are bid-ask bounce, temporary liquidity-driven price pressure and overreaction in a fragmented market.\n\nThe authors also show that the effect fades over time as the market becomes more efficient, and that it differs between exchanges. So this is an out-of-sample test of whether any exploitable reversal survives costs.",
+  "rules": [
+    "Instrument: BTC-USD only, using Coinbase 1-minute bars aggregated to 60-minute bars. Decision times are in UTC.",
+    "Decision times are 06:00, 12:00, 18:00 and 'close' (24:00 UTC), i.e. four decisions per day on a six-hour grid.",
+    "At each decision time, compute the return over the previous six hours: the last available price at the decision time divided by the price at the previous decision time, minus 1.",
+    "If that return is below 0, target weight +1.0 (long BTC-USD). If it is above 0, target weight -1.0 (short BTC-USD). If it is exactly 0, keep the current position.",
+    "The position is held until the next decision time and then recomputed, so the strategy is always fully long or fully short after the first decision. Gross exposure is 1.0, with no leverage.",
+    "There is no stop-loss, filter or volatility scaling.",
+    "Orders fill one minute after the decision, as the engine does by default."
+  ],
+  "paper": {
+    "title": "Bitcoin at High Frequency",
+    "authors": [
+      "Leopoldo Catania",
+      "Mads Sandholdt"
+    ],
+    "year": 2019,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "12(1)",
+    "pages": "36",
+    "doi": "10.3390/jrfm12010036",
+    "url": "https://doi.org/10.3390/jrfm12010036",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-12",
+    "sample_start": 2013,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper never tests a trading strategy. It only estimates AR(1) coefficients of Bitcoin returns at various intervals. The reversal rule is our own derivation from the negative-autocorrelation finding.",
+      "The six-hour horizon and the choice of four decisions per day are our assumptions. The paper's strongest negative coefficients are at shorter horizons (5 minutes to 1 hour), but trading those would be dominated by costs.",
+      "The paper uses Bitstamp and Coinbase tick data. We use Coinbase 1-minute bars aggregated to hourly bars.",
+      "The paper's sample ends in March 2018 and it finds that the predictability shrinks over time, so the out-of-sample edge may be gone.",
+      "Crypto costs of 25 bps per unit traded plus 10% a year on short positions are likely to exceed the effect."
+    ],
+    "data_needed": [
+      "Coinbase 1-minute BTC-USD bars aggregated to 60-minute bars"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "bitcoin",
+    "intraday",
+    "reversal",
+    "autocorrelation",
+    "high frequency"
+  ]
+}

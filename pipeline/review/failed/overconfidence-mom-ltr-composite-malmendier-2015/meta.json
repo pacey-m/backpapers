@@ -1,0 +1,75 @@
+{
+  "id": "overconfidence-mom-ltr-composite-malmendier-2015",
+  "name": "Overconfidence Composite: Momentum plus Long-Term Reversal in S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 48505\\n2019-06-28    1.767699\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  S00  S01  S02  S03  ...  S16       S17       S18  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0  ...0.000000  0.000000  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.000000  0.0\\n\\n[375 rows x 15 columns].sum\n +          where                  S00  S01  S02  S03  ...  S16       S17       S18  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0  ...0.000000  0.000000  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.000000  0.0\\n\\n[375 rows x 15 columns] = abs()\n +            where abs =                  S00  S01  S02  S03  ...  S16       S17       S18  S20\\n2018-01-02  0.500000  0.0  0.0  0.0  ...  0.0 -...0.000000  0.000000  0.0\\n2019-06-28  0.000000  0.0  0.0  0.0  ...  0.0  0.000000  0.000000  0.0\\n\\n[375 rows x 15 columns].abs\n +              where                  S00  S01  S02  S03  ...  S16  ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long-short, ranked on a combination of 12-1 month momentum and 13-24 month past return (reversal).",
+  "rebalance": "M",
+  "summary": "Go long stocks with strong 12-1 month momentum and weak earlier (months 13-24) returns, and short the opposite, as the overconfidence story predicts.",
+  "rationale": "Overconfident investors overweight their private signals and attribute good outcomes to their own skill. That produces continued price drift in the short and medium run (momentum) as confidence builds, followed by correction over longer horizons (long-term reversal). Combining the two signals bets on stocks still in the drift phase and against those where the overreaction has already built up.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date, with adjusted daily closes.",
+    "At each month-end (last session of the month), compute for each stock mom = close[t-21] / close[t-252] - 1 (12-1 month momentum, skipping the latest month), and rev = close[t-252] / close[t-504] - 1 where history allows (months 13-24 return). Use 21 sessions per month. Drop stocks missing either value.",
+    "Cross-sectionally rank each variable in percentiles from 0 to 1. Score = rank(mom) + (1 - rank(rev)).",
+    "Go long the top decile by score with equal weights totalling +1.0 and short the bottom decile with equal weights totalling -1.0 (gross exposure 2.0).",
+    "Hold until the next month-end, then recompute and rebalance. The portfolio is fully long-short and holds no cash buffer beyond that."
+  ],
+  "paper": {
+    "title": "On the Verges of Overconfidence",
+    "authors": [
+      "Ulrike M. Malmendier",
+      "Timothy Taylor"
+    ],
+    "year": 2015,
+    "journal": "The Journal of Economic Perspectives",
+    "volume": "29(4)",
+    "pages": "3-8",
+    "doi": "10.1257/jep.29.4.3",
+    "url": "https://doi.org/10.1257/jep.29.4.3",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions. The paper is a symposium introduction without its own strategy.",
+      "The signal is derived from the overconfidence-based momentum and long-term reversal predictions discussed in the Daniel-Hirshleifer article of the symposium.",
+      "Long-term reversal uses months 13-24 instead of the usual 3-5 years because price history in the engine is limited to about 500 sessions.",
+      "The equal-weight sum of rank signals, decile cutoffs and monthly rebalancing are standard choices of ours.",
+      "S&P 500 universe instead of all stocks."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "overconfidence",
+    "momentum",
+    "long-term reversal",
+    "long-short",
+    "S&P 500"
+  ]
+}
