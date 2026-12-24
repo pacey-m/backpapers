@@ -421,12 +421,12 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
             offsets = [n] if strategy is not None and n in decision_offsets(strategy.decision_times, o, n) else []
         else:
             offsets = decision_offsets(strategy.decision_times, o, n) if strategy is not None else []
-        nav, day_cost, day_trade = 1.0, 0.0, 0.0
+        nav, day_cost, day_trade, bust = 1.0, 0.0, 0.0, False
         pos = 0
         exec_at: dict[int, np.ndarray] = {}
 
         def move(a_px: np.ndarray, b_px: np.ndarray, when: str, cash_rate: float = 0.0) -> None:
-            nonlocal h, nav
+            nonlocal h, nav, bust
             held = h != 0
             with np.errstate(divide="ignore", invalid="ignore"):
                 ret = b_px / a_px - 1.0
@@ -435,6 +435,9 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
                 raise bt.StrategyError(f"{when}: no price for held ticker(s) {bad}")
             ret = np.where(held, ret, 0.0)
             gr = float(h @ ret) + cash_rate
+            if gr <= -1.0:   # bankrupt (engine/backtest.py): the account is empty
+                nav, h, bust = 0.0, np.zeros(m), True
+                return
             nav *= 1.0 + gr
             h = h * (1.0 + ret) / (1.0 + gr)
 
@@ -462,7 +465,7 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
             if carry_rates is not None:
                 carry += float(h @ carry_rates[r - 1])
             move(prev_close, prices[0], f"{index[r]:%Y-%m-%d} open", carry)
-            if pending_open is not None:
+            if pending_open is not None and not bust:
                 if data.continuous:   # 24/7: a "close" order fills one minute into the next day
                     exec_at[min(lag, n)] = pending_open
                 else:
@@ -470,9 +473,13 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
                 pending_open = None
         events = sorted(set(offsets) | {min(k + lag, n) for k in offsets if k < n} | set(exec_at) | {n})
         for k in events:
+            if bust:
+                break
             if r > start:
                 move(prices[pos], prices[k], f"{o + pd.Timedelta(minutes=k):%Y-%m-%d %H:%M}")
                 pos = k
+                if bust:
+                    break
                 if k in exec_at:
                     execute(exec_at.pop(k), k)
             if k in offsets:
@@ -503,8 +510,10 @@ def simulate(market, columns: list[str], start: int, h0, cost_bps: float, strate
         if r > start:
             out.gross[r], out.cost[r], out.trade[r] = nav - 1.0 + day_cost, day_cost, day_trade
             out.holdings[r] = h
-        if r == keep:
+        if r == keep or (bust and kept is None and keep_from is not None):
             kept = (r, SimState(h.copy(), entry_time.copy(), entry_px.copy()))
+        if bust:   # nothing left to trade with: the later rows stay zero
+            break
     return IntradayRun(out, SimState(h, entry_time, entry_px), last_row, decisions, kept)
 
 

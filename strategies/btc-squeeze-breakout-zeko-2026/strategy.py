@@ -20,7 +20,7 @@ Rules (meta.json "rules"):
    at or below the 20th percentile of bandwidth over the last 120 bars
    (inclusive of bar t-1), and (d) close of bar t > 20-bar SMA.
 6. Buy state: true at a 4-hour bar when an upward release event happened within
-   the last 6 completed 4-hour bars (including the current bar) and the current
+   the last 12 completed 4-hour bars (48 hours, including the current bar) and the current
    close is above the 20-bar SMA.
 7. Entry, only at the 'close' decision (24:00 UTC) while flat: enter when the
    buy state is true today at 24:00 and was also true at the previous day's
@@ -45,7 +45,7 @@ Implementation notes
   alpha = 2/21 seeded at the first bar of the window (adjust=False).
 * Percentile rank = fraction of the 120 bandwidth values of bars t-120..t-1
   that are <= the minimum squeeze bandwidth; condition (c) is rank <= 0.20.
-* "Last 6 completed 4-hour bars" and "bars t-3..t-1" count 4-hour bars.
+* "Last 12 completed 4-hour bars" and "bars t-3..t-1" count 4-hour bars.
   The previous day's 24:00 evaluation is the 4-hour bar ending exactly 24 hours
   before the current one; if it is missing, there is no entry.
 * The strategy keeps no state between calls. The current position, its entry
@@ -56,9 +56,9 @@ Implementation notes
   available ATR(14) in the window is used.
 * The time of the last exit (needed for rules 7 and 9) is not in ctx, so it is
   reconstructed by simulating the rules over the window, starting flat, with
-  each simulated entry priced at the 24:00 4-hour close. Since the two daily
-  confirmations look at disjoint 24-hour windows, they can never share one
-  release event; the rule reduces to "each confirmation is backed by a release
+  each simulated entry priced at the 24:00 4-hour close. The two daily
+  confirmations look at 48-hour windows that overlap by 24 hours, so they can
+  share one release event; the rule reduces to "each confirmation is backed by a release
   event after the last exit bar".
 * Stops and targets are close-based: checked on the latest completed 4-hour
   close at each decision, not intrabar.
@@ -79,7 +79,7 @@ ATR_ENTRY_N = 14
 SQUEEZE_BARS = 3
 BW_RANK_N = 120
 BW_PCTL = 0.20
-RELEASE_WINDOW = 6
+RELEASE_WINDOW = 12
 STOP_ATR = 1.5
 TARGET_ATR = 3.0
 FOUR_H = pd.Timedelta(hours=4)

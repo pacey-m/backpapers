@@ -143,3 +143,29 @@ def test_short_or_missing_out_of_sample_has_no_ratios():
 def test_decay_without_returns_keeps_paper_fields():
     d = metrics.decay_block({"paper": {"year": 2001, "sample_end": 1999, "reported": {"sharpe": 0.5}}}, None, None)
     assert d["paper_sharpe"] == 0.5 and d["publication_year"] == 2001 and d["out_of_sample"] is None
+
+
+def test_dsr_threshold_is_not_set_by_a_few_disasters():
+    rng = np.random.default_rng(0)
+    normal = list(rng.normal(0.02, 0.03, 500))
+    calm = metrics.dsr_threshold(normal)
+    with_disasters = metrics.dsr_threshold(normal + [-3.6, -1.8, -1.3])      # Sharpe -58, -28, -20 a year
+    assert with_disasters == pytest.approx(calm, rel=0.05)
+    assert calm == pytest.approx(0.03 * 3.04, rel=0.15)                      # as with the standard deviation
+
+
+def test_decay_block_uses_the_noted_sharpe_only_when_nothing_was_checked():
+    r, rf = synth_returns_for_decay()
+    noted = {"sharpe": 1.3, "annual_return": None, "annual_vol": None, "source_note": "Abstract"}
+    d = metrics.decay_block({"paper": {"year": 2010, "noted": noted}}, r, rf)
+    assert d["paper_sharpe"] == 1.3 and d["paper_sharpe_checked"] is False
+    assert d["delta"] == pytest.approx(d["oos_sharpe"] - 1.3)
+    checked = {"sharpe": 0.8, "source_note": "Table 2"}
+    d = metrics.decay_block({"paper": {"year": 2010, "noted": noted, "reported": checked}}, r, rf)
+    assert d["paper_sharpe"] == 0.8 and d["paper_sharpe_checked"] is True
+
+
+def synth_returns_for_decay():
+    days = pd.bdate_range("2018-01-01", periods=600)
+    r = pd.Series(np.random.default_rng(1).normal(0.0005, 0.01, len(days)), index=days)
+    return r, pd.Series(0.0, index=days)

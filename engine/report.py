@@ -291,7 +291,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                          | {"start": bt_block["start"], "start_note": bt_block["start_note"]}) if stats else None,
             "live": ({k: live.get(k) for k in ("start", "end", "days", "total_return")}
                      | {"sharpe": (live["stats"] or {}).get("sharpe")}) if (live and not stub) else None,
-            "decay": {k: decay[k] for k in ("paper_sharpe", "oos_start", "oos_sharpe", "delta")},
+            "decay": {k: decay[k] for k in ("paper_sharpe", "paper_sharpe_checked", "oos_start", "oos_sharpe", "delta")},
             "deflated_sharpe": stats["deflated_sharpe"] if stats else None,
             "turnover": stats["turnover"] if stats else None,
             "breakeven_bps": stats["breakeven_bps"] if stats else None,

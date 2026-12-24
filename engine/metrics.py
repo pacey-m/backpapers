@@ -137,10 +137,15 @@ def dsr_threshold(trial_daily_sharpes: list[float]) -> float | None:
     n = len(srs)
     if n < 2:
         return None
-    v = float(np.var(srs, ddof=1))
+    # The spread of the trials, from the middle half of them (quartiles / 1.349 = the standard
+    # deviation of a normal distribution). A few strategies that lose everything to trading costs
+    # (Sharpe -58) would otherwise set the bar for the whole library (7.9 a year instead of 1.5).
+    # All of them still count in N.
+    q1, q3 = np.percentile(srs, [25, 75])
+    sd = float(q3 - q1) / 1.349 or float(np.std(srs, ddof=1))
     z1 = norm.ppf(1.0 - 1.0 / n)
     z2 = norm.ppf(1.0 - 1.0 / (n * math.e))
-    return math.sqrt(v) * ((1.0 - EULER_GAMMA) * z1 + EULER_GAMMA * z2)
+    return sd * ((1.0 - EULER_GAMMA) * z1 + EULER_GAMMA * z2)
 
 
 def daily_sharpe(returns: pd.Series, rf: pd.Series, periods: int = TD) -> float | None:
@@ -339,9 +344,13 @@ def decay_block(meta: dict, returns: pd.Series | None, rf: pd.Series | None,
     paper = meta.get("paper") or {}
     reported = paper.get("reported") or {}
     paper_sharpe = clean(reported.get("sharpe"))
+    checked = paper_sharpe is not None
+    if not checked and not reported.get("source_note"):      # not checked by a person: what the AI noted
+        paper_sharpe = clean((paper.get("noted") or {}).get("sharpe"))
     sample_end = paper.get("sample_end")
     out = {
         "paper_sharpe": paper_sharpe,
+        "paper_sharpe_checked": checked,
         "paper_sample_end": sample_end,
         "publication_year": paper.get("year"),
         "oos_start": None,

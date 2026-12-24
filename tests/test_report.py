@@ -26,11 +26,11 @@ DETAIL_KEYS = {"id", "meta", "code", "code_hash", "status", "error", "validation
                "decay", "factors", "current_weights"}
 BACKTEST_KEYS = {"start", "end", "start_note", "cost_bps", "calendar", "periods_per_year", "benchmark_id", "stats",
                  "benchmark_stats", "equity", "drawdown", "annual_returns", "monthly_returns"}
-DECAY_KEYS = {"paper_sharpe", "paper_sample_end", "publication_year", "oos_start", "oos_sharpe", "in_sample",
+DECAY_KEYS = {"paper_sharpe", "paper_sharpe_checked", "paper_sample_end", "publication_year", "oos_start", "oos_sharpe", "in_sample",
               "out_of_sample", "post_sample_start", "post_sample_sharpe", "delta", "ratio"}
 PERIOD_KEYS = {"start", "end", "days", "total_return", "cagr", "vol", "sharpe", "max_drawdown",
                "benchmark_total_return", "benchmark_sharpe"}
-INDEX_DECAY_KEYS = {"paper_sharpe", "oos_start", "oos_sharpe", "delta"}
+INDEX_DECAY_KEYS = {"paper_sharpe", "paper_sharpe_checked", "oos_start", "oos_sharpe", "delta"}
 
 
 def strict_load(path):

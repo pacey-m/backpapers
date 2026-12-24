@@ -238,6 +238,9 @@ def normalise(env: dict, cand: dict, today: date, taken: set[str]) -> dict:
     paper.setdefault("journal", cand.get("journal"))
     paper["citation_verified"] = False
     paper["reported"] = reported_block(env.get("reported"))
+    paper.pop("noted", None)
+    if noted := noted_block(env.get("reported")):
+        paper["noted"] = noted
     meta["paper"] = paper
     meta.setdefault("tags", [])
     return meta
@@ -252,6 +255,16 @@ def reported_block(found: dict | None) -> dict:
     if all(v is None for v in out.values()):
         return empty
     return out | {"source_note": AI_NOTE + str(found["source_note"])}
+
+
+def noted_block(found: dict | None) -> dict | None:
+    """meta.paper.noted: the figures the AI found, which the site shows as "not checked" (never as
+    verified: those go in ``reported`` once a person has checked them)."""
+    if not isinstance(found, dict) or not str(found.get("source_note") or "").strip():
+        return None
+    out = {k: found[k] if isinstance(found.get(k), (int, float)) and not isinstance(found.get(k), bool) else None
+           for k in ("sharpe", "annual_return", "annual_vol")}
+    return out | {"source_note": str(found["source_note"]).strip()} if any(v is not None for v in out.values()) else None
 
 
 def schema_problems(meta: dict) -> list[str]:

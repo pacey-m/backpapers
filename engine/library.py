@@ -129,7 +129,7 @@ def run_one(entry: StrategyEntry, market: MarketData | None) -> StrategyRun:
                if not c["passed"] and not c["detail"].startswith("skipped")]
         return StrategyRun(entry, "failed", "validation failed. " + " | ".join(bad), report, None, cost_bps)
     try:
-        result = bt.run_backtest(cls(), market, cost_bps=cost_bps)
+        result = bt.check_traded(bt.run_backtest(cls(), market, cost_bps=cost_bps))
     except bt.StrategyError as exc:
         return StrategyRun(entry, "failed", f"backtest failed: {exc}", report, None, cost_bps)
     except Exception as exc:

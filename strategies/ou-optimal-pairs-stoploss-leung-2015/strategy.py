@@ -15,7 +15,8 @@ Rules (meta.json "rules"):
    slope phi, intercept, residual variance; mu=-ln(phi)/dt,
    theta=intercept/(1-phi), sigma^2 = resid_var*2*mu/(1-phi^2)). Keep the B
    with the highest average log-likelihood. Require 0<phi<1, otherwise stay flat.
-3. Thresholds: with r = r_hat = 0.05 and c = c_hat = 0.05, set the stop-loss
+3. Thresholds: with r = r_hat = 0.05 and c = c_hat = 0.001 (our trading cost, 5
+   bps on each of the two legs), set the stop-loss
    L = theta - 2*sigma/sqrt(2*mu). Compute F(x) and G(x) numerically. Solve for
    the stop-loss-constrained take-profit level b_L (5.5) and the entry upper
    level d_L (5.16), using V_L from Theorem 5.1. A grid search over x on
@@ -74,7 +75,7 @@ WINDOW = 200
 B_GRID = [round(0.05 * i, 2) for i in range(1, 21)]
 DT = 1.0 / 252.0
 R = 0.05          # r = r_hat
-C = 0.05          # c = c_hat
+C = 0.001         # c = c_hat: 5 bps on each leg
 STOP_SDS = 2.0
 TOP_SDS = 4.0
 N_X = 400

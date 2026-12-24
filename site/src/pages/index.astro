@@ -27,6 +27,9 @@ const markets = Object.keys(MARKET_LABEL).filter((m) => rows.some((s) => s.statu
 /** Correlation with the strategy's benchmark (S&P 500, Bitcoin or dollar basket); null if unknown. */
 const corr = (s: (typeof rows)[number]) => (s.is_benchmark ? null : benchmarkCorrelation(s.id));
 
+/** Is the paper's Sharpe only what the AI noted (not checked by a person)? */
+const noted = (s: (typeof rows)[number]) => s.decay?.paper_sharpe != null && s.decay?.paper_sharpe_checked === false;
+
 /** Checkbox filters: several values may be ticked; none ticked means all. [value, label] pairs. */
 type Multi = { name: string; label: string; options: [string, string][] };
 const multisBefore: Multi[] = [
@@ -104,7 +107,7 @@ function searchText(s: (typeof rows)[number]): string {
       </div>
     ))}
     <label class="check"><input type="checkbox" name="bench" checked /> Show benchmarks</label>
-    <span class="count" id="count" aria-live="polite">{rows.length} of {rows.length} shown</span>
+    <span class="count" id="count" aria-live="polite">{rows.length} strategies</span>
   </form>
 
   <div class="table-wrap">
@@ -116,7 +119,7 @@ function searchText(s: (typeof rows)[number]): string {
           <th aria-sort="none" data-key="assets" data-type="text"><button type="button">Assets</button></th>
           <th aria-sort="none" class="n" data-key="ninst" data-type="num"><button type="button" title="Number of instruments traded">Instr.</button></th>
           <th aria-sort="none" data-key="rebal" data-type="text"><button type="button" title="Rebalance frequency">Rebal.</button></th>
-          <th aria-sort="none" class="n" data-key="psr" data-type="num"><button type="button" title="Sharpe ratio reported in the paper (verified values only)">Paper Sharpe</button></th>
+          <th aria-sort="none" class="n" data-key="psr" data-type="num"><button type="button" title="Sharpe ratio reported in the paper. * = noted by the AI that read it, not checked by a person">Paper Sharpe</button></th>
           <th aria-sort="none" class="n" data-key="sharpe" data-type="num"><button type="button" title={`Sharpe ratio of the whole backtest since ${index.oos_start}, net of costs`}>Sharpe 2018+</button></th>
           <th aria-sort="none" class="n" data-key="oos" data-type="num"><button type="button" title="Sharpe ratio after the paper's publication only (out of sample), net of costs">OOS Sharpe</button></th>
           <th aria-sort="none" class="n" data-key="cagr" data-type="num"><button type="button">CAGR</button></th>
@@ -155,14 +158,14 @@ function searchText(s: (typeof rows)[number]): string {
               <td data-v={s.asset_class.join(', ')}>{s.asset_class.join(', ')}</td>
               <td class="n" data-v={sortVal(s.instruments.length || null)} title={s.instruments.join(', ') || 'none'}>{s.instruments.length || DASH}</td>
               <td data-v={s.rebalance}>{REBALANCE_LABEL[s.rebalance] ?? s.rebalance}</td>
-              <td class="n" data-v={sortVal(s.decay?.paper_sharpe)}>{num(s.decay?.paper_sharpe)}</td>
+              <td class="n" data-v={sortVal(s.decay?.paper_sharpe)} title={noted(s) ? 'noted by AI, not checked' : undefined}>{num(s.decay?.paper_sharpe)}{noted(s) && '*'}</td>
               <td class="n" data-v={sortVal(s.backtest?.sharpe)} title={s.backtest?.start_note ? `backtest from ${s.backtest.start}: ${s.backtest.start_note}` : undefined}>{num(s.backtest?.sharpe)}</td>
               <td class="n" data-v={sortVal(s.is_benchmark ? null : s.decay?.oos_sharpe)} title={s.decay?.oos_start ? `out of sample since ${s.decay.oos_start}` : 'no out-of-sample data yet'}>{s.is_benchmark ? DASH : num(s.decay?.oos_sharpe)}</td>
               <td class="n" data-v={sortVal(s.backtest?.cagr)}>{pct(s.backtest?.cagr)}</td>
               <td class="n" data-v={sortVal(s.backtest?.max_drawdown)}>{pct(s.backtest?.max_drawdown)}</td>
               <td class="n" data-v={sortVal(corr(s))}>{num(corr(s))}</td>
               <td class:list={['n', { 'live-since': liveSince }]} data-v={sortVal(live?.sharpe)} title={live ? `${live.days} ledger sessions since ${live.start}` : 'not live-tracked'}>{liveText}</td>
-              <td class="n" data-v={sortVal(s.decay?.delta)}>{signed(s.decay?.delta)}</td>
+              <td class="n" data-v={sortVal(s.decay?.delta)}>{signed(s.decay?.delta)}{s.decay?.delta != null && noted(s) && '*'}</td>
               <td class="n" data-v={sortVal(s.deflated_sharpe)}>{num(s.deflated_sharpe)}</td>
               <td class="labels-cell">{labels.map((l) => <span class="label">{l}</span>)}</td>
             </tr>
@@ -171,11 +174,13 @@ function searchText(s: (typeof rows)[number]): string {
       </tbody>
     </table>
   </div>
+  <p class="buttons"><button type="button" id="more" hidden>Show more</button></p>
   <p class="prose">
     Sharpe ratios are annualised, on daily returns net of trading costs. Idle cash earns nothing and no risk-free rate is subtracted.
     OOS Sharpe counts only the days after the paper was published (from 1 January of the following year);
     for papers published before {index.oos_start.slice(0, 4)} it equals Sharpe {index.oos_start.slice(0, 4)}+.
-    Paper Sharpe is shown only once checked against the paper. Live shows the live Sharpe after
+    Paper Sharpe is empty when the paper gives none for this rule, or when only its abstract is free to read;
+    * marks a figure noted by the AI that read the paper and not yet checked by a person. Live shows the live Sharpe after
     20 ledger sessions, before that the date tracking started. See <a href={`${base}/methodology/`}>Methodology</a>.
   </p>
 </Base>
@@ -185,7 +190,10 @@ function searchText(s: (typeof rows)[number]): string {
   const form = document.getElementById('filters') as HTMLFormElement;
   const table = document.getElementById('library') as HTMLTableElement;
   const tbody = table.tBodies[0];
-  const rows = Array.from(tbody.rows);
+  let rows = Array.from(tbody.rows);      // in the order shown
+  const PAGE = 100;                       // rows drawn at once; "Show more" adds as many again
+  let limit = PAGE;
+  const more = document.getElementById('more')!;
   const count = document.getElementById('count')!;
 
   // Checkbox filters (.multi): a <details> dropdown; none ticked means all.
@@ -217,7 +225,9 @@ function searchText(s: (typeof rows)[number]): string {
     if (e.key === 'Escape') closeAll();
   });
 
-  function applyFilters() {
+  /** Show the rows that match the filters, the first `limit` of them. */
+  function applyFilters(keep = false) {
+    if (!keep) limit = PAGE;
     const f = new FormData(form);
     const q = String(f.get('q') ?? '').trim().toLowerCase();
     const terms = q ? q.split(/\s+/) : [];
@@ -241,12 +251,15 @@ function searchText(s: (typeof rows)[number]): string {
         (maxCorr === null || (d.corr !== '' && d.corr !== undefined && Number(d.corr) < maxCorr)) &&
         (!status.size || status.has(d.status ?? '')) &&
         (bench || d.benchmark !== '1');
-      r.hidden = !ok;
       if (ok) shown++;
+      r.hidden = !ok || shown > limit;
     }
-    count.textContent = `${shown} of ${rows.length} shown`;
+    count.textContent = `${shown} of ${rows.length} match`;
+    more.hidden = shown <= limit;
+    more.textContent = `Show more (${Math.min(limit, shown)} of ${shown} shown)`;
   }
-  form.addEventListener('input', applyFilters);
+  more.addEventListener('click', () => { limit += PAGE; applyFilters(true); });
+  form.addEventListener('input', () => applyFilters());
   form.addEventListener('change', (e) => {
     const m = (e.target as Element).closest<HTMLElement>('.multi');
     if (m) summarise(m);
@@ -266,14 +279,15 @@ function searchText(s: (typeof rows)[number]): string {
       th.setAttribute('aria-sort', dir);
       const sign = dir === 'ascending' ? 1 : -1;
       const val = (r: HTMLTableRowElement) => r.cells[col].dataset.v ?? '';
-      const sorted = [...rows].sort((a, b) => {
+      rows = [...rows].sort((a, b) => {
         const va = val(a), vb = val(b);
         if (va === '' && vb === '') return 0;
         if (va === '') return 1;
         if (vb === '') return -1;
         return sign * (isNum ? Number(va) - Number(vb) : va.localeCompare(vb));
       });
-      sorted.forEach((r) => tbody.appendChild(r));
+      rows.forEach((r) => tbody.appendChild(r));
+      applyFilters();
     });
   });
 
@@ -284,7 +298,9 @@ function searchText(s: (typeof rows)[number]): string {
   const q = params.get('q');
   if (q !== null) (form.elements.namedItem('q') as HTMLInputElement).value = q;
   for (const m of multis) {
-    const wanted = new Set(params.getAll(m.dataset.name!).flatMap((v) => v.split(',')));
+    const given = params.getAll(m.dataset.name!).flatMap((v) => v.split(','));
+    // Unless asked otherwise, only strategies with a backtest: not the failed or untestable ones.
+    const wanted = new Set(m.dataset.name === 'status' && !given.length ? ['active'] : given);
     boxes(m).forEach((b) => (b.checked = wanted.has(b.value)));
     summarise(m);
   }

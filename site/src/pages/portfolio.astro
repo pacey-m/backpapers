@@ -1,16 +1,16 @@
 ---
 /**
  * Portfolio builder. The list of strategies is rendered at build time from index.json;
- * the maths runs in the browser on /data/returns/ (index.json and one file per 100
- * strategies; see src/scripts/portfolio.ts).
+ * the maths runs in the browser on /data/returns/: only the files of the strategies that get
+ * a weight are loaded (src/scripts/portfolio.ts).
  */
 import Base from '../layouts/Base.astro';
 import { loadIndex } from '../lib/data';
-import { num, sortVal } from '../lib/format';
+import { num, pct, sortVal } from '../lib/format';
 
 const index = loadIndex();
 const active = index.strategies
-  .filter((s) => s.status === 'active')
+  .filter((s) => s.status === 'active' && s.backtest)
   .sort((a, b) => Number(a.is_benchmark) - Number(b.is_benchmark) || a.name.localeCompare(b.name));
 const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.name ?? 'benchmark')
   .replace(/\s*\(Benchmark\)\s*$/, '');
@@ -33,7 +33,8 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
     <button type="button" id="pf-invvol">Inverse volatility</button>
     <button type="button" id="pf-clear">Clear</button>
   </div>
-  <p class="small muted">Equal weight and inverse volatility apply to the strategies that currently have a weight, or to all non-benchmark strategies when none do.</p>
+  <p class="small muted">Give a few strategies any weight, then use the buttons to spread the money over them evenly or by inverse volatility.</p>
+  <p><label>Find a strategy: <input type="search" id="pf-find" autocomplete="off" placeholder="Name" /></label></p>
   <div class="table-wrap">
     <table class="compact weights">
       <thead><tr>
@@ -48,7 +49,7 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
             <th scope="row" data-v={s.name}><label for={`w-${s.id}`} style={s.is_benchmark ? 'font-style:italic' : ''}>{s.name}</label></th>
             <td class="n"><input type="number" id={`w-${s.id}`} data-id={s.id} data-bench={s.is_benchmark ? '1' : '0'} min="-200" max="200" step="0.1" inputmode="decimal" /></td>
             <td class="n" data-v={sortVal(s.backtest?.sharpe)}>{num(s.backtest?.sharpe)}</td>
-            <td class="n" data-vol data-v="">{'—'}</td>
+            <td class="n" data-vol data-v={sortVal(s.backtest?.vol)}>{pct(s.backtest?.vol)}</td>
           </tr>
         ))}
       </tbody>
@@ -57,7 +58,7 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
   <p class="small" id="pf-total"></p>
 
   <h2>Result</h2>
-  <p class="muted" id="pf-status" aria-live="polite">Loading return data…</p>
+  <p class="muted" id="pf-status" aria-live="polite">Enter a weight for at least one strategy.</p>
   <div class="stat-row">
     <div class="stat"><span class="k">CAGR</span><span class="v" id="pf-cagr">—</span></div>
     <div class="stat"><span class="k">Volatility</span><span class="v" id="pf-vol">—</span></div>
@@ -80,7 +81,7 @@ const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.na
   initPortfolio(import.meta.env.BASE_URL.replace(/\/$/, ''));
 
   // Sorting the weights table: click a header (numbers: high first, then low; names: A-Z,
-  // then Z-A). Empty values (volatility before the returns load) always go last.
+  // then Z-A). Empty values always go last.
   const table = document.querySelector<HTMLTableElement>('table.weights')!;
   const tbody = table.tBodies[0];
   const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));

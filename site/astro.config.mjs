@@ -4,6 +4,7 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
+  site: 'https://backpapers.pacey-manaois.workers.dev',     // for canonical links, the sitemap and link previews
   output: 'static',
   build: { format: 'directory' },
   trailingSlash: 'ignore',

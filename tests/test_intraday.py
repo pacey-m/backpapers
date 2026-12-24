@@ -244,3 +244,19 @@ def test_adjustment_factors_scale_prices_and_volume():
     raw = data.raw["A"]
     assert filled["close"][0] == pytest.approx(raw["close"].iloc[0] * 0.5)
     assert filled["volume"][0] == pytest.approx(raw["volume"].iloc[0] / 0.25)
+
+
+def test_a_bankrupt_intraday_account_stops_trading():
+    m = synth_market(intraday=True)
+    g, first = m.intraday.price_grid(["A", "B"])
+    day = m.prices.index.get_loc(m.prices.loc["2018-02-01":].index[0])
+    s = make(["10:00"], lambda prices, ctx: {"A": -1.0})
+    before = bt.run_backtest(s, m, cost_bps=5.0)
+    assert before.nav.iloc[-1] > 0
+    g[first[day] + 200:] *= np.array([3.0, 1.0])                    # A triples at midday: a short loses 200%
+    m.intraday.price_grid = lambda tickers: (g, first)
+    res = bt.run_backtest(s, m, cost_bps=5.0)
+    bust = m.prices.index[day]
+    assert res.returns.loc[bust] == pytest.approx(-1.0, abs=1e-12)
+    assert (res.returns.loc[bust:].iloc[1:] == 0).all() and (res.holdings.loc[bust:] == 0).all().all()
+    pd.testing.assert_series_equal(res.returns.loc[:bust].iloc[:-1], before.returns.loc[:bust].iloc[:-1])

@@ -16,13 +16,34 @@ import { BLUE, INK } from '../lib/colors';
 interface Returns { dates: string[]; rf: (number | null)[]; series: Record<string, (number | null)[]> }
 interface ReturnsIndex { dates: string[]; rf: (number | null)[]; shards: string[][] }
 
-/** results/returns.json, served in pieces: /data/returns/index.json plus /data/returns/<k>.json. */
-async function loadReturns(base: string): Promise<Returns> {
-  const head: ReturnsIndex = await fetch(`${base}/data/returns/index.json`).then((r) => r.json());
-  const parts: { series: Returns['series'] }[] = await Promise.all(
-    head.shards.map((_, k) => fetch(`${base}/data/returns/${k}.json`).then((r) => r.json())),
-  );
-  return { dates: head.dates, rf: head.rf, series: Object.assign({}, ...parts.map((p) => p.series)) };
+/**
+ * results/returns.json, served in pieces: /data/returns/index.json (dates, which file holds which
+ * strategy) and /data/returns/<k>.json. `need(ids)` loads the files of `ids` that are not here yet.
+ */
+async function openReturns(base: string) {
+  const get = (name: string | number) => fetch(`${base}/data/returns/${name}.json`).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  });
+  const head: ReturnsIndex = await get('index');
+  const ret: Returns = { dates: head.dates, rf: head.rf, series: {} };
+  const shardOf = new Map<string, number>();
+  head.shards.forEach((ids, k) => ids.forEach((id) => shardOf.set(id, k)));
+  const asked = new Map<number, Promise<void>>();
+  function load(k: number): Promise<void> {
+    let p = asked.get(k);
+    if (!p) {
+      p = get(k).then((part: { series: Returns['series'] }) => { Object.assign(ret.series, part.series); })
+        .catch((e) => { asked.delete(k); throw e; });      // a failed download may be tried again
+      asked.set(k, p);
+    }
+    return p;
+  }
+  return {
+    ret,
+    has: (id: string) => shardOf.has(id),
+    need: (ids: string[]) => Promise.all([...new Set(ids.filter((id) => shardOf.has(id)).map((id) => shardOf.get(id)!))].map(load)),
+  };
 }
 interface IndexFile { benchmark_id: string; strategies: { id: string; name: string; is_benchmark: boolean; status: string }[] }
 
@@ -69,37 +90,34 @@ function summarise(r: number[], rf: number[], dates: string[]) {
 
 export async function initPortfolio(base: string) {
   const status = $('pf-status');
-  let ret: Returns, idx: IndexFile;
+  let data: Awaited<ReturnType<typeof openReturns>>, idx: IndexFile;
   try {
-    [ret, idx] = await Promise.all([
-      loadReturns(base),
+    [data, idx] = await Promise.all([
+      openReturns(base),
       fetch(`${base}/data/index.json`).then((r) => r.json()),
     ]);
   } catch {
     status.textContent = 'Could not load return data.';
     return;
   }
+  const { ret } = data;
   const names = new Map(idx.strategies.map((s) => [s.id, s.name]));
   const benchId = idx.benchmark_id;
   const benchName = (names.get(benchId) ?? 'Benchmark').replace(/\s*\(Benchmark\)\s*$/, '');
-  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-id]'))
-    .filter((el) => ret.series[el.dataset.id!]);
-  // Hide rows whose returns are missing from returns.json.
-  document.querySelectorAll<HTMLInputElement>('input[data-id]').forEach((el) => {
-    if (!ret.series[el.dataset.id!]) el.closest('tr')!.hidden = true;
-  });
+  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-id]'));
+  const inputs = all.filter((el) => data.has(el.dataset.id!));
+  all.forEach((el) => { if (!data.has(el.dataset.id!)) el.closest('tr')!.remove(); });
+  // Annualised volatility, from the table (the strategy pages' figure).
+  const ownVol = new Map(inputs.map((el) =>
+    [el.dataset.id!, Number(el.closest('tr')!.querySelector<HTMLElement>('[data-vol]')?.dataset.v || NaN)]));
 
-  const ownVol = new Map<string, number>();
-  for (const el of inputs) {
-    const s = ret.series[el.dataset.id!].filter((x): x is number => x !== null);
-    ownVol.set(el.dataset.id!, std(s) * Math.sqrt(252));
-    const cell = el.closest('tr')!.querySelector<HTMLElement>('[data-vol]');
-    const v = ownVol.get(el.dataset.id!);
-    if (cell) {
-      cell.textContent = pct(v ?? null);
-      cell.dataset.v = v !== undefined && Number.isFinite(v) ? String(v) : '';   // for sorting
+  $<HTMLInputElement>('pf-find').addEventListener('input', (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    for (const el of inputs) {
+      const row = el.closest('tr')!;
+      row.hidden = !!q && weightOf(el) === 0 && !(names.get(el.dataset.id!) ?? '').toLowerCase().includes(q);
     }
-  }
+  });
 
   // Weight as a fraction. Buttons store the exact weight in data-exact so that six
   // rounded 16.7% inputs still add up to exactly 100%; typing a new value overrides it.
@@ -108,11 +126,7 @@ export async function initPortfolio(base: string) {
     const v = parseFloat(el.value);
     return Number.isFinite(v) ? v / 100 : 0;
   };
-  const isBenchInput = (el: HTMLInputElement) => el.dataset.bench === '1';
-  const selectedOrDefault = () => {
-    const sel = inputs.filter((el) => weightOf(el) !== 0);
-    return sel.length ? sel : inputs.filter((el) => !isBenchInput(el));
-  };
+  const selected = () => inputs.filter((el) => weightOf(el) !== 0);
 
   function setWeights(targets: HTMLInputElement[], w: Map<HTMLInputElement, number>) {
     for (const el of inputs) {
@@ -124,11 +138,11 @@ export async function initPortfolio(base: string) {
     update();
   }
   $('pf-equal').addEventListener('click', () => {
-    const t = selectedOrDefault();
+    const t = selected();
     setWeights(t, new Map(t.map((el) => [el, 1 / t.length])));
   });
   $('pf-invvol').addEventListener('click', () => {
-    const t = selectedOrDefault().filter((el) => (ownVol.get(el.dataset.id!) ?? 0) > 0);
+    const t = selected().filter((el) => (ownVol.get(el.dataset.id!) ?? 0) > 0);
     const inv = t.map((el) => 1 / ownVol.get(el.dataset.id!)!);
     const total = inv.reduce((s, x) => s + x, 0);
     setWeights(t, new Map(t.map((el, i) => [el, inv[i] / total])));
@@ -139,8 +153,10 @@ export async function initPortfolio(base: string) {
   const canvas = $<HTMLCanvasElement>('pf-chart');
   const out = (id: string, v: string) => { $(id).textContent = v; };
 
-  function update() {
-    const sel = inputs.filter((el) => weightOf(el) !== 0);
+  let turn = 0;            // only the newest change may draw its result
+  async function update() {
+    const mine = ++turn;
+    const sel = selected();
     const total = sel.reduce((s, el) => s + weightOf(el), 0);
     const cash = Math.abs(1 - total) < 1e-9 ? 0 : 1 - total;
     out('pf-total', `${pct(total)} allocated; ${pct(cash)} in cash${cash < 0 ? ' (borrowed)' : ''}.`);
@@ -154,6 +170,14 @@ export async function initPortfolio(base: string) {
     }
     const ids = sel.map((el) => el.dataset.id!);
     const w = sel.map(weightOf);
+    status.textContent = 'Loading returns...';
+    try {
+      await data.need([...ids, benchId]);
+    } catch {
+      if (mine === turn) status.textContent = 'Could not load return data. Change a weight to try again.';
+      return;
+    }
+    if (mine !== turn) return;
     const bench = ret.series[benchId] ?? null;
     const rows: number[] = [];
     for (let t = 0; t < ret.dates.length; t++) {
@@ -208,6 +232,5 @@ export async function initPortfolio(base: string) {
     return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   }
 
-  // Start with equal weights across the non-benchmark strategies.
-  $('pf-equal').click();
+  update();
 }

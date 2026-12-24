@@ -79,7 +79,7 @@ Reply with one fenced ```json block and nothing after it:
 }
 ```
 
-`reported` holds the annualised Sharpe ratio (and, if given, annual return and volatility as fractions) that the paper reports for the specification closest to your rules, with `source_note` saying exactly where (table, panel, column, page) and which specification. Leave everything `null` if you only have the abstract or the paper gives no such figure. Never estimate or compute a figure yourself.
+Look for the paper's Sharpe ratio every time, in the abstract too: the library compares it with our own result. `reported` holds the annualised Sharpe ratio (and, if given, annual return and volatility as fractions) that the paper reports for the specification closest to your rules, with `source_note` saying exactly where (table, panel, column, page) and which specification. Leave everything `null` if you only have the abstract or the paper gives no such figure. Never estimate or compute a figure yourself.
 
 # JSON Schema for meta.json
 

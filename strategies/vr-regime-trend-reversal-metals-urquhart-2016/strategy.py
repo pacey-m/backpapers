@@ -13,7 +13,7 @@ Rules (meta.json "rules"):
 4. Compute the heteroskedasticity-robust Lo-MacKinlay z-statistic of VR on the
    same window: z = (VR-1)/sqrt(theta), with
    theta = sum_{j=1..q-1} [2(q-j)/q]^2 * delta_j, and
-   delta_j = sum_{t=j+1..n} (e_t^2 * e_{t-j}^2) / (sum e_t^2)^2 * n,
+   delta_j = sum_{t=j+1..n} (e_t^2 * e_{t-j}^2) / (sum e_t^2)^2,
    where e_t = r_t - mean(r).
 5. Regime: if z > 1.645, trend regime. If z < -1.645, reversal regime.
    Otherwise neutral.
@@ -36,6 +36,9 @@ Implementation notes
   own mean (ddof=0). This is the simplest reading of "sample mean removed".
 * Cumulative returns over the last 20 / 5 sessions are sums of the last 20 / 5
   log returns; a cumulative return of exactly 0 gives signal 0.
+* delta_j carries no factor n: with it, z would need a sqrt(n) in the numerator.
+  (An earlier version had the factor without the root, so |z| was about 16 times
+  too small and the strategy never traded.)
 * Zero variance or non-positive theta -> neutral regime (flat).
 """
 from __future__ import annotations
@@ -70,7 +73,7 @@ def _z_stat(r: np.ndarray) -> float | None:
     vr = var_q / (Q * var1)
     theta = 0.0
     for j in range(1, Q):
-        delta_j = float((e2[j:] * e2[:-j]).sum()) / (sum_e2 ** 2) * n
+        delta_j = float((e2[j:] * e2[:-j]).sum()) / (sum_e2 ** 2)
         theta += (2.0 * (Q - j) / Q) ** 2 * delta_j
     if not theta > 0.0:
         return None

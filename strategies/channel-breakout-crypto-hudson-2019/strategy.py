@@ -14,10 +14,11 @@ Rules (meta.json "rules"):
 4. A channel exists if H <= L*(1+c). Upper bound = L*(1+c). Lower bound = H*(1-c).
 5. Long breakout signal on day t: a channel exists and close_t > upper bound*(1+x).
    Short breakout signal on day t: a channel exists and close_t < lower bound*(1-x).
-6. A signal is confirmed once it has held on d=2 consecutive days (day t and
-   day t-1, each evaluated with its own previous 25 closes). On confirmed long
-   set the coin's state to long; on confirmed short set it to short. Otherwise
-   keep the previous state.
+6. A signal is confirmed when the breakout lasts d=2 consecutive days: the
+   breakout signal fires on day t-1 (against the channel of its own previous 25
+   closes) and the close of day t is still beyond the same threshold of that same
+   channel. On confirmed long set the coin's state to long; on confirmed short
+   set it to short. Otherwise keep the previous state.
 7. The state is held until the opposite confirmed signal. The initial state is flat.
 8. Weights: +0.25 for a long coin, -0.25 for a short coin, 0 when flat. Gross
    exposure is at most 1. The rest is cash earning nothing.
@@ -32,8 +33,8 @@ Implementation notes
   changes the position drifts with the coin's price rather than being reset to
   exactly 0.25 every day. Returning None when no coin changes state.
 * A confirmed signal in the direction already held changes nothing (no trade).
-* Day t and day t-1 each need their own 25 previous closes, so 27 closes are
-  required; lookback = 30. A coin with too few (or missing) closes gives no
+* The channel is the 25 closes before day t-1, so 27 closes are required;
+  lookback = 30. A coin with too few (or missing) closes gives no
   signal and keeps its state.
 * Signals use daily closes only.
 """
@@ -51,13 +52,13 @@ CONFIRM_DAYS = 2       # d
 SLICE = 0.25
 
 
-def _signal(closes: np.ndarray, i: int) -> int:
-    """+1 long breakout, -1 short breakout, 0 none, for the close at index i."""
+def _confirmed(closes: np.ndarray) -> int:
+    """+1 long, -1 short, 0 none: the last CONFIRM_DAYS closes are all beyond the channel before them."""
+    i = len(closes) - CONFIRM_DAYS
     if i < CHANNEL_DAYS:
         return 0
-    window = closes[i - CHANNEL_DAYS:i]
-    close = closes[i]
-    if np.isnan(window).any() or np.isnan(close):
+    window, after = closes[i - CHANNEL_DAYS:i], closes[i:]
+    if np.isnan(window).any() or np.isnan(after).any():
         return 0
     high = float(window.max())
     low = float(window.min())
@@ -65,9 +66,9 @@ def _signal(closes: np.ndarray, i: int) -> int:
         return 0
     upper = low * (1.0 + CHANNEL_WIDTH)
     lower = high * (1.0 - CHANNEL_WIDTH)
-    if close > upper * (1.0 + THRESHOLD):
+    if (after > upper * (1.0 + THRESHOLD)).all():
         return 1
-    if close < lower * (1.0 - THRESHOLD):
+    if (after < lower * (1.0 - THRESHOLD)).all():
         return -1
     return 0
 
@@ -81,14 +82,8 @@ class Strategy(BaseStrategy):
         out: dict[str, float | None] = {}
         changed = False
         for t in self.universe:
-            closes = prices[t].to_numpy(dtype=float)
-            n = len(closes)
-            signals = [_signal(closes, n - 1 - k) for k in range(CONFIRM_DAYS)]
-            if all(s == 1 for s in signals):
-                target = 1
-            elif all(s == -1 for s in signals):
-                target = -1
-            else:
+            target = _confirmed(prices[t].to_numpy(dtype=float))
+            if target == 0:
                 out[t] = None
                 continue
             held = ctx.holdings.get(t, 0.0)

@@ -909,3 +909,12 @@ def test_metrics_funnel(paths, market):
     assert m["outcomes"] == {"published": 1} and m["reached_code"] == 1
     assert m["first_try_pass"] == 0 and m["pass_after_repairs"] == 1
     assert "published (active)" in metrics.report(paths)
+
+
+def test_noted_block_keeps_figures_with_a_source_only():
+    found = {"sharpe": 1.2, "annual_return": None, "annual_vol": True, "source_note": " Abstract "}
+    assert extract.noted_block(found) == {"sharpe": 1.2, "annual_return": None, "annual_vol": None,
+                                          "source_note": "Abstract"}
+    assert extract.noted_block({"sharpe": 1.2, "source_note": ""}) is None      # says not where it is from
+    assert extract.noted_block({"sharpe": None, "source_note": "Abstract"}) is None
+    assert extract.noted_block(None) is None

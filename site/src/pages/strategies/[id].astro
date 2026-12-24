@@ -1,4 +1,4 @@
-﻿---
+---
 /**
  * Strategy detail page: /strategies/<id>/
  * One page per row of results/index.json, filled from results/strategies/<id>.json.
@@ -62,7 +62,7 @@ const isPeriod = decay?.in_sample ?? null;
 const oosPeriod = decay?.out_of_sample ?? null;
 const minDays = cfg?.oos_min_days ?? 63;
 const splitInWindow = !isBench && !!isPeriod && !!oosPeriod;
-const marker = splitInWindow ? { at: oosPeriod!.start, label: `Out of sample (published ${pubYear}) â†’` } : null;
+const marker = splitInWindow ? { at: oosPeriod!.start, label: `Out of sample (published ${pubYear}) →` } : null;
 
 // chart specs
 const eq = bt?.equity;
@@ -93,8 +93,10 @@ const annual = bt?.annual_returns ?? [];
 const lastYear = annual.length ? annual[annual.length - 1].year : null;
 
 // decay text
-const sampleText = paper?.sample_start && paper?.sample_end ? `${paper.sample_start}â€“${paper.sample_end}` : paper?.sample_end ? `to ${paper.sample_end}` : DASH;
+const sampleText = paper?.sample_start && paper?.sample_end ? `${paper.sample_start}–${paper.sample_end}` : paper?.sample_end ? `to ${paper.sample_end}` : DASH;
 const paperChecked = !!paper?.reported?.source_note;
+// A figure the AI noted while reading the paper; no person has checked it.
+const noted = !paperChecked && decay?.paper_sharpe != null && decay?.paper_sharpe_checked === false;
 let splitSentence = '';
 let decaySentence = '';
 if (decay && !isBench && !notReplicable && bt) {
@@ -113,7 +115,7 @@ if (decay && !isBench && !notReplicable && bt) {
     // A source_note with a null Sharpe means the paper was checked and gives no exact figure.
     const why = paperChecked
       ? 'The paper does not report an exact Sharpe ratio (see the note below), so decay cannot be measured.'
-      : "The paper's own Sharpe ratio is not yet verified, so decay cannot be measured yet.";
+      : "We have no Sharpe ratio for the paper: often only its abstract is free to read, or it does not give one for this rule. So decay cannot be measured.";
     decaySentence = why + (decay.oos_sharpe !== null && oosSince
       ? ` Out of sample since ${oosSince}, the strategy's Sharpe ratio is ${num(decay.oos_sharpe)}.` : shortOos);
   } else if (decay.oos_sharpe !== null) {
@@ -372,9 +374,9 @@ const sections = [
           <div class="table-wrap">
             <table class="compact">
               <tbody>
-                <tr><th scope="row">Paper Sharpe ratio</th><td class="n">{decay.paper_sharpe !== null ? num(decay.paper_sharpe) : paperChecked ? 'not reported' : 'not yet verified'}</td></tr>
+                <tr><th scope="row">Paper Sharpe ratio</th><td class="n">{decay.paper_sharpe !== null ? num(decay.paper_sharpe) : paperChecked ? 'not reported' : 'not found'}{noted && ' (not checked)'}</td></tr>
                 <tr><th scope="row">Our out-of-sample Sharpe{decay.oos_start && ` (from ${decay.oos_start})`}</th><td class="n">{num(decay.oos_sharpe)}</td></tr>
-                <tr><th scope="row">Difference (ours âˆ’ paper)</th><td class="n">{signed(decay.delta)}</td></tr>
+                <tr><th scope="row">Difference (ours − paper)</th><td class="n">{signed(decay.delta)}</td></tr>
                 <tr><th scope="row">Ratio (ours / paper)</th><td class="n">{num(decay.ratio)}</td></tr>
                 <tr><th scope="row">Paper sample</th><td class="n">{sampleText}</td></tr>
                 <tr><th scope="row">Published</th><td class="n">{decay.publication_year ?? DASH}</td></tr>
@@ -382,6 +384,7 @@ const sections = [
               </tbody>
             </table>
           </div>
+          {noted && <p class="small muted">The paper figure was noted by the AI that read the paper; no person has checked it. Where: {paper?.noted?.source_note ?? DASH}</p>}
           {paper?.reported?.source_note && <p class="small muted">Source of the paper figure: {paper.reported.source_note}</p>}
         </>
       ) : <p class="muted">No decay data.</p>}
@@ -409,7 +412,7 @@ const sections = [
                 {Object.entries(factors.betas ?? {}).map(([k, v]) => (
                   <tr><th scope="row">{k}</th><td class="n">{num(v?.beta)}</td><td class="n">{num(v?.t)}</td></tr>
                 ))}
-                <tr><th scope="row">RÂ²</th><td class="n">{num(factors.r2)}</td><td class="n"></td></tr>
+                <tr><th scope="row">R²</th><td class="n">{num(factors.r2)}</td><td class="n"></td></tr>
               </tbody>
             </table>
           </div>
@@ -486,7 +489,7 @@ const sections = [
                 {weightRows.map(([t, w]) => <tr><td class="mono">{t}</td><td class="n">{pct(w)}</td></tr>)}
                 <tr><td>Cash</td><td class="n">{pct(weights.cash)}</td></tr>
               </tbody>
-              <caption>Gross exposure {pct(gross)}. The {num(cfg?.max_gross_leverage, 1)}Ã— leverage cap applies to target weights at each rebalance.</caption>
+              <caption>Gross exposure {pct(gross)}. The {num(cfg?.max_gross_leverage, 1)}× leverage cap applies to target weights at each rebalance.</caption>
             </table>
           </div>
         </>

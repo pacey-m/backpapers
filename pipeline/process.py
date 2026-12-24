@@ -233,7 +233,7 @@ def review_note(meta: dict, cand: dict, rec: dict, ex: extract.ExtractResult, cr
         f"- Model: {rec.get('model') or 'default'}",
         f"- Decision: {ex.decision}. {ex.reason}", "",
         "## Figures the AI says the paper reports",
-        "Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.", "",
+        "Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.", "",
         f"- Sharpe: {rep.get('sharpe')}, annual return: {rep.get('annual_return')}, annual vol: {rep.get('annual_vol')}",
         f"- Where: {rep.get('source_note') or 'not given'}", "",
     ]

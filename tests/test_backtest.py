@@ -170,3 +170,23 @@ def test_strategy_sees_only_lookback_rows_up_to_decision_date():
 
     bt.run_backtest(S(), mkt)
     assert all(d == last and n == 7 for d, last, n in seen)
+
+
+def test_a_bankrupt_account_stops_at_minus_100_percent():
+    mkt = synth_market(daily_returns={"A": 0.05, "B": 0.0})         # A rises 5% a day
+    s = make({"A": -1.0}, rebalance="M")                            # short it, reset only monthly
+    res = bt.run_backtest(s, mkt, cost_bps=10)
+    bust = res.returns.index[int((res.returns <= -1.0).to_numpy().argmax())]
+    assert res.returns.loc[bust] == pytest.approx(-1.0, abs=1e-12)
+    after = res.returns.index > bust
+    assert (res.returns[after] == 0).all() and (res.trades[after] == 0).all()
+    assert (res.holdings.loc[bust:] == 0).all().all()
+    assert res.nav.min() >= 0.0 and len(res.returns) == len(mkt.prices.loc["2018-01-01":])
+    assert bt.extend_backtest(s, mkt, res, 10) is None              # never brought back to life
+
+
+def test_a_strategy_that_never_trades_is_an_error(const_market):
+    with pytest.raises(bt.StrategyError, match="never took a position"):
+        bt.check_traded(bt.run_backtest(make({"A": 0.0, "B": 0.0}), const_market))
+    held = bt.run_backtest(make({"A": 1.0}), const_market)
+    assert bt.check_traded(held) is held

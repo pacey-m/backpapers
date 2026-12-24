@@ -62,6 +62,15 @@ Decision dates
   portfolio is already invested when reporting starts and the initial purchase
   cost falls before OOS_START.
 
+Bankruptcy
+----------
+A short that rises far enough, or leverage, can lose more than the whole account.
+The day the NAV would reach zero or less, that day's return is -100%, every
+position is closed and nothing is traded any more (no strategy can come back from it).
+
+A strategy that never holds a position over the whole backtest is an error, not a
+result: its rules can never fire (:func:`check_traded`, called by library.run_one).
+
 Only sessions >= OOS_START are reported (CLAUDE.md rule 1). BacktestResult
 refuses to hold earlier dates.
 
@@ -424,7 +433,7 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                  - short_rate * float(-h[h < 0].sum()) - financing * float(np.abs(h).sum()))
             if carry is not None:
                 g += float(h @ carry[i - 1])
-            h = h * (1.0 + r) / (1.0 + g)
+            h = h * (1.0 + r) / (1.0 + g) if g > -1.0 else np.zeros(m)
             if no_px.any():   # index member without prices any more: closed at its last price, now cash
                 h = np.where(no_px, 0.0, h)
                 entry = np.where(no_px, -1, entry)
@@ -443,6 +452,11 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 rolled = 2.0 * float(np.abs(h[rolls[i]]).sum())
                 out.trade[i] += rolled
                 out.cost[i] += cost_bps / 1e4 * rolled
+            if g - out.cost[i] <= -1.0:   # bankrupt: nothing left to trade with
+                out.gross[i] = out.cost[i] - 1.0
+                if keep_from is not None and out.kept is None:
+                    out.kept = (i, np.zeros(m), np.full(m, -1))
+                break
             out.gross[i], out.holdings[i] = g, h
         if i == keep:
             out.kept = (i, h.copy(), entry.copy())
@@ -471,6 +485,15 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, cost_bps: f
                 target[k] = x
             pending[i + config.EXEC_LAG] = target
     return out
+
+
+def check_traded(result: BacktestResult) -> BacktestResult:
+    """``result``, or a StrategyError if the strategy never traded and never held anything."""
+    if not (result.trades.to_numpy() != 0).any() and not (result.holdings.to_numpy() != 0).any():
+        raise StrategyError(f"the strategy never took a position from {result.returns.index[0]:%Y-%m-%d} to "
+                            f"{result.returns.index[-1]:%Y-%m-%d}: its entry conditions are never met together. "
+                            "Check the rules for conditions that contradict each other and formulas for scaling errors")
+    return result
 
 
 def _state(path: SimPath, index: pd.DatetimeIndex) -> dict:
@@ -544,11 +567,13 @@ def extend_backtest(strategy: BaseStrategy, market: MarketData, old: BacktestRes
     computed on (library.MarketHasher.prefix); then every row up to it comes out the same. The
     simulation goes on from the portfolio of that session, deciding again at its close, and
     replaces everything after it. Returns None when it cannot (no state, an EXEC_LAG other than
-    1, a different cost or calendar): the caller runs the full backtest instead.
+    1, a different cost or calendar, a bankrupt account): the caller runs the full backtest instead.
     Raises StrategyError as run_backtest would.
     """
     state = old.state
     if state is None or config.EXEC_LAG != 1 or float(cost_bps) != float(old.cost_bps):
+        return None
+    if (old.returns.to_numpy() <= -1.0).any():
         return None
     try:
         market = market.for_universe(strategy.universe)

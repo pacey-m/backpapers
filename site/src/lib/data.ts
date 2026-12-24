@@ -79,7 +79,7 @@ export interface IndexRow {
   } | null;
   live: { start: string; end: string; days: number; total_return: number | null; sharpe: number | null } | null;
   /** oos_* = after the paper's publication. oos_start is missing in older results. */
-  decay: { paper_sharpe: number | null; oos_start?: string | null; oos_sharpe: number | null; delta: number | null } | null;
+  decay: { paper_sharpe: number | null; paper_sharpe_checked?: boolean; oos_start?: string | null; oos_sharpe: number | null; delta: number | null } | null;
   deflated_sharpe: number | null;
   turnover: number | null;
   breakeven_bps: number | null;
@@ -121,6 +121,8 @@ export interface Meta {
     pages?: string | null; doi?: string | null; url: string; ssrn_id?: string | null; arxiv_id?: string | null;
     first_public?: string | null; sample_start?: number | null; sample_end?: number | null;
     reported?: { sharpe?: number | null; annual_return?: number | null; annual_vol?: number | null; source_note?: string | null };
+    /** Figures the AI found in the paper, not checked by a person. */
+    noted?: { sharpe?: number | null; annual_return?: number | null; annual_vol?: number | null; source_note: string };
     citation_verified: boolean;
   } | null;
   replication: { confidence: 'high' | 'medium' | 'low' | 'none'; deviations: string[]; data_needed: string[]; free_data: boolean };
@@ -155,7 +157,7 @@ export interface Detail {
     recent: { date: string; version?: number | null; return: number | null; nav: number | null }[] | null;
   } | null;
   decay: {
-    paper_sharpe: number | null; paper_sample_end: number | null; publication_year: number | null;
+    paper_sharpe: number | null; paper_sharpe_checked?: boolean; paper_sample_end: number | null; publication_year: number | null;
     /** First out-of-sample session (after publication). Missing in older results. */
     oos_start?: string | null;
     /** Sharpe after the paper's publication. */
@@ -237,9 +239,9 @@ export function loadReturns(): Returns {
 /**
  * Strategies per file of /data/returns/<k>.json. returns.json grows with every strategy
  * and every day; split like this, no served file comes near Cloudflare's 25 MiB limit
- * per file (100 strategies over ten years of daily returns is about 5 MB).
+ * per file, and the portfolio page only loads the files of the strategies picked.
  */
-export const RETURNS_PER_SHARD = 100;
+export const RETURNS_PER_SHARD = 10;
 
 /** The ids of returns.json's series, in chunks of RETURNS_PER_SHARD (one per /data/returns/<k>.json). */
 export function returnShards(): string[][] {
