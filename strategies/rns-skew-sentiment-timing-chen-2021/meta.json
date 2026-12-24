@@ -1,0 +1,78 @@
+{
+  "id": "rns-skew-sentiment-timing-chen-2021",
+  "name": "Risk-Neutral Skewness Timing Conditional on Pessimism (SKEW Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^SKEW"
+  ],
+  "instrument_description": "SPY is the traded asset. The CBOE SKEW index is used only as a signal (weight always 0) and proxies risk-neutral skewness.",
+  "rebalance": "W",
+  "summary": "Hold SPY only when the options market prices unusually negative skew (high CBOE SKEW) during a pessimistic, sold-off market; otherwise stay in cash.",
+  "rationale": "The paper argues that when investors are pessimistic they overreact, so the market's risk-neutral skewness becomes too negative. Subsequent market returns are then higher, which makes the skewness-return relationship negative and strongest in these states.\n\nThe rule here conditions on both pieces: very negative priced skew (a high SKEW reading) and a recent market sell-off as a stand-in for pessimism-driven overreaction. The strategy is exposed to the market only in those states and is in cash otherwise.",
+  "rules": [
+    "Decide on the last session of each week. Target weights are applied via the engine's next-close execution.",
+    "Skew signal: compute the z-score of the latest ^SKEW close against its trailing 250-session mean and standard deviation. Higher SKEW means more negative risk-neutral skewness. Skew is 'extreme' when z > 0.5.",
+    "Pessimism proxy: SPY's return over the last 21 sessions is below -2%. This stands in for the paper's adjusted put-call implied-volatility spread, which is not available.",
+    "If the skew is extreme AND the pessimism proxy is true, set SPY weight to 1.0. Otherwise set SPY weight to 0 and hold cash, which earns nothing.",
+    "^SKEW always has weight 0. No shorting and no leverage.",
+    "The strategy is expected to be out of the market well over half the time, since both conditions must hold at once.",
+    "If fewer than 250 sessions of ^SKEW history are available, hold cash."
+  ],
+  "paper": {
+    "title": "Investor sentiment, misreaction, and the skewness‐return relationship",
+    "authors": [
+      "Chin‐Ho Chen"
+    ],
+    "year": 2021,
+    "journal": "Journal of Futures Markets",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/fut.22215",
+    "url": "https://doi.org/10.1002/fut.22215",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "CBOE SKEW index replaces Bakshi-Kapadia-Madan risk-neutral skewness computed from option chains.",
+      "Pessimism/overreaction is proxied by the SPY 21-session return below -2%, not by the adjusted put-call implied-volatility spread.",
+      "The z-score window (250 sessions), the 0.5 threshold, the -2% cutoff and weekly rebalancing are our own choices.",
+      "Long-or-cash on SPY; the paper's exact market-timing strategy is not specified in the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes of ^SKEW"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "risk-neutral skewness",
+    "SKEW index",
+    "investor sentiment",
+    "overreaction",
+    "market timing"
+  ]
+}
