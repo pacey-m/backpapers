@@ -1,0 +1,91 @@
+{
+  "id": "hf-pairs-intraday-bowen-2010",
+  "name": "High-Frequency Distance Pairs Trading (intraday, US large caps)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "JPM",
+    "BAC",
+    "C",
+    "WFC",
+    "XOM",
+    "CVX",
+    "COP",
+    "SLB",
+    "KO",
+    "PEP",
+    "PG",
+    "CL",
+    "HD",
+    "LOW",
+    "UPS",
+    "FDX"
+  ],
+  "instrument_description": "16 liquid US large caps in four same-industry groups: banks, oil, staples and a group of home-improvement and logistics names.",
+  "rebalance": "I",
+  "summary": "Within same-group stock pairs with the smallest recent normalised price distance, trade intraday divergences of the spread back toward zero and close everything by the end of each day.",
+  "rationale": "Closely related stocks share common drivers, so a temporary relative mispricing tends to revert as liquidity providers and arbitrageurs trade it away. The paper finds returns concentrated early in the day and very sensitive to costs and execution delay, so this test uses the engine's one-minute fill delay and its default costs.",
+  "rules": [
+    "Pairs are formed only within the groups: banks (JPM, BAC, C, WFC), oil (XOM, CVX, COP, SLB), staples (KO, PEP, PG, CL), and a fourth group (HD, LOW, UPS, FDX). That gives 24 candidate pairs.",
+    "Use 30-minute bars. Decision times are 10:00, 10:30, 11:00, ..., 15:30 New York time, plus 'close-1' for the forced exit.",
+    "Formation, recomputed once per day at the 10:00 decision: take the last 20 sessions of 30-minute closes for each stock and normalise each series to 1.0 at the start of the window (price divided by the first price). For each candidate pair, compute the spread (normalised A minus normalised B), then its sum of squared deviations and the standard deviation of the spread. Select the 5 pairs with the lowest sum of squared deviations.",
+    "At each decision time from 10:00 to 15:00, for each selected pair not currently held, compute the current spread, using the same normalisation with the window end at the current bar. If the spread is above +2 formation standard deviations, short A and long B. If it is below -2, long A and short B.",
+    "Each open pair has 0.1 gross per leg (0.1 long and 0.1 short, so a maximum of 5 pairs and 1.0 gross). Close a pair when the spread crosses back through 0, or when the spread moves to 4 standard deviations (stop-loss).",
+    "Do not open new positions at 15:30. At 'close-1', close all positions, so nothing is held overnight. Do not re-open a pair after it has been stopped out on the same day.",
+    "Keep the remaining capital in cash. The strategy is expected to be flat overnight and in the market only intraday."
+  ],
+  "paper": {
+    "title": "High-Frequency Equity Pairs Trading: Transaction Costs, Speed of Execution, and Patterns in Returns",
+    "authors": [
+      "David A. Bowen",
+      "Mark C. Hutchinson",
+      "Niall O’Sullivan"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Trading",
+    "volume": "5(3)",
+    "pages": "31-38",
+    "doi": "10.3905/jot.2010.5.3.031",
+    "url": "https://doi.org/10.3905/jot.2010.5.3.031",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010",
+    "sample_start": 2007,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "FTSE100 stocks are replaced by 16 hand-picked US large caps; this carries some survivorship bias, which is minor for an intraday test.",
+      "The bar size (30 minutes), the formation window (20 sessions), the number of pairs (5), the 2-sigma entry, the 4-sigma stop and the same-group restriction are our choices.",
+      "The paper's sample is FTSE100 constituents in 2007, with higher-frequency bars than ours."
+    ],
+    "data_needed": [
+      "Intraday 30-minute bars for the 16 stocks"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "pairs trading",
+    "intraday",
+    "statistical arbitrage",
+    "distance method"
+  ]
+}

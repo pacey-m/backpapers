@@ -1,0 +1,81 @@
+{
+  "id": "horizon-value-beta-ls-kamara-2016",
+  "name": "Intermediate-Horizon Value-Beta Long-Short",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "IWD",
+    "IWF"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. IWD (Russell 1000 Value) and IWF (Russell 1000 Growth) are used only as signal inputs to build a value-minus-growth factor and always carry weight 0.",
+  "rebalance": "M",
+  "summary": "Go long S&P 500 stocks with the highest and short those with the lowest exposure to the value-minus-growth factor measured on multi-week (intermediate) return horizons.",
+  "rationale": "The paper argues that stocks react to systematic shocks with different delays, so a stock's risk depends on the horizon at which it is measured. Value risk is priced at intermediate horizons, so stocks whose multi-week returns load heavily on the value factor should earn a premium over those that load negatively.\n\nThis test uses a price-only version: horizon betas are estimated from overlapping multi-week returns against a value-minus-growth ETF spread.",
+  "rules": [
+    "Value factor: daily return of IWD minus daily return of IWF. Cumulate it to get a factor price series.",
+    "At each month-end, take the last 500 sessions of closes for the current S&P 500 members that have a full history over the window, and for IWD and IWF.",
+    "Intermediate horizon returns: for each stock and for the factor, compute overlapping 21-session returns, sampled every 5 sessions across the window (about 95 observations).",
+    "Estimate each stock's value beta as the OLS slope of its 21-session returns on the factor's 21-session returns, with an intercept.",
+    "Rank stocks by value beta. Go long the top quintile with equal weights totalling +1.0. Go short the bottom quintile with equal weights totalling -1.0. Gross exposure is 2.",
+    "Hold until the next month-end rebalance. IWD and IWF always have weight 0."
+  ],
+  "paper": {
+    "title": "Horizon Pricing",
+    "authors": [
+      "Avraham Kamara",
+      "Robert A. Korajczyk",
+      "Xiaoxia Lou",
+      "Ronnie Sadka"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109016000685",
+    "url": "https://doi.org/10.1017/s0022109016000685",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper estimates horizon exposures with wavelet-style decompositions on the HML factor and also studies liquidity risk; this test uses a simple overlapping 21-session OLS beta on an IWD-minus-IWF spread.",
+      "The 21-session horizon, 5-session sampling step, quintile cutoffs and monthly rebalance are our choices.",
+      "The universe is S&P 500 members, not all NYSE/AMEX/Nasdaq stocks.",
+      "The paper prices risk factors in a cross-section of assets and does not necessarily trade a beta-sorted long-short portfolio.",
+      "Liquidity risk and firm characteristics cannot be tested without volume data."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members, IWD and IWF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "horizon",
+    "value beta",
+    "factor exposure",
+    "long-short",
+    "S&P 500"
+  ]
+}

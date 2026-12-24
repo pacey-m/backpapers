@@ -1,0 +1,83 @@
+{
+  "id": "hurst-persistence-em-etf-trend-caporale-2022",
+  "name": "Hurst-Gated Trend Following on Emerging-Market ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EEM",
+    "FXI",
+    "INDA",
+    "EZA",
+    "EWZ"
+  ],
+  "instrument_description": "Emerging-market and BRICS-related country ETFs: broad EM, China, India, South Africa and Brazil.",
+  "rebalance": "W",
+  "summary": "Each week, trade each emerging-market ETF in the direction of its 3-month trend, but only when its rolling rescaled-range Hurst exponent shows persistence.",
+  "rationale": "The paper finds that emerging-market indices, especially the BRICS, show higher persistence (Hurst exponent above 0.5) than developed ones, and argues this leaves room for profitable trading. If returns really are persistent, trend-following should work better where the Hurst exponent is high. Staying flat when it is not avoids trading noise.",
+  "rules": [
+    "Universe: EEM, FXI, INDA, EZA, EWZ. Each ETF gets a slot of 20% of NAV.",
+    "Rebalance on the last session of each week.",
+    "For each ETF, take the last 250 daily log returns and estimate the R/S Hurst exponent: for each block size n in {10, 25, 50, 125}, split the 250 returns into floor(250/n) contiguous non-overlapping blocks (taken from the most recent return backwards).",
+    "For each block compute the cumulative sum of deviations from the block mean, the range (max minus min) and the block's population standard deviation, then R/S = range / std. Skip blocks with zero std.",
+    "Average R/S across the blocks for each n, then fit an OLS regression of log(avg R/S) on log(n) over the four n values. The slope is H.",
+    "Compute the trend signal as the 60-session total return of the ETF.",
+    "If H > 0.55 and the 60-session return is positive, target weight is +0.20. If H > 0.55 and the return is negative, target weight is -0.20. If H <= 0.55, target weight is 0 (cash). The remaining capital stays in cash.",
+    "Total gross exposure is at most 1.0. Expect the strategy to be flat in a substantial share of slots, whenever H is at or below 0.55."
+  ],
+  "paper": {
+    "title": "Persistence in ESG and conventional stock market indices",
+    "authors": [
+      "Guglielmo Maria Caporale",
+      "Luis A. Gil‐Alana",
+      "Alex Plastun",
+      "Інна Макаренко"
+    ],
+    "year": 2022,
+    "journal": "Journal of Economics and Finance",
+    "volume": "46",
+    "pages": "678-703",
+    "doi": "10.1007/s12197-022-09580-0",
+    "url": "https://doi.org/10.1007/s12197-022-09580-0",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-05",
+    "sample_start": 2007,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper contains no trading strategy; this rule is our own construction from its persistence finding.",
+      "MSCI ESG and conventional indices are replaced by country ETFs.",
+      "The Hurst window (250 days), block sizes, threshold of 0.55, 60-day trend lookback and weekly rebalance are our assumptions.",
+      "Fractional integration estimates are not used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EEM, FXI, INDA, EZA, EWZ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "Hurst exponent",
+    "persistence",
+    "emerging markets",
+    "trend following",
+    "R/S analysis"
+  ]
+}
