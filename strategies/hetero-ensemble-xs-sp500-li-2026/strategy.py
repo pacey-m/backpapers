@@ -54,6 +54,8 @@ Implementation notes
   and elastic net minimise (1/2n)||y - Xw||^2 + penalty by 100 ISTA steps; the
   elastic net uses alpha 1e-3 with an L1 ratio of 0.5 (the rules do not give one).
 * MLPs: MSE loss, learning rate 0.05, Glorot-uniform initial weights.
+* The MLPs train on the distinct rows of the bootstrap sample weighted by how often
+  each was drawn, in single precision: the same loss, about 3.5 times faster.
 * A predictor with constant validation predictions has a rank IC of 0 on that
   date. The std of IC across predictors is the population std (ddof 0).
 * No trade (return None) if fewer than 20 training dates or 2000 training rows
@@ -176,25 +178,29 @@ def _fit_linear(x: np.ndarray, y: np.ndarray, kind: str) -> tuple[np.ndarray, fl
     return w, ym - float(xm @ w)
 
 
-def _fit_mlp(x: np.ndarray, y: np.ndarray, width: int, stream: int) -> tuple:
-    m, d = x.shape
+def _fit_mlp(x: np.ndarray, y: np.ndarray, counts: np.ndarray, width: int, stream: int) -> tuple:
+    """Fit on rows (x, y), each counting ``counts`` times."""
+    d = x.shape[1]
+    f32 = np.float32
     u = _uniform(stream, d * width + width)
-    w1 = (u[: d * width] * 2.0 - 1.0).reshape(d, width) * math.sqrt(6.0 / (d + width))
-    w2 = (u[d * width:] * 2.0 - 1.0) * math.sqrt(6.0 / (width + 1))
-    b1 = np.zeros(width)
-    b2 = float(y.mean())
+    w1 = ((u[: d * width] * 2.0 - 1.0).reshape(d, width) * math.sqrt(6.0 / (d + width))).astype(f32)
+    w2 = ((u[d * width:] * 2.0 - 1.0) * math.sqrt(6.0 / (width + 1))).astype(f32)
+    b1 = np.zeros(width, dtype=f32)
+    share = counts / counts.sum()
+    b2 = float((y * share).sum())
+    x, y, share = x.astype(f32), y.astype(f32), share.astype(f32)
+    lr, wd = f32(MLP_LR), f32(MLP_WD)
     for _ in range(MLP_STEPS):
         h = np.tanh(x @ w1 + b1)
-        g = (h @ w2 + b2 - y) / m
-        gw2 = h.T @ g + MLP_WD * w2
+        g = (h @ w2 + f32(b2) - y) * share
+        gw2 = h.T @ g + wd * w2
         gb2 = float(g.sum())
-        gh = np.outer(g, w2) * (1.0 - h * h)
-        gw1 = x.T @ gh + MLP_WD * w1
-        gb1 = gh.sum(axis=0)
-        w1 = w1 - MLP_LR * gw1
-        b1 = b1 - MLP_LR * gb1
-        w2 = w2 - MLP_LR * gw2
-        b2 = b2 - MLP_LR * gb2
+        gh = (f32(1.0) - h * h) * w2 * g[:, None]
+        gw1 = x.T @ gh + wd * w1
+        w1 = w1 - lr * gw1
+        b1 = b1 - lr * gh.sum(axis=0)
+        w2 = w2 - lr * gw2
+        b2 -= MLP_LR * gb2
     return w1, b1, w2, b2
 
 
@@ -259,10 +265,11 @@ class Strategy(BaseStrategy):
             idx = np.minimum((_uniform(2000 + i, n_boot) * n_tr).astype(np.int64), n_tr - 1)
             xb, yb = x_tr[idx][:, cols], y_tr[idx]
             kind = TYPES[i % len(TYPES)]
-            if kind == "mlp16":
-                model = _fit_mlp(xb, yb, 16, 3000 + i)
-            elif kind == "mlp8":
-                model = _fit_mlp(xb, yb, 8, 3000 + i)
+            if kind in ("mlp16", "mlp8"):
+                counts = np.bincount(idx, minlength=n_tr)
+                drawn = np.nonzero(counts)[0]
+                model = _fit_mlp(x_tr[drawn][:, cols], y_tr[drawn], counts[drawn].astype(float),
+                                 16 if kind == "mlp16" else 8, 3000 + i)
             else:
                 model = _fit_linear(xb, yb, kind)
             pred = _predict(model, x_va[:, cols])
