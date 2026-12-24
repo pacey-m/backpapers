@@ -1,0 +1,76 @@
+{
+  "id": "predictor-learning-timing-andrei-2019",
+  "name": "Return-Predictor Learning Position on SPY (long/short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, traded long or short.",
+  "rebalance": "W",
+  "summary": "Each week, estimate a rolling predictive regression of SPY's next-week return on its trailing one-month return and hold a mean-variance position that is shrunk when the predictive coefficient is uncertain.",
+  "rationale": "An investor who learns about return predictability holds a position proportional to the predicted return divided by return variance. The position is cut when uncertainty about the predictive coefficient is high. The paper's theory finds that the optimal position depends on the predictor, its coefficient, uncertainty and volatility. We test a price-only version of that rule out of sample.",
+  "rules": [
+    "At each week-end session, use the last 500 daily SPY closes (about 2 years).",
+    "Predictor x_t = SPY 21-session trailing return. Target y_t = SPY return over the next 5 sessions. Build pairs from all dates in the window where the 5-day forward return is fully known at the decision date (overlapping).",
+    "Fit OLS y = a + b*x on those pairs. Compute the t-statistic of b, using the naive OLS standard error divided by sqrt(5) to adjust crudely for overlap.",
+    "Forecast mu = a + b*x_now, where x_now is the current 21-session return.",
+    "Shrinkage factor s = t^2/(1+t^2), which grows with the estimated strength of predictability and shrinks when uncertainty is high.",
+    "Weekly variance sigma2 = (std of the last 60 daily returns)^2 * 5.",
+    "Target weight in SPY = clip(s*mu/(5*sigma2), -1, 1), where 5 is the assumed risk aversion. The rest is cash. The position can be short.",
+    "Expected to be net short or flat a substantial part of the time, whenever the forecast turns negative."
+  ],
+  "paper": {
+    "title": "Dynamic Attention Behavior Under Return Predictability",
+    "authors": [
+      "Daniel Andrei",
+      "Michael Hasler"
+    ],
+    "year": 2019,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2019.3328",
+    "url": "https://doi.org/10.1287/mnsc.2019.3328",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a theory and attention paper, not a trading rule. The predictor (21-day return), horizon, risk aversion of 5, shrinkage form and weight cap are all our choices.",
+      "The paper's dividend-type predictors and Bayesian learning with attention are replaced by a rolling OLS regression.",
+      "Attention choice and hedging demand are not modelled."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "return predictability",
+    "learning",
+    "predictive regression",
+    "timing"
+  ]
+}
