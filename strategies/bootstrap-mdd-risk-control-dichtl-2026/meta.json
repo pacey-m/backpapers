@@ -1,0 +1,78 @@
+{
+  "id": "bootstrap-mdd-risk-control-dichtl-2026",
+  "name": "Stationary-Bootstrap Max-Drawdown Risk Control on Multi-Asset ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "Four liquid ETFs for equities, long Treasuries, gold and commodities, each a quarter-slice of the portfolio scaled by its estimated drawdown risk.",
+  "rebalance": "M",
+  "summary": "Each month, estimate every asset's likely maximum drawdown with a stationary bootstrap of its recent daily returns and cut the exposure of assets whose estimated drawdown exceeds a target.",
+  "rationale": "Drawdown risk estimated straight from the sample history is biased and noisy, which leads to wrong allocation and risk-control decisions. The stationary bootstrap resamples returns in random-length blocks, so it keeps some of the serial dependence and volatility clustering that drive drawdowns, and it gives a more precise estimate of future maximum drawdown. Scaling exposure down when the bootstrapped drawdown estimate is high is meant to reduce losses in stressed regimes while keeping exposure when risk is low.",
+  "rules": [
+    "Universe: SPY, TLT, GLD, DBC. Each has a base slice of 25% of NAV.",
+    "At each month-end, take the last 500 sessions of daily simple returns of each ETF (require at least 500 sessions; otherwise skip the ETF and hold no weight in it).",
+    "Run a stationary bootstrap per ETF with a fixed random seed (seed 42, set once per decision date): draw 500 resampled paths of 63 daily returns each. Block starts are uniform over the 500-day window, and block lengths are geometric with mean 10 sessions. The window is treated as circular.",
+    "For each path, compute the cumulative wealth curve (starting at 1) and its maximum drawdown (the largest peak-to-trough fall as a positive fraction). The estimated MDD of the ETF is the mean of the 500 path drawdowns.",
+    "Target weight of each ETF = 0.25 * min(1, 0.08 / estimated MDD). The 8% target is our assumption.",
+    "Whatever is not invested stays in cash (no interest). All weights are long-only, the sum is at most 1, and there is no leverage.",
+    "Trades execute at the next session's close as the engine does. Expected to hold less than the full base weight whenever the estimated MDD exceeds 8%, which is most of the time for SPY and DBC."
+  ],
+  "paper": {
+    "title": "Snapshots of Bootstrapping and Bias: The Economic Costs of Misjudging Downside Risk",
+    "authors": [
+      "Derived from original PMR research written by Hubert Dichtl, Wolfgang Drobetz, Tizian Otto, and Tatjana Puhan using AI and an editor"
+    ],
+    "year": 2026,
+    "journal": "Practical Applications",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/snp.2026.jpm.070",
+    "url": "https://doi.org/10.3905/snp.2026.jpm.070",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract gives no trading rule, so the dynamic risk control is our own design: scale each asset's weight by target MDD / bootstrapped MDD, capped at 1.",
+      "Assumed parameters: 500-day window, 63-day horizon, mean block length 10, 500 resamples, 8% MDD target, 25% base weights.",
+      "ETF universe (SPY, TLT, GLD, DBC) chosen by us.",
+      "The strategy is mostly long and may track a diversified benchmark."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, TLT, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "stationary bootstrap",
+    "maximum drawdown",
+    "risk control",
+    "multi-asset"
+  ]
+}
