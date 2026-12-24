@@ -1,0 +1,76 @@
+{
+  "id": "sop-eemd-trend-forecast-dai-2019",
+  "name": "Trend-Component Return Forecast Timing of the S&P 500 (EEMD proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, the S&P 500 ETF, with the rest of the capital in cash.",
+  "rebalance": "M",
+  "summary": "Each month, forecast next month's SPY return from the slope of a smoothed low-frequency component of log price, then size the position with a mean-variance rule between 0 and 150%.",
+  "rationale": "The paper argues that splitting the market into slow-moving and noisy components, and forecasting returns from the slow ones, gives better out-of-sample return forecasts than the historical mean. Investors who size positions on such forecasts earn higher utility than those using the historical mean.\n\nThe original forecast uses earnings and dividend data, which are not available here. We replace the slow component with a trailing moving average of month-end log prices, which behaves like a trend component. This is a loose price-only proxy for the paper's idea.",
+  "rules": [
+    "Decide at each month-end using SPY adjusted closes; trades execute at the next session's close (engine default).",
+    "Take the last 18 month-end log closes of SPY. Compute the smoothed component S_k as the 12-month trailing simple average of month-end log closes, for the current month-end t and for t-6.",
+    "Forecast of next month's log return: f = (S_t - S_{t-6}) / 6, the average monthly change of the smoothed component over the last 6 months.",
+    "Estimate the monthly return variance v as the sample variance of non-overlapping month-end log returns over the last 24 months. If fewer than 24 are available, use all of them (at least 12).",
+    "Target weight in SPY = clip(f / (3 * v), 0, 1.5), i.e. risk aversion 3, long only, up to 150% leverage. The rest is cash earning nothing.",
+    "No short positions. Expected to be at zero weight only when the smoothed trend is falling, likely a modest share of months. The weight is often below 1 when v is large."
+  ],
+  "paper": {
+    "title": "Forecasting stock market returns by combining sum-of-the-parts and ensemble empirical mode decomposition",
+    "authors": [
+      "Zhifeng Dai",
+      "Huan Tao Zhu"
+    ],
+    "year": 2019,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2019.1688244",
+    "url": "https://doi.org/10.1080/00036846.2019.1688244",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "No earnings, dividend or book-to-market data are available, so the sum-of-the-parts forecast is not reproduced.",
+      "The EEMD decomposition is replaced by a trailing 12-month moving average of month-end log prices, used as a slow trend component.",
+      "The variance window is 24 months because history is limited to about 700 sessions; the paper likely uses a longer window.",
+      "The risk-aversion level of 3 and the 0 to 1.5 weight bounds are standard assumptions, not taken from the abstract.",
+      "SPY is used instead of the S&P 500 index and cash earns zero instead of the risk-free rate."
+    ],
+    "data_needed": [
+      "SPY daily adjusted closes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "return forecasting",
+    "trend component",
+    "mean-variance timing",
+    "EEMD proxy"
+  ]
+}
