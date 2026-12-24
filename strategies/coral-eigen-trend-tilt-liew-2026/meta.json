@@ -1,0 +1,88 @@
+{
+  "id": "coral-eigen-trend-tilt-liew-2026",
+  "name": "CORAL-style Eigen-Direction Trend Tilt on Market Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "SPY as the market portfolio, plus nine Select Sector SPDRs used for dollar-neutral long-short tilts.",
+  "rebalance": "M",
+  "summary": "Hold the market, then add a long-short sector tilt along the major risk directions of the sector covariance matrix whose premia are currently trending, weighted by direction size; hold only the market when no direction qualifies.",
+  "rationale": "Investors hold the market and spend a limited risk budget leaning away from it. Tilts are worth taking only where a premium is persistent: premia in large covariance directions are estimated more reliably, and trends last for months. The strategy trusts a direction's premium only when it is in a major direction and is currently being earned, and otherwise falls back on the market. This is a fixed-rule stand-in for the paper's transformer attention, which cannot be rebuilt from free prices.",
+  "rules": [
+    "Universe: SPY (market) and nine sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY.",
+    "At each month-end, compute daily simple returns of the nine sectors over the last 504 sessions (about 2 years) and their covariance matrix. Eigen-decompose it.",
+    "For each of the top 3 eigenvectors v_k (unit norm), build the direction's daily return series r_k = R @ v_k over the 504 sessions. Compute the trailing 252-session mean return m_k (recent trend) and its t-statistic over those 252 sessions.",
+    "A direction qualifies only if |t-stat| > 1.0 and m_k has the same sign as the mean of r_k over the full 504 sessions. Its signed vector is s_k = sign(m_k) * v_k.",
+    "Trust weight of a qualifying direction = its eigenvalue divided by the sum of the eigenvalues of all nine. Tilt raw = sum over qualifying k of trust_k * s_k.",
+    "If no direction qualifies, the tilt is zero and the portfolio is 100% SPY.",
+    "Otherwise make the tilt dollar-neutral by subtracting its mean across the nine sectors. Scale it so that the sum of positive tilt weights is 0.5 and the sum of negative tilt weights is -0.5.",
+    "Target weights: SPY = 1.0 plus the sector tilt weights. Total long is at most 1.5 and total short at most 0.5, so gross is at most 2.0.",
+    "Rebalance monthly; trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Trust and Trend: How a Transformer Learns Which Risk Premia to Believe",
+    "authors": [
+      "Jim Liew",
+      "Katherine Liew"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7855381",
+    "url": "https://doi.org/10.2139/ssrn.7855381",
+    "ssrn_id": "7855381",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2006,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The transformer is replaced by a fixed rule: trust is proportional to eigenvalue size and requires trend persistence (t-stat above 1 over 12 months, same sign as the 2-year mean).",
+      "Seven sets of US and international stock portfolios are replaced by the nine US sector ETFs, with SPY as the market portfolio.",
+      "Lookbacks (504 and 252 sessions), the top-3 directions, the t-stat threshold and the 150/50 scaling are our choices.",
+      "No risk-matching to the market and no borrowing-cost modelling beyond the engine defaults."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and nine Select Sector SPDR ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-24",
+  "tags": [
+    "eigen portfolios",
+    "trend",
+    "risk premia",
+    "long-short tilt",
+    "sector ETFs"
+  ]
+}
