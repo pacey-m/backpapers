@@ -1,0 +1,93 @@
+{
+  "id": "abnormal-volume-momentum-etf-bajo-2010",
+  "name": "Abnormal Volume Price Continuation on Liquid ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity",
+    "multi-asset"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "XLRE",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "TLT",
+    "GLD",
+    "SLV",
+    "USO",
+    "HYG",
+    "LQD"
+  ],
+  "instrument_description": "Nine long-running Select Sector SPDRs plus XLRE, and ten broad equity, bond and commodity ETFs, all with deep daily volume.",
+  "rebalance": "I",
+  "summary": "Follow the direction of the price move on days when an ETF's volume is extremely high relative to its recent norm, and hold the position for about two weeks.",
+  "rationale": "The paper finds large excess returns around extreme volume days. Prices did not reverse afterwards, which points to information being revealed rather than temporary liquidity pressure. It also finds continuation (momentum) after such days, so trading in the direction of the volume-day return should earn a drift as the information is incorporated gradually.\n\nThe original test uses individual stocks and firm characteristics. This implementation applies the volume-triggered continuation idea to liquid ETFs instead.",
+  "rules": [
+    "Use one-day bars (open, high, low, close, volume) for the 20 listed ETFs. The function is called once per session at 'close', and orders fill at the next session's open.",
+    "For each ETF compute abnormal volume AV = today's volume divided by the average daily volume of the previous 60 sessions (excluding today). Compute the day's return as today's close divided by yesterday's close, minus 1.",
+    "Entry: if AV >= 2.0 and the absolute day return is at least 1.0%, go long when the return is positive and short when it is negative. A new signal on an ETF already held in the same direction resets its holding clock; an opposite signal flips the position.",
+    "Each position has weight +/-0.10 of NAV. If more than 10 positions would be open, keep the 10 with the highest AV. Gross exposure therefore stays at or below 1.0, and the rest is cash.",
+    "Exit: close each position 10 sessions after entry unless it has been renewed or flipped. On days without a signal, positions are unchanged.",
+    "Expect to be in cash or lightly invested for long stretches, since extreme-volume days occur only occasionally."
+  ],
+  "paper": {
+    "title": "The Information Content of Abnormal Trading Volume",
+    "authors": [
+      "Emanuele Bajo"
+    ],
+    "year": 2010,
+    "journal": "Journal of Business Finance & Accounting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/j.1468-5957.2010.02197.x",
+    "url": "https://doi.org/10.1111/j.1468-5957.2010.02197.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses individual stocks and links the effect to ownership and governance structure; we use liquid ETFs, which carry little firm-specific information.",
+      "The abnormal-volume definition (2x the prior 60-day average), the 1% return filter, the 10-session holding period, the equal 10% weights and the cap of 10 positions are all our assumptions.",
+      "Both long and short positions are taken. The abstract only mentions momentum portfolio strategies."
+    ],
+    "data_needed": [
+      "Daily bars with volume for the listed ETFs (intraday engine, one bar per day)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "abnormal volume",
+    "momentum",
+    "event-driven",
+    "ETF"
+  ]
+}
