@@ -1,0 +1,83 @@
+{
+  "id": "price-delay-hou-2005",
+  "name": "Price Delay Premium in Stocks (Long Slow Reactors, Short Fast Reactors)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is only the market return used to measure delay and is never traded.",
+  "rebalance": "M",
+  "summary": "Buy the S&P 500 stocks whose prices respond most slowly to market-wide news and short those that respond fastest, re-estimating the delay measure once a year at the end of June.",
+  "rationale": "Some stocks absorb common information only after a lag, for example because few investors follow them or face frictions in trading them. Investors who do hold such neglected names bear risk that is poorly shared and may require a higher expected return.\n\nThe lag can be measured by how much past market returns add to the explanation of a stock's current return. The original effect was concentrated in a very small group of tiny firms, so it may be weak or absent among large companies.",
+  "rules": [
+    "The strategy is evaluated at the last session of each month. The formation date F is the most recent last session of June that is on or before the decision date (the decision date itself at the end of June). The delay measure uses only prices up to and including F.",
+    "Build weekly closes: for every calendar Wednesday on or before F, take the last adjusted close on or before that Wednesday. Keep the latest 57 weekly closes, giving 56 weekly simple returns. Do this for SPY (the market) and for every stock.",
+    "For each stock, use its latest 52 weekly returns as the dependent variable. Regress them by ordinary least squares with an intercept on the SPY return of the same week and the SPY returns of each of the 4 preceding weeks (unrestricted model). Record its R-squared, R2u.",
+    "Regress the same 52 stock returns with an intercept on the same-week SPY return only (restricted model). Record its R-squared, R2r.",
+    "Delay D = 1 - R2r / R2u. A higher D means lagged market returns explain more of the stock's movement, so its price is more delayed.",
+    "A stock is eligible if it is a member of the S&P 500 on the decision date, has a close on the decision date, has all 53 weekly closes needed for its 52 returns up to F, has non-zero return variance and has R2u greater than zero.",
+    "Rank the eligible stocks by D. Let n be the number of eligible stocks divided by 10, rounded down. Hold the n stocks with the highest D long at +1/n each and the n stocks with the lowest D short at -1/n each (100% long, 100% short, gross exposure 2).",
+    "Every month-end, reapply the ranking from the same formation date F to the current index members and reset the positions to equal weights. The delay values change only at the next June formation; membership changes can alter which names fall in each tenth.",
+    "SPY and all other stocks have zero weight. If fewer than 100 stocks are eligible, hold no positions."
+  ],
+  "paper": {
+    "title": "Market Frictions, Price Delay, and the Cross-Section of Expected Returns",
+    "authors": [
+      "Kewei Hou",
+      "Tobias J. Moskowitz"
+    ],
+    "year": 2005,
+    "journal": "Review of Financial Studies",
+    "volume": "18(3)",
+    "pages": "981-1020",
+    "doi": "10.1093/rfs/hhi023",
+    "url": "https://doi.org/10.1093/rfs/hhi023",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1964,
+    "sample_end": 2001,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, based on how the paper's measure is widely documented.",
+      "S&P 500 members instead of all NYSE, AMEX and Nasdaq stocks. The paper's premium comes mainly from very small, neglected firms, which are absent here, so this is a loose test.",
+      "SPY is used as the market return instead of the CRSP value-weighted index.",
+      "Stocks are ranked on their own delay estimate. The paper first groups stocks by size and pre-ranking delay and assigns portfolio-level delay estimates to reduce noise; this step is omitted because market values are not available.",
+      "Only the R-squared based delay measure is used, not the coefficient-weighted or standard-error adjusted versions.",
+      "Weekly returns run Wednesday to Wednesday, with 52 weeks in the estimation window and 4 weekly market lags.",
+      "Long the top tenth and short the bottom tenth, equal-weighted and reset monthly; the portfolio is dollar-neutral but not beta-neutral.",
+      "Between June formations the ranking is applied to the current index members, not to a membership frozen at formation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "price delay",
+    "market frictions",
+    "investor recognition",
+    "cross-section",
+    "long-short"
+  ]
+}
