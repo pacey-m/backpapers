@@ -1,0 +1,38 @@
+# Moving Backpapers off the PC
+
+Written 2026-12-25 for the owner.
+
+The project already runs in the cloud. GitHub collects the prices, reads the papers, runs the backtests and keeps the live records, and Cloudflare serves the website. With the PC switched off, all of that carries on. Only one thing still happens on the PC: the chats with Claude that change the code. Moving means having those chats at claude.ai/code instead of in VS Code.
+
+## How to move
+
+1. Go to [claude.ai/code](https://claude.ai/code) and connect GitHub. When GitHub asks which repositories the Claude app may use, choose `backpapers` and `backpapers-data`.
+2. Start a session and add both repositories to it. Claude copies them fresh from GitHub every time and reads `CLAUDE.md`, which holds the rules and past decisions.
+3. For the first session, ask: "Run the tests, then push a small test note to main and remove it again." This shows whether the setup works and whether Claude can push straight to `main`. If it can only push to a branch of its own, merge that branch on GitHub with the green button. The website and the daily runs only follow `main`.
+4. Copy the keys in the `.env` file into a password manager. GitHub has its own copies, but it never shows them again.
+5. Copy the folder `backpapers-data\raw` (18 files, 4.6 GB) to an external drive or cloud storage. These are the original futures files bought from Databento. Everything in them is already in `backpapers-data`, so nothing needs them day to day, but this PC has the only copy and the files are too large for GitHub.
+6. Work this way for a week or two. Then the project folders on the PC can go: `Backpapers`, `backpapers-data`, and an old copy called `backpapers-pipeline` in the user folder, which nothing uses.
+
+Nothing on GitHub or Cloudflare has to change for this, and going back is one `git clone`.
+
+## What you gain
+
+- You can work from any computer or phone, and a session goes on after you close the tab.
+- There is one copy of everything. The PC's copy of the data was already days behind GitHub's.
+- Nothing depends on OneDrive, which can disturb a code folder while it syncs it.
+
+## What you give up
+
+- **Claude's memory stays on the PC.** Cloud sessions know only what is in the repository. The working rules that mattered were added to `CLAUDE.md` for this reason.
+- **Slower starts.** Each session copies the repositories (about 1 GB with the data) and installs Python again, which takes a few minutes.
+- **A smaller machine.** It has about 4 processors, 16 GB of memory and 30 GB of disk. That is enough for the tests and for single strategies. Rerunning the whole library belongs on GitHub's ten machines, as it does now.
+- **Limited internet.** By default a cloud session reaches GitHub and the Python packages, but not Yahoo, Alpaca and the other price sources. It rarely needs them, because the prices are in `backpapers-data`. If it ever does, add their addresses in the environment's network settings.
+- **No local preview.** You see a website change once Cloudflare has published it, or in a screenshot from Claude.
+- **The private data goes to one more place.** A session that includes `backpapers-data` puts the bought futures prices on a temporary Anthropic machine. Leave that repository out when a task does not need prices.
+
+It costs nothing extra. Cloud sessions use the same Claude allowance as chats on the PC, and so does the paper pipeline.
+
+## What still needs a person
+
+- **Around 1 December 2027:** the Claude login the pipeline uses lasts one year. Renew it with `python -m pipeline setup-token` and put the result in the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN`. This command opens a browser, so it needs a computer with Claude Code.
+- **When GitHub emails about a failed run:** paste the email into a Claude session.
