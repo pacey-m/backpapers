@@ -1,0 +1,103 @@
+{
+  "id": "sectorpred-bessler-2024",
+  "name": "Sector Return Forecasts in a Black-Litterman Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLE",
+    "XLI",
+    "XLY",
+    "XLV",
+    "XLK",
+    "XLF",
+    "SPY",
+    "TLT",
+    "LQD",
+    "UUP",
+    "USO",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Trades six US sector ETFs (energy, industrials, consumer discretionary, health care, technology, financials), long or short. SPY, TLT, LQD, UUP, USO and the 10-year and 3-month Treasury yield indices are used only as predictor inputs.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every sector's next-month return from market-based predictors with a one-factor three-pass regression filter, and blend the forecasts with an equal-weight prior in a Black-Litterman optimiser that may short sectors or hold cash.",
+  "rationale": "Sectors respond differently to interest rates, credit conditions, the dollar, oil and their own recent price behaviour, so expected returns may vary over time in a partly predictable way. A target-guided factor tries to keep only the part of a noisy predictor set that relates to future returns.\n\nBlack-Litterman weighting tempers the forecasts according to how inaccurate they have recently been, pulling positions towards an equal-weight reference when the forecasts deserve little trust. Any edge is likely to be small and may have faded as the predictors became widely known.",
+  "rules": [
+    "Traded sectors: XLE, XLI, XLY, XLV, XLK, XLF. Decide at the last session of each month t. Use at most the last 700 sessions of daily closes, forward-filling missing values of the yield indices. If fewer than 650 sessions are available, hold nothing.",
+    "Predictors for a sector at any session s, using only data up to s. (1) Sum of the sector's squared daily returns over the last 21 sessions. (2) TLT 21-session return. (3) Term spread: (^TNX - ^IRX)/100 at s. (4) LQD 21-session return minus TLT 21-session return. (5) UUP 21-session log change. (6) USO 21-session log change.",
+    "(7) Moving-average signal: 1 if the sector close at s is at or above the mean of its 12 closes at s, s-21, ..., s-231, otherwise 0. (8) Momentum signal: 1 if the close at s is at or above the close at s-252, otherwise 0.",
+    "(9) Relative strength index: sum of the sector's positive daily price changes over the last 21 sessions divided by the sum of absolute daily price changes over the same days. (10) Relative strength: sector 126-session return minus SPY 126-session return. (11) SPY 21-session log return.",
+    "Target at s: the sector's simple return from s to s+21 minus (^IRX at s)/100/12.",
+    "Training observations for a forecast made at session u: sessions s = u-21, u-26, u-31, ... (every 5 sessions, going back), as long as s has 252 prior sessions available. Their 21-session targets overlap. At least 24 observations are required.",
+    "Three-pass regression filter with one factor, run separately for each sector. Standardise each predictor with its mean and standard deviation over the training observations (apply the same values to session u), and drop predictors that are constant in the sample. Pass 1: for each predictor, regress it over time on the target (with intercept) and keep the slope phi.",
+    "Pass 2: for each training session and for session u, regress across predictors that session's standardised predictor values on the phi slopes (with intercept); the slope is the factor value F. Pass 3: regress the target on F over the training observations (with intercept). The forecast is intercept + slope x F at u.",
+    "Forecast reliability: for each sector compute the mean squared error of the same forecasting procedure at the 12 past sessions u = t-21k (k = 1..12), each using only data known at u, against the realised target from u to u+21. These 12 errors form the diagonal matrix Omega (floor each at 1e-6).",
+    "Covariance Sigma: sample covariance of the six sectors' daily returns over the last 504 sessions, multiplied by 21.",
+    "Black-Litterman: reference weights w_ref = 1/6 each; implied returns Pi = 5 x Sigma x w_ref; tau = 0.1; views Q = the six forecasts at t with P = identity. mu = inv(inv(tau Sigma) + inv(Omega)) x (inv(tau Sigma) Pi + inv(Omega) Q). Sigma_BL = Sigma + inv(inv(tau Sigma) + inv(Omega)).",
+    "Weights w = inv(5 x Sigma_BL) x mu, with no constraint on sign or sum. If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2. Capital not invested stays in cash. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Portfolio Optimization with Sector Return Prediction Models",
+    "authors": [
+      "Wolfgang Bessler",
+      "Dominik Wolff"
+    ],
+    "year": 2024,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "17",
+    "pages": "254",
+    "doi": "10.3390/jrfm17060254",
+    "url": "https://doi.org/10.3390/jrfm17060254",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-06",
+    "sample_start": 1973,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.1,
+      "annual_return": 0.1692,
+      "annual_vol": 0.1233,
+      "source_note": "Table 8 (p. 22), TRF forecast, unconstrained Black-Litterman portfolio of six sectors, January 1989 to December 2013, before transaction costs."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only 11 predictors are used. Sector dividend yield, earnings-to-price, inflation, unemployment claims, industrial production, the Chicago Fed activity index, building permits and the volume-based signal are omitted. Several of these were among the paper's strongest.",
+      "Six single SPDR sector ETFs stand in for the paper's six Datastream sector aggregates. XLI alone represents manufacturing (materials and utilities left out), XLY alone consumer goods and services, and XLK technology and telecommunication.",
+      "ETF and yield-index proxies for the predictors: TLT for long government bond returns, LQD minus TLT for the default return spread, ^TNX minus ^IRX for the term spread, UUP for the trade-weighted dollar and USO for the Brent oil price.",
+      "The estimation window is a rolling one of under three years with overlapping observations taken every 5 sessions, instead of an expanding window of monthly data starting in 1973. Estimates are far noisier.",
+      "Forecast error is measured over 12 months instead of 60, and the covariance matrix uses 504 daily returns instead of 60 monthly returns.",
+      "Gross exposure is capped at 2 (the paper's portfolios are unconstrained), and uninvested cash earns nothing instead of the risk-free rate.",
+      "Predictor definitions that the paper leaves open (window lengths, one-month changes, standardisation) are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLE, XLI, XLY, XLV, XLK, XLF, SPY, TLT, LQD, UUP, USO",
+      "Daily ^TNX and ^IRX yield index levels"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "sector rotation",
+    "return predictability",
+    "Black-Litterman",
+    "three-pass regression filter",
+    "tactical asset allocation"
+  ]
+}

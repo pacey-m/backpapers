@@ -1,0 +1,88 @@
+{
+  "id": "bayes-predict-johannes-2014",
+  "name": "Bayesian Yield-and-Volatility Market Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^GSPC",
+    "^IRX"
+  ],
+  "instrument_description": "SPY is the only traded instrument (long or short). The S&P 500 price index is used with SPY to infer the dividend yield, and the 13-week T-bill yield is used to compute excess returns.",
+  "rebalance": "M",
+  "summary": "Each month, size an S&P 500 position using a Bayesian forecast of the excess return from the dividend yield, divided by a risk estimate that includes current volatility and parameter uncertainty.",
+  "rationale": "Valuation yields may carry information about expected stock returns, because investors demand a higher premium at some times than at others. The signal is weak and noisy, so a forecast that ignores changing volatility or uncertainty about its own coefficients tends to take positions that are too aggressive and disappoint out of sample.\n\nAn investor who updates beliefs as data arrive, shrinks toward prior views and reduces exposure when volatility is high may turn that weak predictability into a portfolio benefit.",
+  "rules": [
+    "Decide on the last session of each month t, using only data up to and including that session. Month-end prices are the last close of each calendar month in the history window, the current session included. Forward-fill missing values of ^GSPC and ^IRX.",
+    "Monthly excess return of SPY for month s: y_s = SPY_s / SPY_(s-1) - 1 - IRX_(s-1) / 1200, where IRX is the ^IRX close in percent at the previous month-end.",
+    "Dividend yield at month-end s (needs 12 earlier month-ends): DY_s = (SPY_s / SPY_(s-12)) / (GSPC_s / GSPC_(s-12)) - 1 + 0.0009, where 0.0009 adds back the fund's expense ratio. Floor DY_s at 0.005. The predictor is x_s = ln(DY_s).",
+    "Time-varying volatility: from SPY daily simple returns r_d, run v_d = 0.94 * v_(d-1) + 0.06 * r_d^2, seeded with the mean of the squares of the first 60 daily returns in the window. The monthly return variance at month-end s is h_s = 21 * v on that day.",
+    "Let xbar be the mean of all x_s available in the window up to t. The model is y_(s+1) = a + b * (x_s - xbar) + e_(s+1), with Var(e_(s+1)) = h_s.",
+    "Priors are independent normals: a has mean 0.005 and standard deviation 0.003 (monthly), and b has mean 0.01 and standard deviation 0.01.",
+    "Posterior from all pairs (x_s, y_(s+1)) with s+1 <= t. With z_s = [1, x_s - xbar], m0 the prior mean and V0 the diagonal prior covariance: V = inverse(inverse(V0) + sum of z_s z_s' / h_s), and m = V * (inverse(V0) * m0 + sum of z_s * y_(s+1) / h_s).",
+    "Forecast for the next month: z_t = [1, x_t - xbar], mu = z_t' m, and predictive variance S2 = h_t + z_t' V z_t, which includes estimation risk.",
+    "Target SPY weight w = mu / (4 * S2), that is, a relative risk aversion of 4. Clip w to the range [-1, 2]. ^GSPC and ^IRX always have weight 0. Capital not in SPY stays in cash.",
+    "If x_t cannot be computed (fewer than 13 month-ends in the window), hold no position. The position is expected to be long most of the time, with its size varying mainly with volatility. It is short only when the forecast turns negative, which should be rare."
+  ],
+  "paper": {
+    "title": "Sequential Learning, Predictability, and Optimal Portfolio Returns",
+    "authors": [
+      "Michael Slater Johannes",
+      "Arthur G. Korteweg",
+      "Nicholas Polson"
+    ],
+    "year": 2014,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12121",
+    "url": "https://doi.org/10.1111/jofi.12121",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's payout yield includes share repurchases and issuance. We use only a trailing dividend yield, inferred from SPY total returns against the S&P 500 price index.",
+      "The paper's sequential Bayesian estimation of latent states and parameters is replaced by a closed-form weighted Bayesian regression, re-estimated each month.",
+      "Stochastic volatility is replaced by an exponentially weighted estimate from daily returns with decay 0.94.",
+      "Time-varying expected returns are driven only by the observed yield, with no separate latent component.",
+      "The estimation window is at most about 700 sessions (roughly 20 return pairs after building the yield), far shorter than a long historical sample, so the priors largely determine the forecast.",
+      "The prior means and standard deviations, the risk aversion of 4, the weight limits of -1 and 2 and the one-month horizon are our choices.",
+      "The yield is centred on its mean within the rolling window, not on a long-run mean.",
+      "Cash earns nothing, whereas an investor in the paper's setting would earn the T-bill rate.",
+      "SPY stands in for the broad US market portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, ^GSPC and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "return predictability",
+    "Bayesian learning",
+    "market timing",
+    "stochastic volatility",
+    "dividend yield"
+  ]
+}

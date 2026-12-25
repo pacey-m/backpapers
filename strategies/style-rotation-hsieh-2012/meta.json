@@ -1,0 +1,86 @@
+{
+  "id": "style-rotation-hsieh-2012",
+  "name": "Tactical Value-Momentum-Cash Rotation with Weighted Least Squares Forecasts",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "VLUE",
+    "IVLU",
+    "MTUM",
+    "IMTM"
+  ],
+  "instrument_description": "A global value composite (US value ETF VLUE and developed ex-US value ETF IVLU, half each) and a global momentum composite (MTUM and IMTM, half each), with cash as the third choice.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the returns of global value and global momentum stocks with a recency-weighted regression and split the portfolio between the two styles and cash by mean-variance optimisation.",
+  "rationale": "Value and momentum tend to do well at different times, partly because one buys cheap, out-of-favour firms and the other buys recent winners. If style returns have some persistence or predictability, a model that gives more weight to recent observations may tilt toward the style with the better near-term outlook.\n\nAllowing cash lets the portfolio step aside when both styles are forecast to lose money, which is meant to limit damage in market crises. The risk is that monthly style returns are very noisy, so the forecasts may have little value.",
+  "rules": [
+    "At each month-end, take the month-end adjusted closes (last close of each calendar month, the decision date being the latest one) of VLUE, IVLU, MTUM and IMTM, and compute simple monthly returns for each.",
+    "Build two style return series: value = 0.5 x VLUE return + 0.5 x IVLU return; momentum = 0.5 x MTUM return + 0.5 x IMTM return. Use only months in which all four ETFs have a return.",
+    "For each style separately, define the predictor x(t) as the compounded style return over the three months ending at month t, and the target y(t) as the style return in month t+1.",
+    "Fit y = a + b x by weighted least squares on the most recent 24 (x, y) pairs whose target month has already ended (use all available pairs if fewer than 24, but at least 18; otherwise hold cash). The weights rise linearly with recency: 1 for the oldest pair up to n for the newest, where n is the number of pairs.",
+    "Forecast next month's return of each style as a + b times the current x (the three months ending at the decision month). If x has zero weighted variance, use b = 0 and a = the weighted mean of y.",
+    "Estimate the 2x2 sample covariance matrix S of the two style monthly returns over the last 24 months (all available months if fewer).",
+    "Choose style weights w = (value, momentum) on a grid with step 0.01, with both weights at least 0 and their sum at most 1, maximising w'f - (4/2) w'Sw, where f holds the two forecasts and cash is assumed to return zero.",
+    "Split each style weight equally between its two ETFs. The rest, 1 minus the sum of the style weights, stays in cash. No short positions or leverage.",
+    "Rebalance monthly. The portfolio is fully in cash when both forecasts are zero or negative, and partly in cash when the positive forecasts are small relative to risk. We do not know in advance how often this happens."
+  ],
+  "paper": {
+    "title": "Application Of Tactical Style Allocation For Global Equity Portfolios",
+    "authors": [
+      "Heng-Hsing Hsieh",
+      "Kathleen Hodnett",
+      "Paul Van Rensburg"
+    ],
+    "year": 2012,
+    "journal": "International Business & Economics Research Journal",
+    "volume": "11",
+    "pages": null,
+    "doi": "10.19030/iber.v11i7.7061",
+    "url": "https://doi.org/10.19030/iber.v11i7.7061",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-07",
+    "sample_start": 1994,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's forecasting variables are unknown. We regress next month's style return on its own trailing three-month return.",
+      "The regression window (24 months, at least 18) and the linearly rising weights are our choices.",
+      "The optimiser is our choice: long-only mean-variance with risk aversion 4, a 24-month covariance matrix and a 0.01 weight grid.",
+      "The paper's global value and momentum indices are proxied by equal blends of US and developed ex-US factor ETFs (VLUE and IVLU, MTUM and IMTM), which omit emerging markets and do not use global market-cap weights.",
+      "Cash earns nothing, whereas the paper uses a risk-free proxy.",
+      "Only the version with a cash component is tested, not the value-momentum-only portfolio.",
+      "The ETFs begin in 2013-2015, so the first regressions use a short history."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VLUE, IVLU, MTUM, IMTM"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "style rotation",
+    "value",
+    "momentum",
+    "tactical allocation",
+    "weighted least squares"
+  ]
+}

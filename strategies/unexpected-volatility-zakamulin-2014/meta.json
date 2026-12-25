@@ -1,0 +1,78 @@
+{
+  "id": "unexpected-volatility-zakamulin-2014",
+  "name": "Stock Market Timing on Unexpected Volatility",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "BIL"
+  ],
+  "instrument_description": "SPY for the US stock market and BIL (1-3 month Treasury bills) as the safe asset.",
+  "rebalance": "M",
+  "summary": "Hold US stocks after a month in which volatility came in at or below its forecast, and move to Treasury bills after a month in which it came in higher than forecast.",
+  "rationale": "Volatility is persistent, so a month that turns out more turbulent than expected tends to be followed by more turbulence. The paper also finds that such surprises are followed by weaker stock market returns, possibly because investors and risk-managed portfolios adjust to the higher risk only gradually.\n\nLeaving the market after a positive volatility surprise therefore aims to avoid periods that offer both higher risk and lower reward.",
+  "rules": [
+    "Decide at each month-end (last NYSE session of the month), using only SPY closes up to and including that day.",
+    "Compute daily log returns of SPY from adjusted closes. For each complete calendar month m, compute realised volatility RV_m = sqrt(252 × mean of the squared daily log returns dated in month m). A month is complete only if the price window also contains the last close of the month before it. The decision month counts as complete on its month-end.",
+    "Take the natural logarithm of RV_m for the most recent 30 complete months (or all of them if fewer than 30, with a minimum of 24).",
+    "Fit by ordinary least squares, on those months only, the first-order autoregression ln RV_m = a + b × ln RV_(m-1) (29 observation pairs when 30 months are available).",
+    "The unexpected volatility of the current month t is u_t = ln RV_t − (a + b × ln RV_(t-1)).",
+    "If u_t > 0 (volatility was higher than forecast), put 100% of NAV in BIL and 0% in SPY.",
+    "If u_t ≤ 0, put 100% of NAV in SPY and 0% in BIL.",
+    "If fewer than 24 complete months are available, hold no position. No leverage and no short positions.",
+    "The strategy is expected to be out of the stock market in roughly 40% of months."
+  ],
+  "paper": {
+    "title": "Dynamic Asset Allocation Strategies Basedon Unexpected Volatility",
+    "authors": [
+      "Valeriy Zakamulin"
+    ],
+    "year": 2014,
+    "journal": "The Journal of Alternative Investments",
+    "volume": "16(4)",
+    "pages": null,
+    "doi": "10.3905/jai.2014.16.4.037",
+    "url": "https://doi.org/10.3905/jai.2014.16.4.037",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Expected volatility is forecast with a first-order autoregression on log monthly realised volatility; the paper's forecasting model is not known to us.",
+      "The forecast is estimated on a rolling window of at most 30 months because of the engine's limited price history; the paper very likely used a much longer sample.",
+      "The allocation is an all-or-nothing monthly switch based on the sign of the volatility surprise; the paper may scale the stock weight continuously or use other thresholds.",
+      "SPY stands in for the aggregate US stock market and the BIL ETF for the risk-free asset."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "unexpected volatility",
+    "market timing",
+    "realized volatility",
+    "tactical asset allocation"
+  ]
+}
