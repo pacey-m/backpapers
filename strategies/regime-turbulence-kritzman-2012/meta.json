@@ -1,0 +1,92 @@
+{
+  "id": "regime-turbulence-kritzman-2012",
+  "name": "Markov-Switching Turbulence Regimes: Stocks or Treasuries",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "SPY (US equities) and IEF (7-10 year Treasuries) are traded. Nine US sector SPDR ETFs are used only to measure market turbulence.",
+  "rebalance": "W",
+  "summary": "Each week a two-state Markov-switching model of equity-market turbulence forecasts whether next week will be calm or turbulent, holding US stocks in the first case and Treasuries in the second.",
+  "rationale": "Markets appear to move between persistent states. In turbulent states returns are unusually large or move against their normal correlations, and risk assets tend to be paid poorly for that risk. Because such episodes cluster, the current state carries information about the next period, so an investor can step aside while turbulence is likely to continue.\n\nA Markov-switching model separates the persistent states from one-off noise better than a fixed threshold does.",
+  "rules": [
+    "Decide on the last session of each week, using only data up to and including that day. Use at most the latest 700 sessions of adjusted closes. If fewer than 504 daily returns are available, hold no position.",
+    "Compute daily simple returns of the nine sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV and XLY over the window.",
+    "Estimate the mean vector mu and the sample covariance matrix S of those returns over the whole window. For each day t compute the turbulence d_t = (r_t - mu)' S^-1 (r_t - mu) / 9.",
+    "Average d_t within each calendar week (Monday to Sunday), ending with the week of the decision date. Drop the first week of the window, which may be partial. Take the natural logarithm of each weekly average to get the series x.",
+    "Fit a two-state hidden Markov model with Gaussian emissions (each state has its own mean and variance) to x by Baum-Welch (EM). Initialise the calm state with the mean and variance of the observations at or below the 70th percentile of x and the turbulent state with those above it. Start the transition matrix at P(calm to calm) = 0.95 and P(turbulent to turbulent) = 0.90, and the initial state probabilities at 0.7 calm and 0.3 turbulent.",
+    "Floor each state variance at 0.05. Stop EM after 200 iterations, or earlier when the log-likelihood improves by less than 1e-6. The turbulent state is the one with the higher fitted mean.",
+    "Take the filtered probability p of the turbulent state in the latest week. The forecast for next week is q = p * P(turbulent to turbulent) + (1 - p) * P(calm to turbulent).",
+    "If q is above 0.5, hold 100% IEF and 0% SPY. Otherwise hold 100% SPY and 0% IEF. The sector ETFs always have weight 0.",
+    "The strategy is expected to be out of equities roughly a quarter to a third of the time."
+  ],
+  "paper": {
+    "title": "Regime Shifts: Implications for Dynamic Strategies (corrected)",
+    "authors": [
+      "Mark P. Kritzman",
+      "Sébastien Page",
+      "David Turkington"
+    ],
+    "year": 2012,
+    "journal": "Financial Analysts Journal",
+    "volume": "68(3)",
+    "pages": null,
+    "doi": "10.2469/faj.v68.n3.3",
+    "url": "https://doi.org/10.2469/faj.v68.n3.3",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only the market-turbulence regime is used. The inflation and economic-growth regimes need macroeconomic series that are not available.",
+      "Turbulence is measured as the Mahalanobis distance of nine US sector ETF returns; the choice of assets is ours.",
+      "The mean, covariance and Markov-switching model are estimated on a rolling window of at most about 700 sessions, much shorter than a long research history.",
+      "The model is fitted to the logarithm of weekly average turbulence, with initial values, variance floor and a 0.5 probability threshold chosen by us.",
+      "The allocation is a full switch between SPY and IEF, standing in for the paper's dynamic asset allocation.",
+      "Weekly rebalancing is our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "regime switching",
+    "hidden Markov model",
+    "turbulence",
+    "tactical asset allocation"
+  ]
+}

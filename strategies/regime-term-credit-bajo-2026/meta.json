@@ -1,0 +1,91 @@
+{
+  "id": "regime-term-credit-bajo-2026",
+  "name": "Hidden-Markov Regime Rotation of Duration and Credit",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "TLT",
+    "SHY",
+    "LQD",
+    "IGSB",
+    "IEF",
+    "^IRX",
+    "^FVX",
+    "^TNX",
+    "^TYX"
+  ],
+  "instrument_description": "Traded: long Treasuries (TLT), short Treasuries (SHY), investment-grade corporates (LQD) and short-term investment-grade corporates (IGSB). Signal only: IEF for the credit-spread proxy and the Treasury yield indices ^IRX, ^FVX, ^TNX and ^TYX.",
+  "rebalance": "M",
+  "summary": "Each month, two separate hidden Markov models decide whether a bond portfolio should be long or short in duration and tilted toward corporate or government debt.",
+  "rationale": "Investors are paid for bearing interest-rate risk and default risk, but the size of that pay moves with the monetary policy stance and the credit cycle. When long-run yield levels sit well above the short rate, holding duration has tended to be better rewarded. Periods of wide or widening corporate spreads tend to persist and are when credit exposure loses against government debt.\n\nBoth conditions are sticky, so a hidden-state model can identify them from recent data without fitting return forecasts. Fat-tailed emissions keep single extreme days from flipping the classification.",
+  "rules": [
+    "Decide on the last session of each month using only data up to that date. Forward-fill missing yield values.",
+    "Rate observation, for every day in the history window: take the yields ^IRX (3 months), ^FVX (60 months), ^TNX (120 months) and ^TYX (360 months), in percent. Fit by ordinary least squares the Nelson-Siegel curve y(tau) = b0 + b1*(1-exp(-L*tau))/(L*tau) + b2*((1-exp(-L*tau))/(L*tau) - exp(-L*tau)), with tau in months and L = 0.0609. The observation is x = b0 - y(^IRX).",
+    "Credit observation: let r = ln(LQD) - ln(IEF). The spread proxy is s = (mean of r over the last 252 sessions, including the current one) - r. A higher s means corporate spreads are wider than over the past year. It is defined only where 252 sessions are available.",
+    "At each decision, fit two independent hidden Markov models from scratch, one to all available daily x and one to all available daily s in the window (walk-forward recalibration). Each has 2 states and univariate Student-t emissions with fixed 5 degrees of freedom. Location, scale and transition probabilities are estimated by EM (Baum-Welch).",
+    "EM start values: state 0 takes the mean and variance of the observations at or below the median, state 1 those above it. The probability of staying in a state is 0.98 and the initial state probabilities are 0.5 each. Run at most 100 iterations and stop when the log-likelihood improves by less than 1e-6. Put a floor of 1e-6 on each squared scale.",
+    "The current regime of each model is the state with the larger filtered probability on the decision date. States are labelled by their fitted locations.",
+    "Duration decision: if the current rate state is the one with the higher location of x (large term premium), use long duration: TLT for government and LQD for corporate. Otherwise use short duration: SHY for government and IGSB for corporate.",
+    "Credit decision: if the current credit state is the one with the lower location of s (calm), put 75% in the corporate ETF and 25% in the government ETF. If it is the one with the higher location (stress), put 25% in the corporate ETF and 75% in the government ETF.",
+    "The portfolio is always fully invested, long-only and unlevered. The other two bond ETFs, IEF and the yield indices get zero weight.",
+    "If either model has fewer than 250 observations, hold 25% each in TLT, SHY, LQD and IGSB."
+  ],
+  "paper": {
+    "title": "Harvesting Term and Credit Risk Premia: A Regime-Based Fixed-Income Allocation Framework",
+    "authors": [
+      "Mario Bajo Traver"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Fixed Income",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jfi.2026.029",
+    "url": "https://doi.org/10.3905/jfi.2026.029",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The 3-month T-bill yield replaces the shadow short rate, so unconventional policy at the zero lower bound is not captured.",
+      "The Nelson-Siegel level factor is fitted to only four Treasury yield indices, with the decay parameter fixed at 0.0609.",
+      "The BBB spread is not available. It is replaced by the price performance of LQD (all investment grade) against IEF, relative to its one-year average. The two ETFs' durations are not exactly matched.",
+      "Two states per model, 5 degrees of freedom, the EM settings and monthly refitting are our choices.",
+      "Each model is trained on at most about 700 sessions (about 450 observations for credit), probably much less than in the paper.",
+      "The ETF choices and the 75/25 credit tilt with long or short duration are our assumptions for the paper's fixed weights.",
+      "Only the US dollar market is tested; the euro market is omitted."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for TLT, SHY, LQD, IGSB, IEF",
+      "Daily values of ^IRX, ^FVX, ^TNX, ^TYX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "hidden Markov model",
+    "regime switching",
+    "term premium",
+    "credit risk premium",
+    "fixed income"
+  ]
+}

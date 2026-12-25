@@ -1,0 +1,85 @@
+{
+  "id": "target-band-gold-dai-2010",
+  "name": "Two-Year Wealth Target with a No-Trade Band on Gold Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F"
+  ],
+  "instrument_description": "COMEX gold futures (front contract); capital not used as exposure stays in cash.",
+  "rebalance": "D",
+  "summary": "Pursue a fixed two-year wealth target with gold futures, trading only when the position leaves a time-varying no-trade band derived from mean-variance optimisation with transaction costs.",
+  "rationale": "A mean-variance investor with a terminal target takes more exposure when far from the target and less as wealth approaches it, so the rule tends to add after losses and de-risk after gains. Proportional trading costs make it optimal to leave the position alone inside a band, and to stop buying near the horizon because a new purchase has too little time to earn back its cost.\n\nThe paper is a theoretical portfolio result rather than evidence of a market anomaly. Applying it to gold tests the same position-management rule on a market whose path has little to do with equities.",
+  "rules": [
+    "Fixed model parameters, never estimated from data: annual excess return of gold a = 0.10, annual volatility s = 0.20, model buy cost lam = 0.02, model sell cost mu = 0.02, horizon T = 2 years, interest rate 0, target terminal wealth z = 1.10 per 1.00 of wealth at the start of a cycle. These shape the band only; they are not the backtest's trading costs.",
+    "Cycles last two calendar years. A cycle starts at the close of the last NYSE session of every odd year (2017, 2019, 2021, ...) and runs until the next such close, where a new cycle starts with wealth reset to 1. Elapsed time is tau = n / 252, where n is the number of sessions since the cycle start, capped at 2.",
+    "Band boundaries: solve backwards from tau = 2 for v(tau, x) on x < 0, with terminal value v = x + 1 - mu. v is kept between the lower obstacle x + 1 - mu and the upper obstacle x + 1 + lam. Where it is strictly between them it satisfies v_tau + 0.5 s^2 x^2 v_xx - a x v_x + (a + s^2) v + s^2 (2 x^2 v_x / v - x^2 v_x^2 / v - 2x) = 0.",
+    "Numerical scheme: use 600 points equally spaced in y = ln(-x), from x = -1.1 to x = -40, and time steps of 1/252 year. Treat the linear terms implicitly and the terms divided by v explicitly (from the previously computed time level). After each step clip v to the two obstacles. At x = -1.1 set v to the lower obstacle; at x = -40 impose v_x = 1.",
+    "At each time, the sell boundary xs(tau) is the most negative x of the contiguous region, starting at x = -1.1, where v equals the lower obstacle. The buy boundary xb(tau) is the least negative x of the region, reaching x = -40, where v equals the upper obstacle.",
+    "Set xb = minus infinity when tau >= 2 - ln((1 + lam) / (1 - mu)) / a (about the last 0.4 years), or when no grid point lies on the upper obstacle.",
+    "Compute B as the integral over tau from 0 to 2 of [a (1 + lam) xb + (a + s^2 / 2) (1 + lam)^2] / (xb + 1 + lam)^2, taking the integrand as 0 where xb is minus infinity. Set K = exp(2 B) and the cycle's wealth ceiling ell = (z - K) / (1 - K).",
+    "Position band at time tau: with gap G = ell - W (W = current model wealth), the gold exposure in wealth units must lie between G / (-xb(tau) - 1) and G / (-xs(tau) - 1). The lower limit is 0 when xb is minus infinity. If G <= 0 or W <= 0, the exposure is 0.",
+    "Model path from the cycle start: at the start, W = 1 and exposure Y equals the lower limit at tau = 0. On each later session with gold futures return r, first set W = W + Y r and Y = Y (1 + r), then move Y to the nearest edge of the band only if it lies outside it. After every step cap Y at 2 W, and never let it be negative.",
+    "Orders: the target weight in GC=F is Y / W. Send it at a cycle start, on sessions where the model path had to move Y (band edge or cap), on the strategy's first decision, and when no position is held although Y > 0. Otherwise make no change and let the position drift. All other capital stays in cash.",
+    "The rule never shorts gold. It is expected to be long almost all the time, with exposure that varies through each cycle; it is flat only if the wealth ceiling is reached or wealth is exhausted."
+  ],
+  "paper": {
+    "title": "Continuous-Time Markowitz's Model with Transaction Costs",
+    "authors": [
+      "Min Dai",
+      "Zuo Quan Xu",
+      "Xun Yu Zhou"
+    ],
+    "year": 2010,
+    "journal": "SIAM Journal on Financial Mathematics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1137/080742889",
+    "url": "https://doi.org/10.1137/080742889",
+    "ssrn_id": null,
+    "arxiv_id": "0906.0678",
+    "first_public": "2009-06",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical, with one generic stock and one bond and no empirical test; applying it to gold futures is our choice.",
+      "Excess return (10%), volatility (20%), model costs (2% each way) and horizon (2 years) come from the paper's numerical example, not from gold data.",
+      "The interest rate is 0 because uninvested cash earns nothing in the engine. The target of 1.10 keeps roughly the same margin over cash as the paper's example of 1.2 with a 5% rate.",
+      "Back-to-back two-year cycles starting at the end of odd years, with wealth reset each time, are our choice; the paper solves a single horizon.",
+      "Exposure is capped at 200% of wealth.",
+      "Continuous trading is replaced by daily checks. The model wealth path ignores costs and execution delay, so it can differ from the backtest account.",
+      "The boundaries are computed with our own finite-difference scheme.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean-variance",
+    "no-trade band",
+    "transaction costs",
+    "target wealth",
+    "gold"
+  ]
+}

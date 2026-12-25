@@ -1,0 +1,91 @@
+{
+  "id": "crypto-maxsharpe-ellouze-2026",
+  "name": "Rolling Maximum-Sharpe Portfolio of Five Cryptocurrencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "BNB-USD",
+    "SOL-USD",
+    "XRP-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum, Binance Coin, Solana and XRP, each priced in US dollars.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only mix of five large cryptocurrencies that had the highest Sharpe ratio over the past year of daily returns.",
+  "rationale": "Mean-variance optimisation tilts towards coins with a high recent return relative to their risk and uses their correlations to diversify. It can help if relative strength and risk persist from one month to the next.\n\nExpected returns are very noisy in crypto, so the optimiser may chase past winners and concentrate in one or two coins. The paper itself finds no clear risk-adjusted gain over equal weighting out of sample, which makes this a useful rule to re-test.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, BNB-USD, SOL-USD and XRP-USD, on the daily crypto calendar (every day is a session).",
+    "Decide on the last session of each month.",
+    "Take the last 366 daily closes up to and including the decision date and compute 365 simple daily returns for each coin. If any of the five coins lacks a full set of these returns, hold no position.",
+    "Compute the vector of mean daily returns (mu) and the sample covariance matrix (Sigma, ddof = 1) from these 365 returns. The risk-free rate is zero.",
+    "Choose long-only weights that sum to 1, with no per-coin cap, maximising (w'mu) / sqrt(w'Sigma w).",
+    "Solve exactly by checking all 31 non-empty subsets of the coins: for each subset compute w proportional to the inverse of the subset covariance times the subset mean, scaled to sum to 1. Keep only solutions where the unscaled weights have a positive sum and every weight is non-negative, and pick the one with the highest Sharpe ratio. Coins outside the subset get weight 0.",
+    "If no coin has a positive mean return, hold the long-only minimum-variance portfolio instead. It is found over the same subsets, with w proportional to the inverse of the subset covariance times a vector of ones, keeping non-negative solutions and picking the lowest variance.",
+    "The portfolio is fully invested (weights sum to 100% of NAV), with no leverage and no short positions, and is held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Cryptocurrency Portfolio Optimization Under Volatility and Tail Risk",
+    "authors": [
+      "Nidhal Ziadi Ellouze",
+      "Nesrine Gafsi"
+    ],
+    "year": 2026,
+    "journal": "Risks",
+    "volume": "14",
+    "pages": null,
+    "doi": "10.3390/risks14110256",
+    "url": "https://doi.org/10.3390/risks14110256",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.92,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Abstract: out-of-sample Sharpe of the maximum-Sharpe weights, net of transaction costs (equal weight: 1.15; in sample: 0.88 vs 0.76). The abstract does not say whether this is the static or rolling version, or give the rebalancing frequency or annualisation."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Monthly rebalancing and a 365-day rolling estimation window are our choices.",
+      "Expected returns and covariances are sample estimates. The paper's Student-t GARCH and DCC-GARCH forecasts are not reproduced.",
+      "Long-only, fully invested weights with no per-coin cap and a zero risk-free rate are assumed.",
+      "The minimum-variance fallback when no coin has a positive mean return is our choice.",
+      "Only the maximum-Sharpe rule is tested. The equal-weight, minimum-variance, risk-parity and minimum-CVaR comparisons and the anomaly detectors are not.",
+      "The five coins are large survivors chosen by the authors with hindsight, which biases results upwards.",
+      "Solana has a short price history, so the backtest starts later than 2018, once all five coins have 365 days of returns.",
+      "Yahoo daily crypto prices may differ from the paper's data source."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, BNB-USD, SOL-USD, XRP-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "cryptocurrency",
+    "maximum Sharpe",
+    "mean-variance",
+    "portfolio optimization"
+  ]
+}
