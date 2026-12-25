@@ -1,0 +1,104 @@
+{
+  "id": "chart-patterns-futures-lo-2000",
+  "name": "Kernel-Smoothed Chart Patterns on Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F"
+  ],
+  "instrument_description": "Sixteen CME futures: two equity indices, two US Treasury bonds, two energy, two metals, three grains, live cattle and four currencies.",
+  "rebalance": "D",
+  "summary": "Detect classic chart patterns automatically in kernel-smoothed futures prices, then go long for five sessions after bullish shapes and short after bearish ones.",
+  "rationale": "Chart patterns are widely watched, so traders acting on the same shapes, together with slow reactions to information or clustered stop orders, could leave some predictability after a pattern completes. Smoothing prices with a kernel regression turns the usually subjective reading of charts into a repeatable rule.\n\nThe source paper found that several patterns change the distribution of subsequent stock returns, which is not the same as showing they are profitable. Applying them to futures in many asset classes, with a fixed traditional direction for each shape, tests whether they carry any tradable directional information.",
+  "rules": [
+    "Run every session, separately for each of the 16 futures. Take the latest 38 daily closes up to the decision date and rebuild a price index from their daily returns: the first value is 100 and each later value is the previous one times (close / previous close). Index the days 0 to 37. All pattern tests use this index, never the back-adjusted price level. If fewer than 38 closes are available, or any is missing, there is no signal for that day.",
+    "Smooth the index with a Nadaraya-Watson regression on the day number using a Gaussian kernel: m(s) = sum over u of K((s-u)/h) * P(u) divided by sum over u of K((s-u)/h), with K(z) = exp(-z*z/2) and u running over all 38 days.",
+    "Choose the bandwidth anew for each window. For each h_cv in the grid 0.50, 0.75, 1.00, ..., 10.00 sessions, compute the leave-one-out mean squared error (each day predicted from the other 37). Take the h_cv with the smallest error and smooth with h = 0.3 * h_cv.",
+    "A smoothed local maximum is a day s from 1 to 36 with m(s) > m(s-1) and m(s) > m(s+1); a local minimum has both inequalities reversed. For each one, the extremum value is the highest (for a maximum) or lowest (for a minimum) unsmoothed index value on days s-1, s, s+1. The extrema are ordered by their smoothed day s.",
+    "A window can give a signal only if there is a smoothed extremum on day 34, so that the pattern has just completed and three further sessions have confirmed it. Extrema on days 35 and 36 are ignored.",
+    "Five-extremum patterns use E1..E5, the five consecutive extrema that end with the one on day 34 (E5). Head-and-shoulders (bearish): E1 is a maximum, E3 > E1, E3 > E5, E1 and E5 are each within 1.5% of their average, and E2 and E4 are each within 1.5% of their average. Inverse head-and-shoulders (bullish): E1 is a minimum, E3 < E1, E3 < E5, with the same two 1.5% conditions.",
+    "Broadening top (bearish): E1 is a maximum, E1 < E3 < E5 and E2 > E4. Broadening bottom (bullish): E1 is a minimum, E1 > E3 > E5 and E2 < E4.",
+    "Triangle top (bearish): E1 is a maximum, E1 > E3 > E5 and E2 < E4. Triangle bottom (bullish): E1 is a minimum, E1 < E3 < E5 and E2 > E4.",
+    "Rectangle top (bearish): E1 is a maximum; E1, E3, E5 are each within 0.75% of their average; E2 and E4 are each within 0.75% of their average; and the lowest of E1, E3, E5 is above the highest of E2, E4. Rectangle bottom (bullish): E1 is a minimum; the same 0.75% conditions for E1, E3, E5 and for E2, E4; and the lowest of E2, E4 is above the highest of E1, E3, E5.",
+    "Double top (bearish): let A be the first smoothed maximum in the window and B the highest-valued maximum among those after A and up to day 34. B must be the extremum on day 34, A and B must each be within 1.5% of their average, and B's day minus A's day must be more than 22 sessions. Double bottom (bullish): the mirror image, with the first minimum and the lowest later minimum.",
+    "A day's signal for a market is +1 if at least one bullish pattern and no bearish pattern is detected, -1 if at least one bearish and no bullish pattern is detected, and 0 otherwise (including when both directions appear).",
+    "Each market's position follows its most recent non-zero signal among the last 5 sessions (the decision date and the four before it): long for +1, short for -1, flat if there is none. A newer signal replaces an older one and restarts the 5-session holding period.",
+    "The size of a position is 0.05 divided by the market's annualised volatility (standard deviation of the last 60 daily returns up to the signal date, times the square root of 252), capped at 0.5 of NAV in notional. It stays fixed while the same signal is held.",
+    "If the absolute weights add up to more than 2, scale all of them down proportionally so that they add up to 2. Capital that is not used stays in cash. If the target weights are identical to the previous session's targets, make no trade."
+  ],
+  "paper": {
+    "title": "Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation",
+    "authors": [
+      "Andrew W. Lo",
+      "Harry Mamaysky",
+      "Jiang Wang"
+    ],
+    "year": 2000,
+    "journal": "Journal of Finance",
+    "volume": "55(4)",
+    "pages": "1705-1765",
+    "doi": "10.3386/w7613",
+    "url": "https://doi.org/10.3386/w7613",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2000-03",
+    "sample_start": 1962,
+    "sample_end": 1996,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only, plus the widely documented description of the paper's method; the details listed here are our assumptions.",
+      "The paper studies individual US stocks; we apply the patterns to 16 futures in several asset classes.",
+      "The paper compares conditional and unconditional return distributions and does not test a trading strategy. The long or short direction given to each pattern follows traditional charting lore and is our choice, especially for broadening, triangle and rectangle shapes.",
+      "The paper looks at the one-day return after a three-day lag; we hold for 5 sessions, and the engine fills at the close after the decision.",
+      "The bandwidth is chosen by leave-one-out cross-validation on a fixed grid, then multiplied by 0.3.",
+      "The paper's fixed percentage tolerances (1.5% and 0.75%) are kept, although they are looser for low-volatility markets such as Treasuries and currencies than for stocks.",
+      "For double tops and bottoms, the choice of the first extremum and the requirement that the second one completes on day 34 are our reading of the definition.",
+      "Volatility-based position sizing, the 0.5 cap per market and the gross limit of 2 are our assumptions.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS, ZW, LE, 6E, 6J, 6B and 6A futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "technical analysis",
+    "chart patterns",
+    "kernel regression",
+    "head and shoulders",
+    "futures"
+  ]
+}

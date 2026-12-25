@@ -1,0 +1,102 @@
+{
+  "id": "futures-return-forecast-haugen-1996",
+  "name": "Multi-Characteristic Return Forecast Across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "Front-month CME futures on 20 markets: three US equity indices, two Treasury bonds, two energy contracts, three metals, three grains, two livestock contracts and five currencies.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's next-month return from its past returns and volatility using recently estimated cross-sectional regression slopes, then buy the best-forecast quarter and short the worst.",
+  "rationale": "Haugen and Baker argue that the characteristics that line up with differences in expected returns are fairly stable over time, so averaging the slopes from recent cross-sectional regressions gives a usable forecast of which assets will do better next month. The method lets the data decide whether each characteristic currently predicts continuation or reversal instead of fixing the sign in advance.\n\nIn futures markets, momentum, short-term reversal and risk effects may come from slow reaction to information, herding and the flows of hedgers. Whether a regression-based combination of them works on a small set of very different markets is an open question, since the paper's evidence concerns individual stocks.",
+  "rules": [
+    "Universe: the 20 front-month futures ES, NQ, YM, ZN, ZB, CL, NG, GC, SI, HG, ZC, ZS, ZW, LE, HE, 6E, 6J, 6B, 6A and 6C. Decide on the last session of each month.",
+    "Month-end prices are the back-adjusted close on the last session of each calendar month in the available history (forward-fill a missing close). The decision date is the current month-end t.",
+    "For each market at each month-end s, compute five characteristics: the returns P(s)/P(s-k) - 1 over the past k = 1, 3, 6 and 12 month-ends, and the volatility, defined as the sample standard deviation of daily simple returns on the sessions after month-end s-12 up to and including month-end s.",
+    "At each month-end s, standardise each characteristic across the markets that have all five (subtract the cross-sectional mean, divide by the cross-sectional sample standard deviation), then clip the scores to the range -3 to +3. A characteristic with zero dispersion is set to 0 for all markets.",
+    "For each of the 12 month-ends s = t-12, ..., t-1, run one ordinary least squares regression across markets of the raw return from month-end s to s+1 on an intercept and the five standardised characteristics measured at s. Use only markets with complete data, and require at least 10 of them for the regression to count.",
+    "Average each of the five slope coefficients with equal weight over these 12 regressions. All 12 must be available (25 month-ends of history), otherwise hold no positions.",
+    "The forecast for each market at t is the sum of the five average slopes times its standardised characteristics at t (the intercept is left out because it does not change the ranking).",
+    "Rank the markets by forecast. With N markets having a forecast, let K = floor(N/4) (5 when all 20 are available). Go long the K highest and short the K lowest, breaking ties by the order of the universe list.",
+    "Each long position has weight +1/K and each short position -1/K (100% long and 100% short notional, gross exposure 200%). All other markets have weight 0. Weights are reset at every month-end."
+  ],
+  "paper": {
+    "title": "Commonality in the determinants of expected stock returns",
+    "authors": [
+      "Robert A. Haugen",
+      "Nardin L. Baker"
+    ],
+    "year": 1996,
+    "journal": "Journal of Financial Economics",
+    "volume": "41(3)",
+    "pages": "401-439",
+    "doi": "10.1016/0304-405x(95)00868-f",
+    "url": "https://doi.org/10.1016/0304-405x(95)00868-f",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1979,
+    "sample_end": 1993,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract and general knowledge of the paper only; the details listed here are our assumptions.",
+      "The paper studies individual stocks; this applies its forecasting method to 20 CME futures markets, which the paper does not test.",
+      "Only price-based characteristics are used (1, 3, 6 and 12-month returns and 12-month daily volatility). The paper's accounting, valuation, liquidity and trading-volume characteristics are left out.",
+      "Trailing 12-month average slopes follow the paper's approach as widely documented; the standardisation and clipping at 3 standard deviations are our choices.",
+      "Long and short the top and bottom quarter with equal weights, instead of stock deciles.",
+      "The Dow future (YM) replaces the Russell 2000 future (RTY), which has a shorter history on CME and would delay the backtest.",
+      "Each monthly regression has at most 20 observations for five slopes and an intercept, so the estimates are much noisier than on a large stock cross-section.",
+      "Raw returns are used as the dependent variable, so volatile markets such as natural gas can have a large influence on the slopes.",
+      "A small account cannot hold the exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement prices for the 20 CME futures, back-adjusted for rolls"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "cross-sectional regression",
+    "multi-factor",
+    "futures",
+    "long-short",
+    "return forecasting"
+  ]
+}
