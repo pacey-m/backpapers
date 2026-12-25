@@ -1,0 +1,86 @@
+{
+  "id": "stockbond-rollyield-band-lynch-2010",
+  "name": "Stock-Bond Futures Timing from Roll Yield with a No-Trade Band",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 3-5 need each market's roll yield at past month-ends, but `ctx.carry` gives only the value at the current decision date, `prices` (back-adjusted ES=F and ZN=F) cannot reconstruct it, and storing it on `self` as the extraction notes suggest breaks the contract's no-state and determinism rules (rule 8's \"weight last set\" is also not exposed, since `ctx.holdings` drifts with price), so the engi",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures and 10-year US Treasury note futures, held long or short.",
+  "rebalance": "M",
+  "summary": "Forecast next month's stock and bond futures returns from each market's roll yield, size long or short positions by mean-variance weights, and trade only when a holding is more than 0.10 away from its target.",
+  "rationale": "If expected returns vary over time and can be partly forecast, an investor should hold more of an asset when its forecast is high and less, or a short position, when it is low. The roll yield of a future is a natural state variable because it measures what a holder earns if prices stay where they are, and it may reflect a changing risk premium.\n\nWith proportional trading costs, small corrections toward the ideal portfolio cost more than they are worth. The sensible policy is to leave holdings alone inside a region around the target and, outside it, to trade only as far as the region's edge. With predictable returns that region moves with the forecast.",
+  "rules": [
+    "Decide on the last session of each month. The two markets are ES=F and ZN=F. All returns are simple month-end to month-end returns of the back-adjusted futures prices, which are already excess returns.",
+    "The predictor for each market is that market's own annualised roll yield (positive = backwardation) as observed on a month-end.",
+    "At decision month t, form the pairs (roll yield at month-end s, return from month-end s to month-end s+1) for all past months with s+1 no later than t. Use only the most recent 60 pairs, or all available pairs if there are fewer. Require at least 24 pairs for both markets; with fewer, hold no position.",
+    "For each market separately, fit by ordinary least squares: next-month return = a + b x roll yield. The forecast for the coming month is mu = a + b x (roll yield at t). If the roll yield has zero variance in the window, use the mean return of the window as the forecast. If the roll yield at t is missing, keep the current positions.",
+    "Estimate the 2x2 covariance matrix S as the sample covariance of the two regressions' residuals over the pairs used (months present for both markets).",
+    "Compute the target weights as (1/4) x inverse(S) x mu, where 4 is the risk-aversion coefficient, mu and S are monthly figures, and weights are notional exposure as a fraction of NAV. Negative weights are short positions.",
+    "If the sum of the absolute target weights exceeds 2, scale both targets down proportionally so that the sum equals 2.",
+    "Apply a no-trade band of 0.10 (in weight) to each market separately, comparing with the weight last set by the strategy (zero before the first trade). If that weight is below target - 0.10, set it to target - 0.10. If it is above target + 0.10, set it to target + 0.10. Otherwise leave it unchanged.",
+    "If neither weight changes, return no change, so no trade is made. Otherwise set both weights: the changed one to its band edge and the other to its last set value. If the sum of their absolute values exceeds 2, scale both down proportionally to 2.",
+    "Capital not needed for margin earns nothing."
+  ],
+  "paper": {
+    "title": "Multiple Risky Assets, Transaction Costs, and Return Predictability: Allocation Rules and Implications for U.S. Investors",
+    "authors": [
+      "Anthony W. Lynch",
+      "Sinan Tan"
+    ],
+    "year": 2010,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109010000360",
+    "url": "https://doi.org/10.1017/s0022109010000360",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The two risky assets are S&P 500 and 10-year Treasury note futures; the abstract does not name these assets.",
+      "Each future's own roll yield is used as the return predictor; this is our choice of state variable.",
+      "The paper solves a multiperiod dynamic programme with constant relative risk aversion. We use a one-month mean-variance rule, which ignores intertemporal hedging demand.",
+      "The no-trade region is approximated by a fixed band of 0.10 on each weight separately. It does not depend on the state, the correlation between the assets or the size of trading costs.",
+      "The band is compared with the weight last set by the strategy, not the weight after price drift.",
+      "Risk aversion of 4, a gross exposure limit of 2, a regression window of at most 60 months and a minimum of 24 months are our choices. The available price history may limit the window to about 32 months.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices and roll yields for ES=F and ZN=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "return predictability",
+    "no-trade region",
+    "transaction costs",
+    "futures carry",
+    "mean-variance",
+    "stocks and bonds"
+  ]
+}

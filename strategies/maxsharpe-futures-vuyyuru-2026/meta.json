@@ -1,0 +1,87 @@
+{
+  "id": "maxsharpe-futures-vuyyuru-2026",
+  "name": "Long-Only Maximum-Sharpe Allocation Across Eight Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500 (E-mini), 10-year Treasury notes, WTI crude oil, gold, copper, corn, the euro and the Japanese yen.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only, fully invested mix of eight futures that would have had the highest Sharpe ratio over the past year.",
+  "rationale": "Mean-variance theory says an investor should hold the mix with the most expected return per unit of risk. Using the past year to estimate returns and risk tilts the portfolio towards markets that have recently trended upwards with low volatility and offset one another, so it behaves partly like a momentum and diversification strategy.\n\nThe weakness is that average returns are estimated very imprecisely from one year of data. The optimiser often concentrates in a few markets and can change its holdings sharply, which is why an out-of-sample test is informative.",
+  "rules": [
+    "Universe: the eight futures ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, 6E=F and 6J=F. Decide at the last session of each month.",
+    "Take the sessions up to and including the decision date on which all eight have a price, keep the last 253 of them, and compute 252 simple daily returns for each market.",
+    "Estimate the vector of mean daily returns (mu) and the sample covariance matrix of daily returns (Sigma, divisor n-1) from these 252 returns. The risk-free rate is zero, since futures returns are already excess returns.",
+    "Choose weights w that maximise (w'mu) / sqrt(w'Sigma w), subject to every weight being at least zero and the weights summing to 1. There is no cap on a single market, so the portfolio may be concentrated in one.",
+    "Solve this exactly by checking every non-empty subset of the eight markets (255 subsets): for subset S compute y = inverse(Sigma_S) mu_S, keep the subset only if every element of y is strictly positive, and score it by mu_S'y. Take the kept subset with the highest score, set its weights to y divided by the sum of y, and give all other markets zero weight.",
+    "If no market has a positive mean return over the window (no subset is kept), hold nothing until the next month-end.",
+    "If fewer than 253 common sessions are available, hold nothing.",
+    "Weights are notional exposure as a fraction of NAV, so gross exposure is 100% (no leverage, no short positions). Hold the target weights until the next month-end."
+  ],
+  "paper": {
+    "title": "An Empirical Evaluation of Portfolio Optimisation in US Technology Equities",
+    "authors": [
+      "Amulya Vuyyuru"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7808838",
+    "url": "https://doi.org/10.2139/ssrn.7808838",
+    "ssrn_id": "7808838",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper optimises six US technology stocks. Applying the maximum-Sharpe method to eight futures across asset classes is our extension, which the paper does not test.",
+      "The paper fits weights once on a 70% training period and holds them over the remaining 30%. We re-estimate every month on a rolling 252-session window.",
+      "The optimisation is solved exactly over all subsets of markets instead of by Monte Carlo simulation or a numerical optimiser.",
+      "The risk-free rate is set to zero. The paper's choice is not stated in the abstract.",
+      "No per-market weight cap is applied.",
+      "The portfolio is left uninvested if every market has a negative trailing mean return.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean-variance",
+    "maximum Sharpe",
+    "tangency portfolio",
+    "futures",
+    "portfolio optimisation"
+  ]
+}

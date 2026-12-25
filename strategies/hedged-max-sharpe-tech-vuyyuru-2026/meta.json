@@ -1,0 +1,82 @@
+{
+  "id": "hedged-max-sharpe-tech-vuyyuru-2026",
+  "name": "Beta-Hedged Maximum-Sharpe Basket of Technology-Like Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "XLK",
+    "SPY"
+  ],
+  "instrument_description": "Six point-in-time S&P 500 members that move most closely with the technology sector ETF (XLK, used only as a signal), held long and hedged with a short position in SPY.",
+  "rebalance": "M",
+  "summary": "Each month, hold the maximum-Sharpe long-only mix of the six S&P 500 stocks most correlated with the technology sector, with the basket's market beta hedged by shorting SPY.",
+  "rationale": "Optimising for the highest past Sharpe ratio tilts the basket towards technology stocks that have recently risen strongly relative to their risk, so it acts partly as a concentrated momentum bet inside one sector. If such leadership persists, the basket should beat the market by more than its beta implies, and the SPY hedge isolates that part.\n\nThe weights depend heavily on noisy estimates of average returns and often concentrate in one or two names, so the effect may well fail out of sample. Testing that is the purpose of this entry.",
+  "rules": [
+    "Decide on the last session of each month. Use the last 253 adjusted daily closes, giving 252 daily simple returns ending on the decision date.",
+    "Eligible stocks are the S&P 500 members on the decision date that have all 253 closes. XLK and SPY are not eligible stocks.",
+    "For each eligible stock, compute the Pearson correlation of its 252 daily returns with those of XLK. Select the six stocks with the highest correlation (ties broken alphabetically by ticker).",
+    "For the six selected stocks, compute the vector of mean daily returns and the sample covariance matrix over the same 252 returns.",
+    "Choose long-only weights that sum to 1, with no per-stock cap, maximising the annualised Sharpe ratio (mean portfolio return divided by its standard deviation, times the square root of 252, with a zero risk-free rate).",
+    "If none of the six stocks has a positive mean return over the window, hold no positions at all (no stocks and no SPY) until the next month-end.",
+    "Compute the basket's beta B as the covariance of the weighted basket's daily returns (using the new weights held constant over the 252 returns) with SPY's daily returns, divided by the variance of SPY's daily returns.",
+    "Set the scale k = min(1, 2 / (1 + |B|)) so that gross exposure does not exceed 2. Each selected stock's target weight is k times its optimised weight, and SPY's target weight is -k times B.",
+    "All other stocks and XLK have zero weight, and unused capital stays in cash. Positions are reset to target at each month-end."
+  ],
+  "paper": {
+    "title": "An Empirical Evaluation of Portfolio Optimisation in US Technology Equities",
+    "authors": [
+      "Amulya Vuyyuru"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7808838",
+    "url": "https://doi.org/10.2139/ssrn.7808838",
+    "ssrn_id": "7808838",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses a fixed, hand-picked set of six large US technology stocks. We instead pick, each month, the six point-in-time S&P 500 members most correlated with XLK, which avoids survivorship and hindsight bias but may include stocks outside the technology sector.",
+      "The SPY beta hedge is our addition. The paper compares long-only portfolios with SPY as a benchmark.",
+      "The paper fits weights once on a 70% training period and holds them over the test period. We re-estimate them monthly on a rolling 252-session window.",
+      "The maximum-Sharpe problem is assumed to be long-only and fully invested with no per-stock cap and a zero risk-free rate. We solve it exactly rather than by Monte Carlo simulation and numerical optimisation.",
+      "Long and short legs are scaled down together when needed to keep gross exposure at or below 2."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for XLK and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "maximum Sharpe",
+    "portfolio optimisation",
+    "technology",
+    "beta hedge",
+    "long-short"
+  ]
+}

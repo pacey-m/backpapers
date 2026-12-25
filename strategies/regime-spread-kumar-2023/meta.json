@@ -1,0 +1,83 @@
+{
+  "id": "regime-spread-kumar-2023",
+  "name": "High-Yield Credit Timing with a Gradual-Transition Regime Model",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "HYG",
+    "IEI"
+  ],
+  "instrument_description": "US high-yield corporate bonds (HYG) traded against 3-7 year US Treasuries (IEI).",
+  "rebalance": "W",
+  "summary": "Each week, fit a two-regime model in which a high-yield spread proxy drifts gradually toward the current regime's fair level, then go long high yield against Treasuries or the reverse according to the forecast relative return.",
+  "rationale": "Credit spreads tend to stay calm for long stretches and then move violently for a while, which suggests that the market switches between distinct states with different typical spread levels.\n\nIf the spread approaches a new level over several weeks instead of jumping there, part of the move is still ahead once the new regime has been detected. Slow-moving institutional flows, forced selling and gradual repricing of default risk are plausible reasons for such persistence.",
+  "rules": [
+    "Decide at the last session of each week using only closes up to and including that date. Use at most the latest 700 sessions on which both HYG and IEI have a close.",
+    "Sample weekly observations by taking the decision date and every 5th session counting backwards from it, then order them oldest to newest. If fewer than 104 observations are available, hold no position.",
+    "Let y_t = ln(HYG close / IEI close) at each observation, t = 0..T. Fit y_t = a + g*t by ordinary least squares over the window. The spread proxy is z_t = -(y_t - a - g*t), so a higher z means a wider spread. g is the estimated weekly carry drift.",
+    "Model z with a 2-state hidden Markov chain and gradual adjustment: z_t = mu_s + phi*(z_{t-1} - mu_s) + sigma_s*e_t, where s is the state at time t, e_t is standard normal, mu_s and sigma_s depend on the state, and phi is common to both states. The likelihood is conditional on z_0.",
+    "Estimate by EM (Baum-Welch with scaled forward-backward), starting fresh on every decision date. Initial values: mu_0 = mean of z values at or below the window median, mu_1 = mean of z values above it, phi = 0.9, both sigma^2 = variance of the weekly changes of z, transition matrix with 0.95 on the diagonal and 0.05 off it, initial state probabilities 0.5 each.",
+    "M-step, in this order: update the transition matrix from the expected transition counts and the initial probabilities from the first smoothed probabilities. Then update each mu_s = sum(gamma_s*(z_t - phi*z_{t-1})) / ((1 - phi)*sum(gamma_s)). Then update phi = sum over s and t of gamma_s/sigma_s^2 * (z_{t-1} - mu_s)*(z_t - mu_s), divided by sum over s and t of gamma_s/sigma_s^2 * (z_{t-1} - mu_s)^2, and clip it to [0, 0.98]. Then update each sigma_s^2 as the gamma-weighted mean squared residual, floored at 5% of the variance of the weekly changes of z.",
+    "Stop EM after 100 iterations, or earlier when the log-likelihood improves by less than 1e-6.",
+    "Take the filtered state probabilities at the latest observation and multiply them by the transition matrix to get next week's state probabilities p_j. The expected spread change is E[dz] = sum_j p_j*(1 - phi)*(mu_j - z_T).",
+    "The forecast next-week log return of HYG relative to IEI is f = g - E[dz].",
+    "If f > 0, hold +100% HYG and -100% IEI. If f < 0, hold -100% HYG and +100% IEI. If f = 0, hold no position. Positions are reset to these weights every week."
+  ],
+  "paper": {
+    "title": "Modeling Credit Spreads through Regime Switching with Gradual Transition",
+    "authors": [
+      "Pravesh Kumar",
+      "Rahul Sathyajit",
+      "Alexander Rudin"
+    ],
+    "year": 2023,
+    "journal": "The Journal of Fixed Income",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jfi.2023.1.164",
+    "url": "https://doi.org/10.3905/jfi.2023.1.164",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's credit spread series is replaced by a proxy: the negative, linearly detrended log price ratio of HYG to IEI. This is not an option-adjusted spread, and it also reflects duration mismatch and ETF effects.",
+      "The carry component of the relative return is estimated as the linear trend of the log price ratio over the rolling window.",
+      "The exact model form (common autoregressive coefficient, state-dependent level and volatility, Gaussian shocks, constant transition probabilities) is our assumption.",
+      "The model is re-estimated every week on a rolling window of about 140 weekly observations, which may contain only a few regime switches.",
+      "The trading rule (a long-short position of HYG against IEI based on the sign of the forecast relative return) is our choice. The paper's tactical allocation, including its multi-asset setting, is not described in the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for HYG and IEI"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "hidden Markov model",
+    "regime switching",
+    "credit spreads",
+    "high yield",
+    "tactical asset allocation"
+  ]
+}

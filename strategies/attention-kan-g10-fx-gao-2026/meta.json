@@ -1,0 +1,92 @@
+{
+  "id": "attention-kan-g10-fx-gao-2026",
+  "name": "Sharpe-Trained Attention-KAN on G10 Currencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "The nine other G10 currencies, each traded against the US dollar, with long and short positions that net to zero across the nine.",
+  "rebalance": "M",
+  "summary": "Each month a small attention and Kolmogorov-Arnold network, retrained to maximise the portfolio Sharpe ratio on recent data, goes long some G10 currencies and short others.",
+  "rationale": "Instead of forecasting returns and then optimising a portfolio, the model learns the mapping from recent price history to positions with the investment objective itself as the training target. Attention lets it decide which parts of the recent past matter, and the spline-based layers can capture nonlinear responses with few parameters.\n\nIn currencies, any edge would have to come from persistent or reversing patterns in relative exchange-rate movements, which may reflect slow-moving capital, central-bank behaviour and investor under- or over-reaction. There is no guarantee that such patterns are stable enough for a model trained on a short window to exploit.",
+  "rules": [
+    "Universe: nine non-dollar currencies: EUR, GBP, AUD, NZD (pairs EUR_USD, GBP_USD, AUD_USD, NZD_USD) and JPY, CHF, CAD, NOK, SEK (pairs USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK). Rebalance on the last session of each month.",
+    "Currency prices: express every currency in US dollars. Use the pair price for XXX_USD pairs and 1 divided by the pair price for USD_XXX pairs. Daily returns are simple returns of these dollar prices (spot only, without interest).",
+    "Features for currency i at date s: take the last 60 daily returns up to and including s and split them into 12 consecutive non-overlapping blocks of 5 sessions, ordered oldest to newest. Token x_k (k = 1..12) is the sum of the returns in block k divided by (the standard deviation of those 60 daily returns times sqrt(5)), clipped to [-5, 5].",
+    "Attention pooling (parameters shared by all currencies): token embedding h_k = x_k * u + q_k, where u and each position vector q_k have 4 elements. The score is e_k = (v . h_k) / 2, the attention weights are a = softmax(e) over the 12 tokens, and z = sum over k of a_k * h_k (4 elements).",
+    "KAN allocator (shared by all currencies): a two-layer network of shape 4 -> 4 -> 1. Each layer applies tanh to its inputs, giving t_j, and outputs y_o = sum over j of [w_oj * silu(t_j) + sum over m of c_ojm * exp(-((t_j - g_m) / 0.5)^2)], with silu(t) = t / (1 + exp(-t)) and 5 centres g_m = -1, -0.5, 0, 0.5, 1. The single output of the second layer is the currency's score.",
+    "Portfolio weights at date s: softmax of the nine scores minus 1/9. The nine currency weights therefore sum to zero (dollar-neutral), and their gross exposure is below 2. No further scaling.",
+    "Training data at each month-end T: all sample dates s that have 60 prior returns and whose 21-session forward return ends on or before T, keeping the most recent 500 such dates (consecutive, overlapping). The target for currency i is its dollar price at s+21 divided by its price at s, minus 1. If fewer than 250 samples exist, hold no positions.",
+    "Objective: the portfolio return of sample s is the sum over currencies of weight times forward return. Maximise mean / standard deviation of these sample returns (population standard deviation plus 1e-8), minus an L2 penalty of 0.0001 times the sum of squared parameters.",
+    "Retrain from scratch every month with full-batch Adam (learning rate 0.01, beta1 0.9, beta2 0.999, epsilon 1e-8) for 200 steps. All parameters (u, v, q, w, c) start as independent normal draws with standard deviation 0.1.",
+    "Train three models with random seeds 0, 1 and 2, compute each model's weights from the features at date T, and average the three weight vectors.",
+    "Trading: the pair weight equals the currency weight for XXX_USD pairs and minus the currency weight for USD_XXX pairs. Hold until the next month-end. Expected to be invested long-short at all times."
+  ],
+  "paper": {
+    "title": "Decision-oriented Portfolio Choice: The Economic Role of Functional Architecture",
+    "authors": [
+      "Haiyang Gao",
+      "Shivam Sharma"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7816878",
+    "url": "https://doi.org/10.2139/ssrn.7816878",
+    "ssrn_id": "7816878",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper tests 30 US equities and 12 ETFs. Applying the model to nine G10 currencies is our own extension.",
+      "Weights are softmax minus 1/N to give a dollar-neutral long-short portfolio. The paper's weight constraint is not stated in the abstract and is likely long-only.",
+      "The network's inputs, sizes, spline basis (Gaussian radial basis functions instead of B-splines), attention form, optimiser, training length and three-seed averaging are our choices.",
+      "Monthly retraining on a rolling window of at most 500 daily samples with overlapping 21-session forward returns.",
+      "Features and the training objective use spot returns only. The interest-rate differential is earned or paid in the backtest but the model does not learn from it.",
+      "Emerging-market currencies are not included."
+    ],
+    "data_needed": [
+      "Daily rates for EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "machine learning",
+    "Kolmogorov-Arnold network",
+    "attention",
+    "Sharpe optimisation",
+    "FX",
+    "long-short"
+  ]
+}
