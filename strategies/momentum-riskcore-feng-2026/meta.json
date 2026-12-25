@@ -1,0 +1,93 @@
+{
+  "id": "momentum-riskcore-feng-2026",
+  "name": "Weekly Top-10 Stock Momentum with Stops and a Daily Loss Breaker",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500; at most ten stocks held, 9% of NAV each.",
+  "rebalance": "D",
+  "summary": "Each week buy the ten S&P 500 stocks with the strongest six-month momentum, cut any that falls through a volatility-based stop, and step out briefly after a very bad day for the portfolio.",
+  "rationale": "Stocks that have outperformed over recent months have tended to keep doing so, commonly attributed to slow reaction to news and to investors following trends. A concentrated momentum book is exposed to sharp reversals, so the paper wraps it in mechanical limits: a stop on each position, a ceiling on invested capital and a circuit breaker after a large daily loss.\n\nThe paper's main contribution is a system of language-model agents, which cannot be tested here. This entry tests only its deterministic risk layer applied to simple momentum entries, where the authors found smaller drawdowns at a similar or somewhat higher Sharpe ratio.",
+  "rules": [
+    "Run on every session t. The rebalance session R is the most recent session on or before t whose ISO calendar week differs from that of the session before it (the first session of the week).",
+    "At R, take the S&P 500 members on the decision date that have closes for all of the last 127 sessions up to R. Momentum score = close five sessions before R divided by close 126 sessions before R, minus 1.",
+    "Select the ten stocks with the highest score (ties broken alphabetically by ticker). Each selected stock gets a target weight of 9% of NAV, for at most 90% invested; the rest stays in cash. There are no short positions.",
+    "For each selected stock, the range estimate is 1.5 times the mean absolute close-to-close price change over the 14 sessions ending at R (a close-only stand-in for the 14-day average true range).",
+    "The stock's reference entry price for the week is its close on the first session after R (the session on which the weekly order fills). Its stop level is that price minus two range estimates, that is minus 3 times the mean absolute daily change. The reference price and stop are reset every week, also for stocks carried over from the previous week.",
+    "A stock is stopped out if any close after the reference session, up to and including t, is below its stop level. Its target weight is then 0 until the next rebalance session, and its slot is not refilled.",
+    "Circuit breaker: on each session t, take the names that were in the stop-adjusted target list as of session t-2 (the positions held over day t), without regard to any earlier breaker trigger. If 0.09 times the sum of their close-to-close returns on day t is -3% or lower, set every target weight to 0 on session t.",
+    "On the next session without a trigger, return to the current stop-adjusted target list (this week's selection minus stopped names), so the portfolio is re-entered after about one day out.",
+    "If a selected stock is no longer among the index members supplied on session t, its weight is 0."
+  ],
+  "paper": {
+    "title": "Governed Self-Evolution for Autonomous Investing: A Multi-Agent LLM System with an Invariant Core",
+    "authors": [
+      "Yebo Feng",
+      "Jingyang Dai",
+      "Liangrui Pan",
+      "Nelson Lau",
+      "Jiahua Xu",
+      "Yang Liu"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.30557",
+    "ssrn_id": null,
+    "arxiv_id": "2610.30557",
+    "first_public": "2026-10",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.3,
+      "annual_return": 0.41,
+      "annual_vol": null,
+      "source_note": "Table 11 (Appendix E), momentum entries, 'Full core' row: 2015-2026 backtest on the paper's 80 stocks, CAGR 41%, Sharpe 1.30, max drawdown -33%, 5 bp per side. The universe was chosen in 2026, and the authors say only comparisons between variants are meaningful."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only the deterministic core with price-only momentum entries is tested; the paper's live system of language-model agents (news, filings, macro data, memory and self-revision) is not replicated.",
+      "S&P 500 point-in-time members instead of the paper's 80 stocks, which were chosen in 2026 and so carry survivorship and hindsight bias.",
+      "The average true range needs daily highs and lows; it is approximated as 1.5 times the mean absolute close-to-close change over 14 sessions.",
+      "Stops are checked on closes and filled at the next session's close, not triggered on the daily low and filled at the stop or the open.",
+      "The 40% sector cap is omitted because no sector classification is available.",
+      "The circuit breaker is evaluated on closes using equal 9% weights; liquidation and re-entry each fill one session later than a same-day close exit and next-open re-entry.",
+      "The decision is taken on the first session of the week and filled at the following close.",
+      "The paper does not say how the stop's entry price is treated for stocks held over several weeks; we reset it at each weekly rebalance.",
+      "Idle cash earns nothing, whereas the paper's backtest credits a T-bill ETF."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "stop-loss",
+    "circuit breaker",
+    "risk management",
+    "LLM agents"
+  ]
+}

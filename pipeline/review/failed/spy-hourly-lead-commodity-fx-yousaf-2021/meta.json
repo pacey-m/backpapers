@@ -1,0 +1,84 @@
+{
+  "id": "spy-hourly-lead-commodity-fx-yousaf-2021",
+  "name": "Hourly S&P 500 Lead into Oil, Copper and the Australian Dollar",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the `data_coverage` failure comes from the market data rather than the code (CPER has no trades on 7 sessions from 2018-02-22 and FXA on 1, 2024-06-26), and because `universe` must match `meta.instruments`, no edit to `strategy.py` can fix it without changing the strategy, so it needs either an engine or data change that handles no-trade sessions or an approved revision of the instruments in `meta",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "SPY",
+    "USO",
+    "CPER",
+    "FXA"
+  ],
+  "instrument_description": "Trades an oil fund (USO), a copper fund (CPER) and an Australian dollar trust (FXA) in equal weight. SPY is used only as the signal and is never traded.",
+  "rebalance": "I",
+  "summary": "Each hour of the US session, go long or short oil, copper and the Australian dollar in the direction of the S&P 500's last-hour return, and close everything at the end of the day.",
+  "rationale": "The paper reports that during the COVID-19 period, moves in the S&P 500 helped predict the next hourly returns of major cryptocurrencies, which suggests that news and risk appetite can reach the stock market first and other markets later. We test whether the same delayed response appears in other risk-sensitive assets: oil, copper and the Australian dollar.\n\nThese are very liquid markets closely watched alongside equities, so any lag may be small or absent, and hourly trading makes costs a serious hurdle.",
+  "rules": [
+    "Use 60-minute bars of regular US trading hours (09:30-16:00 Eastern). Decide at 10:30, 11:30, 12:30, 13:30, 14:30 and 15:30, and once more one minute before the close (close-1). Each order fills one minute after the decision.",
+    "Signal at each hourly decision: SPY's return over the hour just completed, equal to the latest completed bar's close divided by the previous bar's close on the same day, minus 1. At 10:30, the first decision of the day, it is the 09:30-10:30 bar's close divided by that bar's open, minus 1, so the overnight gap is excluded.",
+    "If the signal is positive, set USO, CPER and FXA to +1/3 of NAV each. If it is negative, set each to -1/3. If it is exactly zero or cannot be computed, set all three to 0.",
+    "Hold the positions until the next decision, when they are set again from the new signal.",
+    "At close-1, set all weights to 0, so that nothing is held overnight. On shortened sessions, make no new positions after the early close and be flat at that day's close.",
+    "SPY's weight is always 0. Capital not used stays in cash."
+  ],
+  "paper": {
+    "title": "LINKAGES BETWEEN STOCK AND CRYPTOCURRENCY MARKETS DURING THE COVID-19 OUTBREAK: AN INTRADAY ANALYSIS",
+    "authors": [
+      "Imran Yousaf",
+      "Shoaib Ali"
+    ],
+    "year": 2021,
+    "journal": "The Singapore Economic Review",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1142/s0217590821470019",
+    "url": "https://doi.org/10.1142/s0217590821470019",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies the S&P 500 with Bitcoin, Ethereum and Litecoin. Applying its lead-lag idea to oil, copper and the Australian dollar is our own extension, which the paper did not test.",
+      "The paper estimates a VAR-BEKK-AGARCH model of return and volatility spillovers and does not propose this trading rule. We trade only the sign of SPY's last-hour return, with no estimated model and no volatility-spillover or hedge-ratio component.",
+      "We assume the lead is positive (the other assets follow SPY in the same direction).",
+      "The paper finds return transmission only during the COVID-19 period. The rule is applied over the whole backtest.",
+      "SPY stands in for the S&P 500, and the USO, CPER and FXA ETFs stand in for oil, copper and the Australian dollar.",
+      "Positions are taken only during US regular hours and closed at the end of each day.",
+      "Equal weights of one third each, with gross exposure of 100% of NAV."
+    ],
+    "data_needed": [
+      "1-minute (aggregated to 60-minute) regular-hours bars for SPY, USO, CPER and FXA"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "lead-lag",
+    "intraday",
+    "spillover",
+    "cross-asset momentum",
+    "commodities",
+    "currencies"
+  ]
+}
