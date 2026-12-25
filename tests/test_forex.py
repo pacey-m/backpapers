@@ -3,6 +3,7 @@ import io
 import lzma
 import struct
 import zipfile
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -295,6 +296,54 @@ def test_only_complete_forex_sessions_are_used(monkeypatch):
     out = load("2018-01-11 03:00", "2018-01-10")
     assert len(calls) == 4                                                   # only the two new days
     assert T("2018-01-09 17:00") < out.raw["EUR_USD"].index.max() <= T("2018-01-10 17:00")
+
+
+def _day_of(url: str) -> pd.Timestamp:
+    y, m, d = (int(x) for x in url.split("/")[-4:-1])
+    return pd.Timestamp(y, m + 1, d)
+
+
+def _hourly(url: str) -> bytes:
+    return bi5([(k * 60, 120000 + k, 120000 + k, 120000 + k, 120000 + k, 1.0) for k in range(0, 1440, 60)])
+
+
+def test_a_failed_pair_is_not_asked_for_month_after_month(monkeypatch):
+    """Dukascopy refusing requests hung a pipeline run for hours (2026-12-25)."""
+    monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if "EURUSD" in url and _day_of(url) >= T("2018-02-01"):
+            raise dukascopy.DukascopyError("refused")
+        return _hourly(url)
+
+    problems = download.minutes(config.CACHE_DIR, "forex", ["EUR_USD", "GBP_USD"], T("2018-06-29"), fetch)
+    assert problems == ["EUR_USD: refused"]                                  # once, not once a month
+    assert sum("EURUSD" in u and _day_of(u) >= T("2018-02-01") for u in asked) == 1
+    state = store.minute_state(config.CACHE_DIR, "forex")                    # January stays; the other pair goes on
+    assert state == {"EUR_USD": T("2018-01-31"), "GBP_USD": T("2018-06-29")}
+
+
+def test_a_minute_download_stops_at_its_time_budget_and_goes_on_later(monkeypatch):
+    monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
+    clock, asked = [0.0], []
+    monkeypatch.setattr(download, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def slow(url):                                                           # one minute per day file
+        asked.append(url)
+        clock[0] += 60
+        return _hourly(url)
+
+    pairs, end = ["EUR_USD", "GBP_USD"], T("2018-03-30")
+    problems = download.minutes(config.CACHE_DIR, "forex", pairs, end, slow)
+    assert len(asked) == download.MINUTES_BUDGET
+    assert len(problems) == 2 and all("stopped after 30 minutes" in p for p in problems)
+    assert store.minute_state(config.CACHE_DIR, "forex") == {"EUR_USD": T("2018-01-31")}
+    assert download.minutes(config.CACHE_DIR, "forex", pairs, end, _hourly) == []
+    assert store.minute_state(config.CACHE_DIR, "forex") == {p: end for p in pairs}
+    # the vault's own collection has no budget
+    assert download.minutes(config.CACHE_DIR / "vault", "forex", pairs, end, slow, by_day=True) == []
 
 
 def test_fx_strategies_in_the_library_validate_on_synthetic_data():

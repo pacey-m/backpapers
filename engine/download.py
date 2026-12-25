@@ -27,6 +27,10 @@ QUOTE_SYMBOLS = 25     # the same for quotes, of which there are thousands a sec
 CENTS = 0.01           # Alpaca rounds adjusted prices to cents
 PAYOUT_GAP_DAYS = 45   # with_missed_payouts: a stock paying quarterly has no other payout this close
 LARGE_PAYOUT = 0.05
+# Minute history a run needs on the spot (not the vault's own collection) may take this many minutes;
+# what was stored by then is kept and the next try goes on from there. Here and not in config.py,
+# whose settings are part of every backtest's fingerprint.
+MINUTES_BUDGET = 30.0
 
 
 # --------------------------------------------------------------------------- #
@@ -245,6 +249,11 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
     A ticker's missing history is stored chunk by chunk, so an interrupted download goes on
     where it stopped. With ``by_day`` (the vault), days in the running month go into one file a
     day for all tickers (store.add_minutes).
+
+    A ticker whose download failed is not asked for again: its later chunks could not be stored
+    without leaving a hole. Without ``by_day`` everything stops after MINUTES_BUDGET minutes: a
+    paper on nine currency pairs hung a pipeline run for hours while Dukascopy refused most
+    requests, and would have hung every run after it (2026-12-25).
     """
     if not tickers:
         return []
@@ -272,9 +281,26 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
             groups.setdefault(since, []).append(t)
     recent = [(names, since, end) for since, names in groups.items()]
     broken: set[str] = set()
+    failed: set[str] = set()                # the same, known to the workers at once
+    deadline = None if by_day else time.monotonic() + MINUTES_BUDGET * 60
+
+    def timed(*args, **kwargs):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError(f"minute download stopped after {MINUTES_BUDGET:g} minutes; the next try goes on from there")
+        return fetch(*args, **kwargs)
+
+    def load(names: list[str], lo: pd.Timestamp, hi: pd.Timestamp) -> dict[str, pd.DataFrame] | None:
+        if failed.issuperset(names):
+            return None
+        try:
+            return source.fetch_minutes(timed, names, lo, hi)
+        except Exception:
+            failed.update(names)
+            raise
+
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         for part, daily_file in ((jobs, False), (recent, by_day)):
-            waiting = deque((names, lo, hi, pool.submit(source.fetch_minutes, fetch, names, lo, hi))
+            waiting = deque((names, lo, hi, pool.submit(load, names, lo, hi))
                             for names, lo, hi in part)
             while waiting:                  # let go of each answer once stored: together they are gigabytes
                 names, lo, hi, future = waiting.popleft()
@@ -282,6 +308,9 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
                     bars = future.result()
                 except Exception as exc:
                     problems.append(f"{', '.join(names)}: {exc}")
+                    broken.update(names)
+                    continue
+                if bars is None:            # given up on; the problem is noted already
                     broken.update(names)
                     continue
                 for through, some in _believable(root, group, bars, lo, hi, end, problems).items():
