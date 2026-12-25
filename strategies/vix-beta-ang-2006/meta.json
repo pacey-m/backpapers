@@ -1,0 +1,86 @@
+{
+  "id": "vix-beta-ang-2006",
+  "name": "Aggregate Volatility Beta: Long Low, Short High VIX Sensitivity",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^VIX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, traded long and short. SPY (market return) and ^VIX (volatility changes) are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose returns react least positively to rises in the VIX and short those that react most positively.",
+  "rationale": "Market volatility tends to jump when conditions for investors worsen, so a stock that does relatively well on those days works as partial insurance. Investors should be willing to pay for that protection and accept a lower expected return on such stocks, while stocks that fall when volatility rises should earn more.\n\nThe long-short portfolio therefore collects a premium for bearing volatility risk. It can be expected to lose during sudden volatility spikes.",
+  "rules": [
+    "Rebalance on the last NYSE session of each month. The universe is the S&P 500 members on that date.",
+    "Take the estimation window as all sessions of the calendar month ending on the decision date (about 21 sessions).",
+    "For each session in the window, compute each stock's simple daily return and SPY's simple daily return from adjusted closes, and the change in VIX as the ^VIX close minus the previous session's ^VIX close (in index points). The first session of the month uses the last close of the previous month as its base.",
+    "Use only sessions where both the SPY return and the VIX change are available. A stock is eligible if it has at least 17 valid daily returns among those sessions.",
+    "For each eligible stock, run an ordinary least squares regression with an intercept on its own valid sessions: stock return = a + b_mkt * SPY return + b_vix * VIX change.",
+    "Rank eligible stocks by b_vix from lowest to highest. Let n be the number of eligible stocks divided by 5, rounded down.",
+    "Go long the n stocks with the lowest b_vix, each with weight +1.0/n (100% of NAV in total).",
+    "Short the n stocks with the highest b_vix, each with weight -1.0/n (100% of NAV in total).",
+    "All other stocks, SPY and ^VIX have zero weight. Positions are held until the next month-end rebalance."
+  ],
+  "paper": {
+    "title": "The Cross-Section of Volatility and Expected Returns",
+    "authors": [
+      "Andrew Ang",
+      "Robert J. Hodrick",
+      "Yuhang Xing",
+      "Xiaoyan Zhang"
+    ],
+    "year": 2006,
+    "journal": "Journal of Finance",
+    "volume": "61(1)",
+    "pages": "259-299",
+    "doi": "10.3386/w10852",
+    "url": "https://doi.org/10.3386/w10852",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2004-10",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, based on the widely documented version of the paper's volatility-beta sort.",
+      "The universe is the S&P 500 members instead of all NYSE, AMEX and Nasdaq stocks, so small and illiquid stocks are absent and the effect may be much weaker.",
+      "Stocks are equal-weighted within each quintile; the paper's portfolios are, as widely documented, value-weighted, and market capitalisation is not available.",
+      "The ^VIX index is used for volatility innovations; the paper's original work is documented as using the older VXO index.",
+      "The SPY total return is used as the market factor instead of the excess return on a broad value-weighted market index, and stock returns are not reduced by the risk-free rate.",
+      "The estimation window is one calendar month of daily returns with at least 17 observations, and the holding period is one month.",
+      "Each leg is sized at 100% of NAV (gross exposure 200%)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY",
+      "Daily closes of ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "volatility risk",
+    "VIX beta",
+    "cross-section",
+    "long-short"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "filter-rule-fama-1966",
+  "name": "Filter Rule on Individual Stocks (0.5% Filter, Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Every member of the S&P 500 as of each decision date, each traded long or short on its own price signal.",
+  "rebalance": "D",
+  "summary": "Buy each stock once it has risen 0.5% from its latest low, and switch to short once it has fallen 0.5% from its latest high.",
+  "rationale": "If daily price changes carried some persistence, a move of a given size away from a recent low or high would tend to continue, and a mechanical filter would capture it while ignoring smaller fluctuations. News that is absorbed gradually, or investors who chase recent moves, could create such persistence.\n\nThe study used these rules to ask whether any dependence in prices is large enough to beat buying and holding. The widely cited answer is that only very small filters showed a gross edge, and frequent trading costs removed it. This test checks whether anything is left in large US stocks in recent data.",
+  "rules": [
+    "The universe on each decision date is the set of S&P 500 members on that date that have a closing price on that date. Let N be the number of such stocks.",
+    "The filter size is x = 0.005 (0.5%). The signal uses daily adjusted closes and is computed separately for each stock.",
+    "On each decision date, rebuild each stock's position by running the filter through all of its non-missing closes in the available history window, oldest first, up to and including the decision date.",
+    "Start in a neutral state, with both the running high and the running low equal to the first close in the window.",
+    "While neutral, for each later close P: first update the running high and running low to include P. If P >= running low * (1 + x), the state becomes long and the running high is reset to P. Otherwise, if P <= running high * (1 - x), the state becomes short and the running low is reset to P.",
+    "While long: set the running high to the larger of itself and P. If P <= running high * (1 - x), switch to short and set the running low to P.",
+    "While short: set the running low to the smaller of itself and P. If P >= running low * (1 + x), switch to long and set the running high to P.",
+    "Target weight is +1/N for a stock in the long state, -1/N for a stock in the short state, and 0 for a stock still neutral (for example, one with only one close). Stocks that are not current members or have no close on the decision date get weight 0.",
+    "Weights are reset to these targets every session, so gross exposure is at most 100% of NAV and net exposure depends on how many stocks are long versus short. Any capital not used stays in cash and earns nothing."
+  ],
+  "paper": {
+    "title": "Filter Rules and Stock-Market Trading",
+    "authors": [
+      "Eugene F. Fama",
+      "Marshall E. Blume"
+    ],
+    "year": 1966,
+    "journal": "The Journal of Business",
+    "volume": "39(1)",
+    "pages": "226-241",
+    "doi": "10.1086/294849",
+    "url": "https://doi.org/10.1086/294849",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1966",
+    "sample_start": 1956,
+    "sample_end": 1962,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studied the 30 Dow Jones Industrial Average stocks (from general knowledge of the study); we use the point-in-time S&P 500 members.",
+      "The paper examines a range of filter sizes; we test only the 0.5% filter, the smallest and most often cited one.",
+      "Positions are equal-weighted at 1/N of NAV and reset daily, whereas the paper evaluates each security's rule separately and averages the results.",
+      "Trades execute at the close of the session after the signal, not at the price that triggered it.",
+      "Dividends are reflected through adjusted closes, both in the signal and in returns.",
+      "The filter state is rebuilt each day from a rolling history window instead of being carried from the start of the sample."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "filter rule",
+    "technical analysis",
+    "trend following",
+    "random walk",
+    "long-short"
+  ]
+}
