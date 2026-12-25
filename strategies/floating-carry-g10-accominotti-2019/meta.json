@@ -1,0 +1,95 @@
+{
+  "id": "floating-carry-g10-accominotti-2019",
+  "name": "Floating-Regime G10 Currency Carry Trade",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies traded against the US dollar. Cross rates between non-USD currencies are derived from the USD pairs to classify regimes, and carry is expressed through positions in the USD pairs.",
+  "rebalance": "M",
+  "summary": "Go long G10 currencies with high interest rates and short those with low rates, counting only currency pairs whose recent exchange-rate volatility is above 4% a year (the floating regime).",
+  "rationale": "Carry earns a premium because high-yielding currencies do not depreciate enough to offset their rate advantage, and that premium compensates for crash risk in bad times. The paper finds that the premium comes entirely from freely floating pairs. Pairs held within a peg or cap earn their carry but give it back when the peg breaks, so they earn nothing net. Restricting the trade to floating pairs removes that zero-return part of the universe.",
+  "rules": [
+    "Universe: the ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), held through the nine USD pairs listed in instruments. Rebalance on the last weekday session of each month.",
+    "Currency interest rate: for each non-USD currency i, take its annual rate difference against USD from the engine's interest-rate-difference reading for the pair (sign-adjusted so it is rate_i minus rate_USD). USD has difference 0. Call this fd_i.",
+    "Cross rates: for every pair of the ten currencies (i,j), build the daily log return of currency i in terms of currency j from the USD pairs (for example the log return of EUR per JPY is the EUR_USD log return plus the USD_JPY log return).",
+    "Regime classification: for each pair (i,j), compute an exponentially weighted volatility from daily absolute log returns: sigma = 100 * sqrt(260 * (1-0.99) * sum_{u>=0} 0.99^u * |r_{t-u}|), using up to the available history of about 700 days. The pair is floating if sigma >= 4 (percent per year), otherwise fixed.",
+    "Pair weights: for each floating pair (i,j) with i != j, raw weight w_ij = fd_i - fd_j (long i against j if positive). Fixed pairs get weight 0.",
+    "Effective currency weight vs USD: e_i = sum over j of w_ij for currency i, counting each unordered pair once as long i / short j, so e_i = sum_j w_ij*I_ij - and for the pair (j,i) the opposite sign. Equivalently e_i = sum_{j} (fd_i - fd_j) * I_ij summed over all j. USD has weight e_USD = -sum of the others, which is implicit.",
+    "Scaling: scale all e_i by one factor so that the sum of absolute weights across the nine USD pairs equals 1.5. If every pair is fixed or all weights are zero, hold cash.",
+    "Convert to positions: for pairs quoted as CCY_USD (EUR, GBP, AUD, NZD) the weight is +e_i. For pairs quoted as USD_CCY (JPY, CHF, CAD, NOK, SEK) the weight is -e_i, since long the currency means short USD_CCY.",
+    "Hold the weights until the next month-end. The strategy is always invested while any floating pair exists, so it is long and short at the same time and roughly currency-neutral."
+  ],
+  "paper": {
+    "title": "Currency Regimes and the Carry Trade",
+    "authors": [
+      "Olivier Accominotti",
+      "Jason Cen",
+      "David Chambers",
+      "Ian W. Marsh"
+    ],
+    "year": 2019,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": "54(5)",
+    "pages": "2233-2260",
+    "doi": "10.1017/s002210901900019x",
+    "url": "https://doi.org/10.1017/s002210901900019x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-03",
+    "sample_start": 1919,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.46,
+      "annual_return": 0.0711,
+      "annual_vol": 0.1542,
+      "source_note": "Table 3, Floating row, after transaction costs, full sample 1919-2017 (gross Sharpe 0.61, return 9.38%)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses monthly one-month forward discounts against GBP from 1919-2017 data. We use the engine's interest-rate differences for G10 pairs.",
+      "The paper uses 18-19 currencies over history and the G10 only after 1999. We use only the nine USD pairs of the G10, so only G10 currencies are used.",
+      "Pair volatility uses ECB reference rates, and cross rates are derived from the USD pairs.",
+      "The paper scales each leg to sum to one against a GBP reference. We scale the sum of absolute USD-pair weights to 1.5 instead.",
+      "In the post-2018 sample almost all G10 pairs are floating, so the regime filter will rarely remove pairs, and the result is close to a plain linear carry trade."
+    ],
+    "data_needed": [
+      "Daily G10 FX reference rates",
+      "Interest-rate differences per currency pair from the engine"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "currency carry",
+    "exchange rate regimes",
+    "G10",
+    "linear carry weights"
+  ]
+}

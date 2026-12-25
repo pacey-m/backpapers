@@ -1,0 +1,87 @@
+{
+  "id": "carry-unwind-control-g10-melvin-2017",
+  "name": "G10 Currency Carry with Stress and Value Controls on Unwinds",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Control 1 needs a trailing 60-month median of the long-minus-short carry spread, but the engine only gives the current rate differences (`ctx.carry` on the decision date), spot prices cannot recover past carry, and strategies may not keep state between calls, so the median can never be computed.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "NZD_USD",
+    "EUR_USD",
+    "GBP_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, traded as spot pairs that earn each pair's interest-rate difference.",
+  "rebalance": "M",
+  "summary": "Run a long-short G10 carry portfolio (long the highest-yielding currencies, short the lowest), but cut it to flat when the expected carry is low, the carry portfolio is in a drawdown, or the portfolio is far from a value anchor.",
+  "rationale": "Carry earns a premium for bearing crash risk, and the losses come in unwinds whose length depends on the carry on offer at the start of the drawdown, on market stress and on how far the portfolio has drifted from fundamental value. Standing aside when these signals flag danger should remove part of the worst losses.\n\nThe paper's abstract reports that its out-of-sample test improved performance this way. We implement a simple proxy of that idea.",
+  "rules": [
+    "Universe: nine pairs EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK. Decide at each month-end.",
+    "Carry signal: for each pair, read its annual interest-rate difference (long minus short currency). Convert it to a USD-based currency carry: for EUR, GBP, AUD, NZD it is the pair's rate difference; for JPY, CHF, CAD, NOK, SEK it is the negative of the pair's rate difference.",
+    "Rank the nine currencies by carry. Go long the top 3 and short the bottom 3 vs USD, each at weight 1/3 of the leg, i.e. 0.5/3 per currency, so gross exposure is 1. For a currency that is the pair's base, take the long or short as the pair position directly; for a currency that is the pair's quote, reverse the sign.",
+    "Control 1 (expected carry): compute the spread between the average carry of the long leg and of the short leg. If it is below its own trailing 60-month median (using the month-end values), scale the position by 0.5.",
+    "Control 2 (stress proxy): compute the 20-session realised volatility of the equal-weighted basket of the nine currencies against USD. If it is above the 80th percentile of its trailing 500-session history, set exposure to 0.",
+    "Control 3 (value deviation): for each currency, compute its log price against USD relative to its trailing 500-session mean. Take the carry portfolio's weighted sum of these deviations; if it is more than one standard deviation of its trailing history in the direction of the portfolio being overextended (portfolio long currencies that are rich and short currencies that are cheap), scale the exposure by 0.5.",
+    "Multiply the scales together (stress filter first) and apply them to the base weights. Hold until the next month-end. Expected to be reduced or flat roughly 30-40% of the time."
+  ],
+  "paper": {
+    "title": "When Carry Goes Bad: The Magnitude, Causes, and Duration of Currency Carry Unwinds",
+    "authors": [
+      "Michael T. Melvin",
+      "Duncan D. Shand"
+    ],
+    "year": 2017,
+    "journal": "Financial Analysts Journal",
+    "volume": "73(1)",
+    "pages": null,
+    "doi": "10.2469/faj.v73.n1.4",
+    "url": "https://doi.org/10.2469/faj.v73.n1.4",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's duration model is replaced by three simple rules (low expected carry, high currency volatility, deviation from a price-based value anchor).",
+      "The financial stress indicator is a realised currency volatility proxy, not the paper's indicators.",
+      "The fundamental value portfolio is approximated by a 500-session mean of log prices instead of PPP.",
+      "G10 currencies only; the paper's universe may include more currencies.",
+      "Thresholds, lookbacks, top/bottom 3 and the scaling factors are our choices."
+    ],
+    "data_needed": [
+      "G10 daily currency pair prices",
+      "Interest-rate differences of each pair"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "currency carry",
+    "carry unwind",
+    "G10",
+    "stress filter",
+    "drawdown control"
+  ]
+}
