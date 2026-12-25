@@ -1,0 +1,87 @@
+{
+  "id": "market-state-momentum-cooper-2004",
+  "name": "Momentum Conditional on the Market State",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, bought and sold short; SPY is used only to measure whether the market is in an up or down state.",
+  "rebalance": "M",
+  "summary": "Buy recent stock winners and short recent losers only when the stock market has risen over the previous two years, and stay out otherwise.",
+  "rationale": "Behavioural theories of overreaction say that investors become more overconfident and less risk averse after the market has gone up. This should make them push recent winners and losers further in the same direction, with the excess unwinding years later.\n\nIf so, momentum profits should be concentrated in periods that follow market gains and be weak or negative after market declines. The paper finds this pattern in US stocks over several decades.",
+  "rules": [
+    "Decide at the last session of each month. A month-end close is the adjusted close on the last session of a calendar month; the decision date is month-end m, and month-end m-n is the one n months earlier.",
+    "Market state: compute SPY's return from month-end m-24 to month-end m. The state is UP if this return is zero or positive, and DOWN if it is negative.",
+    "If the state is DOWN, set every weight to zero (all cash) for the coming month.",
+    "If the state is UP, build six momentum cohorts, one for each formation month s = m, m-1, m-2, m-3, m-4 and m-5 (overlapping six-month holding periods).",
+    "For the cohort of formation month s, each stock's signal is its return from month-end s-7 to month-end s-1: six months of returns, leaving out the most recent month before formation.",
+    "Eligible stocks in a cohort are the S&P 500 members on the decision date that have a price at month-end s-7, at month-end s-1 and on the decision date. SPY is never ranked.",
+    "In each cohort, rank eligible stocks by the signal. With N eligible stocks and k = floor(N/10), the winners are the k highest and the losers the k lowest; ties are broken by ticker in alphabetical order.",
+    "Each cohort gives every winner a weight of +(1/6)/k and every loser a weight of -(1/6)/k.",
+    "A stock's target weight is the sum of its weights across the six cohorts, so opposite positions net out. Before netting, the long side totals 100% of NAV and the short side 100%, so gross exposure is at most 2.",
+    "SPY always has weight zero. The market state is re-checked every month and applies to all six cohorts at once. The strategy is expected to be out of the market only rarely, after a two-year decline."
+  ],
+  "paper": {
+    "title": "Market States and Momentum",
+    "authors": [
+      "Michael J. Cooper",
+      "Roberto C. Gutierrez",
+      "Allaudeen Hameed"
+    ],
+    "year": 2004,
+    "journal": "The Journal of Finance",
+    "volume": "59(3)",
+    "pages": "1345-1365",
+    "doi": "10.1111/j.1540-6261.2004.00665.x",
+    "url": "https://doi.org/10.1111/j.1540-6261.2004.00665.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1929,
+    "sample_end": 1995,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The market state uses the past 24 months instead of the three-year window usually cited as the paper's main definition, because the engine's price history is too short for 36 months at the start of the test.",
+      "SPY's total return stands in for the CRSP value-weighted market index.",
+      "S&P 500 members (large caps) instead of the paper's broad universe of US exchange-listed stocks, including small ones.",
+      "Six-month formation, a one-month gap, six-month overlapping holding, equal-weighted decile winners and losers are assumed from the standard momentum setup.",
+      "All cohorts are ranked among the members on the current decision date, not among the stocks listed when each cohort was formed.",
+      "In the DOWN state the portfolio is flat; it does not reverse into a contrarian position.",
+      "The current month's market state switches the whole portfolio, rather than each cohort keeping the state at its own formation.",
+      "No minimum share price filter is applied, as S&P 500 members are rarely low-priced."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "market states",
+    "momentum timing",
+    "overreaction",
+    "long-short"
+  ]
+}

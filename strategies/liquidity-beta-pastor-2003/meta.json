@@ -1,0 +1,90 @@
+{
+  "id": "liquidity-beta-pastor-2003",
+  "name": "Liquidity Risk Beta Long-Short (Price-Only Proxy)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF"
+  ],
+  "instrument_description": "Long and short positions in S&P 500 members as of each date. SPY, IWM, IWD and IWF are used only to build the market, size and value control factors and are never held.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose returns react most positively to shocks in market-wide liquidity and short those that react least, with liquidity estimated from the strength of daily return reversals.",
+  "rationale": "Liquidity tends to dry up across the whole market at once, often in bad times when investors most need to sell. Stocks that fall when this happens add to that risk, so investors should demand a higher expected return for holding them than for stocks that hold up or gain.\n\nLiquidity is gauged by how much prices bounce back the next day: when the market is thin, trading pressure pushes prices further from fair value and the following reversal is larger.",
+  "rules": [
+    "On the last session of each month, take the daily adjusted closes of the current S&P 500 members, using at most the last 500 sessions up to and including that date. Compute daily simple returns. The daily market return used for liquidity is the equal-weighted mean return of the members with data that day, and a stock's excess return is its return minus that mean.",
+    "Use only calendar months for which all sessions are inside the window (drop the partial first month); the current month counts as complete.",
+    "For each month t and each stock with at least 15 usable day pairs in that month, run by ordinary least squares: excess return on day d+1 = theta + phi * raw return on day d + gamma * sign(excess return on day d) + error, with both days d and d+1 inside month t. Volume is not used.",
+    "The aggregate liquidity level L(t) is the cross-sectional mean of gamma over stocks, after clipping gamma at its 1st and 99th cross-sectional percentiles for that month. A lower (more negative) L means stronger reversals, hence lower liquidity.",
+    "Liquidity innovations are the residuals u(t) of an ordinary least squares regression over the window's months of L(t) - L(t-1) on a constant, L(t-1) - L(t-2) and L(t-1). This uses every month for which all terms exist.",
+    "Monthly returns are computed from month-end closes. The control factors are MKT = SPY monthly return, SMB = IWM return minus SPY return, and HML = IWD return minus IWF return. No risk-free rate is subtracted.",
+    "For each current member with monthly returns in all months that have an innovation (at least 18 months), regress its monthly return on a constant, u(t), MKT, SMB and HML. The coefficient on u(t) is its liquidity beta.",
+    "Rank the eligible stocks by liquidity beta. Go long the top decile (highest betas) and short the bottom decile (lowest betas), with decile size equal to the number of eligible stocks divided by 10, rounded down.",
+    "Weights are equal within each side: the longs total +100% of NAV and the shorts total -100% (gross 200%). SPY, IWM, IWD and IWF always have weight 0. If fewer than 18 innovations or fewer than 50 eligible stocks are available, hold nothing.",
+    "Positions are reset to these target weights every month."
+  ],
+  "paper": {
+    "title": "Liquidity Risk and Expected Stock Returns",
+    "authors": [
+      "Ľuboš Pástor",
+      "Robert F. Stambaugh"
+    ],
+    "year": 2003,
+    "journal": "Journal of Political Economy",
+    "volume": "111(3)",
+    "pages": "642-685",
+    "doi": "10.3386/w8462",
+    "url": "https://doi.org/10.3386/w8462",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2001",
+    "sample_start": 1966,
+    "sample_end": 1999,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, filled in from the widely documented form of the study.",
+      "The paper's liquidity measure relates next-day reversals to signed dollar volume. Volume is not available here, so the regression uses only the sign of the excess return, which gives a much weaker proxy for liquidity.",
+      "The aggregate measure is not scaled by the growth in total market value, and the innovation regression is correspondingly simplified.",
+      "Liquidity betas are estimated on about 22 monthly observations (limited by the price history), not about five years, so they are much noisier.",
+      "Uses historical betas only. The paper's headline sorts also predict betas from stock characteristics.",
+      "Universe is S&P 500 members, not all NYSE, AMEX and Nasdaq stocks. Large caps are the most liquid stocks, so the effect is likely weaker.",
+      "Equal-weighted deciles, not value-weighted, because market capitalisations are not available.",
+      "Portfolios are re-formed monthly, whereas the paper forms them once a year.",
+      "ETF return spreads stand in for the Fama-French market, size and value factors, and no risk-free rate is subtracted.",
+      "The traded portfolio is the raw long-short spread. The paper's headline figure is an alpha after adjusting for four factors."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY, IWM, IWD, IWF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "liquidity risk",
+    "liquidity beta",
+    "cross-sectional",
+    "long-short",
+    "Pastor-Stambaugh"
+  ]
+}
