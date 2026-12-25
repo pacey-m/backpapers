@@ -1,0 +1,90 @@
+{
+  "id": "factor-allocation-idzorek-2013",
+  "name": "Mean-Variance Allocation Across Long-Short Risk Factors",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "SHY",
+    "IWM",
+    "IWB",
+    "IWD",
+    "IWF",
+    "TLT",
+    "IEF",
+    "LQD",
+    "MBB"
+  ],
+  "instrument_description": "US equity and bond ETFs combined into six long-short factor spreads: equity market, size, value, term, credit and mortgage.",
+  "rebalance": "M",
+  "summary": "Each month, build a mean-variance optimal mix of six long-short equity and bond risk factors from the past two years of returns, scaled to 10% annual volatility.",
+  "rationale": "Describing a portfolio by underlying risk factors instead of asset classes is often said to give better diversification, because long-short factor spreads tend to be less correlated with each other than broad asset classes are. The paper argues that neither description is inherently better: much of any apparent advantage comes from the freedom to short and from the sample period chosen.\n\nThis test measures how an optimised factor portfolio does out of sample, where any return has to come from factor premia that persist and from estimates of means and covariances that are stable enough to use.",
+  "rules": [
+    "Rebalance on the last session of each month, using adjusted daily closes up to and including that date.",
+    "Define six factor daily returns as the simple return of the long ETF minus that of the short ETF: market = SPY - SHY; size = IWM - IWB; value = IWD - IWF; term = TLT - SHY; credit = LQD - IEF; mortgage = MBB - IEF.",
+    "Take the last 504 daily factor returns (505 closes). If fewer are available for any of the ten ETFs, hold no positions.",
+    "Compute the vector mu of mean factor returns times 252 and the sample covariance matrix S of the factor returns times 252.",
+    "Shrink the covariance toward its diagonal: C = 0.9 * S + 0.1 * diag(S).",
+    "Compute unconstrained mean-variance factor exposures f = C^-1 * mu. Exposures may be positive or negative.",
+    "Scale f so that the predicted annual volatility sqrt(f' C f) equals 10%. If the predicted volatility before scaling is zero or not finite, hold no positions.",
+    "Convert factor exposures to ETF weights: each factor adds its exposure to its long ETF and subtracts it from its short ETF; net the amounts for ETFs that appear in more than one factor (SHY, IEF).",
+    "If the sum of absolute ETF weights exceeds 2, multiply all weights by 2 divided by that sum (which lowers volatility below the 10% target).",
+    "Capital not used by the positions stays in cash. Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Factor-Based Asset Allocation vs. Asset-Class-Based Asset Allocation",
+    "authors": [
+      "Thomas M. Idzorek",
+      "Maciej Kowara"
+    ],
+    "year": 2013,
+    "journal": "Financial Analysts Journal",
+    "volume": "69(3)",
+    "pages": null,
+    "doi": "10.2469/faj.v69.n3.7",
+    "url": "https://doi.org/10.2469/faj.v69.n3.7",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a comparison of two allocation approaches, not a trading rule; we test only the risk-factor side as a monthly out-of-sample portfolio.",
+      "The six factors (market, size, value, term, credit, mortgage) and their ETF proxies are our choice.",
+      "ETF spreads replace index-based factor returns and are not exactly beta- or duration-matched, especially credit and mortgage.",
+      "Rolling 504-session estimates, 10% covariance shrinkage, a 10% volatility target and a gross exposure cap of 2 are our choices; the paper optimises over fixed historical periods."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, SHY, IWM, IWB, IWD, IWF, TLT, IEF, LQD, MBB"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "risk factors",
+    "mean-variance optimisation",
+    "long-short",
+    "asset allocation"
+  ]
+}

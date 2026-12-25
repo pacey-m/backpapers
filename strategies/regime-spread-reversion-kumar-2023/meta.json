@@ -1,0 +1,86 @@
+{
+  "id": "regime-spread-reversion-kumar-2023",
+  "name": "Regime-Switching Reversion in Commodity Futures Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "ZC=F",
+    "ZW=F",
+    "GC=F",
+    "SI=F"
+  ],
+  "instrument_description": "Three pairs of related commodity futures: WTI against Brent crude oil, corn against Chicago wheat, and gold against silver.",
+  "rebalance": "W",
+  "summary": "Each week, fit a two-regime model with gradual adjustment to the detrended relative performance of three commodity futures pairs, and go long or short each pair in the direction of the forecast move.",
+  "rationale": "Related commodities share demand, supply or substitution links, so their relative performance tends to be pulled back towards a fair level. That level can shift abruptly when market conditions change, while prices adjust to it only over several weeks because of inventories, production lags and slow-moving capital.\n\nA model with two possible fair levels and partial adjustment each week tries to separate a temporary dislocation from a move towards a new level. The paper proposed this structure for credit spreads; applying it to commodity pairs is a transfer of the idea that the paper is not known to test.",
+  "rules": [
+    "The strategy trades three pairs (A, B): (CL=F, BZ=F), (ZC=F, ZW=F) and (GC=F, SI=F). Each pair is modelled and traded separately. It decides on the last session of each week.",
+    "Weekly closes are the last available close of each calendar week up to and including the decision date. For each pair, compute the weekly log return of A minus the weekly log return of B (from the back-adjusted futures prices), and cumulate these differences into a relative-performance series x.",
+    "Take the last 130 weekly values of x (use all available if fewer, but at least 104; otherwise the pair is flat). Fit a linear time trend to them by ordinary least squares, and define the spread y as the residual from that trend. The trend and the model are re-estimated from scratch at every decision date, using only this window.",
+    "Model the spread as y(t) = c(S_t) + phi * y(t-1) + sigma(S_t) * e(t), where e is standard normal and S_t is a hidden two-state Markov chain. The autoregressive coefficient phi is common to both states, while the intercept c (which sets the state's fair level c/(1-phi)) and the volatility sigma differ by state. A regime switch is instantaneous, but the spread moves only gradually towards the new fair level.",
+    "Estimate c(1), c(2), phi, sigma(1), sigma(2) and the 2x2 transition matrix by maximum likelihood with the EM algorithm (Hamilton filter and Kim smoother), with at most 100 iterations, stopping when the log-likelihood improves by less than 0.000001. Keep phi between 0 and 0.99, each probability of staying in a state between 0.01 and 0.99, and each state variance at least 0.1 times the residual variance of a single-regime AR(1) fit.",
+    "Forecast next week's spread change: take the filtered state probabilities at the last week, multiply them by the transition matrix to get next week's state probabilities p(j), and compute forecast change = sum over j of p(j) * (c(j) + phi * y(last)) minus y(last). The trend slope is not added to the forecast.",
+    "If the forecast change is positive, go long the pair: weight +1/6 in A and -1/6 in B. If it is negative, go short the pair: -1/6 in A and +1/6 in B. If it is zero or the estimation fails, the pair is flat.",
+    "Gross exposure is therefore at most 100% of NAV, with equal notional on both legs of each pair. Weights are reset to these targets every week."
+  ],
+  "paper": {
+    "title": "Modeling Credit Spreads through Regime Switching with Gradual Transition",
+    "authors": [
+      "Pravesh Kumar",
+      "Rahul Sathyajit",
+      "Alexander Rudin"
+    ],
+    "year": 2023,
+    "journal": "The Journal of Fixed Income",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jfi.2023.1.164",
+    "url": "https://doi.org/10.3905/jfi.2023.1.164",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper models credit spreads; this entry transfers the model to relative performance of commodity futures pairs, so it does not reproduce any result of the paper.",
+      "The choice of the three pairs, the construction of the spread from cumulative relative returns and the linear detrending are our own.",
+      "The exact form of the autoregressive switching model (common adjustment speed, state-dependent level and volatility, constant transition probabilities) is our reading of the abstract.",
+      "The model is re-estimated each week on a rolling window of up to 130 weeks, which is short for identifying two regimes.",
+      "Positions follow only the sign of the forecast, with equal and equal-notional sizing and no volatility or hedge-ratio adjustment.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, BZ=F, ZC=F, ZW=F, GC=F, SI=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "regime switching",
+    "hidden Markov model",
+    "pairs trading",
+    "mean reversion",
+    "commodity spreads"
+  ]
+}
