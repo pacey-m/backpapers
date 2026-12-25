@@ -1,0 +1,91 @@
+{
+  "id": "fx-recursive-selection-pesaran-1995",
+  "name": "Recursive Model-Selection Timing on G10 Currencies",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 3–7 need the interest-rate difference d(t) at every past month-end (as a predictor and in the target P(t+1)/P(t) - 1 + d(t)/12), but the engine gives only the decision date's value in `ctx.carry` and `prices` holds spot rates only; the extraction note's workaround of recording d across calls is forbidden state, and dropping d or filling it with today's value would break the rules, so the eng",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar, each held long or short in equal size.",
+  "rebalance": "M",
+  "summary": "Each month, pick for every currency pair the best-fitting small regression on its interest-rate difference and past returns, then go long or short according to the sign of that model's forecast.",
+  "rationale": "The variables that predict returns may change over time, for example as volatility and policy regimes shift. An investor who re-selects the forecasting model each month, using only information available at that date, can adapt to this without knowing in advance which variable will matter.\n\nIn currencies, interest-rate differences may carry a risk premium (carry), and past returns may capture slow adjustment to news or trend-chasing flows. The paper studied US stocks, so applying its method to exchange rates is our own extension.",
+  "rules": [
+    "Rebalance on the last session of each month. Treat each of the nine pairs separately, using only data up to and including the decision date.",
+    "Take the last close of each calendar month in the available price window as the month-end series P. The decision date is the latest month-end.",
+    "At each month-end t, define four predictors: d(t), the pair's annual interest-rate difference (base currency minus quote currency) as a decimal, as known at t; r1(t) = P(t)/P(t-1) - 1; r3(t) = P(t)/P(t-3) - 1; r12(t) = P(t)/P(t-12) - 1, with offsets counted in month-ends.",
+    "The target for month t is next month's return including the interest earned: y(t+1) = P(t+1)/P(t) - 1 + d(t)/12.",
+    "The estimation sample is every month-end t in the window that has all four predictors and a target already realised by the decision date (about 19 observations with a 700-session window). All candidate models use the same observations. If there are fewer than 15, the pair's weight is 0.",
+    "Fit by ordinary least squares, each with an intercept, all 16 subsets of the four predictors, including the intercept-only model.",
+    "For each model compute adjusted R-squared = 1 - (1 - R2) * (n - 1) / (n - k - 1), where n is the number of observations and k the number of predictors (the intercept-only model scores 0). Choose the highest. Break ties in favour of fewer predictors, then the order d, r1, r3, r12.",
+    "Forecast next month's return by applying the chosen model's coefficients to the predictor values at the decision date.",
+    "Set the pair's weight to +1/9 if the forecast is positive (long the base currency), -1/9 if negative (short), and 0 if it is exactly zero. Gross exposure is therefore at most 1. There is no volatility scaling and no other overlay."
+  ],
+  "paper": {
+    "title": "Predictability of Stock Returns: Robustness and Economic Significance",
+    "authors": [
+      "M. Hashem Pesaran",
+      "Allan Timmermann"
+    ],
+    "year": 1995,
+    "journal": "The Journal of Finance",
+    "volume": "50(4)",
+    "pages": "1201-1228",
+    "doi": "10.1111/j.1540-6261.1995.tb04055.x",
+    "url": "https://doi.org/10.1111/j.1540-6261.1995.tb04055.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1954,
+    "sample_end": 1992,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper times the US stock market. Applying its recursive model-selection method to nine G10 currency pairs is our own extension.",
+      "The paper's macroeconomic and financial predictors are replaced by each pair's interest-rate difference and its past 1, 3 and 12-month returns.",
+      "Only adjusted R-squared is used to select the model; the paper is widely documented as also considering other selection criteria.",
+      "The paper estimates on an expanding window over decades. The engine's history limit gives a short rolling window of about 19 monthly observations per pair, so model choice and coefficients are noisy.",
+      "Positions are long or short each pair in equal weights, rather than a switch between a stock index and bills.",
+      "Emerging-market currencies are not included; only G10 pairs against the US dollar are used."
+    ],
+    "data_needed": [
+      "Daily rates for the nine G10 pairs",
+      "Interest-rate differences for each pair at past month-ends"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "market timing",
+    "model selection",
+    "recursive regression",
+    "foreign exchange",
+    "carry",
+    "momentum"
+  ]
+}

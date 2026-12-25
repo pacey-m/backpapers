@@ -1,0 +1,98 @@
+{
+  "id": "commodity-relrev-balvers-2000",
+  "name": "Relative Mean Reversion across Commodity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
+  ],
+  "instrument_description": "Fourteen front-month commodity futures covering energy, metals, grains, livestock and soft commodities.",
+  "rebalance": "M",
+  "summary": "Each month, buy the four commodity futures whose price is furthest below its usual level relative to the commodity group and short the four furthest above it.",
+  "rationale": "The paper finds that national stock indexes which drift far from one another tend to move back together over several years. Comparing each market with a group average removes shocks common to all of them, which makes the slow reversion easier to detect.\n\nApplying the idea to commodities is our extension. A commodity that has become expensive relative to others tends to attract new supply and substitution away from it, while a cheap one sees production cut back and demand recover. Both forces could pull relative prices back over time.",
+  "rules": [
+    "Universe: the 14 commodity futures CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, HE=F, KT=F, YO=F, CJ=F and TT=F, using the back-adjusted front-contract price series.",
+    "Decide on the last session of each month. Take the month-end closes (the last available close of each calendar month, the current decision date included) for the latest 33 months.",
+    "A market is eligible if it has a positive price at all 33 month-ends (forward-fill missing daily closes before taking month-ends).",
+    "For each eligible market i and month-end t, compute x(i,t) = ln(P(i,t) / P(i,first)), where P(i,first) is the price at the oldest of the 33 month-ends.",
+    "Compute the relative price y(i,t) = x(i,t) minus the equal-weighted average of x(j,t) over all eligible markets j at the same month-end.",
+    "The signal is the deviation from the usual level: d(i) = y(i, current month-end) minus the simple average of y(i,t) over all 33 month-ends (current one included).",
+    "Rank eligible markets by d. Go long the 4 with the lowest d (furthest below their usual relative level), each with weight +25% of NAV in notional. Go short the 4 with the highest d, each with weight -25%. Break ties by ticker in alphabetical order.",
+    "All other markets get zero weight. Total exposure is 100% long and 100% short.",
+    "If fewer than 8 markets are eligible, hold no positions.",
+    "Hold the positions until the next month-end, then rebalance to the new target weights."
+  ],
+  "paper": {
+    "title": "Mean Reversion across National Stock Markets and Parametric Contrarian Investment Strategies",
+    "authors": [
+      "Ronald J. Balvers",
+      "Yangru Wu",
+      "Erik Gilliland"
+    ],
+    "year": 2000,
+    "journal": "The Journal of Finance",
+    "volume": "55(2)",
+    "pages": "745-772",
+    "doi": "10.1111/0022-1082.00225",
+    "url": "https://doi.org/10.1111/0022-1082.00225",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1969,
+    "sample_end": 1996,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies national stock indexes of 18 countries. Applying its reversion rule to commodity futures is our extension, which the paper does not test.",
+      "The paper's parametric strategy estimates the speed of reversion and other model parameters. We rank directly on the deviation of each relative price from its trailing average, which matches a model with a common positive reversion speed and no momentum terms.",
+      "The usual level is estimated over only 33 months because of the engine's history limit. This is shorter than the paper's estimation samples and about the length of the reported 3 to 3.5 year half-life.",
+      "The reference is the equal-weighted average of the eligible commodities, not a stock market reference index.",
+      "Four markets long and four short with equal weights, rebalanced monthly, is our choice.",
+      "Coffee, sugar, cocoa and cotton use the CME look-alike contracts.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for the 14 commodity futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean reversion",
+    "contrarian",
+    "commodities",
+    "futures",
+    "long-short",
+    "cross-sectional"
+  ]
+}
