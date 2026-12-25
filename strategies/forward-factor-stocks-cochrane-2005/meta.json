@@ -1,0 +1,85 @@
+{
+  "id": "forward-factor-stocks-cochrane-2005",
+  "name": "Stock Market Timing with the Bond Forward-Rate Factor",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^IRX",
+    "^FVX",
+    "^TNX"
+  ],
+  "instrument_description": "SPY is traded long or short. The 3-month, 5-year and 10-year US Treasury yield indices are used only as signals.",
+  "rebalance": "M",
+  "summary": "Go long US stocks when a tent-shaped combination of Treasury forward rates is above its two-year average, and short them when it is below.",
+  "rationale": "A single combination of forward rates that weights middle maturities positively and the ends negatively was found to predict excess returns on Treasury bonds, and it tends to be high in bad economic times. If it measures the compensation investors demand for bearing risk in general, a high reading should also come before higher stock returns.\n\nStocks are long-duration claims that add cash-flow risk, so their link with this factor is expected to be weaker and noisier than the link for bonds.",
+  "rules": [
+    "Rebalance on the last NYSE session of each month. SPY is the only traded instrument; ^IRX, ^FVX and ^TNX are signals only and always have weight 0.",
+    "For each month-end, take the last available close on or before that date of ^IRX (yield at maturity 0.25 years), ^FVX (5 years) and ^TNX (10 years), all in percent, used as quoted and treated as zero-coupon yields.",
+    "Fit the quadratic curve y(m) = c0 + c1*m + c2*m^2 exactly through the three points (0.25, ^IRX), (5, ^FVX), (10, ^TNX).",
+    "Compute y(n) from this curve for n = 1, 2, 3, 4, 5 years. Set f1 = y(1), and for n = 2..5 set the one-year forward rate f_n = n*y(n) - (n-1)*y(n-1).",
+    "Compute the raw factor x = -2.14*f1 + 0.81*f2 + 3.00*f3 + 0.80*f4 - 2.08*f5 (the intercept is left out because it does not affect the comparison below).",
+    "The smoothed factor for a month-end is the simple average of x at that month-end and the two previous month-ends.",
+    "Compute the mean of the last 24 monthly values of the smoothed factor, including the current one (this needs 26 month-end observations of x).",
+    "If the current smoothed factor is above that 24-month mean, set SPY to +1.0 (100% of NAV long). If it is below, set SPY to -1.0 (100% of NAV short). If the two are equal, or there is not enough history, set SPY to 0.",
+    "The position is held until the next month-end. The rule is not long-only: the share of months spent short depends on the yield curve and is expected to be roughly half."
+  ],
+  "paper": {
+    "title": "Bond Risk Premia",
+    "authors": [
+      "John H. Cochrane",
+      "Monika Piazzesi"
+    ],
+    "year": 2005,
+    "journal": "American Economic Review",
+    "volume": "95(1)",
+    "pages": "138-160",
+    "doi": "10.1257/0002828053828581",
+    "url": "https://doi.org/10.1257/0002828053828581",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1964,
+    "sample_end": 2003,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper shows that the factor predicts stock returns in regressions; the long/short SPY trading rule and the comparison with a trailing 24-month mean are our own construction.",
+      "The paper uses Fama-Bliss zero-coupon yields at 1 to 5 years. We instead fit a quadratic curve through the 3-month, 5-year and 10-year Yahoo yield indices and derive the forward rates from it, so the factor is a rough proxy.",
+      "The 3-month bill discount rate and the 5- and 10-year par-type yields are used as quoted, without conversion to continuously compounded zero-coupon yields.",
+      "The factor weights are the paper's widely cited full-sample estimates, taken from general knowledge of the paper and held fixed; they are not re-estimated.",
+      "The three-month smoothing of the factor is our choice, motivated by the paper's treatment of measurement error.",
+      "SPY stands in for the paper's broad US stock market returns. The forecast horizon in the paper is one year, while the position here is updated monthly."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes of ^IRX, ^FVX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "forward rates",
+    "return predictability",
+    "market timing",
+    "yield curve",
+    "Cochrane-Piazzesi"
+  ]
+}

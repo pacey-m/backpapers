@@ -1,0 +1,108 @@
+{
+  "id": "macro-forecast-futures-chordia-2002",
+  "name": "Macro-Forecast Momentum Across Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "ZT=F"
+  ],
+  "instrument_description": "Seventeen traded CME futures (equity indices, Treasuries, energy, metals, grains and currencies). The 2-year Treasury note future (ZT=F) is used only to build predictors and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's return from lagged business-cycle proxies, then buy the markets with the strongest forecasts and short those with the weakest.",
+  "rationale": "The paper argues that momentum profits largely reflect expected returns that vary with the business cycle and are common to past winners and losers. If so, forecasts built only from lagged economy-wide variables should by themselves separate assets that will do well from those that will do badly.\n\nThe explanation is risk-based: investors ask for different premia as interest rates, credit conditions and valuations change, and assets load on these states differently. Later research disputes how robust this result is, which makes an out-of-sample test on other markets informative.",
+  "rules": [
+    "Decide at the last session of each month, using only closes up to and including that date.",
+    "Form weekly closes for each future as the last available close of each calendar week; the decision date closes the latest week T, even if that week is incomplete. A weekly return is the ratio of consecutive weekly closes minus 1.",
+    "For every week t compute four predictors, where R26(X) is the return of X over the 26 weeks ending at t (weekly close at t divided by the weekly close at t-26, minus 1).",
+    "Predictor 1 (dividend yield proxy): minus R26(ES=F).",
+    "Predictor 2 (change in term spread proxy): R26(ZT=F)/1.9 minus R26(ZN=F)/7.0.",
+    "Predictor 3 (change in short rate proxy): minus R26(ZT=F)/1.9.",
+    "Predictor 4 (credit spread proxy): the sample standard deviation of the last 26 weekly returns of ES=F ending at t.",
+    "For each of the 17 traded futures (all instruments except ZT=F), run an ordinary least squares regression with an intercept of its weekly return in week w on the four predictors measured at week w-1, over the 104 weeks w = T-103 to T.",
+    "The forecast is the fitted intercept plus the slopes times the predictors measured at week T. The score is this forecast divided by the sample standard deviation of the market's weekly returns over the same 104 weeks.",
+    "A market is eligible only if it has the 105 weekly closes needed for these returns. The predictors need 131 weekly closes of ES=F, ZT=F and ZN=F; if these are not available, or fewer than 9 markets are eligible, hold no position.",
+    "Rank eligible markets by score. With k equal to the number of eligible markets divided by 3, rounded down, go long the k highest scores and short the k lowest.",
+    "Within each leg, weight markets in proportion to the inverse of their 104-week return standard deviation, scaled so the long weights sum to +1.0 and the short weights sum to -1.0 (gross exposure 2.0). All other markets, and ZT=F, have weight 0.",
+    "Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Momentum, Business Cycle, and Time‐varying Expected Returns",
+    "authors": [
+      "Tarun Chordia",
+      "Lakshmanan Shivakumar"
+    ],
+    "year": 2002,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.243807",
+    "url": "https://doi.org/10.1111/1540-6261.00449",
+    "ssrn_id": "243807",
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies momentum in individual US stocks; we apply its macro-forecast ranking to futures across asset classes.",
+      "The macro series (dividend yield, default spread, term spread, Treasury bill yield) are not available in a futures universe. They are replaced by proxies from futures prices: trailing equity return, price-implied 26-week changes in yields using fixed approximate durations, and equity volatility for the credit spread. These are loose substitutes.",
+      "Regressions use 104 weekly observations instead of a multi-year monthly window, because the price history available at each decision is limited to about 700 sessions.",
+      "Forecasts are divided by volatility before ranking, and legs are inverse-volatility weighted, so that volatile markets do not dominate. The paper sorts stocks into equal-weighted portfolios.",
+      "Long and short thirds are rebalanced monthly with a one-month holding period; no overlapping portfolios are used.",
+      "Only the listed futures markets are traded. RTY=F may have a shorter history than the others and is left out until it has enough data.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES, NQ, RTY, ZT, ZN, ZB, CL, NG, GC, SI, HG, ZC, ZS, ZW, 6E, 6J, 6B and 6A futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "business cycle",
+    "time-varying expected returns",
+    "return predictability",
+    "futures",
+    "long-short"
+  ]
+}
