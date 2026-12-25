@@ -1,0 +1,80 @@
+{
+  "id": "vr5-regime-switch-futures-pannala-2026",
+  "name": "Variance-Ratio Regime Switch on Multi-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "GC=F"
+  ],
+  "instrument_description": "Front-month CME futures: E-mini S&P 500, E-mini Nasdaq-100, 10-year T-note and gold.",
+  "rebalance": "D",
+  "summary": "For each futures market, measure the rolling 5-day variance ratio, then follow the last 5-day return when it shows positive serial correlation, fade it when it shows negative serial correlation, and stay flat otherwise.",
+  "rationale": "The paper finds that serial dependence in index returns changes sign across eras: periods with a variance ratio above 1 look momentum-like and periods below 1 look mean-reverting. If the current regime is persistent enough to measure from recent history, trading with the regime's sign (momentum when VR>1, reversal when VR<1) could capture short-horizon predictability. The paper itself does not test trading profits, so this is an adaptation of its statistic. The edge may well disappear after costs.",
+  "rules": [
+    "Markets: ES=F, NQ=F, ZN=F, GC=F. Decision daily at the close; trades fill at the next session's close.",
+    "For each market compute daily log returns r_t from the back-adjusted futures close.",
+    "Over the latest 250 daily returns, compute VR(5) = Var(5-day overlapping sum of r) / (5 * Var(r)), using sample variances (ddof=1) of the 1-day returns and of the overlapping 5-day returns.",
+    "Compute the 5-day return R5 = sum of the last 5 daily log returns.",
+    "If VR(5) > 1.05, the signal is sign(R5). If VR(5) < 0.95, the signal is -sign(R5). Otherwise the signal is 0 (flat). If R5 is exactly 0, the signal is 0.",
+    "Weight per market = signal * 0.25 (notional, as a fraction of NAV), so the gross exposure is at most 1.0. Weights are recomputed every day, with no stops. Flat markets keep zero weight and the rest of the capital stays in cash.",
+    "Expected to be flat in a market a meaningful share of the time (VR within 0.95-1.05)."
+  ],
+  "paper": {
+    "title": "When Are Stock Markets Predictable? Evidence Across Time, Firm Size, and Market Development",
+    "authors": [
+      "Harshi Pannala"
+    ],
+    "year": 2026,
+    "journal": "American Journal for Young Scientists",
+    "volume": "3(1)",
+    "pages": null,
+    "doi": "10.67194/ajfys.v3i1.001",
+    "url": "https://doi.org/10.67194/ajfys.v3i1.001",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1950,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper only measures variance ratios and does not test a trading strategy; the VR-conditioned momentum/reversal rule is our own construction.",
+      "The 250-day window, the 0.95/1.05 thresholds, the 5-day horizon and the 0.25 weights are our assumptions.",
+      "The paper's VR is estimated on S&P 500 index data, in decade or period pools; here it is estimated on a rolling window of futures returns for four markets.",
+      "Treasury and gold futures are added by us; the paper covers only equities.",
+      "A small account cannot hold the exact futures weights because contracts are large."
+    ],
+    "data_needed": [
+      "Daily CME futures settlement prices for ES=F, NQ=F, ZN=F, GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "variance ratio",
+    "regime switching",
+    "momentum",
+    "mean reversion",
+    "futures",
+    "adaptive markets"
+  ]
+}
