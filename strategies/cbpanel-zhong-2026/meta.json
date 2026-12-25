@@ -1,0 +1,85 @@
+{
+  "id": "cbpanel-zhong-2026",
+  "name": "Pooled Lagged-Return Forecasting of Convertible Bonds",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "CWB",
+    "ICVT",
+    "FCVT"
+  ],
+  "instrument_description": "Three US-listed convertible bond ETFs, used in place of the paper's individual Chinese convertible bonds.",
+  "rebalance": "D",
+  "summary": "Each day, a single ridge regression pooled across convertible bond ETFs forecasts the next day's return from recent returns, and each fund is held long or short according to the sign of its forecast.",
+  "rationale": "Convertible bonds can trade less frequently than the shares they convert into, and they carry path-dependent contract terms, so recent price moves might contain information that is not yet fully reflected in prices. Pooling several instruments into one model is meant to reduce the noise of fitting each one on its own.\n\nThe paper itself finds that this kind of forecast does not beat the assumption of no price change in Chinese convertible bonds, so there is good reason to expect little or no edge. The test here checks whether a trading version of the signal earns anything after costs in a different market.",
+  "rules": [
+    "Universe: CWB, ICVT and FCVT. Decide after every daily close t and compute everything from adjusted closes up to and including t.",
+    "For each fund and session s, compute six features: the simple cumulative return over the last 1, 2, 3, 5, 10 and 20 sessions, P(s)/P(s-k) - 1. The target for that row is the next session's return, P(s+1)/P(s) - 1.",
+    "Build one pooled training set from all three funds, using every row with complete features whose target session s+1 falls within the last 500 sessions up to and including t. No target later than t is used.",
+    "If the training set covers fewer than 250 distinct target sessions, hold nothing.",
+    "Standardise each of the six features with its mean and standard deviation over the pooled training rows. Fit a ridge regression by solving (X'X + 10 I) b = X'y, where X holds the standardised features and y the unscaled next-day returns. The model is refitted on every decision date.",
+    "The forecast for each fund is its features at t, standardised with the training means and standard deviations, multiplied by b. No intercept is added, so the average drift of the training window does not enter the forecast.",
+    "Weight each fund +1/3 if its forecast is above zero, -1/3 if it is below zero, and 0 if it is exactly zero or its features at t cannot be computed. Gross exposure is therefore at most 1.",
+    "Rebalance to these weights every session. Uninvested capital stays in cash."
+  ],
+  "paper": {
+    "title": "Cross-Bond Panel Learning for Next-Day Price Forecasting of Chinese Convertible Bonds: A Reality Check",
+    "authors": [
+      "Derun Zhong",
+      "Guolian Wang",
+      "Shiqing Wang",
+      "Hongjie Feng"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.33453",
+    "ssrn_id": null,
+    "arxiv_id": "2610.33453",
+    "first_public": "2026-10",
+    "sample_start": 2022,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Three US convertible bond ETFs replace the 100 individual Chinese convertible bonds. Diversified funds do not show the single-bond jumps or contract-clause effects the paper discusses, and they are highly correlated with each other.",
+      "The paper only measures forecast accuracy and has no trading rule. Going long or short by the sign of the forecast, with equal weights, is our assumption.",
+      "Ridge regression (one of the paper's baselines) replaces the neural networks that are its main models.",
+      "The paper forecasts price changes in CNY; we forecast percentage returns.",
+      "The current and previous price levels are dropped from the paper's nine price features, and the duplicated one-day change is used once, because adjusted price levels are not comparable across funds or time.",
+      "The model is refitted daily on a rolling window of up to 500 sessions, instead of being trained once on 2022-2023 with a validation period.",
+      "The ridge penalty is fixed at 10 on standardised features rather than tuned on validation data.",
+      "The intercept is left out of the forecast so that positions reflect the lag signal rather than the funds' average upward drift."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for CWB, ICVT, FCVT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "convertible bonds",
+    "panel regression",
+    "ridge",
+    "daily forecasting",
+    "long-short"
+  ]
+}
