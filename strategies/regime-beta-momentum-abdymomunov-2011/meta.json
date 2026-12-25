@@ -1,0 +1,85 @@
+{
+  "id": "regime-beta-momentum-abdymomunov-2011",
+  "name": "Momentum Hedged with Volatility-Regime CAPM Betas",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Long past-winner and short past-loser S&P 500 stocks (point-in-time members), with an SPY position that offsets the market beta forecast for the current volatility regime.",
+  "rebalance": "M",
+  "summary": "Buy recent winner stocks, short recent losers, and hedge the market exposure of this spread using betas that differ between low-volatility and high-volatility market regimes.",
+  "rationale": "The market exposure of momentum portfolios is not stable: it depends on which stocks have recently won or lost, and it can differ sharply between calm and turbulent markets. A single average beta may therefore leave a large unintended market position exactly when volatility is high.\n\nIf momentum earns a return that market risk does not explain, even after letting beta switch with the volatility regime, then hedging with the regime-appropriate beta should isolate that return. The momentum premium itself is usually attributed to investors reacting slowly to news or chasing trends.",
+  "rules": [
+    "Rebalance at the close of the last session of each month. Candidates are the S&P 500 members on that date.",
+    "Momentum signal: each stock's total return from the month-end close 12 months earlier to the month-end close 1 month earlier (11 months of return, skipping the latest month). Only stocks with both prices and a price on the decision date are ranked.",
+    "Winners are the top 10% of ranked stocks and losers the bottom 10% (number in each leg = floor of 10% of the ranked count). Each leg is equally weighted: winners total +0.70 of NAV, losers total -0.70 of NAV.",
+    "Market returns are SPY's daily simple returns over all sessions available in the history window (at most the latest 699 returns). If fewer than 252 returns are available, or fewer than 50 stocks can be ranked, hold nothing.",
+    "Fit a two-state Markov-switching model to the SPY returns: in state s the return is normal with mean mu_s and variance var_s, and states follow a first-order Markov chain. Estimate by maximum likelihood with the EM algorithm (Hamilton filter and Kim smoother). The state with the larger variance is the high-volatility regime and the other is the low-volatility regime.",
+    "Spread return series: for each day in the same window, the equal-weighted average daily return of the current winners (stocks with a return that day) minus that of the current losers.",
+    "For each regime s, estimate the spread's beta by weighted least squares of the spread return on the SPY return with an intercept, using the smoothed probability of regime s on each day as the weight. If a regime's weights sum to less than 40 days, use the ordinary full-window beta for that regime.",
+    "Forecast regime probabilities for the next 21 sessions by applying the transition matrix 1 to 21 times to the filtered probabilities on the decision date, and average the 21 results. The forecast beta is the low-regime beta times the average low-regime probability plus the high-regime beta times the average high-regime probability.",
+    "Hold an SPY weight of -0.70 times the forecast beta, limited to the range -0.60 to +0.60. Total gross exposure is therefore at most 2. Unused capital stays in cash and earns nothing."
+  ],
+  "paper": {
+    "title": "Time variation of CAPM betas across market volatility regimes",
+    "authors": [
+      "Azamat Abdymomunov",
+      "James Morley"
+    ],
+    "year": 2011,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2011.577010",
+    "url": "https://doi.org/10.1080/09603107.2011.577010",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an asset-pricing test, not a trading strategy; the beta-hedged momentum trade is our derivation from it.",
+      "Momentum portfolios are built from S&P 500 members (top and bottom deciles, 12-1 month signal, equal weights) instead of the paper's momentum portfolios, which we assume cover a much broader set of US stocks.",
+      "The book-to-market portfolios are left out of this entry because they need accounting data.",
+      "The regime model is fitted in two steps (market returns first, then regime-weighted beta regressions) instead of jointly modelling market and portfolio returns.",
+      "Daily returns over a rolling window of at most 699 sessions (shorter at the start) instead of the paper's long sample, which is probably at a lower frequency.",
+      "Betas are computed from the past returns of the stocks currently in each leg.",
+      "SPY stands in for the market portfolio.",
+      "Leg sizes of 0.70, the hedge limit of 0.60 and the 21-session forecast horizon are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "regime switching",
+    "conditional CAPM",
+    "beta hedging",
+    "long-short"
+  ]
+}
