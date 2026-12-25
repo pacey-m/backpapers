@@ -404,6 +404,8 @@ def _engine_fingerprint(intraday: bool = False) -> str:
         h.update(f"{name}|{_code(here / name)}".encode())
     for name, value in sorted(vars(config).items()):
         if name.isupper() and name not in _NOT_BACKTEST and not name.endswith(("_DIR", "_URL")):
+            if isinstance(value, (set, frozenset)):     # a set is printed in another order by every process
+                value = sorted(value)
             h.update(f"{name}={value!r}".encode())
     h.update("|".join(sorted(config.UNIVERSES)).encode())
     for p in sorted(Path(config.SCHEMA_DIR).glob("*.json")):

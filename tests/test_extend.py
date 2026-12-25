@@ -1,5 +1,8 @@
 """Extending a stored backtest by the new sessions gives exactly the full backtest (engine/backtest.py:
 extend_backtest), and run_library extends only when the old data is unchanged (lib.MarketHasher.prefix)."""
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -310,6 +313,15 @@ def test_only_code_a_backtest_runs_through_counts(monkeypatch):
     assert daily == base[0] and intraday != base[1]
     daily, intraday = edited("backtest.py", "\nX = 1\n")
     assert daily != base[0] and intraday != base[1]
+
+
+def test_the_engine_fingerprint_is_the_same_in_every_process():
+    """Python prints a set in another order in every process: HARD_TO_BORROW made every daily run redo
+    the whole library from 2026-12-24 to 2026-12-25."""
+    code = "from engine import library as l; print(l._engine_fingerprint(), l._engine_fingerprint(True))"
+    prints = {subprocess.run([sys.executable, "-c", code], cwd=config.ROOT, env=os.environ | {"PYTHONHASHSEED": seed},
+                             capture_output=True, text=True, check=True).stdout for seed in ("1", "2", "3")}
+    assert len(prints) == 1
 
 
 @pytest.mark.parametrize("day", ["2018-11-26", "2018-11-30"])
