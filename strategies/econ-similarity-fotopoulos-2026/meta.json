@@ -1,0 +1,98 @@
+{
+  "id": "econ-similarity-fotopoulos-2026",
+  "name": "Factor Timing by Economic Similarity (Mean-Variance)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWB",
+    "IWM",
+    "IWD",
+    "IWF",
+    "QUAL",
+    "USMV",
+    "MTUM",
+    "IEF",
+    "USO",
+    "CPER",
+    "^GSPC",
+    "^TNX",
+    "^IRX",
+    "^VIX"
+  ],
+  "instrument_description": "Six factor exposures built from US equity ETFs (market, size, value, profitability, investment, momentum). IEF, USO, CPER and the four Yahoo indices are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, forecast six US equity factor returns with a random forest that favours economically similar, recent and large-deviation past observations, then hold a long-short mean-variance portfolio of factor ETF spreads.",
+  "rationale": "Factor premia may depend on the economic environment, for example on rates, commodity prices, volatility and how stocks and bonds move together. If so, what factors did after past periods that resemble today should say something about what they will do next.\n\nGiving more weight to recent observations lets the forecast adapt when these relationships drift. The effect could also be data mining, since there are few independent economic episodes to learn from.",
+  "rules": [
+    "Decide at each month-end close T, using at most the last 700 sessions of data. Carry forward any missing signal value from the previous session.",
+    "Factor return series (long leg minus short leg): market = IWB; size = IWM minus IWB; value = IWD minus IWF; profitability = QUAL minus IWB; investment = USMV minus IWB; momentum = MTUM minus IWB.",
+    "Seven economic indicators at any session s: (1) log change of ^GSPC over 252 sessions; (2) change over 252 sessions of the yield-curve slope ^TNX minus ^IRX; (3) log change of USO over 252 sessions; (4) log change of CPER over 252 sessions; (5) change of ^IRX over 252 sessions; (6) change of ^VIX over 252 sessions; (7) the correlation of daily returns of IWB and IEF over the 252 sessions ending at s.",
+    "Training observations: sessions s = T - 21 - 5k for k = 0, 1, 2, ... as long as all indicators can be computed at s. The features are the seven indicators at s. The target for each factor is its return from s to s+21: the long leg's 21-session price return minus the short leg's (for the market, the IWB return alone). If there are fewer than 40 observations, hold no position.",
+    "Standardise each indicator with the mean and standard deviation across the training observations plus the current state at T, and clip to [-3, 3].",
+    "Observation weight for factor f = similarity x recency x magnitude. Similarity = exp(-d / median d), where d is the Euclidean distance between the standardised state at s and at T and the median is over all training observations. Recency = 0.5^((T - s) / 252), with T - s in sessions. Magnitude = 1 + min(|y - eq| / sd, 2), where y is the observation's target and eq and sd are the unweighted mean and standard deviation of factor f's targets over the training observations. Normalise the weights to sum to 1.",
+    "For each factor, fit a random forest regression of 200 trees. Each tree is grown on a bootstrap sample of the same size as the training set, drawn with replacement with probabilities equal to the observation weights. At each split, 3 of the 7 indicators are chosen at random and the split with the largest reduction in squared error is used. Maximum depth is 3 and the minimum leaf size is 5 sampled observations. Leaf values are the mean target. The random seed is fixed. The forecast mu_f is the average prediction of the trees at the state at T. No shrinkage toward equilibrium is applied.",
+    "Covariance: the sample covariance of the six factors' daily returns (long leg return minus short leg return) over the last 252 sessions, multiplied by 21. Set all off-diagonal elements to 90% of their sample value.",
+    "Factor weights w = inverse(covariance) x mu, rescaled so that the forecast annualised volatility sqrt(12 x w' x covariance x w) equals 10%. If mu is all zero, hold no position.",
+    "Translate to ETFs: IWB = w_market - w_size - w_profitability - w_investment - w_momentum; IWM = w_size; IWD = w_value; IWF = -w_value; QUAL = w_profitability; USMV = w_investment; MTUM = w_momentum.",
+    "If the sum of absolute ETF weights exceeds 2, scale all weights down proportionally to a sum of 2. IEF, USO, CPER, ^GSPC, ^TNX, ^IRX and ^VIX always have weight 0. Uninvested capital is held as cash."
+  ],
+  "paper": {
+    "title": "Mean Variance and Black-Litterman Portfolio Construction Based On Economic Similarity",
+    "authors": [
+      "Angelos Fotopoulos"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7808204",
+    "url": "https://doi.org/10.2139/ssrn.7808204",
+    "ssrn_id": "7808204",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The seven indicators come from a referenced work that the abstract does not list. We assume they are the stock market, yield-curve slope, oil, copper, short-term rate, volatility and stock-bond correlation, measured mostly as 12-month changes.",
+      "The six factors are assumed to be market, size, value, profitability, investment and momentum, proxied by long-only ETFs and their spreads instead of academic long-short factor portfolios.",
+      "USMV (low volatility) is a very loose proxy for the investment factor, and QUAL only approximates profitability.",
+      "The market factor is the total return of IWB, not the return in excess of the T-bill rate.",
+      "Training uses at most about 700 sessions of overlapping 21-session observations sampled every 5 sessions, far shorter than the paper's history.",
+      "The similarity, recency and magnitude weighting formulas and all random forest settings are our own choices.",
+      "Only the mean-variance portfolio with raw forecasts is tested; Black-Litterman views and confidence-based shrinkage are omitted.",
+      "The 10% volatility target, gross exposure limit of 2 and covariance shrinkage are our assumptions about portfolio constraints.",
+      "USO and CPER are used in place of spot oil and copper prices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWB, IWM, IWD, IWF, QUAL, USMV, MTUM, IEF, USO, CPER, ^GSPC, ^TNX, ^IRX, ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "factor timing",
+    "economic similarity",
+    "random forest",
+    "mean-variance",
+    "long-short"
+  ]
+}

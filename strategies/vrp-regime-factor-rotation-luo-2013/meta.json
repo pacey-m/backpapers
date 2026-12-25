@@ -1,0 +1,100 @@
+{
+  "id": "vrp-regime-factor-rotation-luo-2013",
+  "name": "Equity Style Rotation on Variance Risk Premium and Risk Regime",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "VLUE",
+    "MTUM",
+    "QUAL",
+    "IWM",
+    "USMV",
+    "SPY",
+    "AGG",
+    "DBC",
+    "^VIX"
+  ],
+  "instrument_description": "Traded: five US style ETFs (value, momentum, quality, small size, low volatility). SPY is the market leg of each style spread and nets to zero. SPY, AGG and DBC also form the reference portfolio for the risk regime, and ^VIX is a signal only.",
+  "rebalance": "M",
+  "summary": "Each month, forecast how five equity styles will do against the market from the variance risk premium and a high/low risk flag, then go long the two best forecasts and short the two worst.",
+  "rationale": "The gap between option-implied and realised variance reflects how much investors are paying for protection, which tends to move with their appetite for risk. Equity styles differ in how cyclical or defensive they are, so their relative returns may depend on that appetite and on whether market risk is currently high or low.\n\nRisk states tend to persist from one month to the next, which would make a regime flag known today informative about which styles lead next month.",
+  "rules": [
+    "Decide on the last session of each month. Use only data up to and including that day. The month-end value of a series is its value on the last session of the calendar month.",
+    "Five style spreads, in this order: value (VLUE), momentum (MTUM), quality (QUAL), size (IWM), low volatility (USMV). The monthly return of a spread is the ETF's month-end to month-end simple return minus SPY's return over the same month.",
+    "Variance risk premium at month-end m: VRP = (^VIX close)^2 minus the realised variance of SPY, where realised variance = 10000 * (252/21) * sum of the squared daily simple returns of SPY over the 21 sessions ending at m.",
+    "Reference portfolio daily return: 0.5 * SPY + 0.4 * AGG + 0.1 * DBC daily simple returns.",
+    "Risk estimate: an exponentially weighted variance of the reference return, v_t = 0.94 * v_(t-1) + 0.06 * r_t^2, over all returns in the available price window. Start it at the mean of the first 60 squared returns, run the recursion from the first return, and discard the first 60 values. Let x_t = ln(sqrt(v_t)).",
+    "Regime threshold, re-estimated at every decision: split all retained daily x_t values into two clusters with one-dimensional 2-means. Start the centres at the 25th and 75th percentiles and iterate until assignments stop changing (at most 100 iterations). The threshold is the midpoint of the two centres.",
+    "Regime dummy at month-end m: D_m = 1 (high risk) if x on that day is above the current threshold, else 0.",
+    "Regression sample: the most recent month-ends that have VRP, D and both month-end prices, at most 31 month-ends, giving at most 30 pairs. Each pair links VRP and D at month-end m-1 to the spread return over month m.",
+    "For each spread separately, fit by ordinary least squares: return_m = b0 + b1 * VRP_(m-1) + b2 * D_(m-1). If D takes only one value in the sample, drop the D term.",
+    "Forecast each spread for next month with the fitted coefficients and the VRP and D of the current month-end.",
+    "Rank the five forecasts, breaking ties by the order above. Give +0.25 of NAV to each of the two ETFs with the highest forecasts and -0.25 to each of the two with the lowest. The middle one gets 0. The SPY legs of the two long and two short spreads cancel, so SPY, AGG, DBC and ^VIX have zero weight. Gross exposure is 100% and net exposure is zero.",
+    "If fewer than 24 regression pairs are available, hold no positions."
+  ],
+  "paper": {
+    "title": "Dynamic allocation: extremes, tail dependence, and regime Shifts",
+    "authors": [
+      "Luo, Yin",
+      "Sheng Wang",
+      "Javed Jussa"
+    ],
+    "year": 2025,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": "10.48550/arxiv.2506.12587",
+    "url": "https://doi.org/10.48550/arxiv.2506.12587",
+    "ssrn_id": null,
+    "arxiv_id": "2506.12587",
+    "first_public": "2013-09",
+    "sample_start": 1999,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.91,
+      "annual_return": 0.053,
+      "annual_vol": 0.059,
+      "source_note": "Figure 106 (p. 65), 'MaxMeanCVaR, style rotation': the factor rotation model using VRP and the risk-regime dummy, with a GARCH-DCC-Copula risk model and maximum mean-CVaR optimisation, monthly from November 2004 to 2013."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "US long-only style ETFs measured against SPY replace the paper's long-short quintile factor portfolios built from MSCI World stocks with region and sector neutrality.",
+      "The size spread is IWM minus SPY instead of MSCI World SmallCap minus LargeCap.",
+      "The risk regime is a 2-means threshold on the exponentially weighted volatility of a reference portfolio. The paper uses a Markov-switching model with VRP-dependent transitions on the CVaR from a GARCH-DCC-t-copula model.",
+      "The reference portfolio uses SPY, AGG and DBC instead of MSCI World, a global aggregate bond index and the S&P GSCI.",
+      "Realised variance for the VRP comes from daily returns over 21 sessions instead of five-minute returns.",
+      "The regression uses a rolling window of at most 30 months because of the limited price history, instead of the paper's longer estimation window.",
+      "The paper builds its portfolio with a resampled maximum mean-CVaR optimiser. We go long the two highest forecasts and short the two lowest with equal weights.",
+      "The document was first issued as a Deutsche Bank research report in September 2013 and posted to arXiv in 2025. The year used is 2013."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VLUE, MTUM, QUAL, IWM, USMV, SPY, AGG, DBC and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "factor rotation",
+    "variance risk premium",
+    "regime switching",
+    "style timing",
+    "long-short"
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "id": "industry-leadlag-rapach-2019",
+  "name": "Industry Rotation from Cross-Industry Lead-Lag Forecasts (LASSO)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XOP",
+    "OIH",
+    "XME",
+    "GDX",
+    "SLX",
+    "WOOD",
+    "MOO",
+    "ITB",
+    "XRT",
+    "PBJ",
+    "PEJ",
+    "IHI",
+    "XPH",
+    "IBB",
+    "IGV",
+    "SMH",
+    "IYT",
+    "ITA",
+    "IYZ",
+    "KBE",
+    "KIE",
+    "IAI",
+    "IYR"
+  ],
+  "instrument_description": "Thirty US sector and industry ETFs covering energy, materials, industrials, consumer, health care, technology, telecom, utilities, financials and real estate.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every industry's next return from last month's returns of all industries using a LASSO regression, then buy the six with the highest forecasts and short the six with the lowest.",
+  "rationale": "Industries are linked as suppliers, customers and lenders, so news that first shows up in one industry's prices can matter for others. If investors have limited attention and specialise by industry, that news spreads gradually and last month's returns elsewhere help predict an industry's next return.\n\nFinancials and producers of commodities and materials sit early in the economic chain, which would make them natural leading indicators. A LASSO penalty picks the few useful predictors out of many candidates and limits overfitting.",
+  "rules": [
+    "Universe: the 30 sector and industry ETFs listed in instruments. Decide at the last session of each month.",
+    "Take each ETF's month-end adjusted closes from the available history (the last session of each month, including the current one) and compute simple monthly returns. Use at most the latest 32 monthly returns.",
+    "Build the training pairs: the predictors are the 30 ETF returns in month s-1 and the target is one ETF's return in month s, for every s in the window whose two months are both available (at most 31 pairs). If there are fewer than 24 pairs, hold no positions.",
+    "Standardise each predictor over the training pairs (subtract its mean, divide by its standard deviation with ddof=0; a predictor with zero deviation is set to 0). Centre the target on its training mean.",
+    "For each of the 30 targets separately, fit a LASSO minimising (1/(2n))*sum of squared errors + lambda*sum of absolute coefficients. Solve by coordinate descent with warm starts over 50 log-spaced values of lambda, from lambda_max (the smallest value that sets all coefficients to zero) down to 0.05*lambda_max.",
+    "Choose lambda by the corrected Akaike criterion AICc = n*ln(RSS/n) + 2k + 2k(k+1)/(n-k-1), where n is the number of pairs, RSS comes from the LASSO fit and k is the number of nonzero coefficients plus 1 for the intercept. Consider only solutions with at most 10 nonzero coefficients. On a tie take the larger lambda.",
+    "Refit by ordinary least squares, with an intercept, using only the predictors with nonzero coefficients at the chosen lambda (post-LASSO). If none are selected, the forecast is the target's training mean.",
+    "Forecast next month's return for each ETF by applying its fitted model to the current month's 30 returns, standardised with the training means and deviations.",
+    "Rank the 30 forecasts. Go long the 6 highest, each with weight +1/6, and short the 6 lowest, each with weight -1/6 (100% long, 100% short). All other ETFs get weight 0. Break ties by the order of the instrument list.",
+    "Hold until the next month-end, when everything is re-estimated and rebalanced."
+  ],
+  "paper": {
+    "title": "Industry Return Predictability: A Machine Learning Approach",
+    "authors": [
+      "David E. Rapach",
+      "Jack Strauss",
+      "Jun Tu",
+      "Guofu Zhou"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Financial Data Science",
+    "volume": "1(3)",
+    "pages": null,
+    "doi": "10.3905/jfds.2019.1.3.009",
+    "url": "https://doi.org/10.3905/jfds.2019.1.3.009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Thirty US sector and industry ETFs, some overlapping, stand in for the paper's industry portfolios.",
+      "The models are estimated on a rolling window of at most 31 monthly observations, far shorter than the long history available to the authors, so the forecasts are much noisier.",
+      "Raw ETF total returns are used instead of returns in excess of the T-bill rate.",
+      "The LASSO penalty choice (AICc), the post-LASSO OLS refit, the lambda grid and the cap of 10 predictors are our choices.",
+      "Long and short legs of six ETFs each (top and bottom fifth), equally weighted and rebalanced monthly, are assumed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 30 sector and industry ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "industry rotation",
+    "lead-lag",
+    "LASSO",
+    "machine learning",
+    "long-short"
+  ]
+}
