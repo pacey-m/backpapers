@@ -5,6 +5,7 @@ without code changes:
 
 * ``BACKPAPERS_MODEL``    model for the code step, ``claude --model`` (default below)
 * ``BACKPAPERS_EXTRACT_MODEL``  model for reading the paper (extract step; default below)
+* ``BACKPAPERS_SCREEN_MODEL``   model for the first look at title and abstract (default below)
 * ``BACKPAPERS_CLAUDE``   path or name of the Claude Code CLI (default ``claude``)
 * ``OPENALEX_API_KEY``    optional free OpenAlex key (https://openalex.org/settings/api).
   Without it, OpenAlex shares one small daily budget per IP address.
@@ -25,12 +26,16 @@ PROMPTS_DIR = PIPELINE_DIR / "prompts"
 # --------------------------------------------------------------------------- #
 # Claude (headless Claude Code CLI, uses the Pro subscription)
 # --------------------------------------------------------------------------- #
-# One model per step (owner's decision, 2026-12-13: Sonnet or Opus, chosen by how demanding the
-# step is). Reading the paper and drafting meta.json runs on EVERY paper with the whole paper
-# as input, and about half end "not a strategy": the cheaper Sonnet stretches the Pro usage
-# limit there. Writing and repairing strategy.py must be exactly right: Opus.
-MODEL = os.environ.get("BACKPAPERS_MODEL", "claude-opus-5-5")                         # code step
-EXTRACT_MODEL = os.environ.get("BACKPAPERS_EXTRACT_MODEL", "claude-sonnet-5-5")       # extract step
+# One model and effort per step (owner, 2026-12-24: nothing above Sonnet, medium or high effort,
+# Haiku for the simple part). The screen only has to spot papers that plainly hold no trading rule;
+# reading a paper into meta.json is medium work; strategy.py must be exactly right: high effort.
+SCREEN_MODEL = os.environ.get("BACKPAPERS_SCREEN_MODEL", "claude-haiku-5-5")
+SCREEN_EFFORT = "medium"   # caught 31% of rejects against 25% on low (250 known papers, 2026-12-24)
+SCREEN_MIN_ABSTRACT_CHARS = 300  # a shorter abstract says too little to reject on
+EXTRACT_MODEL = os.environ.get("BACKPAPERS_EXTRACT_MODEL", "claude-sonnet-5-6")
+EXTRACT_EFFORT = "medium"
+MODEL = os.environ.get("BACKPAPERS_MODEL", "claude-sonnet-5-6")                       # code step
+CODE_EFFORT = "high"
 CLAUDE_BIN = os.environ.get("BACKPAPERS_CLAUDE", "claude")
 CLAUDE_TIMEOUT_S = 1200          # one call (a long paper can take several minutes)
 

@@ -123,7 +123,7 @@ def paper_header(cand: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in rows if v)
 
 
-def user_prompt(cand: dict, text: str | None, text_source: str, taken_ids: set[str]) -> str:
+def user_prompt(cand: dict, text: str | None, text_source: str) -> str:
     """The paper itself: metadata, abstract and (if available) the full text."""
     parts = ["# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", ""]
     if text:
@@ -149,8 +149,6 @@ def user_prompt(cand: dict, text: str | None, text_source: str, taken_ids: set[s
                   "the version that can be traded today with the available data (an index universe, ETFs or "
                   "futures as proxies) over rejecting it."
                   + (f" Known as: {cand['classic_note']}." if cand.get("classic_note") else ""), ""]
-    if taken_ids:
-        parts.append("Ids already used in the library (choose a different id): " + ", ".join(sorted(taken_ids)))
     parts.append("Answer in the format described in the instructions.")
     return "\n".join(parts)
 
@@ -405,7 +403,7 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
         tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS) -> ExtractResult:
     """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times."""
     system = system_prompt(today)
-    prompt = user_prompt(cand, text, text_source, taken)
+    prompt = user_prompt(cand, text, text_source)
     answer, problems = "", []
     for attempt in range(1, rounds + 2):
         answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems))

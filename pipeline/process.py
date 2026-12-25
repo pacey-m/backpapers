@@ -43,7 +43,7 @@ from typing import Callable
 from engine import alpaca, data
 from engine import calendar as cal
 from engine import universe as uni
-from pipeline import coder, discover, extract, settings
+from pipeline import coder, discover, extract, screen, settings, tokens
 from pipeline.coder import safe_env
 from pipeline.fulltext import fetch_text
 from pipeline.llm import LLM, ClaudeCLI, LLMError
@@ -280,16 +280,23 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
                 tickers: extract.TickerCheck = extract.check_tickers,
                 validator: coder.Validator = coder.validate_subprocess,
                 gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False,
-                code_llm: LLM | None = None) -> dict:
+                code_llm: LLM | None = None, screen_llm: LLM | None = None) -> dict:
     """Run stages 2-4 for one candidate and return its runs.jsonl record (LLMError propagates).
 
-    ``llm`` reads the paper (extract); ``code_llm`` (default: the same) writes strategy.py.
+    ``llm`` reads the paper (extract); ``code_llm`` (default: the same) writes strategy.py;
+    ``screen_llm`` (default: no screen) may reject the paper from its abstract first.
     Without open full text the candidate is recorded as ``no_text`` before any Claude call,
     unless ``allow_abstract`` or settings.REQUIRE_FULL_TEXT is off.
     """
     rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
            "outcome": "error", "stage": "fetch", "id": None, "reason": "", "text_source": None,
            "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
+    if screen_llm and screen.applies(cand):
+        rec["stage"] = "screen"
+        if reason := screen.run(cand, screen_llm):
+            rec.update(outcome="rejected", reason=reason)
+            return rec
+        rec["stage"] = "fetch"
     text, rec["text_source"] = fetch(cand)
     if text and len(text) > settings.MAX_PAPER_CHARS:
         rec["text_source"] += f", cut to the first {settings.MAX_PAPER_CHARS:,} of {len(text):,} characters"
@@ -448,10 +455,15 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
     """
     paths = paths or Paths.default()
     today = today or date.today()
+    paper: dict = {}                  # the paper in progress, for the token log
     if llm is None:                   # one model per step (settings.EXTRACT_MODEL, MODEL)
-        llm = ClaudeCLI(model=settings.EXTRACT_MODEL)
-        stage_overrides.setdefault("code_llm", ClaudeCLI(model=model))
-        model = f"extract {settings.EXTRACT_MODEL}, code {model}"
+        llm = ClaudeCLI(model=settings.EXTRACT_MODEL, effort=settings.EXTRACT_EFFORT)
+        stage_overrides.setdefault("code_llm", ClaudeCLI(model=model, effort=settings.CODE_EFFORT))
+        stage_overrides.setdefault("screen_llm", ClaudeCLI(model=settings.SCREEN_MODEL, effort=settings.SCREEN_EFFORT))
+        for step, one in (("screen", stage_overrides["screen_llm"]), ("extract", llm),
+                          ("code", stage_overrides["code_llm"])):
+            tokens.watch(one, paths, step, paper)
+        model = f"screen {settings.SCREEN_MODEL}, extract {settings.EXTRACT_MODEL}, code {model}"
     queue = pending(paths, keys, backlog=backlog or bool(keys), today=today)
     if not queue:
         if backlog or keys:
@@ -472,6 +484,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
         total = len(queue) if limit is None else min(limit, len(queue))
         log(f"[{used + 1}/{total}] {cand['key']}: {cand.get('title', '')[:90]}")
         t0 = time.monotonic()
+        paper["key"] = cand["key"]
         try:
             rec = process_one(cand, llm, paths, today, model=model, log=log, allow_abstract=allow_abstract,
                               **stage_overrides)

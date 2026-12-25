@@ -408,6 +408,15 @@ class _Tee:
             st.flush()
 
 
+def paused_until(root: Path, now: datetime | None = None) -> datetime | None:
+    """The end of the pause in pipeline/paused_until.txt (a time with offset), or None once over."""
+    path = root / "pipeline" / "paused_until.txt"
+    if not path.exists():
+        return None
+    until = datetime.fromisoformat(path.read_text(encoding="utf-8").strip())
+    return until if (now or datetime.now(until.tzinfo)) < until else None
+
+
 def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
          max_minutes: float | None = None, anywhere: bool = False) -> int:
     """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run.
@@ -418,6 +427,9 @@ def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
     paths = Paths.default()
     if not anywhere and not host.allowed(paths.root):
         print(host.refusal(paths.root))
+        return 0
+    if until := paused_until(paths.root):
+        print(f"the pipeline is paused until {until:%Y-%m-%d %H:%M} UTC (pipeline/paused_until.txt)")
         return 0
     logs = paths.root / "logs"
     logs.mkdir(exist_ok=True)

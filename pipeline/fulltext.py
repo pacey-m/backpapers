@@ -83,7 +83,90 @@ def pdf_to_text(data: bytes) -> str | None:
         return None
 
 
+_NUMBER = r"(?:(?:\d{1,2}|[IVX]{1,5})\s*[.)]?\s*)?"
+REFERENCES_RE = re.compile(rf"(?im)^[ \t]*{_NUMBER}(?:R ?EFERENCES?(?: CITED)?|BIBLIOGRAPHY|WORKS CITED|"
+                           r"LITERATURE CITED)[ \t]*:?[ \t]*\d{0,3}[ \t]*$")
+# What may follow a reference list and must be kept.
+AFTER_RE = re.compile(r"(?m)^[ \t]*(?:(?:Online |Internet |Web )?(?:Appendix|APPENDIX|Appendices|APPENDICES|Annex)\b(?![ \t]*[A-Z0-9.]{0,4}[ \t]*,)|"
+                      r"(?:Table|TABLE|Figure|FIGURE|Exhibit|EXHIBIT)[ \t]+(?:[A-Z]\.?)?(?:\d+|[IVX]+)\b)(?![ \t]*[A-Z0-9.]{0,4}[ \t]*,)")
+_YEAR = re.compile(r"\b(?:19|20)\d\d[a-z]?\b")
+APPENDIX_RE = re.compile(r"(?m)^[ \t]*(?:Online |Internet |Web )?(?:Appendix|APPENDIX)\b(?![ \t]*[A-Z0-9.]{0,4}[ \t]*,)[^\n]{0,80}$")
+_PROOF = re.compile(r"\b(?:Proofs?|Lemma|Theorem|Corollary|Proposition)\b")
+_RULE_WORDS = re.compile(r"(?i)variable (?:definition|construction)|data (?:definition|source)|trading (?:rule|strateg|signal)|"
+                         r"portfolio (?:construction|formation|sort)|rebalanc|holding period|we (?:buy|sell|sort|go long)")
+PROOF_WORDS_PER_1000 = 1.0   # this many proof words per 1,000 characters marks a mathematical appendix
+REF_BLOCK = 1500          # characters judged at a time
+REF_MIN_YEARS = 4         # a block of a reference list names at least this many years
+
+
+def _reference_end(text: str, start: int) -> int:
+    """Where the reference list that begins at ``start`` stops looking like one."""
+    after = AFTER_RE.search(text, start)
+    limit = after.start() if after else len(text)
+    pos = start
+    while pos < limit:
+        end = min(pos + REF_BLOCK, limit)
+        if end < limit:
+            end = text.rfind("\n", pos, end) + 1 or end
+            if end <= pos:
+                end = min(pos + REF_BLOCK, limit)
+        # the last, short block needs proportionally fewer years
+        if len(_YEAR.findall(text[pos:end])) < min(REF_MIN_YEARS, (end - pos) * REF_MIN_YEARS // REF_BLOCK):
+            break
+        pos = end
+    return pos
+
+
+def strip_references(text: str) -> str:
+    """The text without its reference list(s). Appendices, tables and figures are kept.
+
+    A heading in the first quarter is a table of contents entry, not the list. Text is removed
+    only while it reads like a bibliography (many years), so a wrong match removes nothing.
+    """
+    out, pos = [], 0
+    for m in REFERENCES_RE.finditer(text):
+        if m.start() < max(pos, len(text) // 4):
+            continue
+        end = _reference_end(text, m.end())
+        if end > m.end():
+            out.append(text[pos:m.start()])
+            pos = end
+    out.append(text[pos:])
+    return "\n\n".join(p.strip() for p in out if p.strip())
+
+
+def strip_proof_appendices(text: str) -> str:
+    """The text without appendices that are only proofs and derivations.
+
+    Every other appendix stays: they often define the signal. A section runs to the next appendix,
+    reference list, table or figure, and stays if it mentions anything about building the rule.
+    """
+    out, pos = [], 0
+    for m in APPENDIX_RE.finditer(text):
+        if m.start() < max(pos, len(text) // 4):
+            continue
+        ends = [x.start() for x in (AFTER_RE.search(text, m.end()), REFERENCES_RE.search(text, m.end())) if x]
+        end = min(ends, default=len(text))
+        section = text[m.start():end]
+        if len(_PROOF.findall(section)) * 1000 >= PROOF_WORDS_PER_1000 * len(section) and not _RULE_WORDS.search(section):
+            out.append(text[pos:m.start()])
+            pos = end
+    out.append(text[pos:])
+    return "\n\n".join(p.strip() for p in out if p.strip())
+
+
 def fetch_text(cand: dict, fetch: Fetch = http_get, min_chars: int = 5000) -> tuple[str | None, str]:
+    """(full text without references and proof appendices, or None; description of where it came from)."""
+    text, source = _open_text(cand, fetch, min_chars)
+    if text is None:
+        return None, source
+    short = strip_proof_appendices(strip_references(text))
+    if len(short) < len(text):
+        source += f", references and proofs removed ({len(text) - len(short):,} characters)"
+    return short, source
+
+
+def _open_text(cand: dict, fetch: Fetch, min_chars: int) -> tuple[str | None, str]:
     """(full text or None, description of where it came from)."""
     tried = []
     aid = norm_arxiv(cand.get("arxiv_id"))

@@ -615,12 +615,13 @@ def test_each_step_uses_its_own_model(paths, market, monkeypatch):
     made = []
 
     class Recorder:
-        def __init__(self, model):
-            made.append(model)
+        def __init__(self, model, effort=None):
+            made.append((model, effort))
 
     monkeypatch.setattr(process, "ClaudeCLI", Recorder)
     process.run_batch(paths, None, today=TODAY, model="opus-x", log=lambda m: None, limit=0)
-    assert made == [settings.EXTRACT_MODEL, "opus-x"]
+    assert made == [(settings.EXTRACT_MODEL, settings.EXTRACT_EFFORT), ("opus-x", settings.CODE_EFFORT),
+                    (settings.SCREEN_MODEL, settings.SCREEN_EFFORT)]
 
 
 def test_process_publishes_a_valid_strategy(paths, market):
@@ -822,7 +823,7 @@ def test_classics_are_queued_once_and_processed_last(paths):
     assert [c["key"] for c in queued] == ["arxiv:7", "doi:10.1111/j.1540-6261.1993.tb04702.x"]  # classics last
     assert queued[1]["classic"] and queued[1]["year"] == 1993
     assert process.pending(paths, backlog=False, today=TODAY) == []                  # never "new"
-    prompt = extract.user_prompt(queued[1], None, "none", set())
+    prompt = extract.user_prompt(queued[1], None, "none")
     assert "# A classic paper" in prompt and "classic: momentum" in prompt
 
 
@@ -918,3 +919,58 @@ def test_noted_block_keeps_figures_with_a_source_only():
     assert extract.noted_block({"sharpe": 1.2, "source_note": ""}) is None      # says not where it is from
     assert extract.noted_block({"sharpe": None, "source_note": "Abstract"}) is None
     assert extract.noted_block(None) is None
+
+
+def test_strip_references_keeps_appendices_and_removes_the_list():
+    from pipeline.fulltext import strip_proof_appendices, strip_references
+
+    body = "We buy the winners.\n" * 300
+    refs = "References\n" + "Smith, J. (2001). A paper. Journal of Finance 56, 1-20.\n" * 60
+    data = "Appendix A Variable definitions\nMomentum is the past 12-month return.\n"
+    proofs = "Appendix B Proofs\n" + "Proof of Lemma 1. By Theorem 2 the claim follows.\n" * 40
+    text = body + refs + data + proofs
+    out = strip_proof_appendices(strip_references(text))
+    assert "Smith" not in out and "Proof of Lemma" not in out
+    assert "We buy the winners." in out and "Momentum is the past 12-month return." in out
+    assert strip_references(body) == body.strip()
+    contents = "Contents\nReferences 30\n" + body       # a table of contents line removes nothing
+    assert "We buy" in strip_references(contents) and "References 30" in strip_references(contents)
+
+
+def test_screen_rejects_only_on_a_clear_answer():
+    from pipeline import screen
+
+    cand = {"title": "t", "abstract": "a" * 400}
+    assert screen.run(cand, lambda s, p: "REJECT: a bank profit study") == "a bank profit study"
+    for answer in ("PASS", "I am not sure", ""):
+        assert screen.run(cand, lambda s, p: answer) is None
+    assert screen.applies(cand)
+    assert not screen.applies(dict(cand, classic=True)) and not screen.applies(dict(cand, abstract="short"))
+
+
+def test_every_claude_call_is_logged_with_its_tokens(paths):
+    from pipeline import tokens
+    from pipeline.llm import ClaudeCLI
+
+    out = json.dumps({"result": "PASS", "total_cost_usd": 0.5, "usage": {
+        "input_tokens": 2, "cache_creation_input_tokens": 30, "cache_read_input_tokens": 40,
+        "output_tokens": 7, "output_tokens_details": {"thinking_tokens": 5}}})
+    llm = ClaudeCLI(model="m", effort="low", run=lambda *a, **k: subprocess.CompletedProcess(a, 0, out, ""))
+    tokens.watch(llm, paths, "screen", {"key": "doi:1"})
+    llm("s", "p")
+    llm("s", "p")
+    rows = read_jsonl(paths.queue / "tokens.jsonl")
+    assert [(r["step"], r["key"], r["output"], r["thinking"], r["ok"]) for r in rows] == [("screen", "doi:1", 7, 5, True)] * 2
+    assert "1 papers, $1.000 each" in tokens.report(paths)
+
+
+def test_pause_ends_by_itself(tmp_path):
+    from datetime import datetime
+
+    from pipeline.cycle import paused_until
+
+    assert paused_until(tmp_path) is None
+    (tmp_path / "pipeline").mkdir()
+    (tmp_path / "pipeline" / "paused_until.txt").write_text("2026-12-26T06:00:00+00:00\n", encoding="utf-8")
+    assert paused_until(tmp_path, datetime.fromisoformat("2026-12-26T05:00:00+00:00"))
+    assert paused_until(tmp_path, datetime.fromisoformat("2026-12-26T07:00:00+00:00")) is None

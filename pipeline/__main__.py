@@ -188,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     dl = sub.add_parser("daily", help="the PC's daily run (track.py, commit, publish); used when the host is pc")
     dl.add_argument("--force", action="store_true", help="run even if the host is github")
     sub.add_parser("status", help="funnel metrics")
+    tk = sub.add_parser("tokens", help="Claude tokens used, per step and model")
+    tk.add_argument("--since", default="", help="only calls on or after this day (YYYY-MM-DD)")
     dr = sub.add_parser("doctor", help="check the setup (Claude CLI, pypdf, data, queue)")
     dr.add_argument("--live", action="store_true", help="also send one tiny test message to Claude")
     dr.add_argument("--model", default=settings.MODEL)
@@ -233,6 +235,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "daily":
         from pipeline import host
         return host.daily(force=args.force)
+    if args.cmd == "tokens":
+        from pipeline import tokens
+        print(tokens.report(Paths.default(), args.since))
+        return 0
     if args.cmd == "status":
         print(metrics.report(paths))
         return 0

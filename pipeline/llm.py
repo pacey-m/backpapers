@@ -76,8 +76,11 @@ class ClaudeCLI:
     """``LLM`` backed by ``claude -p --output-format json``."""
 
     def __init__(self, model: str | None = settings.MODEL, binary: str = settings.CLAUDE_BIN,
-                 timeout: float = settings.CLAUDE_TIMEOUT_S, run: Callable = subprocess.run) -> None:
+                 timeout: float = settings.CLAUDE_TIMEOUT_S, run: Callable = subprocess.run,
+                 effort: str | None = None) -> None:
         self.model = model or None
+        self.effort = effort
+        self.on_call: Callable | None = None   # given each call's JSON result (pipeline/tokens.py)
         self.binary = binary
         self.timeout = timeout
         self._run = run
@@ -92,6 +95,8 @@ class ClaudeCLI:
                "--system-prompt-file", str(system_file)]
         if self.model:
             cmd += ["--model", self.model]
+        if self.effort:
+            cmd += ["--effort", self.effort]
         return cmd
 
     def __call__(self, system: str, prompt: str) -> str:
@@ -107,6 +112,8 @@ class ClaudeCLI:
                                  encoding="utf-8", errors="replace", cwd=str(work), timeout=self.timeout,
                                  env=_claude_env())
             except subprocess.TimeoutExpired as exc:
+                if self.on_call:
+                    self.on_call(None)
                 raise LLMError(f"claude did not answer within {self.timeout:.0f} s") from exc
             except OSError as exc:
                 raise LLMError(f"could not start claude: {exc}. {INSTALL_HINT}") from exc
@@ -122,6 +129,8 @@ class ClaudeCLI:
                 break
             except json.JSONDecodeError:
                 continue
+        if self.on_call:
+            self.on_call(data if isinstance(data, dict) else None)
         if not isinstance(data, dict):
             detail = (stderr or stdout).strip()[-800:]
             raise LLMError(f"claude exited with code {code} and no JSON result: {detail or '(no output)'}")
@@ -138,7 +147,11 @@ class ClaudeCLI:
 def _claude_env() -> dict[str, str]:
     """Environment for the claude child process: keep auth, drop tokens it does not need."""
     drop = set(settings.SECRET_ENV_VARS) - {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
-    return {k: v for k, v in os.environ.items() if k not in drop}
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    # Claude Code caches each prompt for 1 hour, at twice the input price. The paper's text is never read
+    # again, so use the 5-minute cache (1.25x): calls follow closely enough to reuse the system prompt.
+    env["FORCE_PROMPT_CACHING_5M"] = "1"
+    return env
 
 
 # --------------------------------------------------------------------------- #
