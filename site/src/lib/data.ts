@@ -42,7 +42,7 @@ export interface Config {
   };
   /** Futures (NYSE sessions, CME settlement prices) settings. Missing in older results. */
   futures?: {
-    cost_bps: number; roll_cost: string; days_per_year: number; benchmark_id: string;
+    cost_bps: number; days_per_year: number; benchmark_id: string;
     max_rank: number; roll: string; markets: Record<string, string>;
   };
   /** Index universes ("SP500"): point-in-time members. Missing in older results; counts null if not loaded. */

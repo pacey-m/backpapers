@@ -325,7 +325,7 @@ def write_results(runs: list[StrategyRun], market: MarketData, out_dir: Path = c
                       "days_per_year": config.FOREX_DAYS_PER_YEAR, "benchmark_id": config.FOREX_BENCHMARK_ID,
                       "currencies": list(config.FOREX_CURRENCIES),
                       "rate_series": {c: s for c, (s, _) in config.FOREX_RATE_SERIES.items()}},
-            "futures": {"cost_bps": config.FUTURES_COST_BPS, "roll_cost": "the position is traded twice",
+            "futures": {"cost_bps": config.FUTURES_COST_BPS,
                         "days_per_year": config.TRADING_DAYS, "benchmark_id": config.FUTURES_BENCHMARK_ID,
                         "max_rank": config.FUTURES_MAX_RANK,
                         "roll": (f"most open interest (previous session's) among the nearest "

@@ -1,4 +1,4 @@
-﻿# Results format (engine → site contract)
+# Results format (engine → site contract)
 
 The engine (`run.py`, and `track.py --merge` in the daily run) writes these files. The site (`site/`) only reads them, on the branch `live`, which every daily run replaces (`engine/publish.py`); `state.json` there remembers what they were made from. **If you change a field, update this file, the writer in `engine/report.py`, and the reader in `site/src/lib/data.ts` together.**
 
@@ -7,7 +7,7 @@ General rules
 - Returns, volatility, drawdowns and weights are **fractions**: `0.12` means 12%. Sharpe ratios and t-stats are plain numbers.
 - Anything unknown or not computable is `null`, never `NaN`. Every file is valid strict JSON.
 - All performance figures are net of trading costs and start on the first NYSE session on or after `OOS_START` (2018-01-01), unless a field says otherwise.
-- Sharpe and Sortino are annualised (×√252), computed on daily returns in excess of the cash rate. By default (`config.risk_free_ticker` is `null`) idle cash earns nothing and the cash rate is zero, so they are computed on the net returns themselves.
+- Sharpe and Sortino are annualised (×√252), computed on the net daily returns themselves: idle cash earns nothing and no cash rate is subtracted. `sharpe_above_cash` is the version papers report.
 - **Crypto strategies** (every instrument a crypto pair such as `BTC-USD`) run on the 24/7 calendar: their series have one row per UTC day (weekends included, first day 2018-01-01), they are annualised with √365 and compared with bitcoin buy and hold (`config.crypto.benchmark_id`). `backtest.calendar` / `backtest.periods_per_year` say which applies. Where all strategies share one date axis (`returns.json`, `correlation.json`, `factors`), crypto returns are compounded into NYSE sessions first (Saturday and Sunday count toward Monday).
 - **Forex strategies** (every instrument a currency pair such as `EUR_USD`) run on the 24/5 calendar: one row per weekday (holidays included, first day 2018-01-01), annualised with √260 and compared with the dollar basket (`config.forex.benchmark_id`). Their returns include the daily rollover (interest-rate difference) minus the broker markup. They are put on NYSE sessions the same way as crypto (an NYSE holiday counts toward the next session).
 - **Futures strategies** (every instrument a futures ticker such as `ES=F`) run on the futures calendar: NYSE sessions, annualised with √252 and compared with `spy-buy-hold`. Prices are CME settlements of the contract held (rolled on open interest, back-adjusted); each roll costs twice the trading cost on the position. Their series sit on NYSE sessions directly. The data comes from the owner's private vault and is never written to this repo; only strategy results are.
