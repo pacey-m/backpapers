@@ -1,0 +1,89 @@
+{
+  "id": "mvtiming-futures-basak-2010",
+  "name": "Mean-Variance Price-of-Risk Timing on Non-Equity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "ZC=F",
+    "6E=F"
+  ],
+  "instrument_description": "Front-contract futures on the 10-year US Treasury note, gold, WTI crude oil, corn and the euro.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short five non-equity futures in proportion to a filtered estimate of each market's mean-reverting price of risk divided by its volatility, reduced by a mean-variance intertemporal hedging term.",
+  "rationale": "If the reward per unit of risk in a market changes slowly and drifts back towards zero, recent risk-adjusted returns carry information about it, and a mean-variance investor should hold more when the estimate is high and short when it is negative. Slow-moving hedging pressure, policy cycles and gradual reaction to news are possible reasons for such persistence in bonds, commodities and currencies.\n\nAn investor who cannot commit to a future plan also accounts for how today's returns change tomorrow's opportunities. When the estimate of the price of risk is learned from returns, good returns and better perceived opportunities arrive together, so the hedging term trims the position relative to the one-period choice.",
+  "rules": [
+    "Trade at each month-end. Treat each of the five futures (ZN=F, GC=F, CL=F, ZC=F, 6E=F) separately, using its daily simple returns from the back-adjusted closes available up to the decision date (the whole history window passed to the strategy, missing prices dropped).",
+    "Volatility for day t: the sample standard deviation of the 63 daily returns before day t (day t excluded), times the square root of 252, with a floor of 2% a year.",
+    "Standardised shock for day t: z_t = r_t / (volatility_t / sqrt(252)), clipped to the range -5 to +5.",
+    "Model constants (the same for all markets, annual units): the latent price of risk reverts to a long-run value of zero at speed lambda = 1 and has a stationary standard deviation of 0.5 (shock variance eta^2 = 0.5). The steady-state filter gain is k = sqrt(lambda^2 + eta^2) - lambda = 0.22474, and lambda_star = lambda + k = 1.22474.",
+    "Filtered price of risk: start at X = 0 on the last day without a full 63-return volatility window, then update every following day: X_t = (1 - lambda_star/252) * X_(t-1) + k * z_t / sqrt(252). Use the value on the decision date.",
+    "Hedging multiplier with an investment horizon H = 1 year: M = 1 - k * (1 - exp(-2 * lambda_star * H)) / lambda_star, about 0.832.",
+    "Target weight of each market (notional as a fraction of NAV): w = M * X / (gamma * sigma), with risk aversion gamma = 4 for every market (equal risk budgets per unit of price of risk) and sigma the 63-day annualised volatility of the latest 63 returns, including the decision date, with the same 2% floor. Positive X means long, negative X means short.",
+    "A market with fewer than 315 daily returns in the window (63 for volatility plus 252 for the filter) gets weight 0.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2. Otherwise leave them as they are; unused capital is not invested."
+  ],
+  "paper": {
+    "title": "Dynamic Mean-Variance Asset Allocation",
+    "authors": [
+      "Suleyman Basak",
+      "Georgy Chabakauri"
+    ],
+    "year": 2010,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhq028",
+    "url": "https://doi.org/10.1093/rfs/hhq028",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a theoretical portfolio solution with a calibration exercise, not a backtested trading strategy on these markets.",
+      "The paper's framework is applied to five non-equity futures, each treated as a single-risky-asset problem; correlations between markets are ignored.",
+      "The price of risk is not observed: we filter it from each market's own past returns with a steady-state filter, so the signal behaves much like a smooth time-series momentum signal.",
+      "Mean-reversion speed, dispersion of the price of risk, long-run value of zero, one-year horizon and risk aversion are fixed by us, not estimated or taken from the paper.",
+      "Because the constants are common to all markets and the horizon is held constant (rolling), the hedging demand only scales positions by a fixed factor below one.",
+      "The interest-rate discounting factor in the optimal policy is set to one.",
+      "Volatility is a 63-day rolling estimate, daily shocks are clipped at five standard deviations and gross exposure is capped at 2.",
+      "A small account cannot hold the exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F, GC=F, CL=F, ZC=F, 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean-variance",
+    "time-consistent",
+    "price of risk",
+    "futures",
+    "market timing"
+  ]
+}

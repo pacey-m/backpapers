@@ -1,0 +1,85 @@
+{
+  "id": "var-arbitrage-demiguel-2014",
+  "name": "VAR Arbitrage Portfolio on Size and Value/Growth Styles",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWF",
+    "IWD",
+    "IWP",
+    "IWS",
+    "IWO",
+    "IWN"
+  ],
+  "instrument_description": "Six US equity style ETFs: large-, mid- and small-cap, each split into growth and value (Russell indices).",
+  "rebalance": "D",
+  "summary": "Each day, use a first-order vector autoregression on six equity style ETFs to forecast their next returns, then buy those forecast above the group average and short those forecast below it.",
+  "rationale": "Returns of different stock portfolios can predict one another and themselves, for example because information reaches some market segments more slowly than others or because investors over- and underreact. A vector autoregression picks up both own-return and cross-return dependence without assuming in advance whether it shows up as momentum or reversal.\n\nBecause the portfolio is long and short in equal amounts, it mostly avoids market exposure and earns only from relative movements. The paper finds that the gains depend heavily on trading costs being very low.",
+  "rules": [
+    "Universe: IWF, IWD, IWP, IWS, IWO, IWN. Rebalance at every session's close.",
+    "On each decision date t, compute daily simple returns from adjusted closes and take the most recent 501 return vectors up to and including t, giving 500 (previous day, next day) pairs.",
+    "Fit a VAR(1) by ordinary least squares, one equation per ETF: the ETF's return on day s is regressed on an intercept and the returns of all six ETFs on day s-1, using those 500 pairs.",
+    "Forecast each ETF's next-day return as the fitted intercept plus the fitted coefficients applied to the six returns of day t.",
+    "Subtract the equal-weighted average of the six forecasts from each forecast.",
+    "Set weights proportional to these demeaned forecasts, scaled so that the sum of absolute weights is 2.0 (100% of NAV long and 100% short, net zero).",
+    "If there are fewer than 501 daily returns for all six ETFs, or all demeaned forecasts are zero, hold no positions."
+  ],
+  "paper": {
+    "title": "Stock Return Serial Dependence and Out-of-Sample Portfolio Performance",
+    "authors": [
+      "Victor DeMiguel",
+      "Francisco J. Nogales",
+      "Raman Uppal"
+    ],
+    "year": 2014,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhu002",
+    "url": "https://doi.org/10.1093/rfs/hhu002",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Six Russell style ETFs stand in for the paper's stock portfolios.",
+      "Daily returns, a VAR with one lag and daily rebalancing are assumed.",
+      "Estimated by plain least squares on a rolling window of 500 days; no shrinkage or other robust estimation.",
+      "The arbitrage portfolio is scaled to 100% long and 100% short each day, instead of any risk-aversion-based scaling.",
+      "Only the arbitrage (zero-net-investment) portfolio is tested, not the VAR-based mean-variance portfolio.",
+      "Trades execute at the close one session after the signal, so the one-day forecast is acted on with a day's delay. This is likely to weaken the effect considerably."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWF, IWD, IWP, IWS, IWO, IWN"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "vector autoregression",
+    "serial dependence",
+    "lead-lag",
+    "long-short",
+    "style rotation"
+  ]
+}
