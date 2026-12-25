@@ -72,7 +72,6 @@ def system_prompt(today: date) -> str:
                 CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
                 FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
                 FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",
-                FX_INTRADAY_FROM=config.FOREX_INTRADAY_DATA_START,
                 FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "",
                 OTHER_MARKETS=other_markets())
 
@@ -299,6 +298,9 @@ def semantic_problems(meta: dict) -> list[str]:
             if bad:
                 out.append(f"unsupported currency pairs {bad}: write pairs as BASE_QUOTE from "
                            f"{', '.join(config.FOREX_CURRENCIES)} in market order (EUR_USD, USD_JPY, EUR_GBP, ...)")
+            if meta.get("rebalance") == "I":     # Dukascopy refuses requests, FXCM's archive misses months (2026-12-25)
+                out.append("intraday forex is not available (no free source has complete 1-minute currency prices): "
+                           "use daily rebalancing if the paper's rule works on daily rates, else not_replicable")
         if name == cal.FUTURES:
             from engine import futures
             for t in ins:

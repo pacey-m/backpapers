@@ -406,9 +406,24 @@ def test_needs_come_from_the_strategies_and_the_ledger(tmp_path):
     head = "date,version,ret,cost,nav,weights\n"
     (led / "a.csv").write_text(head + '2026-12-01,1,0,0,1,"{""IEF"":1.0}"\n')
     (led / "c.csv").write_text(head + '2026-12-01,1,0,0,1,"{""AAPL"":1.0}"\n')
-    need = collect.needs(loader_entries(tmp_path / "s"), led)
-    assert need["nyse"] == {"QQQ", "TLT", "GLD", "IEF", "SPY"} and need["crypto"] == {"BTC-USD"}
-    assert need["index"] == {"SP500"} and need["minutes"] == {"BTC-USD", "GLD"} and not need["futures"]
+    runs = tmp_path / "runs.jsonl"
+    runs.write_text("".join(json.dumps(r) + "\n" for r in (
+        {"key": "p1", "outcome": "deferred", "needs": ["XLE"]},
+        {"key": "p2", "outcome": "deferred", "needs": ["XLF"]}, {"key": "p2", "outcome": "published"})))
+    need = collect.needs(loader_entries(tmp_path / "s"), led, runs)
+    # XLE: a paper waits for its minute history; XLF: that paper is done
+    assert need["nyse"] == {"QQQ", "TLT", "GLD", "IEF", "SPY", "XLE"} and need["crypto"] == {"BTC-USD"}
+    assert need["index"] == {"SP500"} and not need["futures"]
+    assert need["minutes"] == {"BTC-USD", "GLD", "XLE"}
+
+
+def test_a_run_is_due_while_minute_history_is_missing(tmp_path, from_2017):
+    now = T("2018-01-10 23:00", tz="UTC")
+    ends = {n: f"{cal.last_completed_session(now, n):%Y-%m-%d}" for n in ("nyse", "crypto", "forex")}
+    store.write_json(tmp_path / "status.json", {"through": ends})
+    assert not collect.is_due(tmp_path, now) and collect.is_due(tmp_path, now, {"A"})
+    download.minutes(tmp_path, "stocks", ["A"], T("2018-01-10"), alpaca_fake({"A"}), by_day=True)
+    assert not collect.is_due(tmp_path, now, {"A"})
 
 
 def loader_entries(folder):

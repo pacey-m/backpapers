@@ -324,6 +324,18 @@ def half_spreads(tickers: list[str]) -> dict[str, float]:
     return {t: known[t] for t in tickers if t in known and known[t] == known[t]}
 
 
+def missing_minutes(tickers: list[str]) -> list[str]:
+    """The ``tickers`` whose minute history the vault does not hold (yet). Only engine/collect.py
+    downloads minute history, at night. [] on a machine without the vault."""
+    from engine import intraday as intra
+
+    root = store.vault()
+    if root is None:
+        return []
+    return [t for t in tickers if (name := cal.calendar_of_ticker(t)) in intra.GROUPS
+            and not store.has_minutes(root, intra.GROUPS[name], t, market_end(name))]
+
+
 def prefetch(instruments: list[str], intraday: bool = False) -> list[str]:
     """Download what the vault lacks of ``instruments`` into the local folder, so that code run
     later without keys or patience (the pipeline's child processes) finds it there. Returns what

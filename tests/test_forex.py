@@ -307,6 +307,26 @@ def _hourly(url: str) -> bytes:
     return bi5([(k * 60, 120000 + k, 120000 + k, 120000 + k, 120000 + k, 1.0) for k in range(0, 1440, 60)])
 
 
+def test_a_weekday_dukascopy_says_it_does_not_have_is_asked_for_again(monkeypatch):
+    """A busy Dukascopy answers "not found" for days it does have (2026-12-25)."""
+    monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
+    lost = T("2018-02-14")
+    problems = download.minutes(config.CACHE_DIR, "forex", ["EUR_USD"], T("2018-03-30"),
+                                lambda url: b"" if _day_of(url) == lost else _hourly(url))
+    assert problems == ["EUR_USD: no minute bars yet for 2018-02-14"]
+    assert store.minute_state(config.CACHE_DIR, "forex") == {"EUR_USD": T("2018-02-13")}
+    assert download.minutes(config.CACHE_DIR, "forex", ["EUR_USD"], T("2018-03-30"), _hourly) == []
+    bars = store.read_minutes(config.CACHE_DIR, "forex", "EUR_USD")
+    assert len(bars.loc["2018-02-13 19:01":"2018-02-14 19:00"]) == 24        # the lost UTC day, once
+
+
+def test_new_year_and_christmas_may_be_empty(monkeypatch):
+    monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-12-20")
+    shut = {T("2018-12-25"), T("2019-01-01")}
+    assert download.minutes(config.CACHE_DIR, "forex", ["EUR_USD"], T("2019-01-10"),
+                            lambda url: b"" if _day_of(url) in shut else _hourly(url)) == []
+
+
 def test_a_failed_pair_is_not_asked_for_month_after_month(monkeypatch):
     """Dukascopy refusing requests hung a pipeline run for hours (2026-12-25)."""
     monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
@@ -327,6 +347,7 @@ def test_a_failed_pair_is_not_asked_for_month_after_month(monkeypatch):
 
 def test_a_minute_download_stops_at_its_time_budget_and_goes_on_later(monkeypatch):
     monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
+    monkeypatch.setattr(download, "MINUTES_BUDGET", 30.0)
     clock, asked = [0.0], []
     monkeypatch.setattr(download, "time", SimpleNamespace(monotonic=lambda: clock[0]))
 
@@ -342,8 +363,22 @@ def test_a_minute_download_stops_at_its_time_budget_and_goes_on_later(monkeypatc
     assert store.minute_state(config.CACHE_DIR, "forex") == {"EUR_USD": T("2018-01-31")}
     assert download.minutes(config.CACHE_DIR, "forex", pairs, end, _hourly) == []
     assert store.minute_state(config.CACHE_DIR, "forex") == {p: end for p in pairs}
-    # the vault's own collection has no budget
-    assert download.minutes(config.CACHE_DIR / "vault", "forex", pairs, end, slow, by_day=True) == []
+
+
+def test_new_days_come_before_missing_history(monkeypatch):
+    """A long history a paper asks for never keeps the library's own tickers from their new day."""
+    monkeypatch.setattr(config, "FOREX_INTRADAY_DATA_START", "2018-01-02")
+    root = config.CACHE_DIR / "vault"
+    download.minutes(root, "forex", ["USD_JPY"], T("2018-03-07"), _hourly, by_day=True)
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        return _hourly(url)
+
+    assert download.minutes(root, "forex", ["EUR_USD", "USD_JPY"], T("2018-03-08"), fetch, by_day=True) == []
+    assert "USDJPY" in asked[0] and _day_of(asked[0]) == T("2018-03-08") and "EURUSD" in asked[1]
+    assert store.minute_state(root, "forex") == {p: T("2018-03-08") for p in ("EUR_USD", "USD_JPY")}
 
 
 def test_fx_strategies_in_the_library_validate_on_synthetic_data():

@@ -12,7 +12,7 @@ import io
 import json
 import re
 import subprocess
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -597,6 +597,7 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
 def _no_downloads(monkeypatch):
     """The data is synthetic (``market``): process_one must not ask Yahoo and the others for it."""
     monkeypatch.setattr(process.data, "prefetch", lambda instruments, intraday: [])
+    monkeypatch.setattr(process.data, "missing_minutes", lambda tickers: [])
 
 
 def run_batch(paths, market, llm, gate=lambda p, sid, has_code: (True, "ok"), fetch=fake_text, **kw):
@@ -770,7 +771,49 @@ def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
     assert process.pending(paths) == []                          # not retried while there are no keys
     monkeypatch.setattr(alpaca, "api_keys", lambda: ("id", "secret"))
     assert [c["key"] for c in process.pending(paths)] == [cand()["key"]]   # keys set: queued again
-    assert "waiting for Alpaca keys" in paths.register.read_text(encoding="utf-8-sig")
+    assert "waiting for data" in paths.register.read_text(encoding="utf-8-sig")
+
+
+def test_a_paper_waits_for_minute_history_and_goes_on_from_its_draft(paths, market, monkeypatch):
+    """Minute history is only downloaded by the data vault at night, never while a paper waits for it."""
+    monkeypatch.setattr(process.data, "missing_minutes", lambda tickers: ["SPY"])
+    monkeypatch.setattr(process.data, "prefetch", lambda *a: pytest.fail("a paper run downloaded minute history"))
+    append_jsonl(paths.candidates, [cand()])
+    llm = FakeLLM([envelope(rebalance="I")])
+    rec = run_batch(paths, market, llm)[0]
+    assert rec["outcome"] == "deferred" and rec["needs"] == ["SPY"] and len(llm.calls) == 1
+    assert process.pending(paths, today=TODAY) == []                                  # nothing to do yet
+    late = TODAY + timedelta(days=settings.DATA_WAIT_DAYS)
+    assert [c["key"] for c in process.pending(paths, today=late)] == [cand()["key"]]
+
+    # the history is there: coded from the draft, without reading the paper again
+    monkeypatch.setattr(process.data, "missing_minutes", lambda tickers: [])
+    monkeypatch.setattr(process.data, "prefetch", lambda *a: [])
+    monkeypatch.setattr(process.alpaca, "api_keys", lambda: ("id", "secret"))
+    append_jsonl(paths.runs, [{"key": cand()["key"], "date": TODAY.isoformat(), "outcome": "error", "stage": "llm",
+                               "reason": "usage limit"}])                             # changes nothing
+    monkeypatch.setattr(process.coder, "run", lambda meta, *a: coder.CodeResult(True, GOOD_CODE, {}, 1, True))
+    unread = FakeLLM(fail_with=LLMError("the paper was read again"))
+    before = read_jsonl(paths.runs)
+    rec = process.process_one(cand(), unread, paths, TODAY, tickers=no_tickers, log=lambda m: None,
+                              gate=lambda p, sid, has_code: (True, "ok"))
+    assert rec["outcome"] == "published" and rec["id"] == before[0]["id"] and unread.calls == []
+
+
+def test_intraday_forex_is_turned_away_and_daily_forex_is_not():
+    """No free source has complete minute prices of currencies (2026-12-25)."""
+    meta = {"status": "active", "instruments": ["EUR_USD"], "rebalance": "I"}
+    assert any("intraday forex is not available" in p for p in extract.semantic_problems(meta))
+    assert not any("forex" in p for p in extract.semantic_problems(meta | {"rebalance": "D"}))
+
+
+def test_a_paper_nobody_has_minute_data_for_is_rejected_in_the_end(paths, market, monkeypatch):
+    monkeypatch.setattr(process.data, "missing_minutes", lambda tickers: ["SPY"])
+    append_jsonl(paths.candidates, [cand()])
+    run_batch(paths, market, FakeLLM([envelope(rebalance="I")]))
+    late = TODAY + timedelta(days=settings.DATA_WAIT_DAYS)
+    rec = process.process_one(cand(), FakeLLM(), paths, late, tickers=no_tickers, log=lambda m: None)
+    assert rec["outcome"] == "rejected" and "no free minute data for SPY" in rec["reason"]
 
 
 def test_daily_forex_data_outage_is_a_data_error_not_a_failed_paper(paths, market, monkeypatch):

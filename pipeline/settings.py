@@ -68,10 +68,14 @@ MAX_RUN_MINUTES = 270
 META_REPAIR_ROUNDS = 2           # extra extract calls when the meta.json draft is invalid
 CODE_REPAIR_ROUNDS = 3           # extra code calls after a failed validation (pipeline/README.md)
 MAX_ERRORS_PER_CANDIDATE = 3     # a candidate that errors this often is marked failed
-# A minute-data download that failed (not the paper's fault; 2026-12-09/11 two papers were lost
+# A paper whose data download failed (not the paper's fault; 2026-12-09/11 two papers were lost
 # this way) is retried this many days later, at most MAX_DATA_ERRORS times in all.
 DATA_RETRY_DAYS = 2
 MAX_DATA_ERRORS = 6
+# A paper whose minute history the data vault lacks waits (outcome "deferred") while the vault's
+# nightly run collects it. If it is still not there after this many days, no free source has it and
+# the paper is rejected.
+DATA_WAIT_DAYS = 30
 # Which discover tags are queued and processed. likely_not_free papers (CRSP stocks, intraday...)
 # are queued too, because Claude can often test their idea with ETF proxies (country, sector or
 # factor ETFs) at low confidence; their lower priority puts them after the free-data papers.

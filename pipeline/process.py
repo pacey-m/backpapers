@@ -15,7 +15,9 @@ Per candidate:
 2. extract.run: meta.json draft (decision replicate / not_replicable / reject).
 3. replicate: load the market data it needs (engine/data.py: prefetch), then coder.run writes
    strategy.py in pipeline/staging/<id>/ and validates it (up to CODE_REPAIR_ROUNDS repairs).
-   not_replicable: no code.
+   not_replicable: no code. Minute history the data vault lacks is never downloaded here: the paper
+   is "deferred" with its draft and the tickers it ``needs``, the vault collects them at night
+   (engine/collect.py), and the paper then goes on from its draft (:func:`waiting`).
 4. Gate: the folder is copied to strategies/<id>/, then ``run.py --only <id>`` (dry run,
    exit 0) and the meta/strategy tests must pass. A failure moves the folder to
    pipeline/review/failed/<id>/ with status "failed" and the reason, so failed code never
@@ -36,6 +38,7 @@ import subprocess
 import sys
 import time
 import traceback
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
@@ -90,7 +93,7 @@ def finished_keys(runs: list[dict], today: date) -> set[str]:
     for k, n in failures.items():
         if n >= settings.MAX_FAILED_ATTEMPTS or last_fail[k] > retry_before:
             done.add(k)
-    # A data download that failed (Alpaca, Coinbase, Dukascopy) is not the paper's fault: it
+    # A data download that failed (Yahoo, Alpaca, FRED) is not the paper's fault: it
     # waits DATA_RETRY_DAYS and is tried again, up to MAX_DATA_ERRORS times (each try costs a
     # Claude call, so a ticker that truly has no data is given up on eventually).
     data_errors, last_data = {}, {}
@@ -103,6 +106,18 @@ def finished_keys(runs: list[dict], today: date) -> set[str]:
         if n >= settings.MAX_DATA_ERRORS or last_data[k] > data_before:
             done.add(k)
     return done
+
+
+def waiting(runs: list[dict]) -> dict[str, dict]:
+    """{key: record} of the papers that are "deferred" until some data is there. An error after it
+    (Claude's usage limit) changes nothing: the draft is still good."""
+    latest = {r["key"]: r for r in runs if r.get("outcome") != "error"}
+    return {k: r for k, r in latest.items() if r.get("outcome") == "deferred"}
+
+
+def gave_up(rec: dict, today: date) -> bool:
+    """Has a deferred paper waited settings.DATA_WAIT_DAYS for its data?"""
+    return date.fromisoformat(rec.get("since") or rec["date"]) <= today - timedelta(days=settings.DATA_WAIT_DAYS)
 
 
 def counts_as_error(rec: dict) -> bool:
@@ -126,11 +141,12 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     (:func:`finished_keys`, judged on ``today``).
     """
     runs = read_jsonl(paths.runs)
-    done = finished_keys(runs, today or date.today())
-    # Intraday and index-universe papers wait (outcome "deferred") until the Alpaca keys are set.
-    if alpaca.api_keys() is None:
-        latest = {r["key"]: r.get("outcome") for r in runs}
-        done |= {k for k, o in latest.items() if o == "deferred"}
+    today = today or date.today()
+    done = finished_keys(runs, today)
+    # Papers waiting for data: minute history the vault is to collect, or the Alpaca keys.
+    for k, r in waiting(runs).items():
+        if (data.missing_minutes(r["needs"]) and not gave_up(r, today)) if r.get("needs") else alpaca.api_keys() is None:
+            done.add(k)
     errors: dict[str, int] = {}
     for r in runs:
         if counts_as_error(r):
@@ -291,23 +307,29 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
            "outcome": "error", "stage": "fetch", "id": None, "reason": "", "text_source": None,
            "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
-    if screen_llm and screen.applies(cand):
+    waited = waiting(read_jsonl(paths.runs)).get(cand["key"], {})
+    if screen_llm and screen.applies(cand) and not waited:
         rec["stage"] = "screen"
         if reason := screen.run(cand, screen_llm):
             rec.update(outcome="rejected", reason=reason)
             return rec
         rec["stage"] = "fetch"
-    text, rec["text_source"] = fetch(cand)
-    if text and len(text) > settings.MAX_PAPER_CHARS:
-        rec["text_source"] += f", cut to the first {settings.MAX_PAPER_CHARS:,} of {len(text):,} characters"
-    log(f"  text: {rec['text_source']}")
-    if text is None and settings.REQUIRE_FULL_TEXT and not allow_abstract:
-        rec.update(outcome="no_text", reason="no open full text; skipped before any Claude call "
-                                              "(process --key <key> --allow-abstract to try from the abstract)")
-        return rec
-
-    rec["stage"] = "extract"
-    ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers)
+    if waited.get("draft"):               # read already; it was waiting for its minute data
+        ex = extract.ExtractResult(**waited["draft"])
+        ex.meta["id"] = extract.unique_id(ex.meta["id"], taken_ids(paths))
+        rec["text_source"] = waited.get("text_source")
+        log("  goes on from the draft made before its minute data was collected")
+    else:
+        text, rec["text_source"] = fetch(cand)
+        if text and len(text) > settings.MAX_PAPER_CHARS:
+            rec["text_source"] += f", cut to the first {settings.MAX_PAPER_CHARS:,} of {len(text):,} characters"
+        log(f"  text: {rec['text_source']}")
+        if text is None and settings.REQUIRE_FULL_TEXT and not allow_abstract:
+            rec.update(outcome="no_text", reason="no open full text; skipped before any Claude call "
+                                                  "(process --key <key> --allow-abstract to try from the abstract)")
+            return rec
+        rec["stage"] = "extract"
+        ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers)
     rec["extract_attempts"] = ex.attempts
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
@@ -326,6 +348,16 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         # Loaded here, in the parent process (Alpaca needs the keys), so the generated code is
         # validated in child processes from the data on disk.
         instruments, intraday = list(meta.get("instruments") or []), meta.get("rebalance") == "I"
+        if needs := data.missing_minutes(instruments) if intraday else []:
+            since = waited.get("since") or today.isoformat()
+            rec.update(stage="data", needs=needs, since=since)
+            if gave_up(rec, today):
+                rec.update(outcome="rejected", reason=f"no free minute data for {', '.join(needs)}: not collected "
+                                                      f"within {settings.DATA_WAIT_DAYS} days")
+            else:
+                rec.update(outcome="deferred", draft=asdict(ex),
+                           reason=f"waits until the data vault has collected the minute history of {', '.join(needs)}")
+            return rec
         from_alpaca = [t for t in instruments
                        if uni.is_universe(t) or (intraday and cal.calendar_of_ticker(t) == cal.NYSE)]
         if from_alpaca and alpaca.api_keys() is None:
@@ -409,7 +441,7 @@ def write_register(paths: Paths) -> int:
     for key, r in latest.items():
         c = cands.get(key, {})
         outcome = {"error": "error (retried later)",
-                   "deferred": "waiting for Alpaca keys (intraday)"}.get(r.get("outcome"), r.get("outcome"))
+                   "deferred": "waiting for data"}.get(r.get("outcome"), r.get("outcome"))
         ids.add(r.get("id"))
         rows.append({"processed": r.get("date"), "outcome": outcome, "strategy_id": r.get("id") or "",
                      "title": c.get("title") or r.get("title") or "", "authors": "; ".join(c.get("authors") or []),

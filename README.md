@@ -91,7 +91,7 @@ npm run dev                              # http://localhost:4321
 
 6. **Crypto** needs no setup. Strategies on crypto pairs (`BTC-USD`, `ETH-USD`, ...) run on a 24/7 calendar (every UTC day) with Yahoo daily closes, and intraday crypto strategies use Coinbase's free 1-minute candles (BTC, ETH and LTC, no account or keys). The full history is in the data vault. See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md#crypto-strategies).
 
-7. **Forex** needs no setup. Strategies on G10 currency pairs (`EUR_USD`, `USD_JPY`, ...) run on a 24/5 calendar (every weekday) with the ECB's daily reference rates, and each position earns or pays the interest-rate difference (rates from FRED). Intraday forex strategies use Dukascopy's free 1-minute candles (no account or keys; the first download of a pair takes 10-20 minutes). See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md#forex-strategies).
+7. **Forex** needs no setup. Strategies on G10 currency pairs (`EUR_USD`, `USD_JPY`, ...) run on a 24/5 calendar (every weekday) with the ECB's daily reference rates, and each position earns or pays the interest-rate difference (rates from FRED). There are no intraday forex strategies: no free source has complete 1-minute currency prices. See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md#forex-strategies).
 
 8. **The data vault** (private repo `backpapers-data`, folder next to this one) holds every price the library uses. Its `collect` workflow brings it up to date each night; backtests only read it. This repo's workflows read it with the secret `VAULT_SSH_KEY`: the private half of a read-only deploy key of `backpapers-data` (steps in the vault's README).
 

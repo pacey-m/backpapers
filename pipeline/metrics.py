@@ -76,7 +76,7 @@ def report(paths: Paths | None = None) -> str:
         f"    failed                         {_pct(o.get('failed', 0), p)}   "
         + ", ".join(f"at {a} {b}" for a, b in sorted(m["failed_at_stage"].items())),
         f"    errors (will be retried)       {o.get('error', 0)}",
-        f"    intraday, waiting for Alpaca keys   {o.get('deferred', 0)}",
+        f"    waiting for data               {o.get('deferred', 0)}   (minute history the vault is collecting)",
         f"  reached the code stage           {c}",
         f"    validation passed first try    {_pct(m['first_try_pass'], c)}",
         f"    passed after repairs (<= {settings.CODE_REPAIR_ROUNDS})    {_pct(m['pass_after_repairs'], c)}",

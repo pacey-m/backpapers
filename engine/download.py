@@ -27,10 +27,10 @@ QUOTE_SYMBOLS = 25     # the same for quotes, of which there are thousands a sec
 CENTS = 0.01           # Alpaca rounds adjusted prices to cents
 PAYOUT_GAP_DAYS = 45   # with_missed_payouts: a stock paying quarterly has no other payout this close
 LARGE_PAYOUT = 0.05
-# Minute history a run needs on the spot (not the vault's own collection) may take this many minutes;
-# what was stored by then is kept and the next try goes on from there. Here and not in config.py,
-# whose settings are part of every backtest's fingerprint.
-MINUTES_BUDGET = 30.0
+# One call of minutes() works for at most this many minutes; what was stored by then is kept and the
+# next call goes on from there. So a slow source never holds up the rest of the nightly collection.
+# Here and not in config.py, whose settings are part of every backtest's fingerprint.
+MINUTES_BUDGET = 10.0
 
 
 # --------------------------------------------------------------------------- #
@@ -250,10 +250,10 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
     where it stopped. With ``by_day`` (the vault), days in the running month go into one file a
     day for all tickers (store.add_minutes).
 
-    A ticker whose download failed is not asked for again: its later chunks could not be stored
-    without leaving a hole. Without ``by_day`` everything stops after MINUTES_BUDGET minutes: a
-    paper on nine currency pairs hung a pipeline run for hours while Dukascopy refused most
-    requests, and would have hung every run after it (2026-12-25).
+    The new days of tickers that are up to date come first, then missing history, for at most
+    MINUTES_BUDGET minutes. A ticker whose download failed is not asked for again: its later chunks
+    could not be stored without leaving a hole. (Without these limits a paper on nine currency pairs
+    hung a pipeline run for hours while Dukascopy refused most requests, 2026-12-25.)
     """
     if not tickers:
         return []
@@ -271,21 +271,22 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
     state = store.minute_state(root, group)
     month = pd.Period(end, "M").start_time
     jobs = []                               # (tickers, first day, last day), in order for each ticker
-    groups: dict[pd.Timestamp, list[str]] = {}
+    groups: dict[tuple[bool, pd.Timestamp], list[str]] = {}
     for t in tickers:
+        behind = False
         since = state[t] + pd.Timedelta(days=1) if t in state else first
         if since < month or not by_day:     # history: one ticker at a time
             jobs += [([t], lo, hi) for lo, hi in _chunks(since, end if not by_day else month - pd.Timedelta(days=1), freq)]
-            since = month if by_day else end + pd.Timedelta(days=1)
+            since, behind = month if by_day else end + pd.Timedelta(days=1), True
         if since <= end:                    # the running month: every ticker at once
-            groups.setdefault(since, []).append(t)
-    recent = [(names, since, end) for since, names in groups.items()]
+            groups.setdefault((behind, since), []).append(t)
+    fresh, after = ([(names, since, end) for (behind, since), names in groups.items() if behind == b] for b in (False, True))
     broken: set[str] = set()
     failed: set[str] = set()                # the same, known to the workers at once
-    deadline = None if by_day else time.monotonic() + MINUTES_BUDGET * 60
+    deadline = time.monotonic() + MINUTES_BUDGET * 60
 
     def timed(*args, **kwargs):
-        if deadline is not None and time.monotonic() >= deadline:
+        if time.monotonic() >= deadline:
             raise TimeoutError(f"minute download stopped after {MINUTES_BUDGET:g} minutes; the next try goes on from there")
         return fetch(*args, **kwargs)
 
@@ -299,7 +300,7 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
             raise
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for part, daily_file in ((jobs, False), (recent, by_day)):
+        for part, daily_file in ((fresh, by_day), (jobs, False), (after, by_day)):
             waiting = deque((names, lo, hi, pool.submit(load, names, lo, hi))
                             for names, lo, hi in part)
             while waiting:                  # let go of each answer once stored: together they are gigabytes
@@ -330,7 +331,17 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
 def _believable(root: Path, group: str, bars: dict[str, pd.DataFrame], lo: pd.Timestamp, hi: pd.Timestamp,
                 end: pd.Timestamp, problems: list[str]) -> dict[pd.Timestamp, dict[str, pd.DataFrame]]:
     """``{last day to store: {ticker: bars}}``. A recent day on which a ticker traded but came
-    back without a single minute is not stored (the source was late): the next run asks again."""
+    back without a single minute is not stored (the source was late): the next run asks again.
+    For currencies that holds for every weekday, however old: a busy Dukascopy says "not found"
+    for days it does have."""
+    from engine import dukascopy
+
+    def day_of(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+        starts = index - pd.Timedelta(minutes=1)
+        if group == "forex":                # stored in New York time, asked for by UTC day
+            starts = starts.tz_localize(dukascopy.ET, ambiguous=True, nonexistent="shift_forward").tz_convert("UTC").tz_localize(None)
+        return starts.normalize()
+
     out: dict[pd.Timestamp, dict[str, pd.DataFrame]] = {}
     for t, b in bars.items():
         through = hi
@@ -340,12 +351,14 @@ def _believable(root: Path, group: str, bars: dict[str, pd.DataFrame], lo: pd.Ti
         elif group == "crypto":
             days = pd.date_range(lo, hi, freq="D")
         else:
-            days = pd.DatetimeIndex([])
-        days = days[days > end - pd.Timedelta(days=7)]
-        empty = days[~days.isin((b.index - pd.Timedelta(minutes=1)).normalize())]
+            days = pd.date_range(lo, hi, freq="B")
+            days = days[~days.strftime("%m-%d").isin(["01-01", "12-25"])]
+        if group != "forex":
+            days = days[days > end - pd.Timedelta(days=7)]
+        empty = days[~days.isin(day_of(b.index))]
         if len(empty):
             through = empty[0] - pd.Timedelta(days=1)
-            b = b[(b.index - pd.Timedelta(minutes=1)).normalize() <= through]
+            b = b[day_of(b.index) <= through]
             problems.append(f"{t}: no minute bars yet for {empty[0]:%Y-%m-%d}")
         out.setdefault(through, {})[t] = b
     return out

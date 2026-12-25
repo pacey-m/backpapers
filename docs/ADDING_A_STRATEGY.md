@@ -138,7 +138,7 @@ A strategy whose tickers are all currency pairs written `BASE_QUOTE` (`EUR_USD`,
 - Prices are QUOTE per BASE from the ECB's daily reference rates (from 1999, free, one file). +0.5 on `EUR_USD` is long euros worth half of NAV against dollars; -0.5 on `USD_JPY` is long yen against dollars. Positions need no cash, so gross exposure is the leverage.
 - Each session a position earns its base currency's short-term rate and pays its quote currency's (the rollover, `engine/forex.py`, rates from FRED used only once they were known), minus the broker markup `config.FOREX_FINANCING_SPREAD_BPS` (1% a year) on every open position. Strategies read the rate difference as `ctx.carry[pair]` (a yearly fraction) for carry signals.
 - Trades cost half the pair's spread (`config.FOREX_HALF_SPREAD_BPS`) plus `config.FOREX_COST_BPS` (1 bp). The benchmark is `fx-dollar-basket`; `fx-carry-lustig-2011` is a worked example of a carry strategy.
-- Intraday (`"I"`): Dukascopy's free 1-minute bid bars (no keys) from `config.FOREX_INTRADAY_DATA_START`. A session runs 17:00 to 17:00 New York time; `decision_times` are New York clock times (any minute but 17:00, which is `"close"`, or `"close-N"`). The first download of a pair takes 10-20 minutes.
+- Daily, weekly or monthly only. Intraday (`"I"`) is not available for currency pairs, because no free source has complete 1-minute prices (Dukascopy refuses requests, FXCM's archive misses months).
 
 ```python
 class Strategy(BaseStrategy):              # long the higher-rate currency of a pair, monthly
