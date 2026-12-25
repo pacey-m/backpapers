@@ -1,0 +1,88 @@
+{
+  "id": "highivol-longterm-loser-ali-2003",
+  "name": "Long-Term Losers minus Winners among High Arbitrage-Risk Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market return in the volatility regression and is never held.",
+  "rebalance": "M",
+  "summary": "Among the S&P 500 stocks with the most stock-specific volatility, buy those that did worst over an earlier one-year window and short those that did best, as a price-only stand-in for buying value and shorting growth.",
+  "rationale": "Mispricing can persist when correcting it is risky. A stock whose returns vary a lot for reasons unrelated to the market is costly for an arbitrageur to hold in size, so the gap between cheap and expensive stocks should be widest among such names. The paper links the strength of the book-to-market effect to this kind of arbitrage risk.\n\nWithout accounting data, a poor past return is used as a rough sign that a stock has become cheap, and a strong past return as a sign that it has become expensive, which relies on the tendency of long-term returns to partly reverse.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes up to and including that date. Let t be the decision date and count lookbacks in sessions.",
+    "The candidates are the S&P 500 members on the decision date. SPY is never a candidate and always has weight 0.",
+    "A stock is eligible only if it has a valid close at t, t-252 and t-500, and at least 240 valid daily simple returns among the last 252 sessions.",
+    "For each eligible stock, run an ordinary least squares regression, with an intercept, of its daily simple returns on SPY's daily simple returns over the last 252 sessions, using only the days on which both returns exist.",
+    "The stock's arbitrage risk is the standard deviation of the regression residuals.",
+    "Keep the third of eligible stocks with the highest residual standard deviation (number kept = the eligible count divided by 3, rounded down).",
+    "For each kept stock, compute the value proxy as close(t-252) / close(t-500) - 1. The most recent 252 sessions are left out.",
+    "Rank the kept stocks by this return. Go long the third with the lowest returns and short the third with the highest returns (each leg = the kept count divided by 3, rounded down).",
+    "Weight stocks equally within each leg: the long weights sum to +0.5 and the short weights sum to -0.5 of NAV, so the portfolio is dollar-neutral with gross exposure 1.",
+    "All other stocks have weight 0. Hold the positions until the next month-end rebalance. If fewer than 90 stocks are eligible, hold nothing."
+  ],
+  "paper": {
+    "title": "Arbitrage risk and the book-to-market anomaly",
+    "authors": [
+      "Ashiq Ali",
+      "Lee‐Seok Hwang",
+      "Mark A. Trombley"
+    ],
+    "year": 2003,
+    "journal": "Journal of Financial Economics",
+    "volume": "69(2)",
+    "pages": "355-373",
+    "doi": "10.1016/s0304-405x(03)00116-8",
+    "url": "https://doi.org/10.1016/s0304-405x(03)00116-8",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only (here not even the abstract was available) and from widely known descriptions of the paper; the details listed here are our assumptions.",
+      "Book-to-market is replaced by the return from 500 to 252 sessions ago (losers as value, winners as growth). No accounting data is used, so this is closer to a long-term reversal test than to the paper's value effect.",
+      "The universe is point-in-time S&P 500 members, not the paper's broad US stock market. Large caps carry much less arbitrage risk, so the effect is likely to be weaker.",
+      "Residual volatility comes from a market model on SPY over 252 sessions. The regression window and market proxy are our choices.",
+      "We use a sequential sort into thirds (high residual volatility, then the value proxy), with equal weights. The paper's breakpoints may differ.",
+      "Rebalanced monthly rather than on an annual book-to-market formation schedule.",
+      "Only the high arbitrage-risk group is traded; the comparison with low arbitrage-risk stocks is not implemented.",
+      "Each leg is 50% of NAV.",
+      "The long-term return window is limited by stock price history starting in 2016."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "arbitrage risk",
+    "idiosyncratic volatility",
+    "value",
+    "long-term reversal",
+    "long-short",
+    "cross-sectional"
+  ]
+}
