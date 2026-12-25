@@ -1,0 +1,97 @@
+{
+  "id": "price-forecast-longshort-foley-2026",
+  "name": "Price-Characteristic Forecast Long-Short (S&P 500, Linear Ensemble)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks, traded long and short. SPY is used only to measure each stock's beta and residual volatility and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, three rolling linear models forecast which S&P 500 stocks will beat the others from seven price characteristics, then the strategy buys the highest-ranked tenth and shorts the lowest-ranked tenth, with a buffer to limit turnover.",
+  "rationale": "Risk, trend, short-term reversal and lottery-like price patterns have each been linked to differences in average returns across stocks, through compensation for risk, slow reaction to information, overreaction, and demand for stocks with large recent jumps. A regularised linear model lets recent data decide how much weight each characteristic receives, and averaging several such models reduces dependence on any one specification.\n\nThe source paper uses this price-only forecast as the yardstick for its news-based signals. Its test period is short and its evidence for the price-only version is not statistically strong.",
+  "rules": [
+    "Decide on the last session of each month. A cross-section at a month-end s contains the S&P 500 members supplied on the current decision date that have a complete series of the 253 daily closes ending at s. SPY supplies the market returns and is never held.",
+    "For each stock at month-end s compute seven characteristics. (1) Beta: OLS slope (with intercept) of its last 252 daily simple returns on SPY's. (2) Idiosyncratic volatility: standard deviation of the residuals of that regression. (3) Standard deviation of its last 21 daily returns. (4) Largest daily return among the last 21. (5) Momentum: close 21 sessions before s divided by the close 251 sessions before s, minus 1. (6) 21-session return: close at s divided by the close 21 sessions earlier, minus 1. (7) 5-session return: the same over 5 sessions.",
+    "Within each cross-section, replace every characteristic by its rank across stocks (average ranks for ties), scaled linearly so the lowest is -1 and the highest is +1.",
+    "Training data: take the most recent completed month-to-month pairs (s to the next month-end, the last one ending on the decision date), up to 12 and at least 6. The target of a stock is its return from month-end s to the next month-end minus the equal-weighted mean of that return over the stocks in the cross-section at s. Stack all pairs into one panel. Characteristics and targets use only closes up to the decision date. If fewer than 6 pairs are available, hold no positions.",
+    "Fit three linear models without intercept on the panel (n = number of stock-month rows): ordinary least squares; ridge, minimising (1/n) times the sum of squared errors plus lambda times the sum of squared coefficients; and lasso, minimising (1/(2n)) times the sum of squared errors plus alpha times the sum of absolute coefficients.",
+    "Choose lambda from 25 values spaced evenly in logs from 1e-4 to 10, and alpha from 40 values spaced evenly in logs from 1e-6 to 0.1. For each value, fit on all training pairs except the latest 3 and measure the mean squared error on those latest 3. Keep the largest penalty whose error is within 1e-5 of the lowest error. Then refit ridge and lasso with the chosen penalties, and OLS, on all training pairs.",
+    "Forecast every stock in the decision-date cross-section with each of the three models. Convert each model's forecasts into percentile ranks across stocks (rank divided by the number of stocks, average ranks for ties) and average the three with equal weights. Rank this average again into a percentile (ties broken by ticker order) to get the final score.",
+    "Long leg: a stock not already long enters when its final score is above 0.90. A stock already long stays while its score is above 0.80 and is sold otherwise.",
+    "Short leg: a stock not already short enters when its final score is at or below 0.10. A stock already short stays while its score is at or below 0.20 and is covered otherwise.",
+    "A held stock that is no longer an S&P 500 member or lacks the required history is closed.",
+    "Set the long leg to +100% of NAV split equally among its stocks and the short leg to -100% split equally among its stocks (gross exposure 200%, net zero), resetting to equal weights every month."
+  ],
+  "paper": {
+    "title": "Reading the News Without Hindsight: NoLBERT Topics and the Cross-Section of Stock Returns",
+    "authors": [
+      "Kevin Foley",
+      "Jonathan Hartadi",
+      "Shivesh Prakash",
+      "Charishma Takkallapalli",
+      "Swapnil Vatsal"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.22745",
+    "ssrn_id": null,
+    "arxiv_id": "2610.22745",
+    "first_public": "2026-10",
+    "sample_start": 2013,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.53,
+      "annual_return": 0.077,
+      "annual_vol": 0.145,
+      "source_note": "Table 3 (monthly, test period 2022-2024), 'Price ensemble' row (Price · Ensemble): buffered equal-weighted long-short, net of 10 bps costs. It uses eight models and the 1,000 largest US stocks. The decile version without the buffer has a Sharpe ratio of 0.66."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The universe is the point-in-time S&P 500 instead of the 1,000 largest US common stocks from CRSP.",
+      "Only OLS, ridge and lasso are combined. The paper's ensemble also includes IPCA, sparse IPCA, XGBoost, a random forest and an explainable boosting machine.",
+      "Log market value is not available, so seven of the paper's eight price characteristics are used.",
+      "Models are refitted every month on a rolling window of at most 12 months (at least 6), limited by the price history available. The paper fits on 2013-2019, tunes on 2020-2021, refits on 2013-2021 and then keeps the models fixed.",
+      "Ridge and lasso penalties are chosen on the latest 3 months of each rolling window. The penalty grids are our assumptions.",
+      "Training cross-sections use the stocks that are members on the decision date, so they include stocks that joined the index during the training window and omit those that left. This may tilt the estimated coefficients.",
+      "Stocks with incomplete price history are excluded instead of receiving randomly imputed characteristics.",
+      "SPY is used as the market return for beta and residual volatility.",
+      "Each leg is 100% of NAV. The leg size is our reading of the paper's long-short convention."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "cross-sectional",
+    "machine learning",
+    "long-short",
+    "price characteristics",
+    "ridge",
+    "lasso"
+  ]
+}
