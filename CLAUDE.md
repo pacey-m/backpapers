@@ -1,5 +1,7 @@
 # Backpapers: project guide
 
+**Start of every session:** if the private repo `backpapers-data` is checked out next to this one, read its `OWNER.md` first: who the owner is, how they like to work, where things stand. Cloud sessions have no other memory. When you learn something lasting, write it down before the session ends: a project rule or decision here, anything about the owner in `OWNER.md` (this repo is public), then push. To check on or repair the running system, follow [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
+
 Backpapers is a personal library of quantitative trading strategies taken from published research, in the spirit of Quantpedia and Paperswithbacktest. Every strategy gets:
 - an honest backtest from 2018-01-01 onward, net of costs,
 - a live track record kept in an append-only ledger, so it can't be backfilled, and
@@ -53,6 +55,7 @@ engine/        Python engine (pure pandas/numpy)
   loader.py      discovers strategies/<id>/ folders
   library.py     runs many strategies: reuses, extends or reruns each stored backtest (data/runs-cache/)
   report.py      writes results/*.json (format in docs/RESULTS_FORMAT.md)
+  health.py      the daily watchdog: fails when something stopped without an error (python -m engine.health)
   publish.py     is there anything new? and: site/ + results/ to the branch `live` (one commit, replaced)
 strategies/<id>/ meta.json (schema: schemas/meta.schema.json) + strategy.py
 results/       generated and read by the site. Published on the branch `live`, not part of main's history.
@@ -71,7 +74,7 @@ pipeline/      Milestone 2: AI paper ingestion (python -m pipeline)
   server_setup.sh  fallback: the same on a Linux server (Oracle Cloud): deploy key, clone, uv venv, Claude Code, hourly cron
   queue/         seen / candidates / runs / human_reviews .jsonl, append-only. Committed.
   review/        <id>.md review notes; failed/<id>/ failed attempts (never in strategies/)
-docs/          RESULTS_FORMAT.md (engine to site contract), ADDING_A_STRATEGY.md, MOVING_TO_THE_CLOUD.md
+docs/          RESULTS_FORMAT.md (engine to site contract), ADDING_A_STRATEGY.md, MOVING_TO_THE_CLOUD.md, MAINTENANCE.md (what checks what, the weekly check)
 archive/       shelved work, not used by anything: futures-collector/ (free Yahoo futures prices, on hold; Databento replaced it)
 run.py         backtest every strategy and write results/
 track.py       backtests + live ledger rows + results; --shard K/N and --merge split it over machines
@@ -102,6 +105,7 @@ On Linux and in CI, use `python` and `pip` instead of the `.venv\Scripts\` paths
 [docs/MOVING_TO_THE_CLOUD.md](docs/MOVING_TO_THE_CLOUD.md)) first run `uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requirements.txt`
 (the engine needs Python 3.14), then use `.venv/bin/python`. With `backpapers-data` checked out next to this repo, backtests read
 their prices from it; anything heavy runs on GitHub Actions (`gh workflow run daily.yml -f dry_run=true`).
+There `gh` reaches only GitHub's REST API (`gh api`, `gh run`, `gh workflow`; not `gh pr` / `gh issue`). Finished work goes to `main` after the tests pass: GitHub Actions and the website follow nothing else.
 
 ## Working with the owner
 - Write replies for a non-programmer. Lead with the answer in plain words, keep replies short, skip engine internals and jargon, and give exact steps when they must do something.
@@ -162,6 +166,10 @@ their prices from it; anything heavy runs on GitHub Actions (`gh workflow run da
 See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md). Short version: create `strategies/<id>/meta.json` + `strategy.py`, run `python -m engine.validate strategies/<id>` until every check passes, check the stats with `python run.py --only <id>`, then run `python track.py` to register it for live tracking.
 
 ## Daily automation
+`.github/workflows/health.yml` (16:12 UTC, `engine/health.py`) fails, so GitHub emails the owner, when prices, futures, backtests, the pipeline or the website have stood still for days, papers keep failing, or `docs/NEEDS_OWNER.md` exists (how an unattended Claude session reports a decision only the owner can take).
+
+Every checkout of the vault gets a few minutes and then a second try, because GitHub's download sometimes hangs without failing (2026-12-25, 50 minutes).
+
 `.github/workflows/daily.yml`, every two hours and after a push or a pipeline run that brought strategies: *plan* (`engine/publish.py plan`: new prices, strategies or code? else stop) -> ten *shards* (backtests and proposed ledger rows) -> *merge* (appends the ledger rows, commits `ledger/` to main, publishes `site/` + `results/` on the branch `live`). By hand with `dry_run` it commits and publishes nothing. Extra runs are harmless (idempotent). The vault is licensed data: never put it in a cache or an artifact, both are public here.
 
 The prices come from the vault's own `collect` workflow (00:37 and 05:37 UTC, futures at 14:17), which runs `engine.collect` from this repo's main and needs the secrets `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` there.

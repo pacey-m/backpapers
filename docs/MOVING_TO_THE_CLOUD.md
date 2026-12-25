@@ -7,13 +7,15 @@ The project already runs in the cloud. GitHub collects the prices, reads the pap
 ## How to move
 
 1. Go to [claude.ai/code](https://claude.ai/code) and connect GitHub. When GitHub asks which repositories the Claude app may use, choose `backpapers` and `backpapers-data`.
-2. Start a session and add both repositories to it. Claude copies them fresh from GitHub every time and reads `CLAUDE.md`, which holds the rules and past decisions.
-3. For the first session, ask: "Run the tests, then push a small test note to main and remove it again." This shows whether the setup works and whether Claude can push straight to `main`. If it can only push to a branch of its own, merge that branch on GitHub with the green button. The website and the daily runs only follow `main`.
+2. Start a session and add both repositories to it. Claude copies them fresh from GitHub every time and reads `CLAUDE.md` (the rules and past decisions) and `OWNER.md` in `backpapers-data` (how you like to work, and where things stand). Add both every time, otherwise Claude does not know the second part.
+3. For the first session, ask: "Run the tests, then push a small test note to main and remove it again." This shows that the setup works. Claude normally pushes to a branch of its own, so say "push to main" when you want a change to go live: the website and the daily runs only follow `main`.
 4. Copy the keys in the `.env` file into a password manager. GitHub has its own copies, but it never shows them again.
 5. Copy the folder `backpapers-data\raw` (18 files, 4.6 GB) to an external drive or cloud storage. These are the original futures files bought from Databento. Everything in them is already in `backpapers-data`, so nothing needs them day to day, but this PC has the only copy and the files are too large for GitHub.
 6. Work this way for a week or two. Then the project folders on the PC can go: `Backpapers`, `backpapers-data`, and an old copy called `backpapers-pipeline` in the user folder, which nothing uses.
 
 Nothing on GitHub or Cloudflare has to change for this, and going back is one `git clone`.
+
+To set up the weekly check, see [MAINTENANCE.md](MAINTENANCE.md#setting-up-the-weekly-check).
 
 ## What you gain
 
@@ -23,7 +25,7 @@ Nothing on GitHub or Cloudflare has to change for this, and going back is one `g
 
 ## What you give up
 
-- **Claude's memory stays on the PC.** Cloud sessions know only what is in the repository. The working rules that mattered were added to `CLAUDE.md` for this reason.
+- **Claude remembers only what is written down.** Its memory on the PC does not come along, so its content was moved to `OWNER.md` and `CLAUDE.md`. Old chats stay on the PC. If you agree on something important, ask Claude to write it down.
 - **Slower starts.** Each session copies the repositories (about 1 GB with the data) and installs Python again, which takes a few minutes.
 - **A smaller machine.** It has about 4 processors, 16 GB of memory and 30 GB of disk. That is enough for the tests and for single strategies. Rerunning the whole library belongs on GitHub's ten machines, as it does now.
 - **Limited internet.** By default a cloud session reaches GitHub and the Python packages, but not Yahoo, Alpaca and the other price sources. It rarely needs them, because the prices are in `backpapers-data`. If it ever does, add their addresses in the environment's network settings.
@@ -35,4 +37,4 @@ It costs nothing extra. Cloud sessions use the same Claude allowance as chats on
 ## What still needs a person
 
 - **Around 1 December 2027:** the Claude login the pipeline uses lasts one year. Renew it with `python -m pipeline setup-token` and put the result in the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN`. This command opens a browser, so it needs a computer with Claude Code.
-- **When GitHub emails about a failed run:** paste the email into a Claude session.
+- **When GitHub emails about a failed run:** paste the email into a Claude session. The daily `health` run sends the same kind of email when something has quietly stopped.

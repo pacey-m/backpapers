@@ -76,6 +76,8 @@ npm run dev                              # http://localhost:4321
    If your account still shows the older *Pages* form instead: preset **Astro**, root directory `site`, build command `npm run build`, output directory `dist`, same variable.
 
    Every daily run replaces the branch `live`, which rebuilds the site.
+
+   Once a day `.github/workflows/health.yml` checks that none of this has quietly stopped, and fails (GitHub sends an email) if it has. See [docs/MAINTENANCE.md](docs/MAINTENANCE.md).
 4. **AI paper ingestion** runs on GitHub Actions once a day (`.github/workflows/pipeline.yml`: every new paper, then the backlog; see [pipeline/README.md](pipeline/README.md#the-schedule-github-actions)). The repo is public, so the minutes are free. It needs one secret:
    - On your computer, in PowerShell from the repo folder, run `.\.venv\Scripts\python -m pipeline setup-token` and log in when the browser opens. It prints a long token. (This runs `claude setup-token` with whichever `claude` program it finds, including the one bundled with the VS Code extension.)
    - In the GitHub repo: *Settings → Secrets and variables → Actions → New repository secret*, name `CLAUDE_CODE_OAUTH_TOKEN`, paste the token. Treat it like a password.
