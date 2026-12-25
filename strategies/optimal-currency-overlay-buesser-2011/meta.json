@@ -1,0 +1,92 @@
+{
+  "id": "optimal-currency-overlay-buesser-2011",
+  "name": "Mean-Variance Optimal Currency Overlay for a Swiss Franc Investor",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "BIL",
+    "FXE",
+    "FXB",
+    "FXY",
+    "FXF",
+    "SPY",
+    "EWL",
+    "EZU",
+    "EWU",
+    "EWJ",
+    "IEF"
+  ],
+  "instrument_description": "Traded: a US T-bill ETF (the dollar leg), euro, sterling and yen currency ETFs, each funded by a short position in the Swiss franc ETF. Signal only: Swiss, US, euro-area, UK and Japanese equity ETFs and a US Treasury ETF that stand in for the investor's asset portfolio.",
+  "rebalance": "M",
+  "summary": "Each month, hold the foreign currency exposures against the Swiss franc that a mean-variance optimiser picks given a fixed global stock and bond portfolio, trading only the currency overlay.",
+  "rationale": "Currencies can offset or amplify the risk of the assets a portfolio already holds, so the best amount to hedge need not be zero or everything and can differ by currency. Some currencies, such as the franc or the yen, tend to rise in bad markets, while others carry higher interest rates, which gives both a risk-reduction and a return motive for holding a particular exposure.\n\nThe weakness is that expected currency returns and covariances must be estimated from past data, and these estimates are noisy, so gains seen in one sample may not persist.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes up to and including that day.",
+    "Build weekly returns by sampling closes every 5th session counting backwards from the decision date, using the 105 most recent sampled closes (104 weekly returns). If any of the eleven ETFs lacks a price for any sampled date, hold no positions.",
+    "The Swiss franc leg is FXF. The excess return of each foreign currency over the franc is z = (1 + r_c) / (1 + r_FXF) - 1, where r_c is the weekly return of BIL (US dollar), FXE (euro), FXB (sterling) or FXY (yen).",
+    "Compute each asset's currency-hedged excess return as its return over the cash of its own currency: SPY and IEF: (1 + r_asset) / (1 + r_BIL) - 1; EZU: (1 + r_EZU) / (1 + r_FXE) - 1; EWU: (1 + r_EWU) / (1 + r_FXB) - 1; EWJ: (1 + r_EWJ) / (1 + r_FXY) - 1; EWL: (1 + r_EWL) / (1 + r_FXF) - 1.",
+    "The hedged asset portfolio return y has fixed weights: EWL 20%, SPY 20%, EZU 10%, EWU 5%, EWJ 5%, IEF 40%. These assets are never traded.",
+    "Over the 104 weeks, estimate the mean vector m and sample covariance matrix S of the four currency excess returns z, and the vector c of covariances between each z and y.",
+    "Compute the optimal currency exposures h = S^-1 (m / 5 - c), where 5 is the risk aversion coefficient. This is the speculative demand S^-1 m / 5 minus the minimum-variance hedge of the asset portfolio S^-1 c.",
+    "Cap each of the four exposures to the range -0.4 to +0.4.",
+    "Set the target weights to BIL = h_USD, FXE = h_EUR, FXB = h_GBP, FXY = h_JPY and FXF = -(h_USD + h_EUR + h_GBP + h_JPY). All other ETFs have weight 0.",
+    "If the sum of absolute target weights exceeds 2, scale all five traded weights down proportionally so that the sum equals 2. The rest of the capital stays uninvested."
+  ],
+  "paper": {
+    "title": "What Currency Hedge Ratio Is Optimal",
+    "authors": [
+      "Ralf Buesser"
+    ],
+    "year": 2011,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "http://www.schweizerpersonalvorsorge.ch/fileadmin/user_uploads/Dateien/Downloads/studie_algofin.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only the currency overlay is traded; the paper evaluates the whole portfolio of assets plus currency positions against fully hedged and unhedged versions.",
+      "The asset portfolio is assumed to be a fixed 60% equity and 40% bond mix of ETFs, with US Treasuries standing in for all bonds; the paper's asset holdings and any tactical allocation are unknown.",
+      "Only the US dollar, euro, sterling and yen are considered as foreign currencies.",
+      "Currency ETFs and a T-bill ETF proxy for currency forwards, because the engine cannot combine currency pairs with asset ETFs. Their fees and interest pass-through differ from forward rates.",
+      "Expected returns and covariances come from 104 weeks of past returns, with risk aversion 5, a cap of 0.4 per currency and a gross limit of 2.",
+      "Exposures are not restricted to hedge ratios between no hedge and full hedge, so the overlay can be long or short any currency.",
+      "Monthly rebalancing is assumed.",
+      "Performance is measured in US dollars by the engine, not in Swiss francs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BIL, FXE, FXB, FXY, FXF, SPY, EWL, EZU, EWU, EWJ, IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "currency hedging",
+    "currency overlay",
+    "mean-variance",
+    "Swiss franc"
+  ]
+}
