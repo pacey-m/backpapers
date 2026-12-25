@@ -1,0 +1,100 @@
+{
+  "id": "crypto-price-delay-hou-2005",
+  "name": "Slow-to-React Altcoins: Price Delay Long-Short in Crypto",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "TRX-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD",
+    "NEO-USD",
+    "ZEC-USD",
+    "DOGE-USD",
+    "BNB-USD",
+    "LINK-USD"
+  ],
+  "instrument_description": "Fifteen established altcoins against the US dollar, traded long and short. BTC-USD is used only as the market signal and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, buy the third of altcoins whose prices respond most slowly to Bitcoin's moves and short the third that respond fastest.",
+  "rationale": "When frictions such as limited investor attention or a narrow holder base slow the flow of market-wide news into a price, investors may demand a higher expected return for holding that asset. The source paper found such a premium among the most delayed US stocks and linked it mainly to weak investor recognition.\n\nAltcoins differ widely in how much attention they receive, and Bitcoin is the usual carrier of market-wide crypto news. Testing whether the coins that lag Bitcoin earn more is an out-of-market check of the same idea. It could easily fail, because a high delay score may also just reflect coin-specific noise.",
+  "rules": [
+    "The traded universe is 15 altcoins: ETH, XRP, LTC, BCH, ADA, XLM, TRX, XMR, DASH, ETC, NEO, ZEC, DOGE, BNB and LINK (all -USD pairs). BTC-USD is the market proxy and always has weight 0.",
+    "Decide at each month-end (the last calendar day of the month, on the crypto calendar).",
+    "Build non-overlapping weekly simple returns backwards from the decision date: take the daily closes at the decision date and every 7 calendar days before it, 57 closes in all, giving 56 consecutive weekly returns. The most recent week ends on the decision date.",
+    "For each altcoin, use the latest 52 weekly returns as observations. The regressors are Bitcoin's return in the same week and its returns in each of the 4 preceding weeks (lags 1 to 4, taken from the same 56-week series).",
+    "Run two ordinary least squares regressions with an intercept on those same 52 observations. The restricted one uses only Bitcoin's same-week return. The unrestricted one uses the same-week return plus the 4 lags.",
+    "The delay score is D = 1 - R2_restricted / R2_unrestricted, using ordinary (unadjusted) R-squared. D lies between 0 and 1, and a higher value means a more delayed response.",
+    "A coin is eligible only if all 57 weekly closes exist and are positive, and its unrestricted R-squared is greater than 0. Bitcoin must also have all 57 closes.",
+    "If fewer than 6 coins are eligible, hold nothing (all weights 0).",
+    "Otherwise sort the eligible coins by D and set k = floor(N / 3), where N is the number of eligible coins. Go long the k coins with the highest D, each with weight +0.5 / k. Go short the k coins with the lowest D, each with weight -0.5 / k.",
+    "All other coins have weight 0. The portfolio is dollar-neutral with 50% of NAV long and 50% short (gross exposure 100%), and is reset to these weights each month-end. Uninvested capital stays in cash."
+  ],
+  "paper": {
+    "title": "Market Frictions, Price Delay, and the Cross-Section of Expected Returns",
+    "authors": [
+      "Kewei Hou",
+      "Tobias J. Moskowitz"
+    ],
+    "year": 2005,
+    "journal": "Review of Financial Studies",
+    "volume": "18(3)",
+    "pages": "981-1020",
+    "doi": "10.1093/rfs/hhi023",
+    "url": "https://doi.org/10.1093/rfs/hhi023",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1964,
+    "sample_end": 2001,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only, plus widely documented features of the delay measure; the details listed here are our assumptions.",
+      "The paper studies US stocks; we apply the measure to 15 altcoins, with Bitcoin in place of the stock market index.",
+      "We use the R-squared version of delay (D1) with 4 weekly lags over 52 weeks. The coefficient-based and standard-error-adjusted versions are not used.",
+      "Portfolios are re-formed monthly. The paper's usual design re-estimates delay once a year and holds portfolios for the following year.",
+      "Delay is estimated coin by coin and sorted into thirds. The paper uses finer sorts and size-based grouping to reduce estimation noise, which is not possible with 15 assets.",
+      "Weekly returns are 7-day blocks ending on the decision date, not calendar weeks.",
+      "Long-short with 50% of NAV on each side and equal weights within a side.",
+      "The coin list is chosen from today's surviving coins, so there is survivorship bias; delisted and collapsed coins are missing. EOS is left out because of its later rebranding.",
+      "Most altcoin histories start in November 2017 and the signal needs about 13 months of data, so the backtest starts around the start of 2019 rather than 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and the 15 altcoin pairs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "price delay",
+    "investor recognition",
+    "crypto",
+    "cross-sectional",
+    "long-short",
+    "market frictions"
+  ]
+}
