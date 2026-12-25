@@ -1,0 +1,85 @@
+{
+  "id": "pairs-trading-gatev-2006",
+  "name": "Distance-Method Pairs Trading in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded as long-short pairs.",
+  "rebalance": "D",
+  "summary": "Match stocks whose prices moved most closely over the past year, then buy the laggard and short the leader when a pair drifts unusually far apart, betting that the gap will close.",
+  "rationale": "Two stocks that have tracked each other closely are likely to be near substitutes, exposed to the same underlying factors. A large gap between them may then reflect temporary price pressure or a slow reaction by one of them rather than a lasting change in relative value.\n\nThe arbitrageur who trades against the gap is paid for supplying liquidity and for bearing the risk that the two companies have really diverged. The position is long and short in similar stocks, so it carries little market exposure.",
+  "rules": [
+    "Every session t is a decision date. Six overlapping pair portfolios are active. Their formation dates are the last sessions of each of the six calendar months before the month of t. A portfolio therefore trades for the six calendar months after its formation date and is then closed.",
+    "Formation window of a portfolio: the 252 sessions ending on its formation date. Eligible stocks are the S&P 500 columns provided on date t that have a positive price on every session of that window.",
+    "For each eligible stock, build a normalized price series: the adjusted close divided by the adjusted close on the first session of the formation window.",
+    "For every unordered pair of eligible stocks, compute the distance as the sum of squared daily differences between their two normalized series over the formation window. Keep the 20 pairs with the smallest distance, with no sector restriction. A stock may appear in more than one pair.",
+    "For each selected pair, compute sigma, the standard deviation of the daily difference between the two normalized series over the formation window. Skip a pair whose sigma is zero.",
+    "Trading period: restart both normalized prices at 1 on the formation date (price divided by the price on the formation date). The spread is the first stock's restarted price minus the second's. Walk through the sessions after the formation date up to t, in order.",
+    "When a pair is closed and the absolute spread is greater than 2 sigma at a close, open it: short the stock with the higher normalized price and go long the other, in equal dollar amounts.",
+    "When a pair is open, close it at the first close where the spread is zero or has the opposite sign from the spread on the opening day (the prices have crossed). A closed pair may open again later in the same trading period, from the next session on.",
+    "A pair still open when its six-month trading period ends is closed: its portfolio is no longer among the six active ones.",
+    "If either stock of a selected pair has no price on a session of the trading period, close the pair and do not reopen it.",
+    "Sizing with committed capital: each of the 6 portfolios gets one sixth of NAV, split over 20 pair slots. Each open pair has weight +1/120 in its long stock and -1/120 in its short stock. Closed or skipped slots stay in cash. Net the weights of each stock across all pairs and portfolios. Gross exposure is therefore at most 2.",
+    "Trade only when something changes: if the set of open positions (portfolio, pair, direction) at t is the same as at the previous session, return no change. Otherwise return the full netted target weights. Orders execute at the next session's close, which gives a one-day delay between signal and trade."
+  ],
+  "paper": {
+    "title": "Pairs Trading: Performance of a Relative-Value Arbitrage Rule",
+    "authors": [
+      "Evan Gatev",
+      "William Nelson Goetzmann",
+      "K. Geert Rouwenhorst"
+    ],
+    "year": 2006,
+    "journal": "Review of Financial Studies",
+    "volume": "19(3)",
+    "pages": "797-827",
+    "doi": "10.1093/rfs/hhj020",
+    "url": "https://doi.org/10.1093/rfs/hhj020",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1999",
+    "sample_start": 1962,
+    "sample_end": 2002,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "12-month formation, 6-month trading with monthly staggered portfolios, top 20 pairs, a 2-sigma entry and exit at price crossing are taken from the widely documented version of the paper, not from its text.",
+      "The universe is point-in-time S&P 500 members instead of all liquid CRSP stocks, so pairs are among large caps, where the effect is likely weaker.",
+      "Past formation dates are rebuilt using the stocks that are members on the decision date, so the selected pairs can shift when index membership changes.",
+      "Capital is committed to all 20 pair slots in each portfolio, whether or not they are open.",
+      "Trades execute at the next session's close (the one-day-waiting version).",
+      "Weights are reset to equal size for all open pairs whenever any position changes, instead of letting each pair's positions drift from entry to exit."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "relative value",
+    "market neutral",
+    "mean reversion"
+  ]
+}

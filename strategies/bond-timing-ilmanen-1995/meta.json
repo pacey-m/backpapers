@@ -1,0 +1,86 @@
+{
+  "id": "bond-timing-ilmanen-1995",
+  "name": "Government Bond Timing with Term Spread and Inverse Relative Wealth",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "BNDX",
+    "ACWI",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Trades US 7-10 year Treasuries (IEF) and currency-hedged international investment-grade bonds (BNDX), long or short. World equities (ACWI) and the US 10-year and 3-month yield indices are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, go long, flat or short US and international bonds according to whether the yield-curve slope and world stock market weakness are above or below their recent norms.",
+  "rationale": "The extra return investors demand for holding long-term government bonds is not constant. A steep yield curve tends to signal a larger reward for bearing interest-rate risk, and after stock markets have fallen relative to their recent level, investors are poorer and more risk averse, so they ask for higher expected returns on risky assets including long bonds.\n\nBecause these premiums move together across countries, a small set of global indicators can be used to time several bond markets at once.",
+  "rules": [
+    "Decide on the last session of each month. All signals use month-end values: the last available value in each calendar month, up to and including the decision date. Yield indices are forward-filled over missing days.",
+    "Term spread: at each month-end, the ^TNX value (10-year yield, percent) minus the ^IRX value (3-month bill rate, percent).",
+    "Term spread signal: +1 if the current month-end spread is above the simple average of the last 20 month-end spreads (including the current one), otherwise -1.",
+    "Inverse relative wealth: for a month-end t, take the ACWI closes of the 12 month-ends before t, weight the one k months before t by 0.9^(k-1) for k = 1..12, divide the weighted sum by the sum of the weights, and divide this weighted average by the ACWI close at month-end t.",
+    "Wealth signal: +1 if the current inverse relative wealth is above the simple average of the last 20 month-end values of inverse relative wealth (including the current one), otherwise -1. This needs 32 month-ends of ACWI.",
+    "Bond position = (term spread signal + wealth signal) / 2, which is +1, 0 or -1.",
+    "Set the IEF weight to 0.5 times the bond position and the BNDX weight to 0.5 times the bond position. A position of +1 is 100% long bonds, -1 is 100% short, and 0 is all cash. ACWI, ^TNX and ^IRX always have weight 0.",
+    "If there is not enough history for either signal, hold no position.",
+    "The portfolio is expected to be flat or short for well over half of the time."
+  ],
+  "paper": {
+    "title": "Time-Varying Expected Returns in International Bond Markets",
+    "authors": [
+      "Antti S. Ilmanen"
+    ],
+    "year": 1995,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2307/2329416",
+    "url": "https://doi.org/10.1111/j.1540-6261.1995.tb04792.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The choice of predictors (term spread and inverse relative wealth) relies on what is widely documented about this author's bond forecasting work, not on the abstract.",
+      "The real bond yield predictor is left out because no free daily inflation series is available.",
+      "The term spread is the US one only, not a global average across six countries.",
+      "World stock wealth is proxied by the ACWI ETF, using a 12-month exponentially weighted average with a smoothing factor of 0.9.",
+      "A fixed-sign vote of two signals, each compared with its 20-month average, replaces the paper's regression forecasts. The engine's short history window does not allow long-sample estimation.",
+      "Six individual government bond markets are replaced by IEF (US) and BNDX (hedged non-US bonds, which also include some investment-grade non-government debt).",
+      "ETF total returns are traded rather than returns in excess of the local short rate.",
+      "The position sizes (100% long, flat or 100% short, split equally between the two ETFs) are our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IEF, BNDX, ACWI, ^TNX, ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "bond timing",
+    "term spread",
+    "inverse relative wealth",
+    "return predictability",
+    "international bonds"
+  ]
+}

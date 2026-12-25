@@ -1,0 +1,89 @@
+{
+  "id": "recursive-timing-pesaran-1995",
+  "name": "Market Timing with Recursively Selected Forecasting Regressions",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "BIL",
+    "^GSPC",
+    "^SP500TR",
+    "^IRX",
+    "^TNX"
+  ],
+  "instrument_description": "Trades SPY (S&P 500) or BIL (short-term Treasury bills). The S&P 500 price and total-return indices and the 13-week and 10-year Treasury yield indices are used only to build the predictors.",
+  "rebalance": "M",
+  "summary": "Each month, pick the best of many small regressions that forecast the stock market's return over T-bills, and hold stocks only if that forecast is positive, otherwise T-bills.",
+  "rationale": "Expected stock returns may vary with business conditions, which show up in valuation ratios and interest rates. An investor does not know in advance which of these variables matter, and their usefulness changes over time, so the rule repeats the model choice every month using only data available then.\n\nThe authors found that predictability was weak in calm markets and strong enough to exploit after costs in volatile ones, which points to time-varying risk premia or slow learning by investors.",
+  "rules": [
+    "Decide on the last session of each month. Use the last close of each calendar month in the available history (up to about 700 sessions) for every series; the decision date is the latest month-end, t.",
+    "Dividend yield at month-end s: take the last 63 sessions ending at s and compute DY_s = 4 * ((TR_s / TR_{s-63}) / (P_s / P_{s-63}) - 1), where TR is ^SP500TR, P is ^GSPC and s-63 is the close 63 sessions before s.",
+    "Interest rates at month-end s: B_s = ^IRX close / 100 (13-week T-bill rate) and L_s = ^TNX close / 100 (10-year Treasury yield).",
+    "The five candidate predictors at month-end s are DY_s, B_s, B_{s-1}, L_s and L_{s-1}, where s-1 is the previous month-end.",
+    "The target for month-end s is the excess return of the following month: SPY_{s+1} / SPY_s - 1 - B_s / 12.",
+    "The estimation sample is every past month-end s before t for which all predictors and the next month's return are available (s+1 is no later than t). If there are fewer than 24 such observations, hold 100% BIL.",
+    "Estimate by ordinary least squares, each with an intercept, all 32 regressions formed from the subsets of the five predictors, including the intercept-only model.",
+    "Select the model with the highest adjusted R-squared, 1 - (SSR / (n - k - 1)) / (SST / (n - 1)), where k is the number of predictors and n the number of observations. On a tie, take the model with fewer predictors.",
+    "Forecast next month's excess return by applying the selected model's coefficients to the predictor values at t.",
+    "If the forecast is strictly positive, hold 100% SPY; otherwise hold 100% BIL. The index tickers always have weight 0. No shorting and no leverage.",
+    "The rule is expected to be out of the stock market a substantial part of the time, perhaps a third of months. This is our expectation, not a figure from the paper."
+  ],
+  "paper": {
+    "title": "Predictability of Stock Returns: Robustness and Economic Significance",
+    "authors": [
+      "M. Hashem Pesaran",
+      "Allan Timmermann"
+    ],
+    "year": 1995,
+    "journal": "The Journal of Finance",
+    "volume": "50(4)",
+    "pages": "1201-1228",
+    "doi": "10.1111/j.1540-6261.1995.tb04055.x",
+    "url": "https://doi.org/10.1111/j.1540-6261.1995.tb04055.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1954,
+    "sample_end": 1992,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, filled in from what is widely documented about the paper.",
+      "Only the dividend yield and interest-rate predictors are used. The paper's earnings-price ratio, inflation, industrial production growth and money growth are not available from free daily prices.",
+      "The dividend yield is inferred from the ratio of the S&P 500 total-return and price indices over 3 months, annualised, instead of a published 12-month yield.",
+      "The 13-week T-bill and 10-year Treasury yields from Yahoo stand in for the paper's short and longer-term rate series.",
+      "The regressions use a rolling window of at most about 30 monthly observations, not an expanding window starting in the 1950s, so model choice and coefficients are much noisier.",
+      "Only the adjusted R-squared selection criterion is used. The paper also compares information criteria and a sign-based criterion.",
+      "SPY stands for the S&P 500 and BIL for one-month T-bills."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, BIL, ^GSPC, ^SP500TR, ^IRX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "market timing",
+    "return predictability",
+    "recursive model selection",
+    "dividend yield",
+    "interest rates"
+  ]
+}
