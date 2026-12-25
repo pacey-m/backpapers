@@ -1,0 +1,101 @@
+{
+  "id": "rachev-ratio-he-2026",
+  "name": "Rachev-Ratio Allocation across 12 Multi-Asset ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "DBC",
+    "EEM",
+    "EFA",
+    "GLD",
+    "HYG",
+    "IEF",
+    "IWM",
+    "LQD",
+    "QQQ",
+    "SPY",
+    "TLT",
+    "USO",
+    "^IRX"
+  ],
+  "instrument_description": "Twelve long-only ETFs covering US and international equities, Treasuries, corporate bonds, gold, broad commodities and oil. The 13-week T-bill yield index (^IRX) is read as the risk-free benchmark and never traded.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only mix of 12 ETFs that had the highest ratio of average best-5% to average worst-5% daily excess returns over the past 660 sessions.",
+  "rationale": "Variance treats large gains and large losses alike, while a tail reward-to-risk ratio looks for portfolios whose extreme good days have been large relative to their extreme bad days. If the shape of the joint tails persists from one window to the next, such a portfolio should offer a better trade-off than equal weighting.\n\nThere are good reasons to doubt this: a few dozen tail observations give noisy estimates and the objective can push the portfolio into concentrated positions. In the paper's own sample the historical version of this rule grew more slowly than equal weighting or buy-and-hold.",
+  "rules": [
+    "Traded assets are DBC, EEM, EFA, GLD, HYG, IEF, IWM, LQD, QQQ, SPY, TLT and USO. ^IRX is a signal only and always has weight 0.",
+    "Decide at the last session of each month, using data up to and including that session.",
+    "Take the last 660 daily simple returns of the 12 ETFs (661 adjusted closes), keeping only sessions on which all 12 have a price. If fewer than 660 returns are available, hold no position.",
+    "Daily risk-free rate: rf = (1 + y/100)^(1/252) - 1, where y is the latest ^IRX close available on the decision date (in percent; negative values are set to 0). The same rf is subtracted from every one of the 660 scenarios.",
+    "For a weight vector w (each weight between 0 and 1, weights summing to 1), the scenario excess returns are x_j = sum_i w_i r_ij - rf, each with probability 1/660.",
+    "U is the mean of the 33 largest x_j (the top 5%) and L is the mean of the 33 smallest (the bottom 5%). The objective is RR(w) = U / max(|L|, 1e-8). Choose w to maximise RR.",
+    "Search from 21 starting points: equal weights, the 12 single-asset portfolios, and 8 random portfolios drawn from a flat Dirichlet distribution (all parameters 1) with numpy.random.default_rng(12345), recreated at every decision so the same 8 points are used each month.",
+    "From each start run 300 steps of projected subgradient ascent. Let a_U be the mean asset-return vector over the 33 scenarios forming U, a_L the same over the 33 forming L, D = max(|L|, 1e-8), and s = sign(L) if |L| > 1e-8, otherwise 0. The subgradient is g = a_U / D - U * s * a_L / D^2.",
+    "Step k (k = 0 to 299): move w to the Euclidean projection onto the simplex of w + (0.1 / sqrt(k + 1)) * g / ||g||. If ||g|| is zero, stop that start.",
+    "Evaluate RR at every starting point and every iterate, and take the single weight vector with the highest value across all starts (the first one found in case of an exact tie) as the target.",
+    "Hold the target weights, fully invested, long only and without leverage, until the next month-end decision, letting them drift in between."
+  ],
+  "paper": {
+    "title": "Rachev-Ratio Portfolio Optimization with TimeGAN Scenarios: Replacement versus Supplementation",
+    "authors": [
+      "Yifan He"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.24544",
+    "ssrn_id": null,
+    "arxiv_id": "2610.24544",
+    "first_public": "2026-10",
+    "sample_start": 2007,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.26,
+      "annual_return": 0.0348,
+      "annual_vol": 0.0942,
+      "source_note": "Table 3, row 'Historical RRP': net of 10 bp costs, 756-day window, 20-day rebalancing, earned returns April 2010 to December 2025. Return is annualised geometric and Sharpe is in excess of the 3-month Treasury yield."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The TimeGAN scenarios (replacement and hybrid policies), the paper's main subject, are not reproduced. Only its historical-scenario Rachev-ratio portfolio is tested.",
+      "The estimation window is 660 daily returns instead of 756, because of the engine's history limit.",
+      "Rebalancing is at month-end instead of every 20 trading days.",
+      "A projected subgradient search replaces the paper's SLSQP search and supporting linear programs. The previous target is not used as a starting point. Neither method guarantees a global optimum.",
+      "The risk-free rate comes from the 13-week T-bill index (^IRX) instead of the 3-month constant-maturity yield (FRED DGS3MO)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for DBC, EEM, EFA, GLD, HYG, IEF, IWM, LQD, QQQ, SPY, TLT, USO",
+      "Daily closes of ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "Rachev ratio",
+    "tail risk",
+    "portfolio optimization",
+    "multi-asset"
+  ]
+}

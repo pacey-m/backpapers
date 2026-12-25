@@ -1,0 +1,90 @@
+{
+  "id": "rvar-payoff-mi-2026",
+  "name": "Minimum Range-VaR Payoff Replication on a Multi-Asset Basket",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "US large-cap equities, long-term US Treasuries, gold and a broad commodity futures fund, combined into one risky basket.",
+  "rebalance": "D",
+  "summary": "Each year, dynamically scale a multi-asset basket to replicate the all-or-nothing payoff that minimises Range Value-at-Risk of the log return, raising exposure after losses and cutting it after gains.",
+  "rationale": "The idea is about shaping the distribution of outcomes rather than forecasting returns. If risk is measured only over a band of the lower tail that leaves out the very worst cases, the cheapest way to lower it is to secure a fixed payoff in most market states and give up the most extreme bad ones.\n\nReplicating such a digital-style payoff means holding little once the target looks secure and adding exposure when the portfolio falls towards the threshold. This is a contrarian, path-dependent profile that can lose heavily in a deep, persistent decline. It is a preference-driven design, not a documented market anomaly, so no extra return is expected from it beyond the basket's own risk premia.",
+  "rules": [
+    "Parameters, fixed: horizon T = 1 year of 252 sessions, RVaR interval alpha = 0.05 to beta = 0.55, weight on expected log return lambda = 0 (pure minimum RVaR), market price of risk theta = 0.4, interest rate r = 0, standard normal quantile z = 1.644854 (the 95% point).",
+    "A new investment cycle starts at the last session of each calendar year. That session is day n = 0 of the next cycle; n then counts the sessions elapsed since it. The first cycle used starts at the last session of 2017.",
+    "At the start of a cycle, take the daily simple returns of SPY, TLT, GLD and DBC over the 252 sessions ending on the start date. Compute each asset's annualised volatility (daily standard deviation times the square root of 252) and the 4x4 correlation matrix C.",
+    "Build the basket q = D^-1 C^-1 1 / sqrt(1' C^-1 1), where D is the diagonal matrix of annualised volatilities and 1 is a vector of ones. This is the growth-optimal direction if all four assets have the same Sharpe ratio, scaled to 1 (100%) annualised volatility. Keep q unchanged for the whole cycle. Individual entries may be negative (short).",
+    "On each session, compute Z = the sum, over the sessions after the cycle start up to and including today, of the daily basket returns (the sum of q_i times the simple return of asset i). Z = 0 on the start date.",
+    "Remaining time: tau = max(1 - n/252, 5/252).",
+    "Compute d2 = (Z + z*sqrt(T) - theta*T) / sqrt(tau), that is d2 = (Z + 1.244854) / sqrt(tau).",
+    "Basket exposure h = phi(d2) / (Phi(d2) * sqrt(tau)), where phi is the standard normal density and Phi its cumulative distribution. h is the annualised volatility the position would have under the cycle-start covariance; it is about 0.21 at the start of a cycle.",
+    "Target weights are w_i = h * q_i. If the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2.",
+    "Rebalance to the target weights every session. The capital not invested stays in cash.",
+    "Expected behaviour: the position is never exactly zero, but it becomes very small after good performance, especially late in the year, and becomes large (up to the cap) after a large loss."
+  ],
+  "paper": {
+    "title": "Dynamic portfolio selection under range value-at-risk with logarithmic returns",
+    "authors": [
+      "Hui Mi",
+      "Yuzhe Pan",
+      "Zuo Quan Xu"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.26919",
+    "ssrn_id": null,
+    "arxiv_id": "2610.26919",
+    "first_public": "2026-10",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical and uses only a simulated Black-Scholes setting with one risky asset; it has no market-data backtest.",
+      "We apply its multi-asset formula to four ETFs and assume all four have the same Sharpe ratio, so that expected returns need not be estimated.",
+      "The covariance matrix is estimated from the previous 252 sessions and held fixed for each cycle; the paper assumes known, constant parameters.",
+      "The total market price of risk is fixed at 0.4, the paper's numerical value, and the interest rate is set to 0 (the paper's example uses 5%).",
+      "We test one parameter case only (lambda = 0, alpha = 0.05, beta = 0.55, which falls in the paper's Scenario 1). In this case the solution coincides with the minimum-VaR digital payoff. The other scenarios and lambda values are not tested.",
+      "The one-year horizon restarts every calendar year.",
+      "Daily rebalancing replaces continuous trading; remaining time is floored at 5 sessions and gross exposure is capped at 2."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, TLT, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "range value-at-risk",
+    "dynamic allocation",
+    "digital option replication",
+    "portfolio insurance",
+    "multi-asset"
+  ]
+}
