@@ -1,0 +1,81 @@
+{
+  "id": "bid-ask-spread-amihud-1986",
+  "name": "Bid-Ask Spread Premium (Close-Based Spread Estimate)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the widest estimated bid-ask spreads and short those with the narrowest, with spreads inferred from the day-to-day bounce in closing prices.",
+  "rationale": "A wide spread makes a stock costly to get into and out of, so buyers should demand a higher gross return to hold it. Investors who expect to hold for a long time can spread that cost over many periods and tend to own the costlier stocks, which implies that expected return rises with the spread, but by less for each further step.\n\nAmong today's large companies spreads are very small and differ little, so any premium is likely to be much weaker than in the broad market over earlier decades.",
+  "rules": [
+    "Rebalance on the last session of each month, using only closes up to and including that day.",
+    "Eligible stocks are the S&P 500 members on the decision date that have a closing price on each of the last 253 sessions, which gives 252 daily simple returns.",
+    "On each of those 252 sessions, compute the equal-weighted average return of all eligible stocks and subtract it from each stock's return to get its market-adjusted return.",
+    "For each stock, compute the sample covariance c between its market-adjusted return on day t and on day t-1, using the 251 consecutive pairs in the window, each of the two series demeaned by its own average.",
+    "Estimate the spread with Roll's formula in signed form: s = 2*sqrt(-c) if c is negative, and s = -2*sqrt(c) if c is zero or positive. A higher s means a wider estimated spread.",
+    "Rank eligible stocks by s, breaking ties by ticker in alphabetical order. Let n be the number of eligible stocks divided by five, rounded down.",
+    "Buy the n stocks with the highest s in equal weights totalling +50% of NAV, and short the n stocks with the lowest s in equal weights totalling -50% of NAV.",
+    "All other stocks get zero weight. Positions are reset to these weights at every month-end. If fewer than 50 stocks are eligible, hold no positions."
+  ],
+  "paper": {
+    "title": "Asset pricing and the bid-ask spread",
+    "authors": [
+      "Yakov Amihud",
+      "Haim Mendelson"
+    ],
+    "year": 1986,
+    "journal": "Journal of Financial Economics",
+    "volume": "17(2)",
+    "pages": "223-249",
+    "doi": "10.1016/0304-405x(86)90065-6",
+    "url": "https://doi.org/10.1016/0304-405x(86)90065-6",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1961,
+    "sample_end": 1980,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Quoted bid-ask spreads are replaced by Roll's (1984) estimate from daily closes. It is very noisy for liquid large companies and also picks up short-term price reversal that has nothing to do with the spread.",
+      "The estimator keeps a negative value when the serial covariance is positive, so that all stocks can be ranked, and it is applied to market-adjusted returns. Both are our choices.",
+      "The universe is the S&P 500 instead of NYSE stocks. Large companies have narrow and similar spreads, and the smaller, illiquid stocks where the effect should be strongest are absent.",
+      "The test is a long-short portfolio of the top and bottom fifths, equal weighted, 50% of NAV on each side. The paper instead relates returns of portfolios grouped by spread and beta to the spread in cross-sectional regressions.",
+      "No control for market beta, so the long and short sides may differ in market exposure.",
+      "The spread is measured over the past 252 sessions and portfolios are rebalanced monthly, not formed once a year."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "liquidity",
+    "bid-ask spread",
+    "illiquidity premium",
+    "Roll estimator",
+    "cross-sectional",
+    "long-short"
+  ]
+}

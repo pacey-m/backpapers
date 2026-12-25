@@ -1,0 +1,91 @@
+{
+  "id": "illiquidity-timing-amihud-2002",
+  "name": "Market Illiquidity and the Small-versus-Large Spread",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 39887\\n2018-06-29    1.861713\\nLength: 125, dtype: float64 = sum(axis=1)\n +        where sum =                  IWM       SPY  XLB  XLE  XLF  XLI  XLK  XLP  XLU  XLV  XLY\\n2018-01-02  0.000000  0.000000  0.0  0.0  ...0.0  0.0  0.0  0.0\\n2018-06-29  0.891469  0.970244  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0\\n\\n[125 rows x 11 columns].sum\n +          where                  IWM       SPY  XLB  XLE  XLF  XLI  XLK  XLP  XLU  XLV  XLY\\n2018-01-02  0.000000  0.000000  0.0  0.0  ...0.0  0.0  0.0  0.0\\n2018-06-29  0.891469  0.970244  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0\\n\\n[125 rows x 11 columns] = abs()\n +            where abs =                  IWM       SPY  XLB  XLE  XLF  XLI  XLK  XLP  XLU  XLV  XLY\\n2018-01-02  0.000000  0.000000  0.0  0.0  ...0.0  0.0  0.0  0.0\\n2018-06-29 -0.891469  0.970244  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0  0.0\\n\\n[125 rows x 11 columns].abs\n +              where                  IWM       SPY  XLB  XLE  XLF  ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWM",
+    "SPY",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Trades small-cap (IWM) against large-cap (SPY) US equities. Nine US sector ETFs are used only to measure market-wide illiquidity.",
+  "rebalance": "I",
+  "summary": "When expected market illiquidity is high relative to its past year, hold small caps against large caps; when it is low, hold the reverse.",
+  "rationale": "Investors are thought to demand extra expected return for holding assets that are costly to trade, measured here by how far prices move per dollar traded. Illiquidity is persistent, so a high level today points to a high level next month and therefore to a higher required return.\n\nSmaller firms are generally more exposed to changes in market liquidity, so the premium should show up more strongly in small stocks than in large ones. A sudden rise in illiquidity can also push prices down at first, which works against the position in the short run.",
+  "rules": [
+    "Use one-day regular-session bars (close and volume) and make one decision per day at the close. Act only on the first session of each calendar month; on every other day return 'no change'. Orders fill at the next session's open.",
+    "For each of the nine sector ETFs (XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY) and each day, compute the absolute close-to-close return divided by dollar volume (close times share volume). Skip days with zero or missing volume.",
+    "For each completed calendar month, take each ETF's average of those daily ratios (at least 15 valid days required), then average across the nine ETFs. The natural logarithm of this figure is the month's market illiquidity x. The current, incomplete month is never used.",
+    "Take up to the last 30 completed monthly values of x. At least 18 are required; with fewer, hold no position.",
+    "Fit by ordinary least squares the regression x(m) = c0 + c1 * x(m-1) on those months. The expected illiquidity for the new month is c0 + c1 * x(last completed month).",
+    "Compare the expected value with the simple average of x over the last 12 completed months.",
+    "If the expected value is above that average, set IWM to +1.0 and SPY to -1.0 (long small, short large). Otherwise set IWM to -1.0 and SPY to +1.0.",
+    "All sector ETFs always have zero weight; they are signal inputs only. Hold the positions until the next monthly decision."
+  ],
+  "paper": {
+    "title": "Illiquidity and stock returns: cross-section and time-series effects",
+    "authors": [
+      "Yakov Amihud"
+    ],
+    "year": 2002,
+    "journal": "Journal of Financial Markets",
+    "volume": "5(1)",
+    "pages": "31-56",
+    "doi": "10.1016/s1386-4181(01)00024-6",
+    "url": "https://doi.org/10.1016/s1386-4181(01)00024-6",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 1997,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented without the paper's text, from widely documented knowledge of it; the details listed here are our assumptions.",
+      "The paper runs predictive regressions and does not specify this trading rule. The threshold (12-month average) and the symmetric long-short positions are our choices.",
+      "Market illiquidity is measured from nine sector ETFs, not averaged over individual NYSE stocks. ETF trading volume is only a loose proxy for the liquidity of the underlying shares.",
+      "The small-firm exposure is IWM against SPY instead of the paper's size portfolios, and returns are not measured in excess of the T-bill rate.",
+      "The autoregression is estimated on a short rolling window of monthly values, not the paper's long sample, with no small-sample bias correction and no January adjustment.",
+      "The unexpected-illiquidity term (a same-period effect) cannot be traded and is not used.",
+      "The paper's cross-sectional result (illiquid stocks earn more than liquid ones) is not tested here, since the survivorship-free stock universe has no volume.",
+      "Trades fill at the open of the session after the first session of the month."
+    ],
+    "data_needed": [
+      "Daily bars with close and volume for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY from 2016",
+      "Daily prices for IWM and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "illiquidity",
+    "liquidity premium",
+    "Amihud",
+    "size spread",
+    "market timing"
+  ]
+}
