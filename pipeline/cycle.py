@@ -1,6 +1,6 @@
 """The scheduled pipeline run: ``python -m pipeline cycle``.
 
-GitHub Actions starts it every hour (.github/workflows/pipeline.yml, with ``--max-minutes``
+GitHub Actions starts it once a day (.github/workflows/pipeline.yml, with ``--max-minutes``
 because a job ends after 6 hours). It also runs on a computer or server in its own clone
 (``pipeline/local_setup.ps1``, ``pipeline/server_setup.sh``; see pipeline/README.md). One cycle:
 
@@ -234,7 +234,7 @@ def chaining_on(now: datetime | None = None) -> bool:
 def start_next_run(log: Log, run_cmd: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
     """Start the next pipeline run now (PIPELINE_WORKFLOW), instead of waiting for the schedule.
 
-    GitHub starts the hourly schedule only once or twice a day. With chaining on
+    The schedule starts one run a day. With chaining on
     (:func:`chaining_on`), a run that used its whole time budget with papers still waiting
     starts the next one itself; GitHub queues it behind this run (one at a time). Otherwise
     nothing happens and the schedule carries on. A failure is logged, never fatal.

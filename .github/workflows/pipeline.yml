@@ -1,5 +1,5 @@
-# AI paper ingestion (Milestone 2): the scheduled run, `python -m pipeline cycle`, every hour
-# (GitHub starts scheduled runs late or skips most, so in practice once or twice a day).
+# AI paper ingestion (Milestone 2): the scheduled run, `python -m pipeline cycle`, once a
+# day (owner, 2026-12-24), at night in the US.
 # By hand: Actions -> pipeline -> Run workflow (one run at a time; it queues behind a running one).
 # Each run: discover new papers, process every new one (in batches, pushing after each batch),
 # then backlog papers with whatever time and Claude usage is left. It stops cleanly at the Claude
@@ -26,7 +26,7 @@ name: pipeline
 on:
   # host:github-only (`python -m pipeline host pc` comments these lines out; pipeline/host.py)
   schedule:
-    - cron: "23 * * * *"
+    - cron: "23 8 * * *"
   # host:end
   workflow_dispatch:
     inputs:
@@ -130,9 +130,8 @@ jobs:
           # Self-chaining (cycle.chaining_on): a run that used its whole time budget with papers
           # waiting starts the next one. "yes", a date (on through that UTC day) or a date and
           # time with offset (on until then), then off by itself. The repository variable
-          # CHAIN_RUNS overrides it. Owner, 2026-12-23: chaining for one week (spare Claude usage),
-          # off early only if the owner asks.
-          CHAIN_RUNS: ${{ vars.CHAIN_RUNS || '2026-12-30T20:00-08:00' }}
+          # CHAIN_RUNS overrides it. Off since 2026-12-24 at the owner's request ("non-chaining daily runs").
+          CHAIN_RUNS: ${{ vars.CHAIN_RUNS || 'no' }}
         run: |
           # Watch free memory and disk; report the lowest seen, and warn while they run low.
           (low_m=999999; low_d=999999; warned=0
