@@ -1,0 +1,92 @@
+{
+  "id": "msregime-futures-managi-2012",
+  "name": "Markov-Switching Variance Regimes on Non-Equity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "ZB=F",
+    "GC=F",
+    "HG=F",
+    "CL=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Ten non-equity futures: 10-year and 30-year US Treasuries, gold, copper, WTI crude oil, corn, soybeans, and the euro, yen and Australian dollar.",
+  "rebalance": "W",
+  "summary": "Each week, fit a two-state Markov-switching model to each of ten non-equity futures and go long those in the calm (low-variance) regime and short those in the turbulent (high-variance) regime.",
+  "rationale": "Returns tend to alternate between persistent calm and turbulent states. In equity markets, the calm state has usually come with better average returns than the turbulent one, and the paper finds such bear and bull regimes in both socially responsible and conventional stock indexes.\n\nBecause regimes persist, the current state estimated from past returns may say something about the near future. Whether the same link between high variance and weak returns holds in bonds, commodities and currencies is an open question, which this extension tests.",
+  "rules": [
+    "Universe: the futures ZN=F, ZB=F, GC=F, HG=F, CL=F, ZC=F, ZS=F, 6E=F, 6J=F and 6A=F. Decide on the last session of each week, separately for each market.",
+    "Take the last available close of each calendar week up to and including the decision date and compute simple weekly returns. Use the most recent 135 weekly returns, or all of them if fewer are available. A market with fewer than 104 weekly returns gets weight 0.",
+    "Fit a two-state Markov-switching model to those returns by maximum likelihood: in state s the weekly return is normal with mean mu_s and variance var_s (both switch), and the state follows a first-order Markov chain with constant transition probabilities. Estimate it with the EM algorithm (Hamilton filter and Kim smoother), re-estimated from scratch at every decision date.",
+    "Starting values: split the returns at the median absolute deviation from the sample mean. State 0 takes the mean and variance of the calmer half and state 1 those of the other half. Both probabilities of staying in the same state are 0.95, and the initial state probabilities are 0.5 each.",
+    "Run at most 200 EM iterations and stop earlier when the log-likelihood improves by less than 1e-6. Keep each state variance at or above 5% of the sample variance, and each transition probability between 0.001 and 0.999.",
+    "The high-variance state is the one with the larger fitted variance. Compute its filtered probability for the latest week, using only data up to the decision date.",
+    "If that probability is above 0.5, the market's weight is -0.10 (short). Otherwise it is +0.10 (long). The estimated means do not affect the direction.",
+    "Each market has a fixed 10% notional slice, so gross exposure is at most 1.0. Slices of markets without enough data stay empty. Weights are reset every week."
+  ],
+  "paper": {
+    "title": "Do socially responsible investment indexes outperform conventional indexes?",
+    "authors": [
+      "Shunsuke Managi",
+      "Tatsuyoshi Okimoto",
+      "Akimi Matsuda"
+    ],
+    "year": 2012,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2012.665593",
+    "url": "https://doi.org/10.1080/09603107.2012.665593",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper compares regime-dependent means and volatilities of socially responsible and conventional stock indexes and tests no trading rule. The long-short timing rule is our own derivation.",
+      "The paper studies US, UK and Japanese stock indexes. We apply the regime model to bond, metal, energy, grain and currency futures.",
+      "The model is re-estimated each week on a rolling window of at most 135 weekly returns, because of the engine's limited price history, rather than on a long full sample. Regime estimates are therefore noisier.",
+      "The data frequency, the model specification (switching mean and variance), the 0.5 probability threshold and the equal notional weights are our choices.",
+      "Equal notional weights give the more volatile markets, such as crude oil, a larger share of portfolio risk than bonds or currencies.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F, ZB=F, GC=F, HG=F, CL=F, ZC=F, ZS=F, 6E=F, 6J=F, 6A=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "Markov switching",
+    "regime switching",
+    "volatility regimes",
+    "futures",
+    "market timing"
+  ]
+}

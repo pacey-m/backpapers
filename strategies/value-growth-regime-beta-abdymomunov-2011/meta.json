@@ -1,0 +1,85 @@
+{
+  "id": "value-growth-regime-beta-abdymomunov-2011",
+  "name": "Value minus Growth, Hedged with Volatility-Regime Betas",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWD",
+    "IWF",
+    "SPY"
+  ],
+  "instrument_description": "Long the Russell 1000 Value ETF (IWD), short the Russell 1000 Growth ETF (IWF), with an SPY position that offsets the spread's estimated market beta.",
+  "rebalance": "M",
+  "summary": "Hold a US value-minus-growth spread and hedge its market exposure with a beta that depends on whether the stock market is estimated to be in a calm or a turbulent regime.",
+  "rationale": "Value stocks have historically earned returns that a CAPM with one fixed beta struggles to explain. If the market sensitivity of value relative to growth changes between calm and turbulent periods, a hedge based on a single average beta leaves unwanted market exposure just when volatility is high.\n\nEstimating a separate beta for each volatility regime, and weighting the two by the current regime probability, aims to isolate the value premium from market risk more accurately. Any remaining return would be compensation for other risks, or mispricing, that the conditional CAPM does not capture.",
+  "rules": [
+    "Rebalance on the last session of each month, using only data up to and including that day.",
+    "Build weekly simple returns for SPY (the market, m) and IWD and IWF from the last adjusted close of each calendar week in the available history (up to about 700 sessions). The week containing the decision date ends at the decision date's close. The spread return is s = IWD return minus IWF return. Raw returns are used, with no risk-free rate subtracted.",
+    "Require at least 104 weekly returns; with fewer, hold nothing.",
+    "Fit a two-state Markov-switching model jointly to m and s by maximum likelihood (EM with the Hamilton filter and Kim smoother) on all available weekly returns. In state k, m_t is normal with mean mu_k and variance v_k, and s_t = alpha + beta_k * m_t + e_t, where e_t is normal with mean zero and variance q_k and independent of the market shock. alpha is the same in both states. The state follows a first-order Markov chain with a constant 2x2 transition matrix.",
+    "The high-volatility state is the one with the larger fitted market variance v_k.",
+    "Take the filtered state probabilities at the last observation and multiply them by the transition matrix to get the predicted probabilities for the next week, p_low and p_high.",
+    "The hedge beta is b = p_low * beta_low + p_high * beta_high.",
+    "If the fit fails (non-finite values, or either state has a total smoothed probability below 10 weeks), set b to the ordinary least squares slope of s on m over the same weekly returns.",
+    "Target weights: IWD = +0.75, IWF = -0.75, SPY = -0.75 * b.",
+    "If the sum of absolute weights exceeds 2, scale all three weights down proportionally so that it equals 2. Remaining capital stays in cash and earns nothing. The spread is always long value and short growth; there is no timing of its direction."
+  ],
+  "paper": {
+    "title": "Time variation of CAPM betas across market volatility regimes",
+    "authors": [
+      "Azamat Abdymomunov",
+      "James Morley"
+    ],
+    "year": 2011,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2011.577010",
+    "url": "https://doi.org/10.1080/09603107.2011.577010",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an asset-pricing test of the conditional CAPM, not a trading strategy; the hedged value-minus-growth trade is our construction from it.",
+      "The Russell 1000 Value and Growth ETFs (IWD, IWF) stand in for the paper's book-to-market sorted portfolios. They are large and mid cap, capitalisation weighted and use more than book-to-market to classify stocks.",
+      "SPY stands in for the market portfolio, and raw returns are used instead of returns in excess of the risk-free rate.",
+      "The model is estimated on weekly returns over a rolling window of about 700 sessions, far shorter than a long academic sample, so it may see few distinct volatility regimes.",
+      "The model's exact form (common alpha, state-dependent beta, market mean, market variance and residual variance, constant transition probabilities) is our choice.",
+      "The one-week-ahead regime probability sets a hedge that is then held for a month.",
+      "The spread size of 0.75 per leg, the gross exposure cap of 2 and monthly rebalancing are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWD, IWF, SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "value",
+    "conditional CAPM",
+    "Markov switching",
+    "volatility regimes",
+    "market neutral"
+  ]
+}
