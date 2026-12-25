@@ -1,0 +1,83 @@
+{
+  "id": "coskewness-harvey-2000",
+  "name": "Coskewness Long-Short in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market return and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the most negative coskewness with the market and short those with the most positive coskewness.",
+  "rationale": "Investors should dislike assets that make a diversified portfolio's returns more left-skewed, meaning assets that tend to do badly when the market makes a large move in either direction. Stocks with negative coskewness add this unwanted risk and should therefore offer a higher expected return, while stocks with positive coskewness work somewhat like insurance and can be priced to earn less.\n\nThe effect is a risk premium rather than a mispricing, so it may be small and uneven over short samples.",
+  "rules": [
+    "Rebalance at the last session of each month.",
+    "Universe: the S&P 500 members on the decision date. SPY is the market proxy and always has weight 0.",
+    "Take the adjusted close of the last session of each month for the last 24 month-ends, including the decision date, and compute 23 simple monthly returns for each member and for SPY. The risk-free rate is ignored.",
+    "A stock is eligible only if it has a valid price at all 24 month-ends.",
+    "For each eligible stock, run an OLS regression with intercept of its 23 monthly returns on SPY's 23 monthly returns and keep the residuals e_i. Let e_m be SPY's monthly returns minus their 23-month mean.",
+    "Coskewness = mean(e_i * e_m^2) / ( sqrt(mean(e_i^2)) * mean(e_m^2) ), with all means taken over the 23 months.",
+    "Rank the eligible stocks by coskewness. The long leg is the 30% with the lowest (most negative) values and the short leg is the 30% with the highest values. The number of stocks in each leg is floor(0.3 * number of eligible stocks).",
+    "Long leg: equal weights summing to +100% of NAV. Short leg: equal weights summing to -100% of NAV. All other stocks have weight 0, so gross exposure is 200% and net exposure is zero.",
+    "If fewer than 50 stocks are eligible, hold no positions."
+  ],
+  "paper": {
+    "title": "Conditional Skewness in Asset Pricing Tests",
+    "authors": [
+      "Campbell R. Harvey",
+      "Akhtar R. Siddique"
+    ],
+    "year": 2000,
+    "journal": "The Journal of Finance",
+    "volume": "55(3)",
+    "pages": "1263-1295",
+    "doi": "10.1111/0022-1082.00247",
+    "url": "https://doi.org/10.1111/0022-1082.00247",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 1993,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, based on how the paper's coskewness sort is widely documented (including Open Source Asset Pricing).",
+      "Coskewness is estimated from 23 monthly returns instead of the usual 60 months, because of the limited price history. The estimate is therefore much noisier.",
+      "S&P 500 members only, instead of the paper's broad NYSE/AMEX/Nasdaq universe. Large caps are likely to show a weaker effect.",
+      "Stocks are equal-weighted within each leg instead of value-weighted, as market capitalisations are not available.",
+      "The 30% / 30% breakpoints and monthly reformation are our assumption of the standard construction.",
+      "SPY replaces the CRSP value-weighted market index, and raw returns are used instead of excess returns.",
+      "The portfolio-sort version of the signal is tested, not the paper's asset pricing model or cross-sectional regressions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "coskewness",
+    "systematic skewness",
+    "cross-sectional",
+    "long-short",
+    "higher moments"
+  ]
+}

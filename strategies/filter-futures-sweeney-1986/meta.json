@@ -1,0 +1,89 @@
+{
+  "id": "filter-futures-sweeney-1986",
+  "name": "2% Filter Rule on Commodity and Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities",
+    "bonds"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "ZN=F",
+    "ZB=F"
+  ],
+  "instrument_description": "Front-month CME futures on WTI crude oil, natural gas, gold, copper, corn, soybeans, wheat, live cattle, 10-year Treasury notes and 30-year Treasury bonds.",
+  "rebalance": "D",
+  "summary": "Go long a futures market once it has risen 2% from its latest low and short once it has fallen 2% from its latest high, across ten commodity and Treasury futures.",
+  "rationale": "A filter rule ignores small moves and follows a price once it has reversed by a set percentage, so it profits if price changes tend to continue rather than being independent. The paper found such profits in floating exchange rates that constant risk premia could not explain. This entry asks whether the same rule works in commodity and bond futures, where slow reaction to news and hedging flows could also create short-term trends.",
+  "rules": [
+    "Universe: ten futures (CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, ZN=F, ZB=F). Decisions are made on every session using daily closes (settlements) of the back-adjusted front-contract series.",
+    "For each market, on each decision date, run the filter state machine separately over all the closes visible to the strategy (up to about 700 sessions), in date order, ignoring missing values. Start in the neutral state with the running high and running low both equal to the first close.",
+    "Neutral state: update the running high and low with the new close. If the close is at least 2% above the running low (close >= low * 1.02), switch to long and set the running high to this close. Otherwise, if the close is at least 2% below the running high (close <= high * 0.98), switch to short and set the running low to this close.",
+    "Long state: update the running high with the new close (the highest close since the long signal). If close <= high * 0.98, switch to short and set the running low to this close.",
+    "Short state: update the running low with the new close (the lowest close since the short signal). If close >= low * 1.02, switch to long and set the running high to this close.",
+    "Target weight of each market: +0.10 if its state is long, -0.10 if short, 0 if still neutral or if it has no price data. Gross exposure is therefore at most 1.0, and unused weight is not redistributed.",
+    "Trade only when a signal changes: if every market's state on the decision date equals its state on the previous session (computed in the same pass), return 'no change'. If any market's state differs, or the strategy holds no positions yet, set all ten markets to their target weights.",
+    "After the initial signal each market is always either long or short."
+  ],
+  "paper": {
+    "title": "Beating the Foreign Exchange Market",
+    "authors": [
+      "Richard J. Sweeney"
+    ],
+    "year": 1986,
+    "journal": "The Journal of Finance",
+    "volume": "41(1)",
+    "pages": "163-182",
+    "doi": "10.1111/j.1540-6261.1986.tb04497.x",
+    "url": "https://doi.org/10.1111/j.1540-6261.1986.tb04497.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies foreign exchange rates; this entry transfers the filter rule to commodity and US Treasury futures, which the paper does not test.",
+      "A single 2% filter is assumed for all markets, although their volatilities differ widely (for example natural gas against Treasury notes).",
+      "The rule is long or short, whereas the paper's comparison with buy-and-hold is understood to use a rule that is either in the foreign currency or out of it.",
+      "Equal notional weights of 10% per market are our choice.",
+      "The filter is restarted on each date from a rolling window of about 700 sessions.",
+      "Signals are observed at one close and traded at the next session's close.",
+      "Futures contracts are large, so a small account cannot hold these exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, ZN=F, ZB=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "filter rule",
+    "trend following",
+    "futures",
+    "technical trading"
+  ]
+}
