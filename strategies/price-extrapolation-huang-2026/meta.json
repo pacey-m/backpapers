@@ -1,0 +1,79 @@
+{
+  "id": "price-extrapolation-huang-2026",
+  "name": "Multi-Horizon Price Extrapolation, Long-Short S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every S&P 500 stock's return from its price trends over several horizons, then buy the tenth with the highest forecasts and short the tenth with the lowest.",
+  "rationale": "Investors tend to extend past price patterns into the future, and trends measured over short, medium and long windows may each carry different information about later returns. Letting past cross-sectional regressions set the weight and sign of each horizon combines short-term reversal, intermediate momentum and long-term effects into one forecast.\n\nThe source research uses this price-only signal as the comparison for a signal built from company fundamentals, which it reports to be stronger.",
+  "rules": [
+    "Rebalance on the last session of each month, using only daily adjusted closes up to and including that day. The stocks considered are the S&P 500 members supplied on the decision date.",
+    "A month-end is the last session of a calendar month in the price window; the decision date is the latest month-end.",
+    "For a stock at a month-end, compute seven trend variables: the simple average of its last L daily closes (including the month-end close) divided by the month-end close, for L = 3, 5, 10, 20, 50, 100 and 200 sessions. A stock has these variables only if all of its last 200 closes up to that month-end are present.",
+    "For each of the 12 most recent completed month-to-month periods, ending at or before the decision date, run an ordinary least squares regression across stocks, with an intercept, of the stock's return from the earlier month-end close to the later month-end close on its seven trend variables measured at the earlier month-end. Use the decision date's members that have both the variables and the return.",
+    "A regression is valid only if it has at least 100 stocks. Average each of the seven slope coefficients, with equal weights, over the 12 regressions.",
+    "Each eligible stock's forecast is the sum of the seven average slopes times its trend variables at the decision date (the intercept is left out, as it does not change the ranking).",
+    "Rank eligible stocks by forecast and let n be one tenth of their number, rounded down. Buy the n highest, each with weight +1.0/n, and short the n lowest, each with weight -1.0/n (100% long and 100% short). All other stocks have zero weight.",
+    "If any of the 12 regressions is not valid, or fewer than 100 stocks are eligible at the decision date, hold no positions."
+  ],
+  "paper": {
+    "title": "Snapshots of Extrapolation: Price versus Value",
+    "authors": [
+      "Derived from original PMR research written by Dashan Huang, Huacheng Zhang, Guofu Zhou, and Yingzi Zhu using AI and an editor"
+    ],
+    "year": 2026,
+    "journal": "Practical Applications",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/snp.2026.jpm.066",
+    "url": "https://doi.org/10.3905/snp.2026.jpm.066",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The trend horizons (3 to 200 sessions), the moving-average-to-price form of the variables, the monthly cross-sectional regressions and the 12-month equal-weighted average of slopes are our choices, following common practice for multi-horizon trend signals.",
+      "The longest moving average is 200 sessions rather than about 500, because the available price history cannot support both a longer average and 12 months of regressions from the start of the test.",
+      "The universe is the S&P 500, not the paper's presumably broader set of US stocks including small caps.",
+      "Past regressions use the stocks that are members on the decision date, not the members at each past month-end, which tilts the estimation towards stocks that joined or survived.",
+      "Decile portfolios are equal-weighted, with 100% of NAV long and 100% short.",
+      "The source is a 2026 practitioner summary of earlier research, so the publication year used for the out-of-sample split is later than when the underlying idea became public."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "extrapolation",
+    "trend",
+    "cross-sectional",
+    "moving average",
+    "long-short"
+  ]
+}
