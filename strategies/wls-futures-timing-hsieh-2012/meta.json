@@ -1,0 +1,88 @@
+{
+  "id": "wls-futures-timing-hsieh-2012",
+  "name": "Recency-Weighted Regression Timing Across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500, 10-year Treasury notes, gold, WTI crude oil, copper, corn, the euro and the Japanese yen.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's next-month return from its past three-month return with a recency-weighted regression, then go long or short according to the forecast's sign, sized by inverse volatility.",
+  "rationale": "The past quarter's return may carry information about the next month, either as continuation (slow reaction to news and gradual position changes) or as reversal. A regression that gives more weight to recent observations lets the data decide which of the two applies in each market and lets that relationship change over time.\n\nRunning the rule long and short across equities, bonds, metals, energy, grains and currencies spreads the bet over markets whose moves are only loosely related, so results should not simply follow the stock market.",
+  "rules": [
+    "Markets: ES=F, ZN=F, GC=F, CL=F, HG=F, ZC=F, 6E=F and 6J=F (front contracts, back-adjusted prices; only returns and price ratios are used). Decide on the last session of each month.",
+    "For each market, take the month-end closes P (the close on the last session of each calendar month, including the decision date t). Define the trailing three-month return at month s as x(s) = P(s)/P(s-3) - 1, and the following one-month return as y(s) = P(s+1)/P(s) - 1.",
+    "Estimation sample: the 24 most recent completed pairs (x(s), y(s)), for s = t-24 through t-1. This requires 28 consecutive month-end closes (t-27 through t).",
+    "Weight each pair by 0.5^((t-1-s)/12), so the newest pair has weight 1 and the weight halves every 12 months.",
+    "Fit y = a + b*x by weighted least squares with those weights: b = sum(w*(x - xbar)*(y - ybar)) / sum(w*(x - xbar)^2), a = ybar - b*xbar, where xbar and ybar are the weighted means.",
+    "Forecast for next month: f = a + b*x(t). The direction is +1 (long) if f > 0, -1 (short) if f < 0, and 0 if f is exactly zero.",
+    "Volatility: the sample standard deviation of the last 63 daily simple returns up to and including the decision date.",
+    "Weight of market i = direction(i) * (1/vol(i)) / sum of (1/vol(j)) over all eligible markets. Gross notional exposure is therefore 100% of NAV (less only if a forecast is exactly zero). There is no other leverage, cap or volatility target.",
+    "A market is eligible only if it has the 28 month-end closes and 63 daily returns needed, and its volatility is positive and finite. Ineligible markets get zero weight and are left out of the inverse-volatility sum.",
+    "Positions are held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Application Of Tactical Style Allocation For Global Equity Portfolios",
+    "authors": [
+      "Heng-Hsing Hsieh",
+      "Kathleen Hodnett",
+      "Paul Van Rensburg"
+    ],
+    "year": 2012,
+    "journal": "International Business & Economics Research Journal",
+    "volume": "11(7)",
+    "pages": null,
+    "doi": "10.19030/iber.v11i7.7061",
+    "url": "https://doi.org/10.19030/iber.v11i7.7061",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-07",
+    "sample_start": 1994,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper times global value and momentum equity style indices (and cash). We apply its weighted-regression forecasting idea to eight futures markets across asset classes, which the paper does not test.",
+      "The predictor (trailing three-month return), the 24-month estimation window and the exponential weighting with a 12-month half-life are our choices.",
+      "A long/short rule based on the forecast's sign, with inverse-volatility sizing (63-day volatility, 100% gross exposure), replaces the paper's optimised style portfolios.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, GC=F, CL=F, HG=F, ZC=F, 6E=F and 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "weighted least squares",
+    "return forecasting",
+    "market timing",
+    "futures",
+    "long-short"
+  ]
+}

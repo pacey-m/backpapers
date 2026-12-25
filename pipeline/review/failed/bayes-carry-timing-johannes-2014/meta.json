@@ -1,0 +1,98 @@
+{
+  "id": "bayes-carry-timing-johannes-2014",
+  "name": "Bayesian Carry Timing on Futures with Volatility-Scaled Sizing",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 4-7 train the regression on roll yields at past month-ends, but `ctx.carry` gives only the decision date's value, back-adjusted `prices` cannot reconstruct earlier ones, and the extraction note's workaround of recording them across calls breaks the contract's ban on state between calls (using no observations would leave the prior unchanged for good and remove the Bayesian learning); to imple",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Twelve CME futures: 10-year and 30-year Treasuries, WTI crude, natural gas, gold, copper, corn, soybeans, live cattle, and the euro, yen and Australian dollar.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each future according to a Bayesian forecast of its return from its roll yield, sized by the forecast divided by a predictive variance that reflects current volatility and parameter uncertainty.",
+  "rationale": "The roll yield is what a futures holder earns if the term structure stays put, and it tends to reflect hedging pressure, inventory scarcity or interest-rate differences that carry a risk premium. How strongly it predicts returns is uncertain and may differ by market, so an investor can learn the relationship gradually as data arrive instead of assuming it.\n\nThe paper's argument is that return predictability becomes useful for portfolio choice only when the investor also allows for changing volatility and for uncertainty about the estimated parameters. Both shrink positions when the forecast is less reliable or risk is high.",
+  "rules": [
+    "Decide on the last session of each month. Each of the 12 futures is modelled separately, using only data up to the decision date.",
+    "Daily returns are close-to-close returns of the back-adjusted futures series. Daily variance is an exponentially weighted average of squared daily returns (decay 0.94, zero mean), using the returns available in the price window and requiring at least 60 of them. Monthly volatility s(t) = sqrt(21 × daily variance) at month-end t.",
+    "The predictor at month-end t is c(t) = the market's annualised roll yield on that date divided by 12 (positive in backwardation).",
+    "Training observations are all past month-ends t for which the roll yield, s(t) and the following month's return are known. For each, y = R(t to t+1) / s(t), where R is the month-end to month-end return, and the regressor vector is z = [1, c(t) / s(t)]. The month that starts at the decision date is never included.",
+    "Model y = a + b × (c / s) + e, with e standard normal (the residual variance is fixed at 1 after volatility scaling).",
+    "Prior on (a, b): independent normals with mean [0, 1] and standard deviations [0.1, 1.0]. A slope of 1 means the roll yield is expected to be earned in full.",
+    "Posterior covariance V = inverse(P0 + sum of z z'), and posterior mean m = V × (P0 × m0 + sum of z y), where m0 = [0, 1] and P0 = diag(1/0.1², 1/1.0²). With no observations the posterior equals the prior. The posterior is recomputed at every decision from all available observations, so it updates sequentially.",
+    "At the decision date form z* = [1, c(T) / s(T)]. The predictive mean of next month's return is mu = s(T) × (z*' m), and the predictive variance is v = s(T)² × (1 + z*' V z*), which includes parameter uncertainty.",
+    "The position for the market on a stand-alone basis is q = mu / (4 × v) (power-utility/mean-variance approximation with risk aversion 4), clipped to the range -2 to +2.",
+    "The target weight (notional as a fraction of NAV) is q / 12. Positive means long and negative means short, so gross exposure is at most 2.",
+    "A market with a missing roll yield or too little price history at the decision date gets weight 0. The other weights are not rescaled. Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Sequential Learning, Predictability, and Optimal Portfolio Returns",
+    "authors": [
+      "Michael Slater Johannes",
+      "Arthur G. Korteweg",
+      "Nicholas Polson"
+    ],
+    "year": 2014,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12121",
+    "url": "https://doi.org/10.1111/jofi.12121",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies the stock market with payout-yield predictors. Here the same idea is moved to 12 bond, commodity and currency futures with the roll yield as predictor, which the paper does not test.",
+      "Stochastic volatility with sequential particle learning is replaced by an exponentially weighted volatility estimate and a conjugate Bayesian regression on volatility-scaled returns.",
+      "Parameter uncertainty covers only the intercept and slope. Volatility parameters and time variation in expected returns beyond the roll yield are not modelled.",
+      "The prior (slope centred on 1, intercept on 0, their standard deviations), risk aversion of 4, the position cap of 2 and the equal 1/12 split across markets are our choices.",
+      "The learning history is limited to what the engine supplies (prices from 2012, about 700 sessions per decision, and the roll yields available to the strategy), so the prior carries substantial weight.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME settlement prices and roll yields for ZN, ZB, CL, NG, GC, HG, ZC, ZS, LE, 6E, 6J and 6A futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "Bayesian learning",
+    "carry",
+    "term structure",
+    "futures",
+    "volatility timing",
+    "estimation risk"
+  ]
+}

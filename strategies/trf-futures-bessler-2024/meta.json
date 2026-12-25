@@ -1,0 +1,97 @@
+{
+  "id": "trf-futures-bessler-2024",
+  "name": "Target-Factor Return Forecasts with Black-Litterman Weights across Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Nine futures markets: E-mini S&P 500, 10-year Treasury note, WTI crude oil, gold, copper, corn, soybeans, euro and Japanese yen.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the next month's return of nine futures markets with a single target-relevant factor built from price indicators, then turn the forecasts into long and short positions with a Black-Litterman optimiser.",
+  "rationale": "Expected returns may change over time with investor under- and over-reaction, hedging demand and the business cycle, and price indicators can carry some of that information. A target-relevant factor weights each indicator by how closely it has been linked to the return being forecast, so it compresses many noisy signals into one while giving little weight to irrelevant ones.\n\nBlack-Litterman weighting pulls the forecasts towards an equal-weight reference in proportion to how inaccurate they have recently been, which limits the extreme positions a plain optimiser would take on noisy estimates.",
+  "rules": [
+    "Decide at the last session of each month. The nine markets are ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F and 6J=F. Use all the daily history provided. A 'month' below means 21 sessions, and returns are simple returns of the back-adjusted prices.",
+    "For each market i and any session s with at least 252 earlier sessions, compute its own predictors: (a) 1 if the price at s is at or above the average of the 12 prices at s, s-21, ..., s-231, else 0; (b) 1 if the price at s is at or above the price at s-252, else 0; (c) the sum of positive daily returns over the last 21 sessions divided by the sum of absolute daily returns over those sessions (0.5 if the denominator is zero); (d) the market's 126-session return minus the equal-weighted average 126-session return of the nine markets; (e) the market's 21-session return; (f) the sum of its squared daily returns over the last 21 sessions.",
+    "Add five predictors shared by all markets, each a 21-session return at s: ES=F (stock market), ZN=F (government bonds), the average of 6E=F and 6J=F (dollar weakness), CL=F (oil) and HG=F (industrial activity). Each market therefore has 11 predictors.",
+    "The target y(s) is the market's return from session s to session s+21.",
+    "Forecast function for market i as of session e: the training observations are s = e-21, e-26, e-31, ... (every 5th session going back) while s has at least 252 earlier sessions, so every target is already known at e. Standardise each predictor with its training mean and standard deviation, apply the same numbers to its value at e, and drop predictors whose training standard deviation is zero.",
+    "Three-pass regression filter with one factor, using the target as its own proxy. Pass 1: for each predictor j, regress its standardised training values on y (with intercept) and keep the slope phi_j. Pass 2: for each training session and for e, regress the cross-section of the standardised predictor values on the phi_j (with intercept); the slope is the factor value F. Pass 3: regress y on F over the training sessions (with intercept). The forecast is the intercept plus the slope times F at e. If the phi_j have no dispersion or F has no variance, the forecast is the training mean of y.",
+    "The current forecast Q_i is the forecast function at the decision session T.",
+    "Forecast reliability: for k = 1 to 12, run the forecast function as of e = T-21k (using only data up to e) and compare it with the realised return from e to e+21. Keep only the k for which there are at least 24 training observations. Omega_i is the mean of the squared errors. If fewer than 6 values of k qualify, hold no positions.",
+    "Sigma is the sample covariance matrix of the nine markets' daily returns over the last 504 sessions (or all available if fewer), multiplied by 21.",
+    "Black-Litterman: the reference weights are 1/9 per market, implied returns are Pi = 5 x Sigma x reference weights, tau = 0.1, the view matrix is the identity and Omega is the diagonal matrix of the Omega_i. Let A = inverse(inverse(tau x Sigma) + inverse(Omega)). The combined mean is mu = A x (inverse(tau x Sigma) x Pi + inverse(Omega) x Q), and the combined covariance is Sigma + A.",
+    "Weights are w = inverse(Sigma + A) x mu / 5, unconstrained, so positions may be long or short and need not sum to 1. If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Portfolio Optimization with Sector Return Prediction Models",
+    "authors": [
+      "Wolfgang Bessler",
+      "Dominik Wolff"
+    ],
+    "year": 2024,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "17",
+    "pages": "254",
+    "doi": "10.3390/jrfm17060254",
+    "url": "https://doi.org/10.3390/jrfm17060254",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-06",
+    "sample_start": 1973,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies US equity sector indices only; applying its method to nine futures markets is our extension, which the authors mention as future research but do not test.",
+      "Only price-based predictors are used. The paper's dividend yield, earnings-to-price ratio, interest-rate spreads, macroeconomic series and volume signal are left out, and cross-market futures returns stand in for some of them.",
+      "The paper estimates on an expanding window of monthly data spanning decades. We are limited to about 700 sessions, so we use overlapping 21-session targets sampled every 5 sessions.",
+      "Months are fixed blocks of 21 sessions for predictors, targets and forecast errors, not calendar months.",
+      "Forecast error variance uses up to 12 monthly errors instead of 60 months.",
+      "Covariance uses up to 504 daily returns scaled to a month instead of 60 monthly returns.",
+      "The relative strength predictor compares each market with the average of the nine markets rather than with a market index.",
+      "Gross exposure is capped at 2; the paper's unconstrained portfolios have no cap.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "return prediction",
+    "three-pass regression filter",
+    "Black-Litterman",
+    "futures",
+    "cross-asset"
+  ]
+}
