@@ -1,0 +1,114 @@
+{
+  "id": "futures-momstop-feng-2026",
+  "name": "Cross-Asset Futures Momentum with Volatility Stops",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F"
+  ],
+  "instrument_description": "26 CME futures: three US equity indices, four US Treasury maturities, four energy, four metals, three grains, two livestock and six currencies.",
+  "rebalance": "D",
+  "summary": "Each week, buy the five futures markets with the strongest six-month momentum and short the five weakest, cutting any position that moves too far against its entry price relative to recent volatility.",
+  "rationale": "Markets that have risen or fallen over the past several months often keep moving the same way for a while, which is usually put down to slow reaction to information, herding and hedging or rebalancing flows. Ranking many unrelated futures against each other and holding both ends aims to capture that spread without depending on the direction of any one asset class.\n\nThe volatility stop is a mechanical discipline rule: it limits how much a single position can lose before the next weekly review. The source paper found that rules of this kind mainly reduced drawdowns in its stock backtest and did not raise the Sharpe ratio much on random entries.",
+  "rules": [
+    "The function is called every session. A rebalance day is the first session of a calendar week: the ISO year-week of the current date differs from that of the previous session in the price history.",
+    "Momentum score of each market, with t the current session: price[t-5] / price[t-131] - 1, which is the return over 126 sessions ending 5 sessions ago. A market is eligible only if it has positive, non-missing prices for this calculation and for the current session.",
+    "On a rebalance day, rank the eligible markets by score. The 5 highest are the long candidates, each with target weight +0.09 (9% of NAV in notional). The 5 lowest are the short candidates, each with target weight -0.09. All other markets get weight 0. If fewer than 10 markets are eligible, hold nothing.",
+    "Volatility measure for a position: the mean absolute daily close-to-close return over the 14 daily returns ending on the session before the position's entry date (the decision date of the order that opened it). The stop distance is 2 times this value and stays fixed while the position is open.",
+    "Stop check, every session, for each open position: compute the return r = price[today] / price[entry date] - 1 from the adjusted price series. A long position is stopped if r <= -distance. A short position is stopped if r >= +distance.",
+    "On a session that is not a rebalance day: if no position is stopped, return no change. If any is stopped, set the stopped markets to 0 and keep every other open position at its +0.09 or -0.09 target. No new positions are opened on these days.",
+    "A stopped market stays flat until the next rebalance day, when it may be selected again. If a position's stop is hit on a rebalance day itself, that market gets weight 0 for the coming week even if it is selected, and it is not replaced by another market.",
+    "A market that stays selected with the same sign from one week to the next keeps its original entry date and stop. A change of sign is a new position.",
+    "Gross exposure is at most 90% of NAV (45% long, 45% short) and lower after stops. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Governed Self-Evolution for Autonomous Investing: A Multi-Agent LLM System with an Invariant Core",
+    "authors": [
+      "Yebo Feng",
+      "Jingyang Dai",
+      "Liangrui Pan",
+      "Nelson Lau",
+      "Jiahua Xu",
+      "Yang Liu"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.30557",
+    "ssrn_id": null,
+    "arxiv_id": "2610.30557",
+    "first_public": "2026-10",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper tests this rule long-only on 80 US stocks. Applying it to futures across asset classes is our extension, and the paper reports nothing for it.",
+      "Long the top 5 and short the bottom 5 instead of long the top 10 only. The paper's 9% weight per position is kept.",
+      "The stop uses the mean absolute close-to-close return over 14 sessions instead of the 14-day average true range, so it is usually tighter than the paper's two-ATR stop.",
+      "Stops are checked on daily closes and filled at the next session's close, not triggered on the daily low and filled at the stop price.",
+      "The sector cap, the cash-only rule and the 3% daily-loss circuit breaker of the paper's core are not applied.",
+      "The LLM agents of the paper's main system are not replicated; only the mechanical momentum entries and stop rule are used.",
+      "Ranking uses raw returns as in the paper, without volatility adjustment, so volatile markets such as energy are likely to be selected more often than Treasuries.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for the 26 listed CME futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "cross-sectional",
+    "futures",
+    "stop-loss",
+    "long-short"
+  ]
+}
