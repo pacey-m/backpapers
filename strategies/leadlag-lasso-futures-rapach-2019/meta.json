@@ -1,0 +1,110 @@
+{
+  "id": "leadlag-lasso-futures-rapach-2019",
+  "name": "Cross-Market Lead-Lag LASSO on Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "22 CME futures: three US equity indices, four US Treasury maturities, two energy, three metals, three grains, two livestock and five currency markets.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's next-month return from last month's returns of all markets using LASSO variable selection, then buy the fifth with the highest forecasts and short the fifth with the lowest.",
+  "rationale": "Investors tend to specialise and have limited attention, so news that shows up first in one market may reach economically linked markets only with a delay. Moves in materials, energy, rates or currencies could then carry information about later returns elsewhere.\n\nThe paper documents such delayed diffusion among US industries. Applying the same idea across futures asset classes is our extension, so there is less reason to expect it to hold with the same strength.",
+  "rules": [
+    "Universe: the 22 futures ES=F, NQ=F, RTY=F, ZT=F, ZF=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, HE=F, 6E=F, 6J=F, 6B=F, 6A=F, 6C=F. Decide on the last session of each month.",
+    "Take each market's month-end price as its last available close in each calendar month, up to and including the decision date. The monthly return is the ratio of consecutive month-end prices minus 1.",
+    "Estimation window: the most recent 30 pairs of (returns of all markets in month s-1, return of the target market in month s), the last pair ending at the decision month. If fewer than 30 pairs are available, use all of them, but at least 24; otherwise hold no positions.",
+    "A market is eligible on a decision date only if it has a valid monthly return in every month the window needs. Only eligible markets are used as predictors, forecast and traded. If fewer than 10 are eligible, hold no positions.",
+    "For each target market, the candidate predictors are the previous month's returns of all eligible markets, including its own. Standardise each predictor over the window to mean 0 and standard deviation 1, and subtract the mean from the target returns.",
+    "Run LASSO, minimising (1/(2n))*sum of squared errors + lambda*sum of absolute coefficients, on a grid of 50 log-spaced lambdas from lambda_max (the smallest value that sets every coefficient to zero) down to 0.01*lambda_max.",
+    "For each lambda with at most 10 non-zero coefficients, compute the corrected AIC of the LASSO fit: n*ln(SSR/n) + 2k + 2k(k+1)/(n-k-1), with k = number of non-zero coefficients + 1. Choose the lambda with the lowest value.",
+    "Post-LASSO: refit ordinary least squares with an intercept on only the selected predictors, and apply it to the decision month's returns to forecast next month's return. If no predictor is selected, the forecast is the mean target return over the window.",
+    "Rank eligible markets by forecast. With N eligible markets, let q = floor(N/5). Go long the q highest, each with weight +1/q, and short the q lowest, each with weight -1/q (100% long and 100% short notional). All other markets get weight 0.",
+    "Hold the positions until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Industry Return Predictability: A Machine Learning Approach",
+    "authors": [
+      "David E. Rapach",
+      "Jack Strauss",
+      "Jun Tu",
+      "Guofu Zhou"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Financial Data Science",
+    "volume": "1(3)",
+    "pages": null,
+    "doi": "10.3905/jfds.2019.1.3.009",
+    "url": "https://doi.org/10.3905/jfds.2019.1.3.009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper forecasts US industry portfolio returns; applying the method to 22 futures across asset classes is our extension and is not tested in the paper.",
+      "The estimation window is a rolling 30 months because of the engine's history limit, far shorter than a long multi-decade sample. With up to 22 predictors, the estimates are noisy.",
+      "The choice of corrected AIC for the penalty, the lambda grid, the cap of 10 selected predictors and the historical-mean fallback are our assumptions.",
+      "Markets are ranked on raw return forecasts and held in equal notional weights, so volatile markets (for example natural gas) are likely to be picked often and to dominate risk.",
+      "The long and short legs each hold a fifth of the eligible markets (usually four).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices for the 22 CME futures listed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "lead-lag",
+    "LASSO",
+    "machine learning",
+    "futures",
+    "cross-asset",
+    "long-short"
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "id": "single-index-optimal-nischitha-2026",
+  "name": "Single Index Model Cut-off Portfolio on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "Long-only selection from the point-in-time S&P 500 members. SPY (market proxy) and ^IRX (13-week T-bill yield) are used only in the signal and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, hold the S&P 500 stocks whose trailing 12-month excess return per unit of beta clears the Single Index Model cut-off rate, weighted by the model's optimal weights.",
+  "rationale": "The Single Index Model treats each stock's risk as a market part, measured by beta, and a stock-specific part. It favours stocks that have recently earned a lot above the risk-free rate for the market risk they carry, and gives more weight to those with less stock-specific noise.\n\nOut of sample, any edge would have to come from persistence in recent winners (momentum) and from the tendency of low-beta stocks to earn more per unit of market risk than the CAPM predicts. Estimates from only 12 monthly returns are very noisy, so the selection may well fail to persist.",
+  "rules": [
+    "Rebalance on the last session of each month. Take the last 13 month-end adjusted closes, including the decision date's close, and compute 12 simple monthly returns for SPY and for each current S&P 500 member.",
+    "Only members with all 13 month-end closes are eligible.",
+    "The monthly risk-free rate Rf is the latest available ^IRX close on or before the decision date, divided by 100 and then by 12.",
+    "Let the market variance be the sample variance (ddof=1) of SPY's 12 monthly returns. For each eligible stock, compute: mean monthly return R (arithmetic); beta = sample covariance with SPY / market variance; residual variance = sample variance (ddof=1) of (stock return - alpha - beta x SPY return).",
+    "Keep only stocks with beta > 0, mean return R > Rf and residual variance > 0.",
+    "Rank the remaining stocks by (R - Rf) / beta, highest first.",
+    "Going down the ranking, compute for each position i: C_i = market variance x sum_{j<=i}[(R_j - Rf) x beta_j / resvar_j] / (1 + market variance x sum_{j<=i}[beta_j^2 / resvar_j]).",
+    "The cut-off C* is C_i at the last ranked stock whose (R_i - Rf) / beta_i is greater than C_i. Select that stock and every stock ranked above it.",
+    "For each selected stock, Z_i = (beta_i / resvar_i) x ((R_i - Rf) / beta_i - C*). Its weight is Z_i / sum of all Z. No short selling.",
+    "Cap each stock at 10%. Redistribute the excess over the uncapped selected stocks in proportion to their weights, repeating until no weight exceeds 10%. If fewer than 10 stocks are selected, each is held at no more than 10% and the rest stays in cash.",
+    "If no stock qualifies, hold cash. SPY and ^IRX always have zero weight."
+  ],
+  "paper": {
+    "title": "RISK-RETURN ANALYSIS FOR CONSTRUCTING AN OPTIMAL PORTFOLIO OF INDIAN ENERGY, PHARMACEUTICAL AND UTILITY STOCKS: AN APPLICATION OF SHARPE'S SINGLE INDEX MODEL",
+    "authors": [
+      "Nischitha S",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25564389",
+    "url": "https://doi.org/10.5281/zenodo.25564389",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Point-in-time S&P 500 members replace the paper's five NSE-listed energy, pharmaceutical and utility stocks. No sector filter is applied.",
+      "SPY replaces the Nifty 50 as the market proxy.",
+      "The US 13-week T-bill yield (^IRX) replaces the paper's fixed risk-free rate of 0.45% per month.",
+      "The paper builds the portfolio once and evaluates it in-sample. We re-estimate on a rolling 12-month window and rebalance monthly.",
+      "A 10% cap per stock is our addition. The paper's uncapped result put the whole fund in one stock.",
+      "Stocks with non-positive beta are excluded, because the return-to-beta ranking is not meaningful for them.",
+      "Returns come from adjusted closes, which include dividends. This is closer to the paper's with-dividends variant than to its price-only main result."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members, SPY and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "single index model",
+    "Sharpe",
+    "portfolio selection",
+    "excess return to beta",
+    "cut-off rate"
+  ]
+}

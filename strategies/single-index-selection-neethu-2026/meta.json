@@ -1,0 +1,83 @@
+{
+  "id": "single-index-selection-neethu-2026",
+  "name": "Single Index Model Stock Selection (Excess Return to Beta)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "BIL",
+    "SPY"
+  ],
+  "instrument_description": "S&P 500 members at each date (traded), BIL as the risk-free asset (traded, also supplies the risk-free rate) and SPY as the market proxy (signal only).",
+  "rebalance": "M",
+  "summary": "Each month, hold the stocks whose past-year return above the T-bill rate is high relative to their beta, weighted by Sharpe's single index model, and hold T-bills when no stock qualifies.",
+  "rationale": "The single index model assumes stocks move together only through the market, which gives a simple way to find the long-only portfolio with the best expected reward for risk: keep the stocks whose excess return per unit of beta beats a cut-off, and size them by how far they beat it relative to their stock-specific risk.\n\nUsed with trailing returns as the forecast, the rule favours recent winners with low market sensitivity, so any edge would come from momentum and the low-beta effect. Twelve monthly observations give very noisy estimates, so the out-of-sample result may be much weaker than the in-sample fit.",
+  "rules": [
+    "Rebalance on the last session of each month. Take the last 13 month-end adjusted closes (including the decision date) and compute 12 simple monthly returns for each current S&P 500 member, for SPY (the market) and for BIL (the risk-free asset). Only members with all 13 month-end closes are eligible.",
+    "The monthly risk-free rate Rf is the arithmetic mean of BIL's 12 monthly returns.",
+    "For each eligible stock compute the mean monthly return Ri, beta = sample covariance with SPY divided by the sample variance of SPY (ddof=1), alpha = Ri - beta x mean SPY return, and the unsystematic variance s2 = sample variance (ddof=1) of the residuals ri - alpha - beta x rm.",
+    "Keep only stocks with beta > 0, Ri > Rf and s2 > 0.",
+    "Rank the remaining stocks by (Ri - Rf) / beta, highest first.",
+    "Going down the ranking, compute for each position k: Ck = Vm x sum_{j<=k} [(Rj - Rf) x betaj / s2j] / (1 + Vm x sum_{j<=k} [betaj^2 / s2j]), where Vm is the sample variance of SPY's 12 monthly returns (ddof=1).",
+    "The cut-off C* is the Ck of the last ranked stock whose (Rk - Rf) / betak is greater than Ck. Select the stocks whose ratio is greater than C*.",
+    "For each selected stock compute Zi = (betai / s2i) x ((Ri - Rf) / betai - C*), and set its weight to Zi divided by the sum of all Z. The portfolio is then 100% invested in the selected stocks, long only, with no per-stock cap.",
+    "If no stock qualifies, hold 100% in BIL.",
+    "SPY is used only in the calculations and always has weight 0 (if SPY also appears among the eligible columns it is not treated as a stock). Stocks not selected have weight 0."
+  ],
+  "paper": {
+    "title": "RISK-RETURN ANALYSIS FOR CONSTRUCTING AN OPTIMAL PORTFOLIO OF INDIAN IT AND TELECOMMUNICATION STOCKS: AN APPLICATION OF SHARPE'S SINGLE INDEX MODEL",
+    "authors": [
+      "Neethu M",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25557982",
+    "url": "https://doi.org/10.5281/zenodo.25557982",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "US S&P 500 members instead of five Indian IT and telecom stocks on the NSE (most have no usable US listing). There is also no sector filter.",
+      "SPY instead of the Nifty 50 as the market proxy.",
+      "The risk-free rate is BIL's trailing 12-month average monthly return instead of a fixed 0.45% per month, and BIL is the risk-free holding.",
+      "The paper builds one in-sample portfolio from a single 12-month window. We re-estimate on a rolling 12-month window every month and hold the result for the following month.",
+      "The cut-off and weight formulas are the standard Elton-Gruber-Padberg procedure; stocks with zero or negative beta are excluded.",
+      "No per-stock cap, so the portfolio can be concentrated in a few names."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members, SPY and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "single index model",
+    "portfolio selection",
+    "excess return to beta",
+    "cross-sectional"
+  ]
+}

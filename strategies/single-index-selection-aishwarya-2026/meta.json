@@ -1,0 +1,84 @@
+{
+  "id": "single-index-selection-aishwarya-2026",
+  "name": "Single Index Model Stock Selection with a Cash Exit",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. SPY is the market proxy and ^IRX (13-week T-bill yield) is the risk-free rate; both are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, hold the stocks whose past-year return in excess of the T-bill rate is high relative to their market beta, weighted by Sharpe's Single Index Model, and stay in cash if none qualifies.",
+  "rationale": "The Single Index Model ranks stocks by the reward earned per unit of market risk and gives more weight to those with less stock-specific noise. Applied to trailing returns, it favours recent winners with low or moderate beta, so any out-of-sample gain would have to come from the persistence of returns (momentum) and from the tendency of low-beta stocks to earn more than their risk suggests.\n\nThe estimates rest on only twelve monthly observations, so they are noisy and the chosen portfolio may not repeat its past performance.",
+  "rules": [
+    "On the last session of each month, take the adjusted closes at the last 13 month-ends (including the current one) and compute 12 simple monthly returns for every current S&P 500 member and for SPY. A stock is eligible only if it has all 13 month-end closes.",
+    "Set the monthly risk-free rate Rf to the latest available ^IRX close on or before the decision date, divided by 100 and then by 12.",
+    "For each eligible stock compute: R = mean of its 12 monthly returns; beta = sample covariance with SPY's monthly returns divided by the sample variance of SPY's returns (Vm); alpha = R minus beta times SPY's mean monthly return; s2 = sample variance (divisor n-1) of the 12 residuals (stock return minus alpha minus beta times SPY return).",
+    "Keep only stocks with beta > 0 and s2 > 0. Rank them from highest to lowest excess return-to-beta ratio, (R - Rf) / beta.",
+    "Going down the ranking, compute for each position i: C_i = Vm * sum_{j<=i}[(R_j - Rf) * beta_j / s2_j] / (1 + Vm * sum_{j<=i}[beta_j^2 / s2_j]).",
+    "The cut-off C* is the C_i of the last stock in the ranking whose ratio (R - Rf) / beta is greater than its own C_i. The selected stocks are those from the top of the ranking down to that stock.",
+    "For each selected stock compute Z = (beta / s2) * ((R - Rf) / beta - C*), set negative values to zero, and set its weight to Z divided by the sum of all Z. Total long exposure is 100%, with no short positions, no leverage and no cap per stock.",
+    "If no stock has a return above Rf, so that none clears the cut-off, hold 100% cash. With several hundred candidates this is expected to be rare.",
+    "SPY and ^IRX always have weight 0. Positions are held until the next month-end decision."
+  ],
+  "paper": {
+    "title": "RISK-RETURN ANALYSIS FOR CONSTRUCTING AN OPTIMAL PORTFOLIO OF INDIAN FMCG STOCKS: AN APPLICATION OF SHARPE'S SINGLE INDEX MODEL",
+    "authors": [
+      "Aishwarya A M",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25559881",
+    "url": "https://doi.org/10.5281/zenodo.25559881",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 members replace the five Indian consumer and FMCG stocks (ITC, Hindustan Unilever, Britannia, Godrej Consumer Products, Tata Consumer Products), so both the market and the sector differ.",
+      "SPY replaces the Nifty FMCG sector index as the market proxy.",
+      "The 13-week US T-bill yield (^IRX) replaces the paper's fixed risk-free rate of 0.45% per month.",
+      "The paper makes a single in-sample selection; we repeat it every month on a rolling 12-month window and trade it afterwards.",
+      "The cut-off, weighting formula, long-only constraint, exclusion of non-positive betas and variance divisors follow the textbook Elton-Gruber-Padberg procedure as we assume it."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY",
+      "Daily ^IRX yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "single index model",
+    "portfolio selection",
+    "beta",
+    "Sharpe",
+    "cross-sectional"
+  ]
+}
