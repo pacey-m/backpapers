@@ -1,0 +1,85 @@
+{
+  "id": "ml-stock-selection-drobetz-2021",
+  "name": "Neural-Network Stock Selection from Price Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month a small neural network, trained on recent price-based stock characteristics, forecasts next-month relative returns; the strategy buys the highest-ranked tenth of S&P 500 stocks and shorts the lowest-ranked tenth.",
+  "rationale": "Stock characteristics such as past trends, recent reversals and risk measures may predict returns in ways that depend on each other and are not linear, which a single linear regression cannot capture. A regularised neural network can pick up these patterns, possibly reflecting slow reaction to information, overreaction and demand for lottery-like stocks.\n\nThe paper studies European stocks with both price and accounting predictors. This test keeps only the price-based part and applies it to large US stocks, where such mispricing is likely to be weaker.",
+  "rules": [
+    "Rebalance at the close of the last session of each month (date t). Month-end closes are the adjusted closes on the last session of each calendar month; months are counted as 0 (t), 1 (one month-end earlier), and so on. The model needs 24 month-end closes (months 0 to 23); if fewer are available, hold no positions.",
+    "Universe: S&P 500 members on date t. For any stock and formation month s, the observation is used only if all its month-end closes from s-12 months to s exist and it has daily closes over the 252 sessions ending at s (at most 5% missing, forward-filled).",
+    "For each stock at a formation month-end s, compute seven characteristics from prices up to s: (1) return over the last 1 month; (2) return from 6 months before s to 1 month before s; (3) return from 12 months before s to 1 month before s; (4) standard deviation of daily returns over the last 63 sessions; (5) largest daily return over the last 21 sessions; (6) close at s divided by the highest daily close of the last 252 sessions; (7) beta of daily returns over the last 252 sessions against the equal-weighted average daily return of the eligible stocks.",
+    "Within each formation month, rank every characteristic across the eligible stocks and rescale the ranks linearly to the range -1 to +1.",
+    "The training target for formation month s is the stock's return from month-end s to the next month-end, ranked across the stocks of that month and rescaled to -1 to +1.",
+    "Training data: pool the 11 most recent formation months whose next-month return is already known (s from 11 months before t to 1 month before t). Retrain from scratch at every rebalance; no data after t is used.",
+    "Model: feed-forward network with the 7 inputs, one hidden layer of 16 ReLU units and one linear output. Loss is mean squared error plus an L2 penalty of 0.001 times the sum of squared weights (biases not penalised). Train with full-batch Adam (learning rate 0.01, beta1 0.9, beta2 0.999, epsilon 1e-8) for 200 epochs.",
+    "Train 5 such networks with fixed random seeds 0 to 4 (weights drawn from a normal distribution with standard deviation sqrt(2 / number of inputs to the layer), biases zero) and average their forecasts.",
+    "Forecast: compute the ranked characteristics of the eligible stocks at date t and apply the averaged model.",
+    "Sort the eligible stocks by forecast. With N eligible stocks and k = floor(N/10), buy the k highest and short the k lowest.",
+    "Weights: equal within each side, totalling +50% of NAV long and -50% short (gross exposure 100%). All other stocks have zero weight. Positions are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Empirical asset pricing via machine learning: evidence from the European stock market",
+    "authors": [
+      "Wolfgang Drobetz",
+      "Tizian Otto"
+    ],
+    "year": 2021,
+    "journal": "Journal of Asset Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1057/s41260-021-00237-x",
+    "url": "https://doi.org/10.1057/s41260-021-00237-x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 members instead of European stocks.",
+      "Only price-based predictors (seven of our choosing); the valuation ratios and other fundamental characteristics that the paper finds important are not available.",
+      "Long top decile and short bottom decile, whereas the abstract describes long-only strategies; this removes most of the market exposure.",
+      "Network architecture, regularisation, optimiser and seed ensemble are our own choices.",
+      "Training uses only 11 monthly cross-sections because of the limited price history, far shorter than a typical academic training sample.",
+      "The training panel holds the history of stocks that are members on the decision date, which introduces a selection bias into the model's fit (not into the traded universe).",
+      "The target is the cross-sectional rank of next-month returns rather than the return itself.",
+      "The paper's support vector machine classification portfolio is not tested."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "machine learning",
+    "neural network",
+    "cross-section",
+    "long-short",
+    "stock selection"
+  ]
+}
