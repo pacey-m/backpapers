@@ -1,0 +1,83 @@
+{
+  "id": "dp-premium-timing-welch-2008",
+  "name": "Dividend-Price Ratio Timing of the Equity Premium",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^GSPC",
+    "^SP500TR",
+    "^IRX"
+  ],
+  "instrument_description": "SPY is traded long or short. The S&P 500 price and total-return indices (to infer dividends and measure returns) and the 13-week T-bill yield are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, go long the S&P 500 if a regression on its dividend-price ratio forecasts an above-average excess return for next month, and short it if the forecast is below average.",
+  "rationale": "A high dividend yield relative to price may mean investors are demanding a larger reward for holding stocks, or that prices have fallen too far, so later returns should be higher. A low ratio would signal the opposite.\n\nThe paper is sceptical of this idea: it finds that such forecasts have mostly failed to beat the simple historical average out of sample, and were unstable over time. This entry tests whether that verdict still holds on newer data.",
+  "rules": [
+    "Use only sessions on which both ^GSPC (price index, P) and ^SP500TR (total-return index, TR) have a close. Forward-fill ^IRX (13-week T-bill yield, in percent a year) onto those sessions.",
+    "Decide at the last session of each month. Month-end values are the values on the last session of each calendar month in the available history (at most about 700 sessions), including the decision date.",
+    "For each session s after the first, infer the dividend paid in index points: div_s = P_{s-1} * (TR_s / TR_{s-1} - P_s / P_{s-1}). Keep small negative values from rounding.",
+    "For each month-end m that has a month-end 12 months earlier in the history, let D12_m be the sum of div_s over all sessions after month-end m-12 up to and including month-end m. The predictor is x_m = ln(D12_m) - ln(P_m). Skip a month if D12_m is not positive.",
+    "The monthly excess return is y_m = ln(TR_m / TR_{m-1}) - ln(1 + IRX_{m-1} / 100 / 12), where IRX_{m-1} is the T-bill yield at the previous month-end.",
+    "Form all pairs (x_{m-1}, y_m) for which x_{m-1} exists and m is no later than the decision month. Fit y_m = a + b * x_{m-1} by ordinary least squares on these pairs (typically about 20).",
+    "The forecast for next month is a + b * x_T, where x_T is the predictor at the decision date. The historical mean is the average of the y_m in the same regression pairs.",
+    "If the forecast is above the historical mean, set SPY to +100% of NAV. If it is below, set SPY to -100%. If they are equal, or there are fewer than 18 pairs, or x cannot be computed, hold cash.",
+    "^GSPC, ^SP500TR and ^IRX always have zero weight. No truncation of forecasts and no sign restriction on b is applied."
+  ],
+  "paper": {
+    "title": "A Comprehensive Look at The Empirical Performance of Equity Premium Prediction",
+    "authors": [
+      "Ivo Welch",
+      "Amit Goyal"
+    ],
+    "year": 2008,
+    "journal": "Review of Financial Studies",
+    "volume": "21(4)",
+    "pages": "1455-1508",
+    "doi": "10.1093/rfs/hhm014",
+    "url": "https://doi.org/10.1093/rfs/hhm014",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2004",
+    "sample_start": 1927,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The regression uses a rolling window of at most about 700 sessions (roughly 20 monthly observations) instead of an expanding window starting in 1927. The estimates are far noisier than the paper's.",
+      "The historical-mean benchmark is computed over the same short window, not over the full history since 1927.",
+      "Trailing 12-month dividends are inferred from the difference between the S&P 500 total-return and price indices rather than taken from the paper's dividend series.",
+      "The T-bill rate is approximated by the Yahoo ^IRX 13-week yield divided by 12.",
+      "The paper evaluates forecast errors and a mean-variance investor's utility. The long-or-short 100% SPY rule based on forecast versus historical mean is our assumption.",
+      "SPY is traded in place of the S&P 500 index, and uninvested cash earns nothing.",
+      "Written from a 2006 working-paper draft of the article; the published version may differ in sample and details."
+    ],
+    "data_needed": [
+      "Daily closes for SPY, ^GSPC, ^SP500TR and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "equity premium prediction",
+    "dividend-price ratio",
+    "market timing",
+    "predictive regression"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "long-contrarian-conrad-1998",
+  "name": "18-Month Cross-Sectional Contrarian in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Members of the S&P 500 as of each decision date, held long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy S&P 500 stocks that lagged the average member over the past 18 months and short those that beat it, in proportion to the gap, with positions spread over overlapping monthly cohorts.",
+  "rationale": "Long-horizon contrarian strategies rest on the idea that investors overreact to long runs of good or bad news, so past losers later recover relative to past winners. It may also reflect compensation for the extra risk of beaten-down firms.\n\nThe paper is sceptical: it finds significant long-horizon reversal profits mainly in 1926-1947. It argues that persistent differences in average returns across stocks work against the strategy, because past winners tend to include stocks with higher expected returns, which the strategy then shorts.",
+  "rules": [
+    "Decide on the last session of each month. A month-end price is a stock's adjusted close on the last session of a calendar month in the price window. Let m be the current month-end.",
+    "Build up to 18 cohorts, one for each k = 0, 1, ..., 17. Cohort k has a formation window that ends at month-end m-k and starts at month-end m-k-18 (18 months earlier). No month is skipped between formation and holding.",
+    "Use cohort k only if the price window contains month-end m-k-18. Early in the backtest, and because the window is limited to about 700 sessions, fewer than 18 cohorts are available (expected roughly 6 to 16).",
+    "For each available cohort, the eligible stocks are current S&P 500 members that have a close on the decision date and at both the start and end month-ends of that cohort. Skip a cohort with fewer than 100 eligible stocks.",
+    "For each eligible stock compute its 18-month return r_i = P(m-k) / P(m-k-18) - 1. Let rbar be the equal-weighted mean of r_i over the cohort's eligible stocks.",
+    "Set the raw cohort weight of each stock to -(r_i - rbar), so stocks below the average are bought and stocks above it are shorted, in proportion to the distance from the average.",
+    "Scale each cohort so that its positive weights sum to +1.0 and its negative weights sum to -1.0. Stocks not eligible in a cohort have weight 0 in that cohort.",
+    "The target weight of each stock is the simple average of its weights across all available cohorts. Do not rescale after averaging, so gross exposure is at most 2.0 and net exposure is zero.",
+    "If no cohort is available, hold no positions. Rebalance to the target weights every month; uninvested capital stays in cash."
+  ],
+  "paper": {
+    "title": "An Anatomy of Trading Strategies",
+    "authors": [
+      "Jennifer S. Conrad",
+      "Gautam Kaul"
+    ],
+    "year": 1998,
+    "journal": "Review of Financial Studies",
+    "volume": "11(3)",
+    "pages": "489-519",
+    "doi": "10.1093/rfs/11.3.489",
+    "url": "https://doi.org/10.1093/rfs/11.3.489",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1926,
+    "sample_end": 1989,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, based on the widely documented weighted relative-strength framework.",
+      "S&P 500 members instead of the paper's NYSE/AMEX stocks, so there are few small firms, where long-horizon reversal is usually strongest.",
+      "The 18-month horizon is one of the long horizons; it was chosen because longer ones do not fit the available price history.",
+      "Weights are scaled to 100% long and 100% short per cohort. The paper measures dollar profits of weights proportional to each stock's return relative to the average, without this normalisation.",
+      "Overlapping monthly cohorts averaged in equal weight. Fewer than 18 cohorts are available because of the limited price history, especially at the start of the backtest.",
+      "Past cohorts are rebuilt from the stocks that are index members on the current decision date, not the members at the time each cohort was formed. Stocks that leave the index drop out of all cohorts.",
+      "Cohort weights are reset to target each month and not left to drift with prices.",
+      "Adjusted closes (dividends included) are used to measure returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "contrarian",
+    "long-term reversal",
+    "cross-sectional",
+    "long-short",
+    "stocks"
+  ]
+}

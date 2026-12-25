@@ -1,0 +1,94 @@
+{
+  "id": "svar-timing-futures-welch-2008",
+  "name": "Variance-Regression Timing Across Eight Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "ZC=F",
+    "LE=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures on the E-mini S&P 500, 10-year Treasury note, WTI crude oil, gold, corn, live cattle, euro and Japanese yen.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each of eight futures markets according to whether a regression on its own recent realised variance forecasts a return above or below that market's historical average.",
+  "rationale": "If investors ask for more reward when a market is riskier, or if turbulent spells tend to be followed by unusually weak or strong returns, then a market's recent variance should carry some information about its next month's return. The regression lets the data choose the direction of that link separately for each market.\n\nThe source study examined variance as one of many predictors of the US equity premium and found that it, like most of the others, forecast poorly out of sample. Applying it to several unrelated markets is a test of whether the idea does any better outside US equities, with no strong prior that it will.",
+  "rules": [
+    "Markets: ES=F, ZN=F, CL=F, GC=F, ZC=F, LE=F, 6E=F and 6J=F. Each is modelled on its own, using only its own prices. Decisions are made on the last session of each month.",
+    "For each market, take the daily closes available up to the decision date (missing values dropped) and compute simple daily returns.",
+    "For each calendar month in the window, the realised variance is the sum of the squared daily returns dated in that month (no demeaning). The monthly return is the natural log of that month's last close divided by the previous month's last close.",
+    "The earliest calendar month in the price window is dropped because it may be incomplete and has no previous month-end. The month ending on the decision date counts as complete.",
+    "Build pairs of (realised variance of month s, return of month s+1) from all consecutive usable months, ending with the return of the month that has just finished. Fit ordinary least squares with an intercept: next-month return = a + b x variance.",
+    "Forecast next month's return as a + b times the realised variance of the month just finished.",
+    "The benchmark is the historical mean: the simple average of the monthly returns used as the dependent variable in that same regression.",
+    "If the forecast is above the historical mean, hold a long position of +1/8 of NAV in notional in that market. If it is below, hold -1/8. If the two are equal, hold 0.",
+    "If a market has fewer than 24 regression pairs, or its regression cannot be computed (for example, the variance has no variation or the data are not finite), its weight is 0.",
+    "Each market's slice stays at 1/8 even when other markets are at 0, so gross exposure is at most 1. There is no volatility scaling, no sign restriction on the slope and no truncation of forecasts. Positions are held until the next month-end."
+  ],
+  "paper": {
+    "title": "A Comprehensive Look at The Empirical Performance of Equity Premium Prediction",
+    "authors": [
+      "Ivo Welch",
+      "Amit Goyal"
+    ],
+    "year": 2008,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhm014",
+    "url": "https://doi.org/10.1093/rfs/hhm014",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1871,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper predicts only the US equity premium (S&P 500). Applying the variance regression separately to eight futures markets is our extension.",
+      "The paper is a forecasting evaluation, not a long-short trading rule. Going long or short by comparing the forecast with the historical mean, in equal notional weights, is our assumption.",
+      "The regression and historical mean use only the roughly 700 sessions the engine provides (about 30 monthly observations), not an expanding window over decades.",
+      "Futures returns stand in for excess returns over the short-term rate.",
+      "The minimum of 24 regression pairs is our choice.",
+      "Equal notional weights mean that the more volatile markets, such as crude oil, carry more of the portfolio's risk than Treasury notes or currencies.",
+      "Implemented using the working-paper text (January 2006, data to 2004); the journal version may differ in details and sample end.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement-based prices for ES=F, ZN=F, CL=F, GC=F, ZC=F, LE=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "market timing",
+    "realised variance",
+    "predictive regression",
+    "futures",
+    "equity premium prediction"
+  ]
+}

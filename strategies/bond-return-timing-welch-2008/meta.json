@@ -1,0 +1,82 @@
+{
+  "id": "bond-return-timing-welch-2008",
+  "name": "Equity Market Timing with Last Month's Long Treasury Return",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "BIL"
+  ],
+  "instrument_description": "SPY is the only instrument traded, long or short. TLT (20+ year Treasuries) supplies the predictor and BIL (1-3 month T-bills) the risk-free return; both are signal only.",
+  "rebalance": "M",
+  "summary": "Each month, regress the stock market's excess return on the previous month's long Treasury return, then go long SPY if the forecast beats the recent average excess return and short if it falls below.",
+  "rationale": "Long government bond prices react to changes in growth expectations, inflation and discount rates. If stocks absorb that news with a delay, or if the same shifts in required returns reach bonds first, last month's bond return could carry information about next month's equity premium.\n\nThe paper is sceptical. It finds that this and most other proposed predictors fail to forecast the premium reliably out of sample compared with a plain historical average, and that the fitted relationships are unstable. This entry tests the rule on later data.",
+  "rules": [
+    "Instruments: SPY is traded. TLT and BIL are used only for the signal and always have weight 0.",
+    "Decide on the last session of each month. For SPY, TLT and BIL, take the month-end close (the last adjusted close of each calendar month) from the available history, including the current month-end. Use the most recent 33 month-end closes, or all of them if fewer are available, which gives up to 32 monthly returns.",
+    "For each month s, the predictor x(s) is TLT's simple total return: close(s) / close(s-1) - 1.",
+    "For each month s, the equity excess return y(s) is ln(SPY close(s) / SPY close(s-1)) - ln(BIL close(s) / BIL close(s-1)).",
+    "Form all pairs (x(s-1), y(s)) available in the window, ending with the current month's y. With the full window this is 31 pairs. If there are fewer than 24 pairs, hold no position.",
+    "Estimate y(s) = a + b * x(s-1) by ordinary least squares on these pairs.",
+    "Forecast next month's excess return as a + b * x(current month).",
+    "The benchmark forecast is the simple mean of the y values in the same pairs.",
+    "If the forecast is above the benchmark mean, set SPY to +100% of NAV. If it is below, set SPY to -100%. If they are exactly equal, or the predictor has zero variance, set SPY to 0.",
+    "Hold the position until the next month-end. The rule is always long or short apart from those edge cases, so it is expected to be short roughly half of the time."
+  ],
+  "paper": {
+    "title": "A Comprehensive Look at The Empirical Performance of Equity Premium Prediction",
+    "authors": [
+      "Ivo Welch",
+      "Amit Goyal"
+    ],
+    "year": 2008,
+    "journal": "Review of Financial Studies",
+    "volume": "21(4)",
+    "pages": "1455-1508",
+    "doi": "10.1093/rfs/hhm014",
+    "url": "https://doi.org/10.1093/rfs/hhm014",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1926,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The regression and the benchmark mean use a rolling window of about 32 months, because the engine provides limited history. The paper uses an expanding window starting in the 1920s, so our estimates are much noisier and can differ in sign.",
+      "The paper evaluates forecast errors and does not define this trading rule for the predictor. The full long or full short position based on the forecast relative to the historical mean is our assumption.",
+      "TLT (20+ year Treasury ETF) replaces the Ibbotson long-term government bond return series.",
+      "SPY replaces the CRSP S&P 500 total return, and BIL's return replaces the 3-month T-bill rate.",
+      "No Campbell-Thompson restrictions on the forecast or the slope sign are applied.",
+      "The description of the paper's results relies on a January 2006 working-paper version with data to 2004. The journal version may differ in its sample and figures."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, TLT, BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "market timing",
+    "equity premium prediction",
+    "predictive regression",
+    "bond returns"
+  ]
+}

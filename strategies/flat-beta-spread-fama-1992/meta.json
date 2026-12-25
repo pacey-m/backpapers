@@ -1,0 +1,84 @@
+{
+  "id": "flat-beta-spread-fama-1992",
+  "name": "Flat Beta-Return Line: Beta-Neutral Low-Minus-High Beta Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only to measure the market return for beta and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the lowest market beta and short those with the highest, sizing the two sides so that their market exposures roughly cancel.",
+  "rationale": "The paper finds that once differences in beta unrelated to company size are allowed for, stocks with higher beta did not earn higher average returns. If the line linking beta to return is flat, a unit of market exposure bought through calm stocks is paid better than the same unit bought through volatile ones.\n\nCommon explanations are that investors who cannot or will not borrow reach for high-beta stocks to get more market exposure, and that some overpay for volatile, lottery-like names. A spread that is long low beta, short high beta and balanced in beta isolates this gap from the direction of the market.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members as of that date. SPY is the market proxy and always receives a weight of 0.",
+    "Use the last 501 daily adjusted closes up to and including the decision date (500 daily simple returns), or all that are available if fewer. Do not fill missing prices: a return is missing if either of its two closes is missing.",
+    "For each member, regress its daily return by ordinary least squares, with an intercept, on SPY's return of the same day and SPY's return of the previous day. Its beta is the sum of the two slopes. Use only days on which the stock return and both SPY returns exist.",
+    "A stock is eligible only if it has at least 250 such days, has a close on the decision date and has a finite beta. If fewer than 100 stocks are eligible, set all weights to 0.",
+    "Sort the eligible stocks by beta. Let n be the number of eligible stocks divided by 10, rounded down. The long group is the n stocks with the lowest beta and the short group is the n stocks with the highest beta.",
+    "For each group, compute the equal-weighted average beta of its stocks, then shrink it toward 1 for sizing: sizing beta = 0.6 x average beta + 0.4 x 1. Floor each sizing beta at 0.25. Call the results bL (long group) and bH (short group).",
+    "Set k = min(1, 2 / (1/bL + 1/bH)). The total long notional is L = k / bL and the total short notional is S = k / bH. Each side then carries the same beta exposure k, so the estimated net beta is zero and gross exposure is at most 2.",
+    "Give each stock in the long group a weight of +L/n and each stock in the short group a weight of -S/n. All other stocks and SPY have weight 0.",
+    "Hold until the next month-end, then recompute everything. The long side is normally larger in dollars than the short side."
+  ],
+  "paper": {
+    "title": "The Cross-Section of Expected Stock Returns",
+    "authors": [
+      "Eugene F. Fama",
+      "Kenneth R. French"
+    ],
+    "year": 1992,
+    "journal": "The Journal of Finance",
+    "volume": "47(2)",
+    "pages": "427-465",
+    "doi": "10.2307/2329112",
+    "url": "https://doi.org/10.1111/j.1540-6261.1992.tb04398.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1992-06",
+    "sample_start": 1963,
+    "sample_end": 1990,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a study of average returns across portfolios and cross-sectional regressions, not a long-short trading rule; the beta-neutral spread is our way of trading its flat beta-return finding.",
+      "Universe is the S&P 500 members at each date instead of all NYSE, AMEX and Nasdaq stocks, so small companies are absent.",
+      "Beta is estimated from up to 500 daily returns against SPY, with one lagged market return added, instead of from several years of monthly returns against a CRSP market index.",
+      "Stocks are sorted on beta alone; the paper's double sort that first groups by company size is not possible without market capitalisation data.",
+      "Portfolios are re-formed monthly instead of once a year.",
+      "Deciles, equal weighting within each side, the shrinkage of sizing betas toward 1, the floor of 0.25 and the gross exposure limit of 2 are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "beta",
+    "low beta",
+    "betting against beta",
+    "market neutral",
+    "long-short",
+    "cross-section"
+  ]
+}
