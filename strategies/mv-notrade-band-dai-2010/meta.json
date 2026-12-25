@@ -1,0 +1,86 @@
+{
+  "id": "mv-notrade-band-dai-2010",
+  "name": "Mean-Variance Target Investing with a No-Trade Band",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "BIL"
+  ],
+  "instrument_description": "SPY stands for the paper's single stock. BIL (1-3 month T-bills) stands for its riskless bond.",
+  "rebalance": "D",
+  "summary": "Over successive two-year horizons, hold a possibly leveraged stock position sized to the remaining distance from a wealth target, and trade only when it leaves a no-trade band that narrows its appetite for buying as the horizon ends.",
+  "rationale": "A mean-variance investor with a fixed horizon wants to reach a wealth goal with as little dispersion as possible. This calls for more stock exposure when wealth is far below the goal and less as it gets close, which is a contrarian response to past gains and losses.\n\nTrading costs make constant adjustment wasteful, so the investor acts only when the position drifts out of a band. Near the end of the horizon there is too little time for the expected excess return to repay the cost of a purchase, so buying stops. This is an allocation rule and not a source of predictability: its return depends mostly on the equity premium and on the path the market takes within each horizon.",
+  "rules": [
+    "Fixed model constants, taken from the paper's numerical example: stock drift alpha = 0.15, riskless rate r = 0.05, volatility sigma = 0.20, proportional buy and sell costs lambda = mu = 0.02, horizon T = 2 years, target multiplier l = 2.3690 (the paper's value for an all-cash start with wealth 1 and expected terminal wealth 1.2). These constants are not re-estimated from data.",
+    "Cycles: a new two-year cycle starts at the first session of every even-numbered year (2018, 2020, 2022, ...). Time t in a cycle is the number of sessions since that first session divided by 252, capped at 2. At the start of a cycle, model wealth n = 1 and stock fraction s = 0.",
+    "Boundaries: solve for v(t,x), with x < 0, backward from v(T,x) = x + 1 - mu. Use z = ln(-x) and u(t,z) = v(t,x), on a uniform z grid of 401 points from ln(1.05) to ln(60), with 4000 equal explicit time steps over [0, T].",
+    "Each backward step: u_new = u + dt * [ (sigma^2/2) u_zz - (alpha - r + sigma^2/2) u_z + (alpha - r + sigma^2) u - sigma^2 (u_z^2/u + 2 e^z u_z/u - 2 e^z) ], with central differences for u_z and u_zz. Then clip u_new at every point to the interval [ -e^z + 1 - mu, -e^z + 1 + lambda ].",
+    "Grid edges: at z = ln(1.05), u = -e^z + 1 - mu (sell region). At z = ln(60), impose slope dv/dx = 1: u_last = u_second_last - (e^(z_last) - e^(z_second_last)), then clip it to the same interval.",
+    "Sell boundary x_s(t) = -e^(z_s), where z_s is the largest z of the unbroken run of grid points, starting at the lower z edge, at which u equals its lower limit (tolerance 1e-10). Buy boundary x_b(t) = -e^(z_b), where z_b is the smallest z at which u equals its upper limit. If no point reaches the upper limit, or if t >= T - ln((1 + lambda)/(1 - mu))/(alpha - r) (about 1.6 years), there is no buy region.",
+    "Gap to target at time t with model wealth n: g = l * exp(-r (T - t)) / n - 1.",
+    "Band for the stock fraction: lower edge s_low = g / (-x_b(t) - 1), or 0 if there is no buy region. Upper edge s_high = g / (-x_s(t) - 1). If g <= 0, both edges are 0. Cap both edges at 2.0 and floor them at 0.",
+    "At each daily close, if s < s_low set s = s_low; if s > s_high set s = s_high; otherwise do not trade. At the start of a cycle s = 0, so the first trade buys up to s_low (about 1.47).",
+    "Target weights when a trade happens: SPY = s and BIL = max(0, 1 - s). A weight of SPY above 1 is borrowed money. On days when s stays inside the band, return 'no change'. On the first session of each cycle, always return the new weights.",
+    "State is rebuilt on every decision by replaying the current cycle from its first session with adjusted closes. Each session: port = s * r_SPY + max(0, 1 - s) * r_BIL; n = n * (1 + port); s = s * (1 + r_SPY) / (1 + port); then apply the band at that session's t. Trading costs, financing costs and the one-day execution delay are ignored in this replay.",
+    "Expected exposure: the strategy is long SPY almost all the time, often leveraged early in a cycle. It is flat only if the target gap closes, so it is out of the market much less than a third of the time."
+  ],
+  "paper": {
+    "title": "Continuous-Time Markowitz's Model with Transaction Costs",
+    "authors": [
+      "Min Dai",
+      "Zuo Quan Xu",
+      "Xun Yu Zhou"
+    ],
+    "year": 2010,
+    "journal": "SIAM Journal on Financial Mathematics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1137/080742889",
+    "url": "https://doi.org/10.1137/080742889",
+    "ssrn_id": null,
+    "arxiv_id": "0906.0678",
+    "first_public": "2009-06",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical and has no empirical test. Its illustrative parameters (15% drift, 5% riskless rate, 20% volatility, 2% costs, 2-year horizon, 1.2 expected wealth) are applied to SPY without estimation.",
+      "Continuous trading is replaced by one check per day at the close, with execution at the next close.",
+      "Successive non-overlapping two-year cycles starting in even-numbered years are our choice; the paper studies a single horizon.",
+      "The band edges are applied to actual wealth: the model's 2% cost is used to compute the boundaries but is not deducted from the position when trading.",
+      "Stock exposure is capped at 200% of wealth.",
+      "BIL stands for the riskless bond. Borrowing costs more than the model's single riskless rate.",
+      "The free boundaries are computed with our own explicit finite-difference scheme on a truncated grid instead of the paper's penalty method."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean-variance",
+    "transaction costs",
+    "no-trade region",
+    "dynamic allocation",
+    "leverage"
+  ]
+}

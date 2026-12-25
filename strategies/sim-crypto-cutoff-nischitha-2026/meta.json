@@ -1,0 +1,94 @@
+{
+  "id": "sim-crypto-cutoff-nischitha-2026",
+  "name": "Crypto Single-Index Cut-off Portfolio against Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "TRX-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD"
+  ],
+  "instrument_description": "Ten large altcoins as candidates. BTC-USD serves only as the market index and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, hold the altcoins whose recent excess return per unit of Bitcoin beta clears the Single Index Model cut-off, and stay in cash when none qualifies.",
+  "rationale": "The Single Index Model splits each asset's risk into a part shared with the market and a part of its own, then favours assets that have paid the most above a hurdle rate for each unit of market exposure. In crypto, with Bitcoin as the market, this picks coins that have recently been strong relative to their sensitivity to Bitcoin.\n\nIf it works, the likely reason is that relative strength persists for a while in a market driven by attention and slow-moving investor flows. The source applies the method in-sample to a few Indian stocks, so it gives no evidence that the effect holds for coins or out of sample.",
+  "rules": [
+    "Decide on the last calendar day of each month (UTC). Candidates are ETH-USD, XRP-USD, LTC-USD, BCH-USD, ADA-USD, XLM-USD, TRX-USD, XMR-USD, DASH-USD and ETC-USD. BTC-USD is the market index and always has weight 0.",
+    "Use the last 45 daily simple returns up to and including the decision date (46 closes). A coin is considered only if it has all 46 closes, and BTC-USD must have them too.",
+    "The daily hurdle (risk-free) rate is rf = 0.0045 * 12 / 365, which is 0.45% a month.",
+    "For each coin i, compute the mean daily return mean_i. Regress its returns on BTC returns by ordinary least squares with an intercept: beta_i = cov(r_i, r_btc) / var(r_btc). The residual variance s2_i is the sum of squared residuals divided by (45 - 2). var_m is the sample variance (ddof = 1) of BTC returns, and cov uses the same ddof.",
+    "A coin is eligible only if mean_i > rf, beta_i > 0 and s2_i > 0.",
+    "Rank the eligible coins by excess return to beta, ERB_i = (mean_i - rf) / beta_i, from highest to lowest.",
+    "Going down the ranking, compute for the top k coins C_k = var_m * sum((mean_j - rf) * beta_j / s2_j) / (1 + var_m * sum(beta_j^2 / s2_j)), with both sums over j = 1..k.",
+    "The cut-off C* is C_k at the largest k for which ERB_k > C_k. The selected coins are those with ERB_i > C*.",
+    "For each selected coin, Z_i = (beta_i / s2_i) * (ERB_i - C*). Its weight is Z_i divided by the sum of all Z, so the portfolio is 100% invested, long only, with no leverage and no cap per coin.",
+    "If no coin is eligible, hold 100% cash until the next month-end. We expect this in roughly a third or more of months, mainly in crypto bear markets; this is our expectation, not a figure from the paper."
+  ],
+  "paper": {
+    "title": "RISK-RETURN ANALYSIS FOR CONSTRUCTING AN OPTIMAL PORTFOLIO OF INDIAN ENERGY, PHARMACEUTICAL AND UTILITY STOCKS: AN APPLICATION OF SHARPE'S SINGLE INDEX MODEL",
+    "authors": [
+      "Nischitha S",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25564389",
+    "url": "https://doi.org/10.5281/zenodo.25564389",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies five Indian stocks; we apply its method to ten large crypto coins, which the paper does not test.",
+      "BTC-USD replaces the Nifty 50 as the market index.",
+      "The coin list is made of today's survivors and well-known names, so it has survivorship bias.",
+      "We estimate on the last 45 daily returns instead of 12 monthly returns, so that the backtest can start early in 2018.",
+      "The paper builds the portfolio once, in-sample; we re-estimate it at every month-end and hold it for the following month.",
+      "The paper's hurdle of 0.45% a month is kept, converted to a daily rate, although it is not a US dollar or crypto rate. Cash in our test earns nothing.",
+      "Coins with non-positive beta or a mean return at or below the hurdle are excluded, and the standard Elton-Gruber-Padberg cut-off formulas are assumed.",
+      "Price returns only; staking income and fork distributions are ignored."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, XRP-USD, LTC-USD, BCH-USD, ADA-USD, XLM-USD, TRX-USD, XMR-USD, DASH-USD, ETC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "single index model",
+    "portfolio selection",
+    "cut-off rate",
+    "crypto",
+    "beta"
+  ]
+}
