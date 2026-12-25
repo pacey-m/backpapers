@@ -1,0 +1,87 @@
+{
+  "id": "bond-forward-factor-cochrane-2005",
+  "name": "Forward-Rate Factor Timing of Treasury Bonds",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 0\\n2019-06-28    2.434169\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  SHY       IEI  ^IRX  ^FVX  ^TNX\\n2018-01-02  1.000000  1.000000   0.0   0.0   0.0\\n2018-01-03  0.993450...19-06-27  1.144632  1.217859   0.0   0.0   0.0\\n2019-06-28  1.185683  1.248487   0.0   0.0   0.0\\n\\n[375 rows x 5 columns].sum\n +          where                  SHY       IEI  ^IRX  ^FVX  ^TNX\\n2018-01-02  1.000000  1.000000   0.0   0.0   0.0\\n2018-01-03  0.993450...19-06-27  1.144632  1.217859   0.0   0.0   0.0\\n2019-06-28  1.185683  1.248487   0.0   0.0   0.0\\n\\n[375 rows x 5 columns] = abs()\n +            where abs =                  SHY       IEI  ^IRX  ^FVX  ^TNX\\n2018-01-02  1.000000  1.000000   0.0   0.0   0.0\\n2018-01-03  0.993450...19-06-27 -1.144632 -1.217859   0.0   0.0   0.0\\n2019-06-28 -1.185683 -1.248487   0.0   0.0   0.0\\n\\n[375 rows x 5 columns].abs\n +              where                  SHY       IEI  ^IRX  ^FVX  ^TNX",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "SHY",
+    "IEI",
+    "^IRX",
+    "^FVX",
+    "^TNX"
+  ],
+  "instrument_description": "Trades short- and intermediate-term US Treasury ETFs (SHY, IEI). The 3-month, 5-year and 10-year Treasury yield indices (^IRX, ^FVX, ^TNX) are used only as signals.",
+  "rebalance": "M",
+  "summary": "Go long short- and medium-term Treasuries when a hump-shaped combination of forward rates is high compared with its recent history, and short them when it is low.",
+  "rationale": "The extra return that investors earn for holding longer bonds instead of short ones appears to change over time, and the shape of the forward curve carries information about it. Forward rates that bulge in the middle of the curve relative to both ends have tended to come before higher bond excess returns.\n\nThe usual explanation is a time-varying risk premium: investors ask for more compensation for interest-rate risk in bad economic times, so the premium is countercyclical and shows up in the curve.",
+  "rules": [
+    "Signal inputs, daily closes in percent: s = ^IRX (3-month yield), m = ^FVX (5-year yield), t = ^TNX (10-year yield). Forward-fill missing values and use only dates on which all three are available after filling.",
+    "For every day, compute the forward rate from 3 months to 5 years, f_mid = (5 * m - 0.25 * s) / 4.75, and the forward rate from 5 to 10 years, f_long = (10 * t - 5 * m) / 5.",
+    "The daily tent factor is x = f_mid - 0.5 * (s + f_long): a positive weight on the middle forward rate and negative weights on both ends.",
+    "Smooth the factor with a simple average of the last 21 sessions of x, giving X.",
+    "At each month-end, compare the current X with the mean of the daily X values over the last 504 sessions (including today). If fewer than 504 values of X are available, use all of them, provided there are at least 250; otherwise hold nothing.",
+    "If the current X is above that mean, set the weights to SHY +1.0 and IEI +1.0 (gross exposure 2).",
+    "If the current X is below that mean, set the weights to SHY -1.0 and IEI -1.0. If it is exactly equal, hold nothing.",
+    "The yield indices always have weight 0. Positions are held until the next month-end decision. The position is expected to be short a large part of the time, roughly half."
+  ],
+  "paper": {
+    "title": "Bond Risk Premia",
+    "authors": [
+      "John H. Cochrane",
+      "Monika Piazzesi"
+    ],
+    "year": 2005,
+    "journal": "American Economic Review",
+    "volume": "95(1)",
+    "pages": "138-160",
+    "doi": "10.1257/0002828053828581",
+    "url": "https://doi.org/10.1257/0002828053828581",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1964,
+    "sample_end": 2003,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only, plus widely documented features of the paper; the details listed here are our assumptions.",
+      "The paper uses one- to five-year forward rates from zero-coupon bond data. We only have 3-month, 5-year and 10-year yields, so the tent is built from three segments of the curve and reaches out to 10 years.",
+      "The yield indices are quoted market yields (the 3-month one on a discount basis) and are treated as zero-coupon yields.",
+      "The paper estimates the factor's coefficients by regression on a long sample. We use fixed tent weights (-0.5, +1, -0.5) because the engine's history window is too short to estimate them.",
+      "The paper is a predictive regression study without a trading rule. The long/short rule against the trailing 504-session mean is our choice.",
+      "The paper forecasts one-year excess returns. We rebalance monthly.",
+      "The 21-session smoothing of the factor is our choice, to reduce measurement noise.",
+      "SHY and IEI ETFs replace 2- to 5-year zero-coupon bonds, with equal weights of 1.0 each.",
+      "Returns are not true excess returns: long positions earn the ETF's total return with no funding deducted, short positions pay it, and idle cash earns nothing."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SHY and IEI",
+      "Daily values of ^IRX, ^FVX and ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "bond risk premium",
+    "forward rates",
+    "yield curve",
+    "market timing",
+    "treasuries"
+  ]
+}

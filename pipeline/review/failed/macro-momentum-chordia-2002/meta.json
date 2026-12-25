@@ -1,0 +1,86 @@
+{
+  "id": "macro-momentum-chordia-2002",
+  "name": "Momentum from Macro-Predicted Stock Returns",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 1-3 need 643 rows of `prices` to fit even the newest portfolio (78 × 5 = 390 sessions of weekly observations, plus 252 more for the oldest dividend yield, plus 1), and about 750 for all six overlapping portfolios, but an `SP500` universe allows a `lookback` of only about 500, so every formation month would be dropped and the strategy would never trade; it needs either engine support for a `l",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "^GSPC",
+    "^SP500TR",
+    "^TNX",
+    "^IRX",
+    "HYG",
+    "IEF"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. The index, yield and bond ETF series are used only to build the macro signals and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks with the highest returns forecast from lagged economy-wide variables and short those with the lowest.",
+  "rationale": "If expected stock returns move with the business cycle, stocks differ in how strongly they respond to the state of the economy. Because that state changes slowly, stocks with high expected returns tend to have done well recently and to keep doing well, which looks like momentum.\n\nOn this view momentum profits are mainly a reward that varies with economic conditions, not a slow reaction by investors. Sorting on the macro-based forecast should then capture them.",
+  "rules": [
+    "Four predictors are computed at each session from closes available that day. (1) Dividend yield: (^SP500TR today / ^SP500TR 252 sessions earlier) divided by (^GSPC today / ^GSPC 252 sessions earlier), minus 1. (2) Term spread: ^TNX close minus ^IRX close. (3) Short rate: ^IRX close. (4) Default-spread proxy: minus the difference between the 126-session log return of HYG and the 126-session log return of IEF, so a higher value means credit has weakened.",
+    "At a formation month-end t, build 78 non-overlapping weekly observations by stepping back from t in blocks of 5 sessions. Each observation pairs a stock's simple return from session s-5 to session s with the four predictor values at session s-5, for s = t, t-5, ..., t-385.",
+    "For every stock that is an S&P 500 member on the decision date and has a price at all 79 weekly points ending at t, fit an ordinary least squares regression (intercept plus the four predictors) of its weekly returns on the lagged predictors.",
+    "The stock's forecast is the fitted intercept plus the fitted slopes times the four predictor values at session t.",
+    "Rank the stocks on the forecast. The formation portfolio is long the top 10% and short the bottom 10%, equally weighted within each side, with +100% of NAV on the long side and -100% on the short side.",
+    "The holding period is six months with overlapping portfolios: the target weights are the simple average of the formation portfolios of the current month-end and the five previous month-ends. Each earlier portfolio is recomputed using only data up to its own month-end.",
+    "Stocks that are no longer members on the decision date are dropped from the earlier portfolios, and each side of each portfolio is re-equal-weighted over the remaining names. A formation month-end without enough history to fit the regressions is left out of the average.",
+    "Rebalance at the last session of each month. The index, yield and ETF series always have zero weight. Capital not used has no return."
+  ],
+  "paper": {
+    "title": "Momentum, Business Cycle, and Time‐varying Expected Returns",
+    "authors": [
+      "Tarun Chordia",
+      "Lakshmanan Shivakumar"
+    ],
+    "year": 2002,
+    "journal": "The Journal of Finance",
+    "volume": "57(2)",
+    "pages": "985-1019",
+    "doi": "10.2139/ssrn.243807",
+    "url": "https://doi.org/10.1111/1540-6261.00449",
+    "ssrn_id": "243807",
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 members instead of the paper's broad US stock universe, so small and mid-sized companies are excluded.",
+      "The regressions use 78 weekly observations (about 18 months) instead of several years of monthly returns, because of the limited price history. The forecasts are therefore noisy and may behave much like ordinary price momentum.",
+      "The macro variables are market-based proxies: the dividend yield is inferred from the S&P 500 total-return and price indices, and the term spread uses 10-year and 13-week Treasury yields.",
+      "The default spread (a corporate bond yield difference) is replaced by the recent underperformance of high-yield bonds (HYG) against Treasuries (IEF).",
+      "Decile portfolios, six-month overlapping holding and equal weighting are standard momentum choices assumed here."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily closes of ^GSPC, ^SP500TR, ^TNX, ^IRX, HYG, IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "momentum",
+    "business cycle",
+    "time-varying expected returns",
+    "macro predictors",
+    "long-short"
+  ]
+}
