@@ -1,0 +1,107 @@
+{
+  "id": "commodity-coskewness-harvey-2000",
+  "name": "Coskewness Premium in Commodity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F",
+    "ES=F"
+  ],
+  "instrument_description": "Twenty-three commodity futures (energy, metals, grains, oilseeds, livestock and softs). The E-mini S&P 500 future is read only as the equity market signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the third of commodity futures with the most negative coskewness with US equities and short the third with the most positive coskewness.",
+  "rationale": "Investors dislike assets that tend to fall when the market makes large moves, because they make a portfolio's return distribution more left-skewed. Assets with negative coskewness should therefore offer a higher expected return, while assets with positive coskewness act as partial insurance and should earn less.\n\nThe paper documents this for stocks. Applying it to commodity futures is our own test of whether the same compensation appears in another asset class.",
+  "rules": [
+    "Decide on the last session of each month. Trade only the 23 commodity futures. ES=F is the market signal and always has weight 0.",
+    "For every future and for ES=F, take the closing price on the last session of each month, using the latest 31 month-ends including the decision date. Compute the 30 simple monthly returns between them. Futures returns are treated as excess returns, so no risk-free rate is subtracted.",
+    "A commodity is eligible only if it has a price at all 31 month-ends.",
+    "For each eligible commodity, regress its 30 monthly returns on the 30 ES=F monthly returns by ordinary least squares with an intercept, and keep the residuals e.",
+    "Let m be the ES=F monthly returns minus their 30-month mean. Coskewness = mean(e * m^2) / (sqrt(mean(e^2)) * mean(m^2)), with every mean taken over the 30 months.",
+    "Rank the eligible commodities by coskewness, lowest first. Let N be the number eligible and k = floor(N / 3).",
+    "Go long the k commodities with the lowest (most negative) coskewness, each at weight +0.5 / k.",
+    "Go short the k commodities with the highest (most positive) coskewness, each at weight -0.5 / k.",
+    "All other commodities get weight 0. Long exposure is 50% of NAV, short exposure is 50% and gross exposure is 100%.",
+    "If fewer than 6 commodities are eligible, or ES=F lacks any of the 31 month-end prices, hold no positions."
+  ],
+  "paper": {
+    "title": "Conditional Skewness in Asset Pricing Tests",
+    "authors": [
+      "Campbell R. Harvey",
+      "Akhtar R. Siddique"
+    ],
+    "year": 2000,
+    "journal": "The Journal of Finance",
+    "volume": "55(3)",
+    "pages": "1263-1295",
+    "doi": "10.1111/0022-1082.00247",
+    "url": "https://doi.org/10.1111/0022-1082.00247",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 1993,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only, plus widely documented knowledge of the paper's coskewness measure; the details listed here are our assumptions.",
+      "The paper studies US stocks and stock portfolios. Applying the coskewness sort to commodity futures is our extension.",
+      "Coskewness is estimated on 30 monthly returns instead of the 60 usually used for this measure, because the engine provides only about 700 sessions of history.",
+      "The E-mini S&P 500 future stands in for the value-weighted US stock market.",
+      "No risk-free rate is subtracted, since futures returns are already close to excess returns.",
+      "The sort uses thirds with equal weights and 50% of NAV on each side.",
+      "The sample period given for the paper is from general knowledge, not from its text.",
+      "Softs use CME look-alike contracts.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for 23 CME commodity futures and the E-mini S&P 500 future"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "coskewness",
+    "systematic skewness",
+    "commodity futures",
+    "long-short",
+    "cross-sectional"
+  ]
+}

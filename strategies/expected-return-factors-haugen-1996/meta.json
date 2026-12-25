@@ -1,0 +1,81 @@
+{
+  "id": "expected-return-factors-haugen-1996",
+  "name": "Multi-Factor Expected Return Model (Price-Based Factors)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, long and short.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every S&P 500 stock's next return from its past returns and risk measures, weighted by how those traits were recently rewarded, then buy the highest tenth and short the lowest tenth.",
+  "rationale": "Stocks differ in traits such as recent and intermediate-term performance, market sensitivity and volatility, and the market's reward for these traits tends to persist for some months. Averaging recent cross-sectional payoffs gives a forecast that combines several effects, including short-term reversal and medium-term momentum.\n\nThe original authors argued that such predictability reflects mispricing and investor behaviour more than compensation for risk, since the favoured stocks did not look riskier than the avoided ones. Their model also relied heavily on valuation, profitability and liquidity measures, which this test cannot include.",
+  "rules": [
+    "Universe: on each decision date (last session of the month), the S&P 500 members on that date. Month-end prices are the adjusted close on the last session of each calendar month; the decision date is the latest month-end.",
+    "For each stock and each month-end s, compute eight characteristics using only prices up to s: (1-5) the total return over the last 1, 2, 3, 6 and 12 months, each P(s)/P(s-k)-1 from month-end prices; (6) total volatility, the standard deviation of the last 126 daily returns; (7) market beta, the slope of an OLS regression (with intercept) of those 126 daily returns on the market's daily returns, where the market is the equal-weighted average daily return of all stocks in the price window that have a return that day; (8) residual volatility, the standard deviation of that regression's residuals.",
+    "A stock is used at month-end s only if it has all month-end prices needed and at least 120 of the last 126 daily returns.",
+    "At each month-end s, standardise each characteristic across the eligible stocks (subtract the mean, divide by the standard deviation), then clip the values to the range -3 to +3.",
+    "For each of the last 12 completed months, run one cross-sectional OLS regression with intercept: the dependent variable is each stock's return from month-end s to month-end s+1, and the regressors are the eight standardised characteristics at s. The latest regression uses the return ending on the decision date.",
+    "Average each of the eight slope coefficients over those 12 regressions. If fewer than 12 can be computed because of limited history, average the available ones, requiring at least 6; with fewer than 6, hold nothing. A regression is skipped if it has fewer than 100 eligible stocks.",
+    "At the decision date, the forecast for each eligible stock is the sum of its eight standardised characteristics times the average slopes (the intercept is ignored).",
+    "Rank eligible stocks by forecast. Buy the top tenth (number of eligible stocks divided by 10, rounded down) with equal weights summing to +100% of NAV, and short the bottom tenth with equal weights summing to -100% of NAV. All other stocks have zero weight.",
+    "Hold until the next month-end and then rebalance."
+  ],
+  "paper": {
+    "title": "Commonality in the determinants of expected stock returns",
+    "authors": [
+      "Robert A. Haugen",
+      "Nardin L. Baker"
+    ],
+    "year": 1996,
+    "journal": "Journal of Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/0304-405x(95)00868-f",
+    "url": "https://doi.org/10.1016/0304-405x(95)00868-f",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1979,
+    "sample_end": 1993,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "No paper text or abstract was available; the method comes from what is widely documented about the paper, and the details listed here are our assumptions.",
+      "Only price-history and risk characteristics are used. The valuation, profitability (including return on equity), growth, liquidity and volume characteristics (including volume to market value, volume trend and cash-flow-to-price variability) and any sector or macro-sensitivity factors are omitted.",
+      "S&P 500 members instead of the paper's much broader US stock universe; the paper's international tests are not replicated.",
+      "The choice of return horizons (1, 2, 3, 6, 12 months), the 126-session window for volatility and beta, the standardisation and clipping, and an equal-weighted market proxy are our assumptions. Longer return horizons are left out because of the limited price history.",
+      "Past regressions use the price history of the stocks that are members on the decision date, not the membership of each past month.",
+      "Early decisions may average fewer than 12 monthly regressions because price history starts in 2016.",
+      "Long-short decile portfolios with equal weights and 100% of NAV on each side."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "multi-factor",
+    "cross-sectional regression",
+    "Fama-MacBeth",
+    "long-short",
+    "expected returns"
+  ]
+}

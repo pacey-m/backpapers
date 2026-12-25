@@ -1,0 +1,86 @@
+{
+  "id": "chart-patterns-lo-2000",
+  "name": "Algorithmic Chart Patterns on Individual Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, bought after bullish chart patterns and sold short after bearish ones.",
+  "rebalance": "D",
+  "summary": "Detect classic chart patterns (head-and-shoulders, double tops and bottoms, triangles, rectangles, broadening formations) in smoothed stock prices, then go long the bullish ones and short the bearish ones for one day.",
+  "rationale": "Chart patterns are said to mark shifts in the balance between buyers and sellers, for example when successive rallies fail or a trading range keeps widening. Anchoring on earlier highs and lows, order clustering around them and slow reaction to information could leave short-lived predictability after such shapes.\n\nDefining the shapes by an algorithm removes the subjectivity of reading charts by eye. The original study found that some patterns change the distribution of the following returns, which does not by itself show that they are profitable after costs.",
+  "rules": [
+    "Run every session on the adjusted daily closes of the current S&P 500 members. For each stock take the last 38 closes (days numbered 1 to 38, day 38 = today). Skip a stock if any of the 38 closes is missing.",
+    "Smooth the 38 closes with a Nadaraya-Watson kernel regression of price on the day number, with Gaussian kernel weights exp(-(i-j)^2 / (2 h^2)).",
+    "Bandwidth, chosen separately for each stock and window: compute the leave-one-out cross-validation squared error (each day predicted from the other 37) for every h_cv on the grid 0.5, 0.75, 1.0, ..., 10.0; take the h_cv with the smallest total error; then smooth with h = 0.3 x h_cv, using all 38 days.",
+    "Find the local extrema of the smoothed series at days 2 to 37: a maximum where its slope (first difference) turns from positive to negative, a minimum where it turns from negative to positive. A zero difference keeps the previous sign.",
+    "For each smoothed extremum at day s, the pattern point is the highest raw close (for a maximum) or lowest raw close (for a minimum) among days s-1, s, s+1. Its value is that close and its day is the day on which that close occurs.",
+    "Five-point patterns use five consecutive extrema E1 to E5 whose last one, E5, is the smoothed extremum at day 35 exactly (so three further days confirm it and each pattern is counted once).",
+    "Head-and-shoulders (bearish): E1 is a maximum, E3 > E1 and E3 > E5, E1 and E5 are each within 1.5% of their average, and E2 and E4 are each within 1.5% of their average. Inverse head-and-shoulders (bullish): E1 is a minimum, E3 < E1 and E3 < E5, with the same two 1.5% conditions.",
+    "Broadening top (bearish): E1 is a maximum, E1 < E3 < E5 and E2 > E4. Broadening bottom (bullish): E1 is a minimum, E1 > E3 > E5 and E2 < E4.",
+    "Triangle top (bearish): E1 is a maximum, E1 > E3 > E5 and E2 < E4. Triangle bottom (bullish): E1 is a minimum, E1 < E3 < E5 and E2 > E4.",
+    "Rectangle top (bearish): E1 is a maximum; E1, E3, E5 are each within 0.75% of their average; E2 and E4 are each within 0.75% of their average; the lowest of E1, E3, E5 is above the highest of E2, E4. Rectangle bottom (bullish): E1 is a minimum, the same 0.75% conditions, and the lowest of E1, E3, E5 (the bottoms) and of E2, E4 (the tops) satisfy: lowest top above highest bottom.",
+    "Double top (bearish): a maximum E1, and Ea = the highest of all later maxima in the window, where Ea comes from the smoothed maximum at day 35, E1 and Ea are each within 1.5% of their average, and their days are more than 22 apart. Double bottom (bullish): the mirror image with minima, Ea being the lowest later minimum.",
+    "A stock is a long signal if it completes at least one bullish pattern and no bearish one today, and a short signal if it completes at least one bearish pattern and no bullish one. A stock with both is ignored.",
+    "Long side: split +50% of NAV equally among the long signals, at most 5% per stock. Short side: split -50% of NAV equally among the short signals, at most 5% per stock. Any amount left because of the cap, or because a side has no signal, stays uninvested.",
+    "The target weights are recomputed from scratch every session, so each position is held for one session unless the stock signals again. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation",
+    "authors": [
+      "Andrew W. Lo",
+      "Harry Mamaysky",
+      "Jiang Wang"
+    ],
+    "year": 2000,
+    "journal": "Journal of Finance",
+    "volume": "55(4)",
+    "pages": "1705-1765",
+    "doi": "10.3386/w7613",
+    "url": "https://doi.org/10.3386/w7613",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2000-03",
+    "sample_start": 1962,
+    "sample_end": 1996,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, filled from the widely documented version of the method (window lengths, bandwidth rule and pattern definitions recalled, not checked against the text).",
+      "The paper compares conditional and unconditional return distributions and does not test a portfolio; the long-short portfolio, its weights and the 5% cap are ours.",
+      "The bullish or bearish direction given to each pattern follows conventional chart-reading practice; it is especially debatable for broadening, triangle and rectangle formations.",
+      "Point-in-time S&P 500 members instead of a sample of NYSE/AMEX and Nasdaq stocks across size groups, including small ones.",
+      "The cross-validation bandwidth is picked from a fixed grid instead of by continuous optimisation.",
+      "Holding period of one session, matching the one-day conditional return; the trade is entered at the close after the day on which the pattern is confirmed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "technical analysis",
+    "chart patterns",
+    "kernel regression",
+    "head and shoulders",
+    "long-short"
+  ]
+}
