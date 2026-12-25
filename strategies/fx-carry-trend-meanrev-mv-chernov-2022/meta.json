@@ -1,0 +1,90 @@
+{
+  "id": "fx-carry-trend-meanrev-mv-chernov-2022",
+  "name": "G10 Currency Portfolio on Carry, Trend and Mean-Reversion Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs quoted against the US dollar.",
+  "rebalance": "M",
+  "summary": "Each month, go long and short G10 currencies against the dollar according to a combined score of interest differential, 12-month trend and long-horizon mean reversion, with risk-scaled weights.",
+  "rationale": "Currency expected returns are predictable from a few signals: high-yield currencies tend to earn the carry, recent winners tend to keep winning, and currencies that have moved far over a long horizon tend to revert. Combining the three diversifies across sources of premium, and weighting positions by inverse volatility approximates a mean-variance portfolio.\n\nThe paper builds a real-time mean-variance optimal portfolio from these signals. This is a simplified, rule-based proxy, not the paper's optimiser.",
+  "rules": [
+    "Universe: the nine USD pairs listed in instruments. A long position in a pair is long its base currency against its quote currency.",
+    "Decide on the last weekday of each month, using the data available on that date.",
+    "Signal 1, carry: for each pair, take the annual interest-rate difference (base minus quote) read on the decision date.",
+    "Signal 2, trend: for each pair, take the log price return over the last 260 weekdays, skipping nothing.",
+    "Signal 3, mean reversion: for each pair, take minus the log price return over the last 600 weekdays. Skip the signal (treat it as 0) if fewer than 600 observations are available.",
+    "Standardise each signal cross-sectionally on the decision date: subtract the mean across the nine pairs and divide by the standard deviation. Set the standardised value to 0 if the standard deviation is 0.",
+    "Combined score = equal-weighted average of the three standardised signals.",
+    "Estimate each pair's volatility as the standard deviation of daily log returns over the last 60 weekdays. The raw weight is score divided by volatility.",
+    "Scale the raw weights so that the sum of absolute weights is 1.5 (a net-dollar-neutral construction is not enforced). Hold the weights until the next month-end.",
+    "Positions earn or pay the rollover automatically. Cash is not used."
+  ],
+  "paper": {
+    "title": "Pricing Currency Risks",
+    "authors": [
+      "Mikhail Chernov",
+      "Magnus Dahlquist",
+      "Lars A. Lochstoer"
+    ],
+    "year": 2022,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13190",
+    "url": "https://doi.org/10.1111/jofi.13190",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds a real-time mean-variance optimal portfolio with estimated conditional moments. We use a signal-score divided by volatility, a proxy for that portfolio.",
+      "The lookback windows (260 weekdays for trend, 600 for mean reversion), the equal signal weights, the 60-day volatility window and the gross exposure of 1.5 are our assumptions.",
+      "The mean-reversion horizon is limited by the 700-session history window, so it is shorter than the multi-year horizons a long-term value or reversion signal would normally use.",
+      "Only G10 currencies are used, all quoted against USD; the paper's broader currency set is not available.",
+      "Monthly rebalancing is assumed."
+    ],
+    "data_needed": [
+      "Daily G10 pair prices and interest-rate differentials"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "currency",
+    "carry",
+    "trend",
+    "mean reversion",
+    "mean-variance"
+  ]
+}

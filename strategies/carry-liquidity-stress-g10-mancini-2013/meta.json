@@ -1,0 +1,86 @@
+{
+  "id": "carry-liquidity-stress-g10-mancini-2013",
+  "name": "G10 Carry Trade with Liquidity-Stress Proxy Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar, so the ten G10 currencies can be ranked by interest rate.",
+  "rebalance": "M",
+  "summary": "Go long the three highest-yielding G10 currencies and short the three lowest-yielding ones, and stand aside when a daily FX illiquidity proxy signals market-wide liquidity stress.",
+  "rationale": "Funding currencies (low rates) tend to hedge against liquidity dry-ups, while investment currencies (high rates) lose in them. Carry returns therefore partly pay for liquidity risk, and carry crashes cluster in episodes of market-wide illiquidity.\n\nStepping aside when liquidity looks stressed aims to keep the carry premium while avoiding its worst liquidity-driven drawdowns. The paper measures liquidity from intraday quotes, which we do not have, so a daily proxy is used instead.",
+  "rules": [
+    "Universe: the ten G10 currencies (USD plus the currencies of the nine USD pairs listed). Rebalance on the last weekday of each month.",
+    "For each non-USD currency, read the annual interest-rate difference of its USD pair on the decision date and convert it to the currency's rate minus the USD rate (for USD_xxx pairs the currency is the quote and its rate differential is the negative of the pair's). USD has a differential of 0.",
+    "Rank the ten currencies by this differential. Currency weight +1/3 for each of the top 3 and -1/3 for each of the bottom 3 (zero for the rest). USD may fall in either leg or in the middle.",
+    "Convert currency weights to pair weights: for a pair with the currency as base (EUR_USD, GBP_USD, AUD_USD, NZD_USD), the pair weight equals the currency weight. For a pair with the currency as quote (USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK), the pair weight equals minus the currency weight. The USD weight is implicit.",
+    "Liquidity-stress proxy: each weekday compute the cross-sectional mean of the absolute daily log returns of the nine pairs. Take its 20-day average, and compare it with its own mean and standard deviation over the previous 250 weekdays to get a z-score.",
+    "If the z-score on the decision date exceeds 1.5, hold no positions (all weights 0) until the next month-end decision; otherwise hold the carry portfolio. Expected to be flat roughly 10-15% of the time.",
+    "Weights are held unchanged between month-end decisions. Gross exposure is at most 2."
+  ],
+  "paper": {
+    "title": "Liquidity in the Foreign Exchange Market: Measurement, Commonality, and Risk Premiums",
+    "authors": [
+      "Loriano Mancini",
+      "Angelo Ranaldo",
+      "Jan Wrampelmeyer"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Finance",
+    "volume": "68(5)",
+    "pages": "1805-1841",
+    "doi": "10.1111/jofi.12053",
+    "url": "https://doi.org/10.1111/jofi.12053",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-09",
+    "sample_start": 2007,
+    "sample_end": 2009,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds a liquidity measure and a liquidity risk factor from intraday data; we use a daily absolute-return illiquidity proxy as a stress filter.",
+      "The paper analyses liquidity risk exposure of carry trades rather than proposing a filtered carry rule; the filter and its threshold (z>1.5) are ours.",
+      "Top 3 versus bottom 3 carry sort, monthly rebalance and equal weights are standard choices, not from the paper.",
+      "Emerging-market currencies are not available; G10 only."
+    ],
+    "data_needed": [
+      "Daily G10 FX reference rates",
+      "Interest-rate differentials for each pair"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "carry trade",
+    "FX liquidity",
+    "G10",
+    "liquidity risk"
+  ]
+}
