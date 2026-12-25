@@ -10,7 +10,7 @@ every push either way.
 
 The host is written in ``pipeline/host.txt``. Switching:
 
-1. writes it, and in the three workflows (pipeline, daily, ci) comments out (``pc``) or restores
+1. writes it, and in the workflows (pipeline, daily, ci, health) comments out (``pc``) or restores
    (``github``) the automatic triggers between ``# host:github-only`` and ``# host:end``, so a
    private repo spends no minutes; "Run workflow" by hand stays possible;
 2. commits and pushes those files;
@@ -36,7 +36,7 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parent.parent
 HOST_FILE = Path("pipeline") / "host.txt"
 HOSTS = ("github", "pc")
-WORKFLOWS = [Path(".github/workflows") / n for n in ("pipeline.yml", "daily.yml", "ci.yml")]
+WORKFLOWS = [Path(".github/workflows") / n for n in ("pipeline.yml", "daily.yml", "ci.yml", "health.yml")]
 START, END, OFF = "# host:github-only", "# host:end", "#pc# "
 TASKS = ("Backpapers pipeline", "Backpapers daily")
 CYCLE_MINUTES = 50          # the PC's hourly cycle starts no paper after this (the daily job waits for it)

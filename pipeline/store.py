@@ -16,6 +16,7 @@ import re
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -215,8 +216,10 @@ def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 
              accept: str | None = None) -> bytes:
     """GET ``url`` and return the body. Retries 429/5xx and network errors with backoff.
 
-    A 404 raises immediately. Nothing identifying the user is sent (generic User-Agent).
+    A 404 raises immediately. Nothing identifying the user is sent (generic User-Agent). Some
+    publishers' links hold spaces or accents, which are encoded here (what is encoded already stays).
     """
+    url = urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]")
     headers = {"User-Agent": settings.USER_AGENT}
     if accept:
         headers["Accept"] = accept

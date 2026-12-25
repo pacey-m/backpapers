@@ -1,0 +1,38 @@
+# The watchdog: once a day, does everything that should happen still happen? (engine/health.py)
+# It fails, and GitHub emails the owner, when prices, papers, results or the website stand still.
+# What to do then: docs/MAINTENANCE.md. It changes nothing.
+name: health
+
+on:
+  # host:github-only (`python -m pipeline host pc` comments these lines out; pipeline/host.py)
+  schedule:
+    - cron: "12 16 * * *"
+  # host:end
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Market data (private vault, only its status)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/backpapers-data
+          ssh-key: ${{ secrets.VAULT_SSH_KEY }}
+          path: backpapers-data
+          filter: blob:none
+          sparse-checkout: |
+            data/status.json
+            data/futures/purchases.csv
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m engine.health --vault backpapers-data

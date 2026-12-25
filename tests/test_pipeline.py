@@ -21,7 +21,7 @@ from engine.validate import validate_folder
 from helpers import synth_market, valid_meta
 from pipeline import coder, discover, extract, fulltext, metrics, process, settings
 from pipeline.llm import ClaudeCLI, LLMError, ParseError, extract_json, extract_python
-from pipeline.store import (HttpError, Paths, append_jsonl, candidate_key, identities, norm_arxiv, norm_doi,
+from pipeline.store import (HttpError, Paths, append_jsonl, candidate_key, http_get, identities, norm_arxiv, norm_doi,
                             norm_title, read_jsonl)
 
 TODAY = date(2026, 11, 21)
@@ -900,10 +900,26 @@ def test_allocation_and_rotation_papers_go_after_everything_but_the_volatility_d
     order = [c["key"] for c in process.pending(paths, backlog=True, today=TODAY)]
     assert order == ["arxiv:21", "doi:10.1/y", "arxiv:20", "arxiv:22"]
     assert "arxiv:20" not in [c["key"] for c in process.pending(paths, backlog=False, today=TODAY)]
+    assert metrics.compute(paths)["queue_new"] == len(process.pending(paths, backlog=False))      # status says the same
     # an allocation title is not saved by a phenomenon word that only the abstract mentions
     assert discover.is_allocation({"title": "Static Indexing Beats Tactical Asset Allocation",
                                    "abstract": "Gaps in the evidence; earnings and news matter less than costs."})
     assert discover.is_allocation({"title": "Why Naive 1/N Diversification Is Not So Naive", "abstract": "anomalies"})
+
+
+def test_links_with_spaces_or_accents_are_encoded(monkeypatch):
+    """Such a link raised an error that is not a network error, and five papers were dropped after three tries."""
+    asked = []
+
+    def urlopen(req, timeout):
+        asked.append(req.full_url)
+        return io.BytesIO(b"pdf")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    for url in ("https://x.org/files/10_Kozmenko et al.pdf", "https://x.org/a\u2013b.pdf", "https://x.org/a%20b?q=c%3Ad&r=e+f"):
+        assert http_get(url) == b"pdf"
+    assert asked == ["https://x.org/files/10_Kozmenko%20et%20al.pdf", "https://x.org/a%E2%80%93b.pdf",
+                     "https://x.org/a%20b?q=c%3Ad&r=e+f"]
 
 
 def test_automatic_log_dumps_are_never_processed(paths):

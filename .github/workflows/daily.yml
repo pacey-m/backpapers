@@ -8,6 +8,8 @@
 # pipeline published strategies (pipeline/cycle.py starts it) and after a person's push.
 # The market data is read from the private repo backpapers-data (deploy key VAULT_SSH_KEY). It is
 # licensed: never put it in a cache or an artifact here, both are public.
+# That download takes half a minute, but now and then it hangs (for 50 minutes on one machine of ten,
+# twice on 2026-12-25): it gets a few minutes and a second try.
 # By hand with "dry_run": everything runs, but no records are committed and nothing is published.
 name: daily
 
@@ -80,13 +82,21 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.code }}
       - name: Market data (private vault)
+        id: vault
+        continue-on-error: true
+        timeout-minutes: 4
         uses: actions/checkout@v7
-        with:
+        with: &vault
           repository: ${{ github.repository_owner }}/backpapers-data
           ref: ${{ needs.plan.outputs.vault }}
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           persist-credentials: false
+      - name: Market data, second try
+        if: steps.vault.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/checkout@v7
+        with: *vault
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -137,13 +147,21 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.code }}
       - name: Market data (private vault)
+        id: vault
+        continue-on-error: true
+        timeout-minutes: 4
         uses: actions/checkout@v7
-        with:
+        with: &vault-merge
           repository: ${{ github.repository_owner }}/backpapers-data
           ref: ${{ needs.plan.outputs.vault }}
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           persist-credentials: false
+      - name: Market data, second try
+        if: steps.vault.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/checkout@v7
+        with: *vault-merge
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"

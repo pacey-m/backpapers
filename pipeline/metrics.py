@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 
 from pipeline import settings
-from pipeline.process import TERMINAL, is_new, pending
+from pipeline.process import TERMINAL, pending
 from pipeline.store import Paths, read_jsonl
 
 
@@ -52,7 +52,7 @@ def compute(paths: Paths) -> dict:
         "human_match": sum(1 for r in latest_review.values() if r.get("matches_paper")),
         "human_mismatch": sum(1 for r in latest_review.values() if not r.get("matches_paper")),
         "queue_eligible": len(queue),
-        "queue_new": sum(1 for c in queue if is_new(c)),
+        "queue_new": len(pending(paths, backlog=False)),
     }
 
 

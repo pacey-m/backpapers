@@ -220,13 +220,16 @@ class Continuous:
     """Continuous series of one root on its own trading dates (one row per date with data).
 
     ``held``: the contract (expiry) each rank holds from that date's close, columns 1..K.
-    ``adjusted``: ratio back-adjusted prices per rank. ``rolled``: True where the held
-    contract changed at that close. ``carry``: annualised roll yield per rank (NaN if unknown).
+    ``adjusted``: ratio back-adjusted prices per rank. ``index``: the same before it is scaled to
+    the last price, so a new day leaves every older row as it was, to the last bit. ``rolled``: True
+    where the held contract changed at that close. ``carry``: annualised roll yield per rank (NaN if
+    unknown).
     """
 
     root: str
     held: pd.DataFrame
     adjusted: pd.DataFrame
+    index: pd.DataFrame
     rolled: pd.DataFrame
     carry: pd.DataFrame
 
@@ -281,6 +284,7 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
 
     cols = list(range(1, ranks + 1))
     adjusted = np.full((n, ranks), np.nan)
+    index = np.full((n, ranks), np.nan)
     rolled = np.zeros((n, ranks), dtype=bool)
     carry = np.full((n, ranks), np.nan)
     for r in range(ranks):
@@ -307,6 +311,7 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
             growth[0] = 1.0
             last_price = px[n - 1, held[n - 1, r]] if held[n - 1, r] >= 0 else np.nan
             adjusted[start:, r] = growth / growth[-1] * last_price
+            index[start:, r] = growth
         for i in range(n):
             c = held[i, r]
             nxt = next((k for k in range(c + 1, len(exp)) if not np.isnan(px[i, k])), -1) if c >= 0 else -1
@@ -315,6 +320,7 @@ def build(df: pd.DataFrame, root: str = "", ranks: int = config.FUTURES_MAX_RANK
                 carry[i, r] = (math.log(px[i, c]) - math.log(px[i, nxt])) / years
     held_exp = pd.DataFrame([[exp[k] if k >= 0 else None for k in row] for row in held], index=dates, columns=cols)
     return Continuous(root, held_exp, pd.DataFrame(adjusted, index=dates, columns=cols),
+                      pd.DataFrame(index, index=dates, columns=cols),
                       pd.DataFrame(rolled, index=dates, columns=cols), pd.DataFrame(carry, index=dates, columns=cols))
 
 
@@ -340,6 +346,13 @@ def vault_close(ticker: str, start: pd.Timestamp) -> pd.Series:
     root, rank = parse_ticker(ticker)
     s = continuous(root).adjusted[rank].dropna()
     return s[s.index >= pd.Timestamp(start)].rename(ticker)
+
+
+def vault_index(ticker: str) -> pd.Series:
+    """:func:`vault_close` before it is scaled to the last price (MarketData.base)."""
+    root, rank = parse_ticker(ticker)
+    series = continuous(root)
+    return series.index[rank][series.adjusted[rank].notna()].rename(ticker)
 
 
 def _on_sessions(frame: pd.DataFrame, sessions: pd.DatetimeIndex, how: str) -> pd.DataFrame:

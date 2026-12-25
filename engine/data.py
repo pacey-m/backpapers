@@ -453,6 +453,7 @@ def _closes(name: str, tickers: list[str], idx: pd.DatetimeIndex,
     """(prices, base) of ``tickers`` on the sessions ``idx`` of calendar ``name`` (MarketData).
     A ticker that cannot be loaded is left out with a warning."""
     prices, base = {}, {}
+    own = provider is None
     if provider is None and name in (cal.NYSE, cal.CRYPTO):
         for t, rows in load_daily(name, tickers, idx[-1]).items():
             base[t] = _on_sessions(rows["index"], idx)
@@ -475,6 +476,8 @@ def _closes(name: str, tickers: list[str], idx: pd.DatetimeIndex,
                 log.warning("no price data for %s: %s", t, exc)
         if name == cal.FOREX:
             base = prices                      # official rates: never rescaled
+        elif own and name == cal.FUTURES:
+            base = {t: _on_sessions(fut.vault_index(t), idx) for t in prices}
     for t in tickers:
         if t not in prices:
             log.warning("no price data for %s, leaving it out", t)

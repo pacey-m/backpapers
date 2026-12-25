@@ -176,6 +176,24 @@ def test_load_market_reads_the_vault(vault):
     assert not config.CACHE_DIR.exists()          # licensed data is never copied into data/cache
 
 
+def test_a_new_day_leaves_the_old_rows_of_the_base_untouched(vault):
+    """The base tells whether old data changed (library.MarketHasher), so it must match to the last bit. Compared
+    by rounded returns, a futures price moving in ticks (2048.00 -> 2049.00 is 0.00048828125) sat on the edge
+    of the rounding, and most futures strategies were rerun from 2018 every day until 2026-12-25."""
+    load = lambda day: load_market(["ES=F", "ES2=F"], now_utc=pd.Timestamp(f"{day} 23:00", tz="UTC"),  # noqa: E731
+                                   with_factors=False).futures
+    long = load("2019-06-28")
+    for f in vault.glob("*/ES/2019.csv"):
+        rows = pd.read_csv(f)
+        rows[rows["date"] <= "2019-06-14"].to_csv(f, index=False)
+    futures.clear_cache()
+    short = load("2019-06-28")
+    assert short.end == pd.Timestamp("2019-06-14") and long.end == pd.Timestamp("2019-06-28")
+    assert (long.base.loc[:short.end] == short.base).all().all()
+    assert not (long.prices.loc[:short.end] == short.prices).all().all()          # the prices are rescaled
+    pd.testing.assert_frame_equal(long.base.pct_change(), long.prices.pct_change(), rtol=1e-9, atol=1e-12)
+
+
 def test_missing_vault_fails_data_coverage(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "FUTURES_DATA_DIR", tmp_path / "nowhere")
     futures.clear_cache()

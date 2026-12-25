@@ -60,12 +60,20 @@ jobs:
       - name: Market data (private vault)
         id: vault
         continue-on-error: true
+        timeout-minutes: 4      # it can hang (daily.yml), so it gets a second try
         uses: actions/checkout@v7
-        with:
+        with: &vault
           repository: ${{ github.repository_owner }}/backpapers-data
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           persist-credentials: false
+      - name: Market data, second try
+        id: vault-again
+        if: steps.vault.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/checkout@v7
+        with: *vault
 
       # Runs died with "The hosted runner lost communication with the server" (2026-12-09..13),
       # which is what running out of memory or disk looks like. Room to spare: 8 GB more swap
@@ -153,7 +161,7 @@ jobs:
           exit $code
 
       - name: Was the data vault readable?
-        if: ${{ !cancelled() && steps.vault.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.vault.outcome != 'success' && steps.vault-again.outcome != 'success' }}
         run: |
           echo "::error::The private data repo (backpapers-data) could not be read with the VAULT_SSH_KEY secret. The secret must hold the PRIVATE key (it starts with -----BEGIN OPENSSH PRIVATE KEY-----) whose public half is a deploy key of backpapers-data."
           exit 1
