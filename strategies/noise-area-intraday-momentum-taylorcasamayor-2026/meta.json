@@ -1,0 +1,75 @@
+{
+  "id": "noise-area-intraday-momentum-taylorcasamayor-2026",
+  "name": "Nasdaq Noise-Area Intraday Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "QQQ (Nasdaq-100 ETF) as a proxy for the Nasdaq futures used in the paper, traded intraday on 30-minute bars.",
+  "rebalance": "I",
+  "summary": "Go with the direction of the day's move once QQQ moves further from its day open than its typical (noise-area) move at that time of day, and flatten at the close.",
+  "rationale": "Small moves away from the open are mostly noise. An unusually large move relative to recent days signals one-sided order flow and slow information absorption, so the price tends to keep going the same way into the close. The paper reports that nearly every other popular day-trading rule lost money after costs, while this one stayed positive in both the development and the test samples.",
+  "rules": [
+    "Decision times: every 30 minutes from 10:00 to 15:30 US Eastern, using 30-minute bars. Orders fill one minute later, per the engine. Positions are flat overnight.",
+    "At each decision time t, compute the day's move m = |price_t / open_today - 1|, where open_today is the 09:30 open and price_t is the latest bar close.",
+    "Compute sigma_t as the mean, over the previous 14 sessions, of |close at time t / open on that day - 1|, taken at the same time of day t.",
+    "Noise-area boundaries: upper = open_today * (1 + sigma_t) and lower = open_today * (1 - sigma_t).",
+    "If price_t > upper, target weight +1.0 (long QQQ). If price_t < lower, target weight -1.0 (short QQQ). If price_t is inside the area, go flat (weight 0). Re-evaluate at every decision time, so a position can reverse or exit when price re-enters the area.",
+    "At the 'close-1' decision all positions are flattened (weight 0). No new entries are made after 15:30.",
+    "Expected to be out of the market a large part of the day, since price is often inside the noise area."
+  ],
+  "paper": {
+    "title": "Do Popular Day-Trading Strategies Work",
+    "authors": [
+      "Taylor-Casamayor"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25508780",
+    "url": "https://doi.org/10.5281/zenodo.25508780",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2011,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract only says the surviving strategy buys or sells after an unusually large move from the open relative to typical moves, and that it came from an academic paper. We assumed the noise-area intraday momentum rule: 14-day lookback, boundaries at plus or minus sigma, 30-minute decisions.",
+      "QQQ (regular hours only) replaces Nasdaq futures traded around the clock on 1-minute data, so the instrument, session and costs differ.",
+      "Position size is fixed at plus or minus 100% of NAV; the paper's stops and sizing are unknown."
+    ],
+    "data_needed": [
+      "QQQ intraday bars (30-minute) with open and close"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "intraday momentum",
+    "noise area",
+    "Nasdaq",
+    "day trading",
+    "QQQ"
+  ]
+}

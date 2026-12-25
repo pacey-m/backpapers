@@ -1,0 +1,81 @@
+{
+  "id": "har-truncated-voltiming-spy-zhang-2026",
+  "name": "Truncated HAR Volatility Timing on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, with the uninvested remainder held in cash that earns nothing.",
+  "rebalance": "W",
+  "summary": "Each week, forecast SPY variance with a HAR regression whose daily variance inputs are capped at the interquartile-range threshold, then set the equity weight to mean return divided by risk aversion times forecast variance, bounded between 0% and 150%.",
+  "rationale": "Volatility is persistent, so a good variance forecast lets an investor cut equity exposure when risk is high and raise it when risk is low. Capping extreme daily variance readings stops one spike from dominating the weekly and monthly predictors for weeks. In the paper's allocation test, the tightest cap gave the largest utility gains over the uncapped HAR model at horizons of 5 days or longer.",
+  "rules": [
+    "Decision date: the last session of each week. Use the available SPY adjusted closes (up to about 700 sessions).",
+    "Daily return r_t is the close-to-close percentage return. The realized-variance proxy is RV_t = r_t^2, in percent squared.",
+    "Window: the last 600 sessions of RV (fewer if not available, but at least 250).",
+    "Truncation cap (TR3): c = Q75 + 1.5*(Q75 - Q25), with quantiles of RV over the window. Capped series x_t = min(RV_t, c).",
+    "Predictors at day t: x_t, the mean of x over the last 5 days including t (weekly), and the mean over the last 22 days including t (monthly).",
+    "Target: the mean of x over days t+1..t+5. Fit OLS with an intercept over all window dates where the target is known, using numpy lstsq.",
+    "Forecast v = predicted 5-day average capped variance, using predictors at the decision date. Floor v at 0.05 (percent squared), then convert to decimal variance: v/10000.",
+    "Expected return mu is the mean daily return of SPY over the available history (up to 700 sessions), as a decimal. Risk aversion gamma = 3.",
+    "Target SPY weight = min(1.5, max(0, mu / (gamma * v))). The remainder is cash (no interest). No shorting.",
+    "Rebalance weekly. The target weight is held until the next weekly decision."
+  ],
+  "paper": {
+    "title": "Forecasting S&P 500 Realized Volatility with Upper-Tail Truncation",
+    "authors": [
+      "Chen Zhang"
+    ],
+    "year": 2026,
+    "journal": "Frontiers in Sustainable Development",
+    "volume": "6(12)",
+    "pages": "52-63",
+    "doi": "10.54691/v65fpc15",
+    "url": "https://doi.org/10.54691/v65fpc15",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2005,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Realized variance is proxied by squared daily close-to-close returns of SPY instead of 10-minute intraday realized variance from the Oxford-Man library. This is a much noisier proxy.",
+      "Weekly rebalancing with a 5-day horizon is used to limit turnover. The paper evaluates 1, 5, 10 and 22 days. TR3 (the interquartile rule) is chosen because it had the best certainty-equivalent gains at 5 days or longer.",
+      "The paper compares forecast rules by certainty-equivalent gain over HAR. Here the strategy is traded directly.",
+      "Rolling window of 600 sessions instead of the paper's 2,743-observation estimation window.",
+      "Expected return is the historical mean of raw SPY returns over at most 700 sessions, not the excess return over a risk-free rate. Cash earns nothing.",
+      "Risk aversion gamma = 3, one of the paper's two values.",
+      "The strategy is mostly long the equity market and is a volatility-managed version of it, so returns may resemble SPY's."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "HAR-RV",
+    "volatility timing",
+    "truncation",
+    "winsorization",
+    "mean-variance"
+  ]
+}
