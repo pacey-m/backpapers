@@ -1,0 +1,83 @@
+{
+  "id": "dynmv-basak-2010",
+  "name": "Time-Consistent Mean-Variance Timing with a Mean-Reverting Price of Risk",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "SPY is the risky asset. ^IRX (13-week Treasury bill yield) is read only as the risk-free rate and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, size a US equity position from an estimated price of risk that rises after poor returns and falls after strong ones, adding the hedging demand of a time-consistent mean-variance investor.",
+  "rationale": "If expected returns move over time and tend to rise when prices fall, a mean-variance investor should hold more equity when the reward per unit of risk is high and less when it is low. Because bad returns then come with better future opportunities, the stock partly hedges its own shifts in opportunity, which adds a hedging demand to the usual one-period position.\n\nSolving the problem backwards in time gives a policy that the investor's later self is still willing to follow, unlike a plan that is optimal only from the starting date. Time variation in the reward for risk is usually explained by changing risk aversion over the business cycle or by investor overreaction.",
+  "rules": [
+    "Decide on the last session of each month. Take the month-end adjusted closes of SPY and the month-end values of ^IRX from the available history. Use the last 30 monthly returns (31 month-ends, including the current one). If fewer than 24 monthly returns are available, hold nothing.",
+    "Excess return of month t: R_t = P_t / P_(t-1) - 1 - y_(t-1) / 1200, where y_(t-1) is the ^IRX level (in percent per year) at the previous month-end.",
+    "Fixed monthly parameters: stock volatility sigma = 0.0436, long-run price of risk Xbar = 0.0788, speed of mean reversion lambda = 0.0226, volatility of the price of risk nu = 0.015, correlation between return shocks and price-of-risk shocks = -1.",
+    "Filter the price of risk X through the window. Start with X = Xbar at the first month-end of the window. For each following month compute the return surprise e_t = (R_t - sigma * X_(t-1)) / sigma, then X_t = X_(t-1) + lambda * (Xbar - X_(t-1)) - nu * e_t. The last value is the current X.",
+    "Hedging term over a constant horizon of tau = 12 months: let k = lambda - nu (= 0.0076) and a = lambda * Xbar / k. Compute D = 2 * [ a * (1 - exp(-k*tau)) / k + (X - a) * (1 - exp(-2*k*tau)) / (2*k) ].",
+    "SPY weight w = (X + nu * D) / (gamma * sigma), with risk aversion gamma = 3. The part X / (gamma * sigma) is the myopic demand and nu * D / (gamma * sigma) is the hedging demand.",
+    "Clip w to the range [-1.0, 1.5]. A negative value is a short position in SPY. The rest of the capital is uninvested cash (or borrowed, if w > 1). The weight of ^IRX is always 0.",
+    "The position is expected to be long most of the time with a size that varies widely, and short only occasionally, after long runs of strong returns have pushed X below about zero."
+  ],
+  "paper": {
+    "title": "Dynamic Mean-Variance Asset Allocation",
+    "authors": [
+      "Suleyman Basak",
+      "Georgy Chabakauri"
+    ],
+    "year": 2010,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhq028",
+    "url": "https://doi.org/10.1093/rfs/hhq028",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a theoretical portfolio-choice solution with a calibration, not a backtested trading strategy. We turn its stochastic-opportunities case (mean-reverting market price of risk) into a timing rule.",
+      "The price of risk is filtered from past SPY returns alone, assuming perfect negative correlation between its shocks and return shocks. No external predictor such as the dividend yield is used.",
+      "The parameters (sigma, Xbar, lambda, nu, gamma = 3, 12-month horizon) are our own fixed choices in the range used in the return-predictability literature, not estimates taken from the paper.",
+      "The filter starts from the long-run mean 30 months before each decision, so older history is ignored.",
+      "The theory gives a dollar amount that does not scale with wealth and trades continuously. We apply it as a fraction of NAV, rebalanced monthly, with a constant horizon and without discounting by the interest rate.",
+      "Weights are clipped to [-1.0, 1.5].",
+      "SPY stands in for the risky stock and the ^IRX yield for the constant risk-free rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily levels of ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "mean-variance",
+    "time consistency",
+    "hedging demand",
+    "market timing",
+    "long-horizon reversal"
+  ]
+}
