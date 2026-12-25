@@ -1,0 +1,79 @@
+{
+  "id": "same-month-seasonality-heston-2008",
+  "name": "Same-Calendar-Month Seasonality in Stock Returns",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: R2 needs the month-end close 24 months back, which takes up to 506 rows, but SP500 history caps `lookback` at 502; that passes validation but silently drops R2 in many (likely most) months, turning the two-year signal into a mostly one-year one, so either the engine must allow 506 rows (for example by starting the backtest later) or `meta.rules` must explicitly accept this change.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks that did best in the coming calendar month in the previous one and two years, and short those that did worst.",
+  "rationale": "Some stocks tend to do relatively well or badly in particular months of the year, so their past return in a given month carries information about the next occurrence of that month. Possible sources include recurring company events such as earnings announcements and dividends, seasonal demand or risk in a firm's business, and predictable investor flows tied to the calendar.\n\nBecause the signal looks only at one month in each past year, it is largely separate from ordinary momentum and long-term reversal.",
+  "rules": [
+    "Universe: on each decision date, the members of the S&P 500 on that date.",
+    "Decide on the last session of each month t. Take each stock's month-end adjusted close as the last available close in each calendar month.",
+    "Let m be the calendar month that follows month t (the holding month). For each stock, compute R1, its simple return over calendar month m one year earlier: the month-end close of that month divided by the month-end close of the month before it, minus 1. In month-end terms, with the current month-end as index 0, this is P(-11) / P(-12) - 1.",
+    "Compute R2 the same way for month m two years earlier: P(-23) / P(-24) - 1.",
+    "The signal is the average of R1 and R2. If R2 cannot be computed (no price that far back), the signal is R1 alone. Stocks without R1, or without a price on the decision date, are excluded.",
+    "Rank the eligible stocks by the signal. Let n be the number of eligible stocks divided by 10, rounded down.",
+    "Go long the n stocks with the highest signal at +1/n each (total +100% of NAV) and short the n stocks with the lowest signal at -1/n each (total -100% of NAV). All other stocks get zero weight.",
+    "Hold until the next month-end, then recompute. If fewer than 50 stocks are eligible, hold no positions."
+  ],
+  "paper": {
+    "title": "Seasonality in the cross-section of stock returns☆",
+    "authors": [
+      "Steve Heston",
+      "Ronnie Sadka"
+    ],
+    "year": 2008,
+    "journal": "Journal of Financial Economics",
+    "volume": "87(2)",
+    "pages": "418-445",
+    "doi": "10.1016/j.jfineco.2007.02.003",
+    "url": "https://doi.org/10.1016/j.jfineco.2007.02.003",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1965,
+    "sample_end": 2002,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only (plus what is widely documented about the paper); the details listed here are our assumptions.",
+      "S&P 500 members instead of the paper's broader NYSE/AMEX stock universe; the effect may be weaker among large companies.",
+      "Only the same-month returns from one and two years earlier are used (the paper studies annual lags up to 20 years), because the price history is short.",
+      "Where the two-year lag is not available (early in the backtest or for recently listed stocks), only the one-year lag is used.",
+      "Equal-weighted top and bottom deciles, 100% long and 100% short.",
+      "Trades execute at the close of the first session of the holding month, so that day's return is missed."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "seasonality",
+    "cross-sectional",
+    "same-month return",
+    "long-short",
+    "calendar effect"
+  ]
+}
