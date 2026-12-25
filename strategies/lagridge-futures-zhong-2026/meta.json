@@ -1,0 +1,95 @@
+{
+  "id": "lagridge-futures-zhong-2026",
+  "name": "Pooled Lagged-Return Ridge Forecast across Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Thirteen CME futures: S&P 500 and Nasdaq-100, 10-year and 30-year Treasuries, crude oil and natural gas, gold and copper, corn and soybeans, live cattle, euro and yen.",
+  "rebalance": "D",
+  "summary": "Each day, one ridge regression shared by 13 futures markets forecasts returns from each market's recent returns, and the strategy goes long or short each market according to the sign of its forecast, with inverse-volatility sizing.",
+  "rationale": "Recent returns over one day to one month may carry weak short-term reversal or continuation, caused by liquidity provision, slow reaction to news and hedging flows. Estimating one set of coefficients from many markets pools scarce information and limits the overfitting that a separate model for each market would suffer.\n\nThe source paper found no improvement over a no-change forecast for Chinese convertible bonds, so little or no edge is a likely result. This entry tests whether the same pooled forecast does any better on liquid futures in several asset classes.",
+  "rules": [
+    "Universe: ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F and 6J=F. The strategy runs on every session using closes up to and including the decision date t.",
+    "For each market, daily return r(s) = P(s)/P(s-1) - 1 on forward-filled closes. Volatility sigma(s) is the sample standard deviation of the 60 daily returns ending at s.",
+    "Features at date s, for h in {1, 2, 3, 5, 10, 20} sessions: x_h(s) = (P(s)/P(s-h) - 1) / (sigma(s) * sqrt(h)), clipped to the range -5 to +5.",
+    "Target for date s: y(s) = r(s+2) / sigma(s), clipped to the range -5 to +5. This is the one-session return from the close of s+1 to the close of s+2, which is what a position decided at s can earn.",
+    "Training sample at decision date t: every (market, date s) pair with complete features and target, for the 500 most recent dates s whose target is already known (s no later than t-2). All markets are pooled, with no market identifiers. If fewer than 250 such dates exist, hold no positions.",
+    "Standardise each of the six features with the mean and standard deviation of the pooled training sample. Fit a ridge regression of y on the standardised features by minimising the sum of squared errors plus 10 times the sum of squared slope coefficients. The intercept is not penalised. Refit on every decision date.",
+    "For each market with complete features at t and a positive sigma(t), compute the forecast from x(t), standardised with the training means and standard deviations.",
+    "Position direction is +1 if the forecast is positive, -1 if it is negative and 0 if it is exactly zero.",
+    "Weight of market i = 1.5 * direction_i * (1/sigma_i(t)) / (sum of 1/sigma_j(t) over all markets with a forecast). Gross notional exposure is therefore 150% of NAV (less only if a forecast is exactly zero). Markets without a forecast get weight 0."
+  ],
+  "paper": {
+    "title": "Cross-Bond Panel Learning for Next-Day Price Forecasting of Chinese Convertible Bonds: A Reality Check",
+    "authors": [
+      "Derun Zhong",
+      "Guolian Wang",
+      "Shiqing Wang",
+      "Hongjie Feng"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.33453",
+    "ssrn_id": null,
+    "arxiv_id": "2610.33453",
+    "first_public": "2026-10",
+    "sample_start": 2022,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies 100 Chinese A-share convertible bonds; we apply its pooled ridge idea to 13 CME futures.",
+      "The paper only measures forecast accuracy and has no trading rule; the long/short rule by forecast sign, the inverse-volatility sizing and the 150% gross exposure are our assumptions.",
+      "The paper forecasts price changes from price levels and lagged returns. Back-adjusted futures price levels carry no meaning, so we use only the 1, 2, 3, 5, 10 and 20-session returns, scaled by 60-session volatility, and forecast a volatility-scaled return.",
+      "The forecast target is the return one session later than the paper's next-day change, because orders execute at the next session's close.",
+      "The paper trains once on a fixed period and picks the ridge penalty on a validation window; we refit daily on a rolling 500-session window with a fixed penalty of 10.",
+      "Scaled features and targets are clipped at plus or minus 5 to limit the effect of extreme moves.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F and 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "ridge regression",
+    "panel learning",
+    "short-term returns",
+    "futures",
+    "machine learning"
+  ]
+}
