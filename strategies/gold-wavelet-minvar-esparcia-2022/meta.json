@@ -1,0 +1,88 @@
+{
+  "id": "gold-wavelet-minvar-esparcia-2022",
+  "name": "Gold and Equity Minimum-VaR Mix Using Mid-Run Wavelet Scales",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "EWU",
+    "EWG",
+    "EWJ",
+    "FXI",
+    "GLD"
+  ],
+  "instrument_description": "Country equity ETFs for the US, UK, Germany, Japan and China, each paired with a gold ETF (GLD).",
+  "rebalance": "M",
+  "summary": "Each month, pair each of five equity markets with gold in the proportion that minimises value-at-risk, measuring risk only from price swings lasting roughly one to six weeks.",
+  "rationale": "Gold has often held its value or risen when equities fall sharply, so mixing it with stocks can lower portfolio risk. How closely the two move together may differ between day-to-day noise and slower swings. Filtering returns to an intermediate horizon aims to estimate the hedging relationship that matters for a monthly investor, without the noise of very short moves or the instability of very long ones.",
+  "rules": [
+    "Rebalance at the last session of each month. The portfolio has five equal slices of 20%, one for each equity ETF (SPY, EWU, EWG, EWJ, FXI); each slice is split between that ETF and GLD.",
+    "Compute daily simple returns from adjusted closes for the six ETFs, using data up to and including the decision date.",
+    "For each return series compute causal Haar wavelet coefficients at levels j = 3 and j = 4: with h = 2^(j-1) (4 and 8 sessions), W_j(t) = 0.5 * (mean of the returns over sessions t-h+1..t minus mean of the returns over sessions t-2h+1..t-h).",
+    "Take the most recent 252 values of W_3 and of W_4 (this needs 267 daily returns). For each series estimate, at each level, the variance as the mean of W_j squared, and for each equity ETF with GLD the covariance as the mean of the product of their W_j (zero mean assumed). The mid-run variance and covariance are the sums of the level 3 and level 4 values.",
+    "Value-at-risk is taken as Gaussian with zero mean, so the minimum-VaR mix is the minimum-variance mix. For each equity ETF E, the gold share is g = (var_E - cov_EG) / (var_E + var_G - 2*cov_EG), clipped to the range 0 to 1. If the denominator is not positive, use g = 0.5.",
+    "Target weight of equity ETF E is 0.20 * (1 - g_E). Target weight of GLD is the sum over the five slices of 0.20 * g_E.",
+    "The portfolio is long only, unlevered and fully invested. If there are not yet 267 returns for all six ETFs, hold cash."
+  ],
+  "paper": {
+    "title": "Revisiting the safe haven role of Gold across time and frequencies during the COVID-19 pandemic",
+    "authors": [
+      "Carlos Esparcia",
+      "Francisco Jareño",
+      "Zaghum Umar"
+    ],
+    "year": 2022,
+    "journal": "The North American Journal of Economics and Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.najef.2022.101677",
+    "url": "https://doi.org/10.1016/j.najef.2022.101677",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The equity markets are our choice (US, UK, Germany, Japan, China), traded through US-listed ETFs in dollars instead of the indices.",
+      "GLD stands in for gold.",
+      "The paper's wavelet filter and scale definitions are unknown: we use a causal Haar filter and define mid-run as levels 3 and 4 (about 8 to 32 sessions).",
+      "Only the mid-run version, which the abstract reports as the strongest, is implemented.",
+      "Value-at-risk is assumed Gaussian with zero mean, which makes it equivalent to minimum variance.",
+      "A rolling window of 252 sessions is assumed for estimation.",
+      "The portfolio is five equally weighted two-asset (equity plus gold) mixes, long only; the paper reports on the pairs and their construction details are unknown to us."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EWU, EWG, EWJ, FXI, GLD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "gold",
+    "safe haven",
+    "wavelets",
+    "minimum VaR",
+    "COVID-19"
+  ]
+}

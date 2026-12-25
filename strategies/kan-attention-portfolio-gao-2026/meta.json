@@ -1,0 +1,96 @@
+{
+  "id": "kan-attention-portfolio-gao-2026",
+  "name": "Sharpe-Trained Attention and KAN Allocation across ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "IEF",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "Twelve liquid US-listed ETFs covering US and international equities, real estate, Treasuries, corporate bonds, gold and broad commodities.",
+  "rebalance": "M",
+  "summary": "Each month a small attention and Kolmogorov-Arnold network, retrained on two years of daily returns to maximise the portfolio Sharpe ratio, sets long-only weights across twelve ETFs.",
+  "rationale": "The usual approach first forecasts returns and then optimises a portfolio, so forecast errors can be magnified in the second step. Training the mapping from past prices to weights directly on a risk-adjusted objective aims the model at the quantity the investor cares about.\n\nThe authors argue that the form of the function also matters: learnable one-dimensional curves (the Kolmogorov-Arnold idea) can capture nonlinear responses with few parameters, which may give steadier weights and less overfitting than larger networks.",
+  "rules": [
+    "Universe: the 12 ETFs, in the order listed. On the last session of each month, the model is retrained from scratch and then used to set weights. It uses only closes up to and including that day.",
+    "Daily simple returns are computed from adjusted closes. For each ETF, sigma is the standard deviation of its daily returns over the last 564 returns available on the decision date.",
+    "Inputs for ETF i on day t: (a) the 20 most recent daily returns x_k (k = 1..20, ending at day t), each divided by sigma and clipped to [-5, 5]; (b) u2 = the sum of the last 60 daily returns divided by (sigma * sqrt(60)); (c) u3 = the standard deviation of the last 20 daily returns divided by sigma, minus 1.",
+    "Attention aggregation, shared by all ETFs: score_k = a * x_k + b_k, alpha = softmax of the 20 scores, and u1 = sqrt(20) * sum of alpha_k * x_k. Here a and b_1..b_20 are trainable.",
+    "u1, u2 and u3 are each clipped to [-3, 3].",
+    "KAN layer, shared by all ETFs: the ETF score is s = sum over j = 1..3 of [ w_j * u_j + sum over m = 1..5 of c_jm * exp(-(u_j - g_m)^2) ], with fixed centres g = -2, -1, 0, 1, 2. Here w_j and c_jm are trainable. There are 39 trainable parameters in total.",
+    "Portfolio weights are the softmax of the 12 ETF scores: all weights are positive and sum to 1.",
+    "Training samples are the 504 most recent days t whose next-day return is known on the decision date. Each sample's portfolio return is the sum of the weights computed from day t inputs times the ETF returns on day t+1.",
+    "Objective: maximise mean / standard deviation of the 504 portfolio returns, minus 0.001 times the sum of squares of all parameters. Trading costs are not part of the objective.",
+    "Optimiser: full-batch Adam gradient ascent with all parameters starting at zero, learning rate 0.01, beta1 = 0.9, beta2 = 0.999, epsilon = 1e-8, and exactly 200 iterations.",
+    "After training, compute the inputs on the decision date and hold the resulting softmax weights until the next month-end. The portfolio is always fully invested, long only, with no leverage.",
+    "If fewer than 565 daily returns are available for any ETF, hold equal weights of 1/12."
+  ],
+  "paper": {
+    "title": "Decision-oriented Portfolio Choice: The Economic Role of Functional Architecture",
+    "authors": [
+      "Haiyang Gao",
+      "Shivam Sharma"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7816878",
+    "url": "https://doi.org/10.2139/ssrn.7816878",
+    "ssrn_id": "7816878",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's 12 ETFs are not named in the abstract; we chose a diversified set of liquid ETFs.",
+      "The inputs (20 lagged returns, 60-day momentum, relative 20-day volatility) are our choice.",
+      "The network is a much smaller stand-in: one attention pooling over lags and one KAN layer with Gaussian basis functions instead of splines, with no attention across assets.",
+      "Retrained every month on a rolling 504-day window with a fixed number of iterations; the paper's training, validation and test split is not known.",
+      "Long-only softmax weights and monthly rebalancing are assumed.",
+      "Only the ETF universe is tested, not the 30 US equities, and the competing architectures and ablation are not reproduced.",
+      "The portfolio is always fully invested, so its returns may resemble those of an equal-weighted multi-asset portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, LQD, HYG, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "deep learning",
+    "Kolmogorov-Arnold networks",
+    "attention",
+    "Sharpe optimisation",
+    "end-to-end portfolio"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "fx-turbulence-carry-kritzman-2012",
+  "name": "G10 Carry Switched Off in Turbulent Currency Regimes",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "USD_JPY",
+    "GBP_USD",
+    "USD_CHF",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currency pairs against the US dollar, used both to measure currency turbulence and to build the carry portfolio.",
+  "rebalance": "W",
+  "summary": "Hold a long-short G10 carry portfolio only while a two-state Markov-switching model of currency turbulence points to a calm regime, and stay flat otherwise.",
+  "rationale": "Carry trades earn the interest-rate gap between currencies but tend to lose sharply when currency markets become stressed and crowded positions are unwound.\n\nTurbulence, a measure of how unusual the joint currency moves are given their normal volatilities and correlations, tends to cluster in persistent episodes. A regime-switching model can therefore flag a stressed state early enough to step aside for part of it.",
+  "rules": [
+    "Decisions are made on the last session of each week. Currencies are EUR, JPY, GBP, CHF, AUD, NZD, CAD, NOK, SEK (through their pairs against USD) and USD itself.",
+    "Daily returns: simple daily returns of the nine pairs' closing rates, using only dates on which all nine are present, up to and including the decision date.",
+    "Daily turbulence: for each day t that has at least 260 earlier daily returns, take the mean vector m and sample covariance matrix S of the 260 daily returns immediately before t (day t excluded). Turbulence d_t = (r_t - m)' S^-1 (r_t - m) / 9, using a pseudo-inverse for S.",
+    "Weekly turbulence: cut the daily turbulence series into non-overlapping blocks of 5 sessions counting backwards from the decision date (the latest block ends on the decision date; an incomplete oldest block is dropped). Each observation is the natural log of the mean d_t in its block. Use at most the latest 88 observations. If fewer than 52 are available, hold no positions.",
+    "Regime model: at every decision, fit a two-state hidden Markov model with Gaussian emissions (each state has its own mean and variance) to these observations by Baum-Welch (EM).",
+    "EM starting values: the two state means are the average of the observations below their 80th percentile and the average of those at or above it; both variances equal the variance of all observations; transition matrix rows are (0.95, 0.05) for calm and (0.10, 0.90) for turbulent; initial state probabilities are 0.8 calm and 0.2 turbulent. Stop after 100 iterations or when the log-likelihood improves by less than 1e-6. Each state variance is floored at 1% of the variance of all observations.",
+    "The turbulent state is the state with the higher fitted mean. Take the filtered (forward-only) probability of each state at the latest observation and multiply by the fitted transition matrix to obtain next week's probability of the turbulent state.",
+    "If next week's probability of the turbulent state is above 0.5, set all nine weights to zero until a later weekly decision says otherwise.",
+    "Otherwise build the carry portfolio. For each currency, take its annual interest rate minus the USD rate from the engine's pair rate differences on the decision date: use the difference as given for XXX_USD pairs and with its sign reversed for USD_XXX pairs; USD itself is 0.",
+    "Rank all ten currencies by this value. Go long the three highest and short the three lowest, each with a size of 1/3 of NAV; the other four get zero. Break ties by the order USD, EUR, JPY, GBP, CHF, AUD, NZD, CAD, NOK, SEK (earlier ranks higher).",
+    "Translate to pair weights: for XXX_USD pairs (EUR, GBP, AUD, NZD) a long currency is +1/3 and a short is -1/3; for USD_XXX pairs (JPY, CHF, CAD, NOK, SEK) a long currency is -1/3 and a short is +1/3. If USD is among the selected six, it needs no position of its own, so only the other five pairs are traded."
+  ],
+  "paper": {
+    "title": "Regime Shifts: Implications for Dynamic Strategies (corrected)",
+    "authors": [
+      "Mark P. Kritzman",
+      "Sébastien Page",
+      "David Turkington"
+    ],
+    "year": 2012,
+    "journal": "Financial Analysts Journal",
+    "volume": "68(3)",
+    "pages": null,
+    "doi": "10.2469/faj.v68.n3.3",
+    "url": "https://doi.org/10.2469/faj.v68.n3.3",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The carry portfolio (top three against bottom three G10 interest rates, equal sizes) is our choice of strategy to which the currency-turbulence regime forecast is applied.",
+      "Turbulence uses a rolling 260-session mean and covariance, because the engine shows only about 700 sessions; the paper's estimation window may be much longer or cover its full sample.",
+      "Daily turbulence is averaged into weekly observations and logged before fitting a Gaussian model; the data frequency and transformation in the paper are assumptions on our side.",
+      "The regime model is re-estimated each week on only about 1.7 years of observations, so what counts as turbulent is relative to the recent past and can drift.",
+      "A 0.5 probability threshold switches the position fully on or off.",
+      "Weekly rebalancing is our choice.",
+      "Daily ECB reference rates and money-market rate differences stand in for traded spot and forward rates."
+    ],
+    "data_needed": [
+      "Daily rates and interest-rate differences for the nine G10 pairs against USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "carry trade",
+    "regime switching",
+    "hidden Markov model",
+    "turbulence",
+    "G10 FX"
+  ]
+}

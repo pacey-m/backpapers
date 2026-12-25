@@ -1,0 +1,88 @@
+{
+  "id": "notrade-alloc-lynch-2010",
+  "name": "Predictability-Timed Two-Asset Allocation with a No-Trade Band",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 9\\n2019-06-28    2.464852\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  IWD       IWM  ^SP500TR  ^GSPC  ^IRX\\n2018-01-02  1.067864  0.727855       0.0    0.0   0.0\\n2018-01-03...0.993530  1.404038       0.0    0.0   0.0\\n2019-06-28  1.027637  1.437216       0.0    0.0   0.0\\n\\n[375 rows x 5 columns].sum\n +          where                  IWD       IWM  ^SP500TR  ^GSPC  ^IRX\\n2018-01-02  1.067864  0.727855       0.0    0.0   0.0\\n2018-01-03...0.993530  1.404038       0.0    0.0   0.0\\n2019-06-28  1.027637  1.437216       0.0    0.0   0.0\\n\\n[375 rows x 5 columns] = abs()\n +            where abs =                  IWD       IWM  ^SP500TR  ^GSPC  ^IRX\\n2018-01-02 -1.067864 -0.727855       0.0    0.0   0.0\\n2018-01-03...0.993530 -1.404038       0.0    0.0   0.0\\n2019-06-28 -1.027637 -1.437216       0.0    0.0   0.0\\n\\n[375 rows x 5 columns].abs\n +              where                  IWD       IWM  ^SP500TR  ^GSPC ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWD",
+    "IWM",
+    "^SP500TR",
+    "^GSPC",
+    "^IRX"
+  ],
+  "instrument_description": "Traded: IWD (US large-cap value) and IWM (US small caps), long or short. Signal only: the S&P 500 total-return and price indices (to measure the dividend yield) and the 13-week T-bill yield.",
+  "rebalance": "M",
+  "summary": "Forecast the excess returns of two US equity portfolios from the market's dividend yield, hold the leveraged long-short mean-variance weights they imply, and trade only when holdings leave a band around those targets.",
+  "rationale": "If expected returns move with a slow variable such as the dividend yield, the best mix of risky assets changes over time, and assets with different exposure to that variable should be weighted differently. The predictability may reflect risk premia that rise when prices are low relative to payouts.\n\nWith proportional trading costs, small departures from the ideal mix cost less to tolerate than to correct. The investor therefore does nothing inside a region around the target and, when outside it, trades only back to its edge.",
+  "rules": [
+    "Decide on the last session of each month. Trade only IWD and IWM; ^SP500TR, ^GSPC and ^IRX are signals and always have weight 0.",
+    "Take month-end closes (the last available close in each calendar month, the decision date included) of IWD, IWM, ^SP500TR, ^GSPC and ^IRX from the available history.",
+    "Dividend yield at month-end m: x(m) = [SP500TR(m) / SP500TR(m-12)] / [GSPC(m) / GSPC(m-12)] - 1.",
+    "Monthly excess return of each ETF in month m+1: its month-end to month-end return minus ^IRX(m) / 1200 (^IRX is quoted in percent a year).",
+    "Using every pair (x(m), excess return in month m+1) in the history up to the decision date, run a separate OLS regression with intercept for IWD and for IWM. If there are fewer than 12 pairs, hold no position.",
+    "Forecast for each ETF: mu = average excess return over those pairs + 0.5 * slope * (x(today) - average x over those pairs). The factor 0.5 shrinks the noisy slope toward zero.",
+    "Sigma is the 2x2 sample covariance matrix of the two regressions' residuals.",
+    "Target weights: w* = (1/4) * inverse(Sigma) * mu (relative risk aversion of 4). Short positions and borrowing are allowed. If |w*_IWD| + |w*_IWM| > 2, scale both down proportionally so that the sum equals 2.",
+    "No-trade band: compare the weights last set by the rule (both 0 before the first trade) with the targets. If each is within 0.10 of its target, make no trade.",
+    "Otherwise, set each ETF's weight to its last-set weight clipped to the interval [target - 0.10, target + 0.10], which moves it only to the edge of the band. If the absolute weights then sum to more than 2, scale them down to 2.",
+    "Any capital not invested stays in cash."
+  ],
+  "paper": {
+    "title": "Multiple Risky Assets, Transaction Costs, and Return Predictability: Allocation Rules and Implications for U.S. Investors",
+    "authors": [
+      "Anthony W. Lynch",
+      "Sinan Tan"
+    ],
+    "year": 2010,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109010000360",
+    "url": "https://doi.org/10.1017/s0022109010000360",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The two risky assets are assumed to be US large-cap value (IWD) and small caps (IWM), used as ETF proxies for characteristic-sorted stock portfolios.",
+      "The dividend yield is assumed as the only predictor, measured from the gap between the S&P 500 total-return and price indices over 12 months.",
+      "The multiperiod dynamic programme is replaced by a one-period mean-variance rule with risk aversion 4, so there are no intertemporal hedging demands.",
+      "The no-trade region, whose shape the paper solves numerically and which depends on the asset correlation, is replaced by a fixed square band of 0.10 around each target weight.",
+      "Predictive regressions use only the roughly 20 to 35 monthly observations in the engine's history window, with the slope halved; the paper calibrates on a much longer sample.",
+      "Gross exposure is capped at 2.",
+      "Holdings are compared with the weights last set by the rule, ignoring drift from price moves between trades."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWD, IWM, ^SP500TR, ^GSPC, ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "return predictability",
+    "transaction costs",
+    "no-trade region",
+    "dividend yield",
+    "long-short"
+  ]
+}
