@@ -1,0 +1,95 @@
+{
+  "id": "filter-futures-fama-1966",
+  "name": "One-Percent Filter Rule on Multi-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F"
+  ],
+  "instrument_description": "Fifteen front-month CME futures: two US equity indices, two Treasuries, two energy contracts, two metals, two grains and oilseeds, live cattle and four currencies.",
+  "rebalance": "D",
+  "summary": "Go long each futures market after it rises 1% from its latest low and go short after it falls 1% from its latest high, with equal notional weights across 15 markets.",
+  "rationale": "A filter rule is a mechanical bet that price moves persist: a move of a given size is read as the start of a longer swing, and the position is kept until a move of the same size in the other direction. It would profit if information is absorbed gradually or if traders follow one another, and lose if price changes are independent or tend to reverse.\n\nThe original study examined individual stocks and asked whether such rules beat buying and holding, finding that any dependence in daily prices was too weak to be exploited, particularly once trading costs were counted. Running the rule on futures from several asset classes tests whether the answer differs in markets with other participants and lower trading costs.",
+  "rules": [
+    "Trade 15 futures: ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F, 6J=F, 6B=F and 6A=F, each using its back-adjusted daily settlement prices. The filter size is 1% for every market.",
+    "On each session, rebuild each market's state by stepping through all of its available closes in the history window, oldest first, up to and including the decision date. Missing values are skipped.",
+    "Before the first signal the state is flat. Track the highest and lowest close seen since the start of the window. The state becomes long on the first close that is at least 1% above the lowest close so far (close >= low x 1.01). It becomes short on the first close that is at least 1% below the highest close so far (close <= high x 0.99). Whichever happens first applies.",
+    "While long, track the highest close since the long state began, including the signal day. When a close is at least 1% below that high (close <= high x 0.99), switch directly to short and start tracking the lowest close from that day.",
+    "While short, track the lowest close since the short state began, including the signal day. When a close is at least 1% above that low (close >= low x 1.01), switch directly to long and start tracking the highest close from that day.",
+    "Target weight for each market: +1/15 of NAV if long, -1/15 if short, 0 if still flat. Gross notional exposure is therefore at most 100% of NAV. A market without data keeps weight 0, and its share is not redistributed.",
+    "Return these target weights every session. Positions are rebalanced daily to equal notional weights, with trades executed at the next session's close."
+  ],
+  "paper": {
+    "title": "Filter Rules and Stock-Market Trading",
+    "authors": [
+      "Eugene F. Fama",
+      "Marshall E. Blume"
+    ],
+    "year": 1966,
+    "journal": "The Journal of Business",
+    "volume": "39(1)",
+    "pages": "226-241",
+    "doi": "10.1086/294849",
+    "url": "https://doi.org/10.1086/294849",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1966",
+    "sample_start": 1957,
+    "sample_end": 1962,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only, plus the widely documented definition of the filter rule; the details listed here are our assumptions.",
+      "The paper studies individual US stocks (the Dow Jones Industrial Average members); we apply the rule to 15 futures across asset classes, which the paper does not test.",
+      "The paper compares a range of filter sizes; we use a single 1% filter for all markets, without scaling it to each market's volatility.",
+      "Signals use daily settlement prices and trades execute at the next session's close, not at the price that triggers the filter.",
+      "The portfolio is equal-notional and rebalanced daily with 100% maximum gross exposure; the paper evaluates the rule security by security.",
+      "The filter state is rebuilt from a rolling history window of about 700 sessions, starting flat at the beginning of the window.",
+      "Front-month contracts with back-adjusted returns are used.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "The sample years given for the paper come from common descriptions of it, not from the text."
+    ],
+    "data_needed": [
+      "Daily settlement prices for the 15 CME futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "filter rule",
+    "technical analysis",
+    "trend following",
+    "futures",
+    "long-short"
+  ]
+}
