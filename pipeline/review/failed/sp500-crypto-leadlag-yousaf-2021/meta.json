@@ -1,0 +1,80 @@
+{
+  "id": "sp500-crypto-leadlag-yousaf-2021",
+  "name": "Hourly S&P 500 to Bitcoin Lead-Lag",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: BITO only began trading in October 2021, so it has no prices for the 956 sessions from 2018-01-02 or for the warm-up, and the engine's late start applies only to daily strategies, not intraday ones; no change to `strategy.py` can pass `data_coverage` while `meta.json` requires BITO, so either the engine needs an intraday late start or `meta.json` needs a different traded instrument with enough his",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BITO",
+    "SPY"
+  ],
+  "instrument_description": "BITO (Bitcoin futures ETF) is traded long or short. SPY (S&P 500 ETF) is used only as the signal.",
+  "rebalance": "I",
+  "summary": "Each hour of the US session, go long a Bitcoin ETF if the S&P 500 rose over the past hour and short if it fell, ending every day flat.",
+  "rationale": "If news about overall risk appetite reaches the large, liquid US stock market first and cryptocurrencies only with a delay, the latest stock index move should help predict the next crypto move. The paper finds such a one-way return link from the S&P 500 to three large coins during the COVID-19 period, but not before it.\n\nPossible reasons are slow attention by crypto traders and the growing overlap between stock and crypto investors in times of stress. The link may well be unstable or too small to survive trading costs.",
+  "rules": [
+    "Work on 60-minute bars of the regular US session. Decide at 10:30, 11:30, 12:30, 13:30, 14:30 and 15:30 US Eastern time; each order fills one minute later.",
+    "At 10:30 the signal is SPY's return from the day's 09:30 opening price to the 10:30 price. At each later decision time it is SPY's return over the 60 minutes since the previous decision time. Overnight moves are never part of the signal.",
+    "If the signal is positive, set the BITO weight to +100% of NAV. If it is negative, set it to -100%. If it is exactly zero, or the SPY prices needed are missing, set it to 0.",
+    "SPY is never traded: its weight is always 0.",
+    "At one minute before the close (close-1), set the BITO weight to 0, so no position is held overnight.",
+    "On shortened sessions, use only the decision times that fall before the early close, and still go flat at close-1."
+  ],
+  "paper": {
+    "title": "LINKAGES BETWEEN STOCK AND CRYPTOCURRENCY MARKETS DURING THE COVID-19 OUTBREAK: AN INTRADAY ANALYSIS",
+    "authors": [
+      "Imran Yousaf",
+      "Shoaib Ali"
+    ],
+    "year": 2021,
+    "journal": "The Singapore Economic Review",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1142/s0217590821470019",
+    "url": "https://doi.org/10.1142/s0217590821470019",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an econometric study of return and volatility spillovers, not a trading rule. The trading rule is our own translation of its finding that S&P 500 returns lead crypto returns.",
+      "The sign of the lead-lag effect is assumed positive (a rise in stocks predicts a rise in crypto); the abstract does not give it.",
+      "The sign of the last hourly S&P 500 return replaces the fitted VAR-BEKK-AGARCH model. Volatility spillovers, optimal portfolio weights and hedge ratios are not tested.",
+      "BITO, a Bitcoin futures ETF, replaces spot Bitcoin; its returns include futures roll effects. Ethereum and Litecoin are not traded.",
+      "SPY replaces the S&P 500 index.",
+      "Trading is limited to US regular hours and positions are closed overnight, although crypto trades around the clock.",
+      "BITO started trading in October 2021, so the backtest starts later than 2018."
+    ],
+    "data_needed": [
+      "1-minute bars for BITO and SPY, aggregated to 60 minutes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "lead-lag",
+    "spillover",
+    "intraday",
+    "bitcoin",
+    "cross-market"
+  ]
+}
