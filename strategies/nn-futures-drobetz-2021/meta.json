@@ -1,0 +1,112 @@
+{
+  "id": "nn-futures-drobetz-2021",
+  "name": "Neural-Network Long-Short Selection Across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F"
+  ],
+  "instrument_description": "26 front-month CME futures: three US equity indices, four US Treasury maturities, four energy contracts, four metals, three grains, two livestock markets and six currencies.",
+  "rebalance": "M",
+  "summary": "Each month a small neural network, fed only with trend, reversal and risk measures from past prices, ranks 26 futures markets; the strategy buys the top fifth and sells short the bottom fifth.",
+  "rationale": "Past price behaviour may carry information about future returns because investors react slowly to some news, overreact to other news, and demand compensation for holding risky positions. A neural network can pick up nonlinear effects and interactions between these price measures that a linear ranking would miss.\n\nThe source paper finds this for European stocks, where price trends were among the most useful predictors. Applying it to futures across several asset classes is our own transfer of the idea, and the short training history available here makes overfitting a serious risk.",
+  "rules": [
+    "Universe: the 26 futures listed in instruments. Decide on the last session of each month. All prices are the engine's back-adjusted daily closes, forward-filled over gaps; only ratios and returns are used.",
+    "For a market at a month-end s, with P the close and offsets counted in sessions, compute seven features: (1) P[s]/P[s-21]-1; (2) P[s-21]/P[s-126]-1; (3) P[s-126]/P[s-252]-1; (4) P[s] divided by the highest close over sessions s-251 to s; (5) standard deviation of daily returns over the last 21 sessions; (6) standard deviation of daily returns over the last 252 sessions; (7) largest daily return over the last 21 sessions. A market is eligible at s only if it has all 253 closes from s-252 to s.",
+    "At each month-end, turn each feature into its cross-sectional rank among the eligible markets, rescaled linearly to run from -1 (lowest) to +1 (highest), with average ranks for ties.",
+    "Training target for market i at month-end s: its return from s to the next month-end, divided by (feature 6 in raw units times the square root of 21), minus the mean of this quantity across markets at s. Then divide all training targets by their pooled standard deviation.",
+    "Training set at decision date t: all market observations from every earlier month-end s in the available price window (up to about 700 sessions) that has 252 sessions of history and whose next month-end is no later than t. If there are fewer than 12 such month-ends, hold no positions.",
+    "Model: a feed-forward network with 7 inputs, hidden layers of 32, 16 and 8 units with ReLU activation and one linear output. Loss is the mean squared error plus 0.001 times the sum of squared weights (biases not penalised). Fit with full-batch Adam, learning rate 0.01, 100 iterations.",
+    "Train an ensemble of 10 such networks with fixed random seeds 0 to 9 and average their outputs. Retrain from scratch at every month-end.",
+    "Forecast each market that is eligible at t from its ranked features at t. With n eligible markets, let k = floor(n/5) (5 when all 26 are eligible).",
+    "Go long the k markets with the highest forecasts, each with weight +1/k, and short the k with the lowest forecasts, each with weight -1/k (100% long and 100% short notional). All other markets have weight 0. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Empirical asset pricing via machine learning: evidence from the European stock market",
+    "authors": [
+      "Wolfgang Drobetz",
+      "Tizian Otto"
+    ],
+    "year": 2021,
+    "journal": "Journal of Asset Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1057/s41260-021-00237-x",
+    "url": "https://doi.org/10.1057/s41260-021-00237-x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies European stocks; we apply the neural-network idea to 26 CME futures, which the paper does not test.",
+      "Only price-based features are used; the paper also uses fundamental predictors such as valuation ratios.",
+      "Long-short quintile portfolio, whereas the abstract reports long-only strategies.",
+      "Training uses only the engine's rolling window of about 700 sessions (roughly 20 months of targets), far shorter than a typical academic training sample.",
+      "Network size, penalty, optimiser, iteration count and ensemble are fixed by us, with no validation-sample tuning; the model is retrained monthly.",
+      "The forecast target is the volatility-scaled, cross-sectionally demeaned next-month return, so that markets with very different risk are comparable. Positions are still equal notional weights.",
+      "RTY=F is left out because its CME history starts only in 2017 and would delay the backtest.",
+      "A small account cannot hold these exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily CME settlement prices (back-adjusted) for the 26 futures listed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "machine learning",
+    "neural network",
+    "futures",
+    "cross-sectional",
+    "long-short"
+  ]
+}
