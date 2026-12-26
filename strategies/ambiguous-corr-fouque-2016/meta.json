@@ -1,0 +1,86 @@
+{
+  "id": "ambiguous-corr-fouque-2016",
+  "name": "Worst-Case Correlation Allocation between Equity and Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures and 10-year US Treasury note futures, the two risky assets; either can be held long or short.",
+  "rebalance": "M",
+  "summary": "Size long or short positions in equity and Treasury futures as a utility maximiser who does not know their correlation and plans for the least favourable value within its recent range.",
+  "rationale": "Correlations between assets are hard to estimate and shift over time, so an optimiser that trusts one point estimate can take large hedged positions that fail when the relationship changes. Choosing the correlation that leaves the investor the worst opportunity set, within a plausible range, limits those positions.\n\nA feature of this approach is that when one asset's risk-adjusted return is weak compared with the other's, and the matching correlation lies inside the range, the weaker asset is left out altogether. Any return comes from the premiums on the two assets and from the persistence of the trailing return estimates, not from a distinct anomaly.",
+  "rules": [
+    "At each month-end, compute daily simple returns of ES=F and ZN=F (futures returns, so already in excess of the risk-free rate). If fewer than 505 sessions of prices for both are available, hold nothing.",
+    "Expected return of each asset, mu_i: the mean of its last 252 daily returns times 252.",
+    "Effective (long-run average) volatility of each asset, sigma_i: the square root of 252 times the mean of the squared, demeaned daily returns over the last 252 sessions.",
+    "Sharpe ratio of each asset: s_i = mu_i / sigma_i.",
+    "Correlation range: compute the 63-session rolling correlation of the two daily return series, and take its minimum (rho_low) and maximum (rho_high) over the last 441 rolling values, which together use the last 503 daily returns. Clip both to [-0.95, 0.95].",
+    "Worst-case correlation: let r be the Sharpe ratio with the smaller absolute value divided by the one with the larger absolute value (so r is between -1 and 1; r = 0 if both are zero). Set rho = r clipped to [rho_low, rho_high].",
+    "Optimal weights with relative risk aversion gamma = 5: w1 = (s1 - rho*s2) / (gamma * sigma1 * (1 - rho^2)) and w2 = (s2 - rho*s1) / (gamma * sigma2 * (1 - rho^2)). If |r| = 1 lies inside the range, clipping rho to [-0.95, 0.95] keeps the formula defined.",
+    "Weights are notional exposure as a fraction of NAV and may be negative. If |w1| + |w2| exceeds 2, scale both down proportionally so the sum of absolute values equals 2.",
+    "Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Portfolio Optimization with Ambiguous Correlation and Stochastic Volatilities",
+    "authors": [
+      "Jean‐Pierre Fouque",
+      "Chi Seng Pun",
+      "Hoi Ying Wong"
+    ],
+    "year": 2016,
+    "journal": "SIAM Journal on Control and Optimization",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1137/15m1032533",
+    "url": "https://doi.org/10.1137/15m1032533",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper does not name instruments in its abstract; we chose E-mini S&P 500 and 10-year Treasury note futures as the two risky assets.",
+      "The correction based on option-implied volatility surfaces is omitted for lack of option data; only the leading-order allocation with averaged historical volatility is used.",
+      "The continuous-time worst-case allocation is applied at monthly rebalancing.",
+      "Constant relative risk aversion of 5 is our choice.",
+      "Expected returns are estimated from trailing 252-session means, and volatilities from the same window.",
+      "The correlation range is the minimum and maximum of 63-session rolling correlations over about two years, clipped to [-0.95, 0.95].",
+      "Gross exposure is capped at 2 times NAV.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F and ZN=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "robust portfolio choice",
+    "ambiguous correlation",
+    "stochastic volatility",
+    "Merton problem",
+    "futures"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "id": "fitvgarch-futures-timing-bennasr-2014",
+  "name": "Time-Varying FIGARCH Volatility Timing Across Non-Equity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F"
+  ],
+  "instrument_description": "Front-contract futures on the 10-year Treasury note, gold, WTI crude oil, copper, corn and the euro.",
+  "rebalance": "M",
+  "summary": "Hold long positions in six non-equity futures with equal risk budgets, shrinking or enlarging each one each month in inverse proportion to a variance forecast from a long-memory GARCH model whose parameters can shift smoothly over time.",
+  "rationale": "Volatility is persistent and fades slowly, so a model that allows for long memory and gradual structural change may forecast near-term risk better than one with fixed parameters. If expected returns do not rise in step with variance, holding less when forecast variance is high and more when it is low should improve return per unit of risk.\n\nThe paper studies an Islamic equity index. Applying the same forecast to bond, commodity and currency futures is our own extension, meant to see whether the timing value carries over to other markets.",
+  "rules": [
+    "Universe: ZN=F, GC=F, CL=F, HG=F, ZC=F and 6E=F. Decide on the last session of each month, separately for each market. The positions are always long or zero.",
+    "Returns: take the market's daily simple returns in percent (100 × (P_t / P_{t-1} − 1)) from the available history up to and including the decision date (about 700 sessions, missing prices dropped). Subtract their mean to get e_1..e_N. If N < 500, the market's weight is 0.",
+    "FIGARCH(1,d,1) weights, truncated at 250 lags: delta_1 = d; lambda_1 = phi − beta + d; for k = 2..250, delta_k = delta_{k−1} × (k − 1 − d) / k and lambda_k = beta × lambda_{k−1} + ((k − 1 − d) / k − phi) × delta_{k−1}.",
+    "Candidate parameter sets: every combination of d in {0.2, 0.4, 0.6}, phi in {0.0, 0.2, 0.4}, beta in {0.2, 0.4, 0.6} and m in {0.05, 0.1, 0.2, 0.35, 0.5}, keeping only those whose 250 lambda weights are all non-negative. The intercept is a = m × v, where v is the mean of e² over all N returns.",
+    "For t = 251..N, the candidate's variance is h_t = a + sum over k = 1..250 of lambda_k × e²_{t−k}.",
+    "Time variation: the model variance is (1 − G_t) × h_t(set 1) + G_t × h_t(set 2), with G_t = 1 / (1 + exp(−gamma × (s_t − c))) and s_t = (t − 251) / (N − 251), which runs from 0 to 1.",
+    "Fit by Gaussian quasi-likelihood: minimise the sum over t = 251..N of ln(h_t) + e²_t / h_t. First find the best single candidate (set 1 = set 2). Then, for each c in {0.25, 0.5, 0.75} and gamma in {10, 50}, start both sets at that candidate and do two rounds, each choosing the best set 1 with set 2 fixed and then the best set 2 with set 1 fixed. Keep the lowest-loss solution found, including the constant-parameter one.",
+    "Forecast: iterate the fitted model 21 sessions ahead, replacing each unknown future e² with its own variance forecast and holding G at its value for s = 1. F is the average of the 21 forecasts, annualised as F × 252 / 10000. The market's long-run variance is L = v × 252 / 10000.",
+    "Weight of each market = (1/6) × (0.10 / sqrt(L)) × min(2, L / F). Each market therefore has the same risk budget (one sixth of a 10% annual volatility sleeve), and its position is inversely proportional to the forecast variance, at most twice its base size.",
+    "If the sum of the weights exceeds 2, scale all weights down proportionally so that it equals 2. Positions are held until the next month-end. A market with a zero or non-finite variance gets weight 0."
+  ],
+  "paper": {
+    "title": "Modelling the volatility of the Dow Jones Islamic Market World Index using a fractionally integrated time-varying GARCH (FITVGARCH) model",
+    "authors": [
+      "Adnen Ben Nasr",
+      "Ahdi Noomen Ajmi",
+      "Rangan Gupta"
+    ],
+    "year": 2014,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2014.920476",
+    "url": "https://doi.org/10.1080/09603107.2014.920476",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper models the Dow Jones Islamic Market World Index. Applying its variance model to Treasury, metal, energy, grain and currency futures is our extension, not a test of the paper's result.",
+      "The paper's portfolio allocation exercise is not described in the abstract. Inverse-variance sizing, equal risk budgets, the 10% volatility scale, the cap of twice the base size and monthly rebalancing are our choices.",
+      "Time variation is modelled as a logistic blend of the variances from two FIGARCH parameter sets, with one transition in the rolling window. The paper's exact parameterisation is not known to us.",
+      "Parameters are fitted by a coarse grid search with alternating updates, not by full maximum likelihood, with the intercept set as a multiple of the sample variance.",
+      "The model is re-estimated each month on a rolling window of about 700 sessions, with the ARCH expansion cut at 250 lags, which limits how much long memory and structural change it can capture.",
+      "The forecast is the average over the next 21 sessions, and the conditional mean is taken as the window average.",
+      "The strategy is long-only risk sizing with no directional signal.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F, GC=F, CL=F, HG=F, ZC=F and 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "FIGARCH",
+    "long memory",
+    "smooth transition",
+    "futures"
+  ]
+}

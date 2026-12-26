@@ -1,0 +1,96 @@
+{
+  "id": "realized-kernel-minvar-lunde-2016",
+  "name": "Minimum Variance from Composite Realized Kernels, Market-Hedged",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "SPY"
+  ],
+  "instrument_description": "Nine US Select Sector SPDR ETFs held long in minimum-variance weights, with SPY sold short as a market hedge.",
+  "rebalance": "I",
+  "summary": "Each day, estimate the covariance of US sector ETFs from recent intraday returns with kernel-corrected estimators, hold the long-only minimum-variance mix and hedge its market beta with a short SPY position.",
+  "rationale": "Intraday returns carry far more information about current volatility and co-movement than a few daily closes, so a covariance estimate built from them can react quickly to changes in risk. Kernel weighting of neighbouring returns reduces the distortion from market microstructure noise and asynchronous trading, and estimating variances and correlations separately uses the data more efficiently.\n\nA minimum-variance portfolio tilts towards low-risk assets. Low-risk stocks and sectors have historically earned more per unit of market risk than theory predicts, possibly because leverage-constrained investors bid up high-beta assets. Hedging the beta isolates that effect from the general market.",
+  "rules": [
+    "Universe: the nine sector ETFs XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV and XLY, plus SPY, which is used in the covariance estimate and as the hedge. Use 5-minute bars from regular trading hours.",
+    "Decide once a day at the close (\"close\"); the orders fill at the next session's open.",
+    "For each session and each of the ten ETFs, compute 5-minute log returns. The first return of the day is from the first bar's open to its close; each later one is from the previous bar's close to the current bar's close. Overnight returns are not used. Use only the bar times available for all ten ETFs, filling a missing bar with the last earlier close of that day (zero return).",
+    "Kernel estimator for two return series x and y with bandwidth H: RK(x,y) = sum_j x_j*y_j + sum over h=1..H of k(h/(H+1)) * [sum_j x_j*y_(j-h) + sum_j y_j*x_(j-h)], with all sums within one session. k is the Parzen kernel: k(z) = 1 - 6z^2 + 6z^3 for 0 <= z <= 0.5 and 2(1-z)^3 for 0.5 < z <= 1.",
+    "Variances: for each ETF and session, v_i = RK(x_i,x_i) with H = 1.",
+    "Correlations: for each pair and session, compute the three terms RK(x_i,x_i), RK(x_j,x_j) and RK(x_i,x_j) with H = 2, and set rho_ij = RK(x_i,x_j) / sqrt(RK(x_i,x_i)*RK(x_j,x_j)), clipped to [-1, 1]. The diagonal of the correlation matrix is 1.",
+    "Composite covariance of the session: S_ij = rho_ij * sqrt(v_i * v_j).",
+    "Forecast: take the simple average of S over the last 5 sessions, including the current one. If the smallest eigenvalue of the resulting 10x10 matrix is below 1e-8 times its largest, raise all eigenvalues below that floor up to it and rebuild the matrix.",
+    "Sector weights w: minimise w' S_sectors w over the nine sector ETFs, subject to the weights summing to 1 and every weight being at least 0.",
+    "Market hedge: beta = (w' S_sectors,SPY) / S_SPY,SPY, clipped to [0, 1]. The SPY weight is -beta. Sector weights are not rescaled, so gross exposure is 1 + beta, at most 2.",
+    "Trade to the new weights every day. If fewer than 5 valid sessions are available, hold nothing."
+  ],
+  "paper": {
+    "title": "Econometric Analysis of Vast Covariance Matrices Using Composite Realized Kernels and Their Application to Portfolio Choice",
+    "authors": [
+      "Asger Lunde",
+      "Neil Shephard",
+      "Kevin Keith Sheppard"
+    ],
+    "year": 2016,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2015.1064432",
+    "url": "https://doi.org/10.1080/07350015.2015.1064432",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2006,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Nine sector ETFs instead of 437 individual US stocks, so the very high-dimensional setting that motivates the paper is not tested.",
+      "5-minute bars instead of tick-by-tick trades and quotes; refresh-time synchronisation is replaced by a common bar grid.",
+      "Fixed Parzen bandwidths (1 for variances, 2 for correlations) instead of data-driven bandwidth selection.",
+      "A 5-session simple average is our choice for the paper's short moving average of recent days.",
+      "Overnight returns are left out of the covariance estimate.",
+      "Long-only sector weights; the paper's exact portfolio constraints are not known to us.",
+      "The SPY beta hedge is our addition, so that the returns do not mostly repeat the stock market. The paper studies the variance of a minimum-variance portfolio, not a hedged one.",
+      "Orders are decided at the close and filled at the next session's open.",
+      "The paper compares estimators by the risk of the resulting portfolios; we test only the composite kernel version, without competing estimators."
+    ],
+    "data_needed": [
+      "5-minute regular-hours bars for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "realized kernel",
+    "high-frequency covariance",
+    "low risk",
+    "beta hedged"
+  ]
+}
