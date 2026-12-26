@@ -1,0 +1,94 @@
+{
+  "id": "futures-combo-rotation-kong-2011",
+  "name": "Cross-Asset Futures Rotation on Combined Lagged-Return Forecasts",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500, 10-year Treasury note, WTI crude oil, gold, copper, corn, euro and Japanese yen.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's next-month return from the previous month's returns of all eight markets, then buy the three with the highest forecasts and short the three with the lowest.",
+  "rationale": "Information may spread gradually across markets, so last month's move in one asset class (for example copper or bonds) can carry news about growth or inflation that other markets have not fully priced yet. Time-varying risk premia linked to the business cycle could produce the same kind of predictability.\n\nAny single predictive regression is noisy and unstable. Averaging the forecasts of many one-variable regressions reduces that noise, which is why combined forecasts tend to hold up better out of sample than individual ones.",
+  "rules": [
+    "The universe is eight futures: ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, 6E=F and 6J=F.",
+    "Decide on the last session of each month. For each market, take the last close of every calendar month in the price history available on that date (the decision date is the current month's close) and compute simple monthly returns from consecutive month-end closes.",
+    "Use the most recent 32 monthly returns, or all of them if fewer are available. These give up to 31 pairs of (predictor in month s, target in month s+1).",
+    "For each target market i and each of the eight predictor markets j (including i itself), estimate by ordinary least squares with an intercept: r_i(s+1) = a + b * r_j(s), using all pairs in the window.",
+    "Each of these regressions gives a forecast a + b * r_j(t), where r_j(t) is market j's return in the month just ended.",
+    "The combined forecast for market i is the simple average of its eight one-variable forecasts.",
+    "Rank the eight markets by combined forecast. Go long the three highest with a weight of +1/3 each and short the three lowest with a weight of -1/3 each. The two middle markets get zero weight.",
+    "Gross exposure is therefore 200% of NAV (100% long, 100% short). Hold the weights until the next month-end.",
+    "If fewer than 24 regression pairs are available for the eight markets, hold no positions."
+  ],
+  "paper": {
+    "title": "Predicting Market Components Out of Sample: Asset Allocation Implications",
+    "authors": [
+      "Aiguo Kong",
+      "David E. Rapach",
+      "Jack Strauss",
+      "Guofu Zhou"
+    ],
+    "year": 2011,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "37(4)",
+    "pages": null,
+    "doi": "10.3905/jpm.2011.37.4.029",
+    "url": "https://doi.org/10.3905/jpm.2011.37.4.029",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper predicts Fama-French size and book-to-market equity portfolios. We apply its forecast-combination method to eight futures across asset classes, so this is an extension of the idea rather than a replication of its results.",
+      "Only lagged monthly returns of the eight markets are used as predictors. The paper's economic variables are omitted because they are not available from the price data.",
+      "Regressions use a rolling window of at most 32 monthly returns, limited by the price history the engine provides. This is likely far shorter than the paper's estimation sample.",
+      "Forecasts are combined with a simple equal-weighted average.",
+      "Long the top three and short the bottom three with equal weights and no volatility scaling, so the more volatile markets (such as crude oil) contribute more risk.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, CL=F, GC=F, HG=F, ZC=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "forecast combination",
+    "return predictability",
+    "cross-asset",
+    "long-short",
+    "futures"
+  ]
+}
