@@ -1,0 +1,82 @@
+{
+  "id": "tactical-factor-allocation-kim-2021",
+  "name": "Factor Momentum Allocation Across Equity Style Factors (Market-Hedged)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 39501\\n2019-06-28    1.937273\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                 MTUM      VLUE  QUAL      SIZE      USMV       SPY\\n2018-01-02  0.250000  0.250000   0.0  0.250000  0.2...0.000000  0.000000  0.954907\\n2019-06-28  0.985021  0.000000   0.0  0.000000  0.000000  0.952252\\n\\n[375 rows x 6 columns].sum\n +          where                 MTUM      VLUE  QUAL      SIZE      USMV       SPY\\n2018-01-02  0.250000  0.250000   0.0  0.250000  0.2...0.000000  0.000000  0.954907\\n2019-06-28  0.985021  0.000000   0.0  0.000000  0.000000  0.952252\\n\\n[375 rows x 6 columns] = abs()\n +            where abs =                 MTUM      VLUE  QUAL      SIZE      USMV       SPY\\n2018-01-02  0.250000  0.250000   0.0  0.250000  0.2...0.000000  0.000000 -0.954907\\n2019-06-28  0.985021  0.000000   0.0  0.000000  0.000000 -0.952252\\n\\n[375 rows x 6 columns].abs\n +              where                 MTUM      VLUE  QUAL      SIZE ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "MTUM",
+    "VLUE",
+    "QUAL",
+    "SIZE",
+    "USMV",
+    "SPY"
+  ],
+  "instrument_description": "Five US equity style-factor ETFs (momentum, value, quality, size, minimum volatility), held against a short position in SPY that removes most of the market exposure.",
+  "rebalance": "M",
+  "summary": "Each month, hold equally the equity factor ETFs that beat the market over the past 12 months and short the market against them.",
+  "rationale": "Style factors tend to go through long stretches of good and bad performance, so a factor that has done well recently has often continued to do well for a while. Possible reasons are slow-moving investor flows into styles, gradual reaction to economic news and persistence in the sentiment that drives mispricing.\n\nTilting away from a fixed equal mix toward the factors with positive momentum tries to capture that persistence. Hedging with the market leaves mainly the factor returns, not the equity premium.",
+  "rules": [
+    "Rebalance on the last session of each month, using adjusted closing prices.",
+    "The candidate factors are MTUM, VLUE, QUAL, SIZE and USMV. SPY is the market.",
+    "For each factor ETF, compute its 12-month return: the current month-end close divided by the month-end close 12 months earlier, minus 1. No month is skipped. Compute the same return for SPY.",
+    "A factor's relative momentum is its 12-month return minus SPY's 12-month return.",
+    "Select every factor ETF whose relative momentum is strictly positive.",
+    "If k factors are selected (k of at least 1), give each a weight of +1/k (100% long in total) and give SPY a weight of -1.0. All unselected factor ETFs get zero.",
+    "If no factor is selected, or a price needed for the signal is missing for every factor, hold no positions (all cash). A factor with a missing price is left out of the selection."
+  ],
+  "paper": {
+    "title": "Tactical factor allocation for multifactor portfolios",
+    "authors": [
+      "Saejoon Kim"
+    ],
+    "year": 2021,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2021.1893893",
+    "url": "https://doi.org/10.1080/13504851.2021.1893893",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The momentum signal is assumed to be each factor's 12-month return in excess of the market, with no skipped month and monthly rebalancing.",
+      "The tactical scheme is assumed to drop factors with non-positive momentum and equal-weight the rest. The paper's actual tilt rule may differ, for example by only over- and under-weighting factors.",
+      "US factor ETFs (long-only, after fees) stand in for the paper's equity factor portfolios, and the set of five factors is our choice.",
+      "A short SPY position is added to isolate the factor returns. The paper may have evaluated unhedged portfolios against an equal-weighted strategic allocation.",
+      "Only the US market is tested, while the abstract mentions several markets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for MTUM, VLUE, QUAL, SIZE, USMV, SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "factor momentum",
+    "factor timing",
+    "tactical allocation",
+    "market neutral",
+    "smart beta"
+  ]
+}

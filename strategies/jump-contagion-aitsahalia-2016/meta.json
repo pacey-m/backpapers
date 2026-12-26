@@ -1,0 +1,84 @@
+{
+  "id": "jump-contagion-aitsahalia-2016",
+  "name": "Jump Contagion Timing Across Equity Regions",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM"
+  ],
+  "instrument_description": "US, developed ex-US and emerging-market equity ETFs, each of which can be held long or short.",
+  "rebalance": "D",
+  "summary": "Hold three regional equity markets, but cut or short each one when recent sharp daily losses in any of them signal a raised risk of further jumps.",
+  "rationale": "Market crashes tend to arrive in clusters: one large fall makes further large falls more likely, both in the same market and in others. A self- and mutually-exciting jump model captures this, and an investor who maximises long-run growth should then lower exposure as the jump intensity rises.\n\nThe effect may persist because forced selling, margin calls and slow updating of beliefs spread stress from one market to another over days and weeks.",
+  "rules": [
+    "Universe: SPY, EFA and EEM. The function runs every session and uses daily simple returns of adjusted closes up to and including the decision date.",
+    "Jump indicator: for each ETF and session t, a down jump occurs (I = 1, otherwise 0) if the return on t is below -2.5 times the sample standard deviation of that ETF's 60 returns ending on t-1.",
+    "Estimation window: the last 500 sessions, ending on the decision date. For each ETF i compute m_i = number of down jumps / 500 (average daily jump frequency), J_i = mean absolute return on its jump sessions, and s_i = sample standard deviation of its daily returns.",
+    "Recent jump activity: with d = 2^(-1/20) (20-session half-life), E_i = sum over k = 0..499 of (1 - d) * d^k * I_i at k sessions before the decision date (k = 0 is the decision date).",
+    "Mutually exciting intensity: lambda_i = 0.2 * m_i + 0.4 * E_i + 0.2 * (sum of E_j over the other two ETFs).",
+    "Assumed daily risk premium at average intensity: p_i = 0.4 * s_i / sqrt(252), which corresponds to an annual Sharpe ratio of 0.4.",
+    "Position score (log-utility exposure at the current intensity relative to that at average intensity): q_i = 1 - (lambda_i - m_i) * J_i / p_i. Clip q_i to the range [-1, 1], then round to the nearest 0.25. If an ETF has no down jump in the window, q_i = 1.",
+    "Target weight of each ETF = q_i / 3. Gross exposure is at most 1. Unused capital stays in cash and earns nothing.",
+    "The target weights are returned every session, so positions change only when a rounded score changes (apart from restoring drift). The strategy is expected to be fully long in calm periods and reduced, flat or short during jump clusters, roughly a quarter to a third of the time. This share is a prior estimate, not a tested figure."
+  ],
+  "paper": {
+    "title": "Portfolio Choice in Markets with Contagion",
+    "authors": [
+      "Yacine Aït-Sahalia",
+      "T. R. Hurd"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/jjfinec/nbv024",
+    "url": "https://doi.org/10.1093/jjfinec/nbv024",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a theoretical portfolio problem. We test a simplified timing rule inspired by its log-utility solution, not its closed-form solution.",
+      "The three regional equity ETFs as the risky assets are our choice.",
+      "Jumps are detected with a threshold of 2.5 trailing standard deviations on daily returns, rather than estimated from a jump-diffusion model.",
+      "The excitation weights (0.4 own, 0.2 cross), the 20-session half-life and the baseline share of 0.2 are assumed, not estimated by maximum likelihood.",
+      "The risk premium is fixed through an assumed Sharpe ratio of 0.4, and jump sizes are taken as their historical average.",
+      "Each market is sized separately, ignoring diffusive correlation. Positions are capped at one third of NAV each and scores are rounded to steps of 0.25.",
+      "Consumption choice and the power and exponential utility cases are not tested."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "contagion",
+    "Hawkes process",
+    "jumps",
+    "market timing",
+    "portfolio choice"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "lowbeta-treasury-curve-koijen-2023",
+  "name": "Low-Beta Treasury Futures Spread (2-Year vs 30-Year)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F"
+  ],
+  "instrument_description": "Long 2-year T-note futures against short 30-year T-bond futures. The 5-year and 10-year note futures are used only to build the reference basket for betas and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, hold a leveraged long position in low-beta 2-year Treasury futures against a smaller short position in high-beta 30-year Treasury futures, sized so that the two legs offset each other's beta.",
+  "rationale": "Many investors cannot or will not use leverage, so they reach for return by buying assets that carry more market risk, which raises the price of high-beta assets relative to low-beta ones. Investors with cheap access to leverage, such as insurers in the paper's model, can earn the difference by holding low-beta assets with borrowed money.\n\nAlong the yield curve this suggests that short maturities should pay more per unit of rate risk than long maturities. A leveraged long position in short-dated futures, hedged with long-dated futures, tries to collect that difference.",
+  "rules": [
+    "Rebalance on the last session of each month, using daily closes up to and including that date.",
+    "Compute daily simple returns of the back-adjusted ZT=F, ZF=F, ZN=F and ZB=F futures series. Keep the most recent 252 sessions on which all four returns are available.",
+    "The reference basket's daily return is the equal-weighted average of the four futures returns on that day.",
+    "For ZT=F and ZB=F, estimate beta as the covariance of the contract's daily returns with the basket's daily returns divided by the variance of the basket's returns, over those 252 observations. No shrinkage is applied. Floor each beta at 0.05.",
+    "Set the unscaled position in ZT=F to +1 / beta(ZT) and in ZB=F to -1 / beta(ZB), so each leg has a beta of one in absolute value and the spread is beta-neutral.",
+    "If the sum of the absolute values of the two positions is above 2.0, multiply both by 2.0 divided by that sum, which keeps them beta-neutral. Never scale the positions up. The cap is expected to bind almost every month, with most of the notional in the 2-year leg.",
+    "ZF=F and ZN=F always have weight 0.",
+    "If fewer than 252 common return observations are available, hold no position."
+  ],
+  "paper": {
+    "title": "Understanding the Ownership Structure of Corporate Bonds",
+    "authors": [
+      "Ralph S. J. Koijen",
+      "Motohiro Yogo"
+    ],
+    "year": 2023,
+    "journal": "American Economic Review: Insights",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1257/aeri.20210550",
+    "url": "https://doi.org/10.1257/aeri.20210550",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is an equilibrium model of who owns corporate bonds and does not specify this trading rule. We test its implication that leveraged holdings of low-beta assets are rewarded.",
+      "Treasury futures along the yield curve replace the paper's setting of corporate bonds and insurers' portfolios, so credit risk is not involved.",
+      "Beta is measured against an equal-weighted basket of 2-, 5-, 10- and 30-year Treasury futures, not a market portfolio.",
+      "Betas are plain 252-session regressions on daily returns with no shrinkage and a floor of 0.05.",
+      "Gross exposure is capped at 200% of NAV, so the spread usually runs below a beta of one per leg and has low volatility.",
+      "Monthly rebalancing and the choice of the 2-year and 30-year contracts are our assumptions.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZT=F, ZF=F, ZN=F, ZB=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "Treasury futures",
+    "yield curve",
+    "leverage constraints"
+  ]
+}
