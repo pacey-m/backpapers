@@ -1,0 +1,83 @@
+{
+  "id": "single-index-nisarga-2026",
+  "name": "Single Index Model Optimal Stock Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded. SPY stands in for the market index and ^IRX (13-week US T-bill yield) supplies the risk-free rate; neither is traded.",
+  "rebalance": "M",
+  "summary": "Each month, pick the stocks whose past excess return per unit of market beta clears the Single Index Model cut-off rate, and weight them by the model's optimal long-only formula.",
+  "rationale": "The Single Index Model explains each stock's co-movement with others through one market factor, which gives a simple ranking of stocks by reward per unit of market risk and a closed-form optimal weight. Stocks qualify only if their return is high relative to their beta, and get more weight when their stock-specific risk is low.\n\nBecause expected returns are estimated from the past year, the rule acts much like a concentrated momentum strategy with a tilt towards low beta. It can only pay off if recent risk-adjusted winners keep doing well; estimation noise from 12 monthly observations works against it.",
+  "rules": [
+    "On the last session of each month, take the last 13 month-end adjusted closes (including today's) and compute 12 simple monthly returns for SPY and for every current S&P 500 member. Skip any stock missing one of the 13 month-end prices.",
+    "The monthly risk-free rate Rf is the latest available ^IRX close divided by 100 and then by 12.",
+    "For each stock compute the mean monthly return R, beta = sample covariance with SPY / sample variance of SPY (var_m), and unsystematic variance s2e = sample variance of the stock - beta^2 * var_m (all with 12 observations, ddof = 1).",
+    "Keep only stocks with beta > 0, R - Rf > 0 and s2e > 0.000001.",
+    "Rank the remaining stocks by the excess return-to-beta ratio (R - Rf) / beta, from highest to lowest.",
+    "Going down the ranking, compute for each position i the cumulative cut-off C_i = var_m * sum_{j<=i}[(R_j - Rf) * beta_j / s2e_j] / (1 + var_m * sum_{j<=i}[beta_j^2 / s2e_j]).",
+    "The cut-off rate C* is the C_i of the last stock in the ranking whose own ratio (R_i - Rf) / beta_i is greater than C_i. The selected stocks are those from the top of the ranking down to that stock.",
+    "For each selected stock compute Z_i = (beta_i / s2e_i) * ((R_i - Rf) / beta_i - C*). The target weight is Z_i divided by the sum of all selected Z values: long only, fully invested, no leverage and no weight cap.",
+    "SPY and ^IRX always have weight 0. If no stock qualifies, hold cash until the next month-end."
+  ],
+  "paper": {
+    "title": "Risk-Return Analysis for Constructing an Optimal Portfolio of Indian Banking Stocks: An Application of Sharpe's Single Index Model",
+    "authors": [
+      "1Nisarga K J",
+      "2Dr. Manoj Kumara N V"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25599548",
+    "url": "https://doi.org/10.5281/zenodo.25599548",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Point-in-time S&P 500 stocks instead of five Indian banks listed on the NSE, so this tests the portfolio construction method in a different market and across all sectors.",
+      "SPY is the market proxy instead of the Nifty Bank index.",
+      "The risk-free rate is the US 13-week T-bill yield (^IRX); the paper's rate is not stated in the abstract.",
+      "The paper builds one portfolio in-sample over 12 months; we re-estimate every month-end from the trailing 12 monthly returns and hold the result for the following month.",
+      "Long-only weights without a cap, stocks with non-positive beta or excess return excluded, and sample (ddof = 1) estimates are our choices, following the textbook version of the model."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY",
+      "Daily ^IRX yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "single index model",
+    "portfolio selection",
+    "excess return to beta",
+    "stock selection"
+  ]
+}

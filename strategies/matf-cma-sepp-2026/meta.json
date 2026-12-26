@@ -1,0 +1,94 @@
+{
+  "id": "matf-cma-sepp-2026",
+  "name": "Factor-Consistent Strategic Allocation from Multi-Asset Tradable Factors",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "TLT",
+    "TIP",
+    "LQD",
+    "HYG",
+    "VNQ",
+    "GLD",
+    "DBC",
+    "SHY"
+  ],
+  "instrument_description": "Eleven ETFs covering equities, government, inflation-linked and corporate bonds, real estate, gold and commodities. SHY is a signal-only stand-in for cash and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, derive every asset's expected return and risk from its exposures to five tradable factors, with no asset-specific alpha, and hold the long-only mix with the highest expected return under a 10% volatility budget.",
+  "rationale": "When expected returns are forecast asset by asset and risk is estimated separately, the two can disagree. An optimiser then treats the gap as free return and takes large positions that depend heavily on whose forecasts were used. Tying both to the same factor exposures means an asset is expected to earn more only if it carries more of a rewarded risk, which should give steadier and more diversified allocations.\n\nThe returns themselves come from ordinary risk premia on equities, rates, credit, inflation and commodities, not from a timing signal.",
+  "rules": [
+    "Universe: SPY, EFA, EEM, IEF, TLT, TIP, LQD, HYG, VNQ, GLD and DBC are investable. SHY is used only as the cash proxy and always has weight 0.",
+    "At the last session of each month, take the last 521 daily adjusted closes up to and including that date and sample every fifth one counting backwards from the decision date (105 prices). This gives 104 non-overlapping 5-session simple returns for each ETF.",
+    "Build five factor return series from these: equity = SPY minus SHY; rates = IEF minus SHY; credit = HYG minus IEF; inflation = TIP minus IEF; commodities = DBC minus SHY.",
+    "For each investable ETF, regress its return in excess of SHY on the five factors jointly by ordinary least squares with an intercept. Keep the five slopes (matrix B) and the variance of the residuals. Discard the intercept, so no asset has any alpha.",
+    "Compute the factor covariance matrix F from the same 104 returns. Annualise F and the residual variances by multiplying by 52.",
+    "Set each factor's annual premium to a declared Sharpe ratio times its annualised volatility: equity 0.35, rates 0.20, credit 0.25, inflation 0.15, commodities 0.10. These ratios are fixed for the whole backtest.",
+    "Expected excess returns are mu = B times the factor premia. The covariance matrix is Sigma = B F B' + diagonal(residual variances), with 1e-8 added to each diagonal element.",
+    "Choose weights that maximise mu'w subject to: each weight between 0 and 0.25, weights summing to 1, and annual volatility sqrt(w' Sigma w) no higher than 10%.",
+    "Solve this as maximise mu'w - (g/2) w' Sigma w over the capped, fully invested set, and find by bisection the smallest risk aversion g whose solution has volatility of at most 10%. If even a very large g cannot reach 10%, hold the solution for the largest g (close to minimum variance). If the solution for a very small g is already within 10%, hold it.",
+    "Hold the resulting weights until the next month-end. There is no leverage and no short selling. The portfolio is always fully invested, so it has no market-timing exit."
+  ],
+  "paper": {
+    "title": "Capital Market Assumptions and Strategic Asset Allocation Using Multi-Asset Tradable Factors",
+    "authors": [
+      "Artur Sepp",
+      "Emilie H. Hansen",
+      "Mika A. Kastenholz"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.108",
+    "url": "https://doi.org/10.3905/jpm.2026.108",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The five factors and their ETF proxies are our own choice. The paper's multi-asset tradable factor set and its loading estimation method are not reproduced.",
+      "Factor premia come from fixed Sharpe ratios that we chose, not from the authors' forecast or pricing adjustments.",
+      "No alpha is admitted. The paper allows limited, capped alpha on top of the factor-implied returns.",
+      "The institutional providers' and survey forecasts are not used, so the paper's audit and comparison of forecasts is not tested.",
+      "The balanced mandate is assumed to be long-only, fully invested, capped at 25% per ETF and limited to 10% volatility.",
+      "Loadings and covariances use a rolling window of about two years of 5-session returns, with monthly rebalancing. A strategic allocation would normally use longer history and be revised less often.",
+      "Liquid ETFs stand in for the mandate's asset classes, with no private or alternative assets. SHY stands in for the cash rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, IEF, TLT, TIP, LQD, HYG, VNQ, GLD, DBC, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "strategic asset allocation",
+    "capital market assumptions",
+    "factor model",
+    "mean-variance"
+  ]
+}

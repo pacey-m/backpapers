@@ -1,0 +1,80 @@
+{
+  "id": "same-month-seasonality-stocks-tse-2017",
+  "name": "Same-Calendar-Month Seasonality in S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 3-4 need the month-end close 24 months before the decision date, which can take up to 506 rows (December 2020 needs the 31 December 2018 close plus all 505 sessions of 2019-2020), but SP500 lookback is capped at 502, so that limit would silently drop the two-year return in many months and change the strategy; either the engine must allow more SP500 history (possibly with a later backtest sta",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks that did best in the coming calendar month over the past one to two years and short those that did worst in it.",
+  "rationale": "Some stocks tend to do relatively well or badly in particular months of the year, possibly because of recurring events such as earnings cycles, dividend timing, tax-driven trading or seasonal demand for certain businesses. It may also reflect risk premia that differ across the calendar. If these patterns persist, a stock's past return in a given month says something about its relative return in that month this year.\n\nThe paper reports that this selection rule does not work in currency futures but does in stock portfolios, in line with earlier work by Keloharju and co-authors. With only one or two past years to measure the pattern, the signal here is likely to be noisy.",
+  "rules": [
+    "Decide on the last session of each month. Let M be the calendar month that follows the decision month (the month about to be traded).",
+    "Take each stock's month-end close as its last adjusted daily close in each calendar month.",
+    "For each of the 1 and 2 years before the year of month M, compute the stock's return in that same calendar month: month-end close of that month divided by the month-end close of the month before it, minus 1. For example, at the end of December 2020 use the January 2020 and January 2019 returns.",
+    "A stock's score is the simple average of the returns available from those two years. The one-year-earlier return is required. The two-years-earlier return is used when both of its month-end closes exist, otherwise the score is the one-year-earlier return alone.",
+    "Eligible stocks are the S&P 500 members on the decision date that have a close on that date and a valid score.",
+    "Rank the eligible stocks by score. With N eligible stocks, let K = floor(N / 10). Buy the K highest-scoring stocks and short the K lowest-scoring stocks, breaking ties by ticker in alphabetical order.",
+    "Each long position has weight +1/K and each short position -1/K, so the portfolio is 100% long and 100% short (gross exposure 2, net zero). All other stocks have zero weight.",
+    "If fewer than 100 stocks are eligible, hold no positions.",
+    "Hold until the next month-end, then rebuild the portfolio from scratch."
+  ],
+  "paper": {
+    "title": "Return seasonality in the foreign exchange market",
+    "authors": [
+      "Yiuman Tse"
+    ],
+    "year": 2017,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2017.1290766",
+    "url": "https://doi.org/10.1080/13504851.2017.1290766",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-02",
+    "sample_start": 1973,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's stock test uses stock portfolios; we apply the rule to individual S&P 500 stocks, which are all large companies.",
+      "The score uses only the same calendar month of the previous one to two years, because stock prices start in 2016. The literature this follows (Keloharju et al.) can average many more years, so our signal is much noisier. Early decisions rest on a single year.",
+      "Decile long and short legs, equal weights, 100% per side, monthly rebalancing and the minimum of 100 eligible stocks are our assumptions.",
+      "Trades execute at the close of the first session of the month, so that session's return in the target month is missed.",
+      "Adjusted closes include dividends, so returns are total returns, which may differ from the return definition in the paper.",
+      "The sample years given are those stated for the paper's currency futures; the sample of the stock test is not known to us."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "seasonality",
+    "same-calendar-month",
+    "cross-sectional",
+    "long-short",
+    "stocks"
+  ]
+}
