@@ -1,0 +1,87 @@
+{
+  "id": "regime-gated-agents-wang-2026",
+  "name": "Volatility-Regime Gating of Stock Signals, Hedged Against Equal Weight",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only to identify the volatility regime.",
+  "rebalance": "M",
+  "summary": "Each month, weight momentum, short-term reversal and low-volatility stock signals by how well each has worked in the current volatility regime, then buy the top fifth of S&P 500 stocks and short an equal-weighted basket of all of them.",
+  "rationale": "Price-based stock signals tend to work at different times: momentum often does better in calm, trending markets, while reversal and defensive stocks can do better when volatility is high. If that dependence on market conditions is persistent and large enough to cover the cost of switching, shifting weight toward the signal that suits the current regime should beat a fixed mix.\n\nThe gain is likely to be small and hard to establish statistically, because regimes are identified with error and each regime has only a limited history from which to learn.",
+  "rules": [
+    "Rebalance at the last session of each month. All calculations use only closes up to and including that date, for the S&P 500 members provided on that date.",
+    "Define three signals ('agents') for each stock at a month-end, using session offsets from that month-end t. Momentum: P[t-21] / P[t-252] - 1. Short-term reversal: -(P[t] / P[t-21] - 1). Low volatility: minus the standard deviation of the last 126 daily returns.",
+    "A stock is eligible at a month-end if it has a price at t, t-21 and t-252 and at least 120 daily returns in the last 126 sessions. SPY is never part of the stock cross-section.",
+    "At each month-end, turn each signal into a cross-sectional percentile rank among eligible stocks (higher is better) and subtract 0.5.",
+    "Volatility regime at a month-end: compute SPY's 21-session standard deviation of daily returns. Compare it with the 33.3rd and 66.7th percentiles of that 21-session measure over the trailing 252 sessions ending at that date (use whatever is available, at least 126 values). Below the lower percentile is 'low', above the upper one is 'high', otherwise 'middle'.",
+    "Signal effectiveness history: for every past month-end k in the price window that has at least 252 earlier sessions and whose following month-end is no later than the decision date, compute each signal's rank information coefficient. This is the correlation between the signal's cross-sectional ranks at k and the ranks of stock returns from k to the next month-end. Record the regime at k as it would have been measured at k.",
+    "Gating: take the past months whose regime equals the current regime. Each signal's gate weight is the positive part of its mean information coefficient over those months, divided by the sum of the positive parts across the three signals.",
+    "If there are fewer than 3 past months in the current regime, or none of the three means is positive, give each signal a gate weight of one third.",
+    "Each eligible stock's composite score is the gate-weighted sum of its three centred ranks at the decision date.",
+    "Long leg: the top 20% of eligible stocks by composite score, equally weighted, with total weight +100% of NAV.",
+    "Short leg: every eligible stock, equally weighted, with total weight -100% of NAV. Net the two legs per stock, so gross exposure is about 160% and net exposure is zero. SPY's weight is always 0."
+  ],
+  "paper": {
+    "title": "Multi-Agent Quantitative Investment Strategies",
+    "authors": [
+      "Yile Wang",
+      "Mingyu Fan"
+    ],
+    "year": 2026,
+    "journal": "Preprints.org",
+    "volume": null,
+    "pages": null,
+    "doi": "10.20944/preprints202611.3057.v1",
+    "url": "https://doi.org/10.20944/preprints202611.3057.v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 members instead of the paper's panel of 868 Chinese A-share stocks.",
+      "The three signals (12-1 month momentum, 1-month reversal, 6-month low volatility) are our choice; the paper's agents are not described in the abstract and may use other data.",
+      "Three regimes are taken from the abstract, but defining them by terciles of SPY's realised volatility is our assumption. The abstract notes that results are sensitive to this definition.",
+      "Gate weights come from a simple positive-mean rank information coefficient rule, not the paper's framework or threshold inequality.",
+      "The learning window is limited to the engine's price history (roughly 1 to 2 years of monthly observations), far shorter than the paper's rolling windows, so each regime has few observations.",
+      "Past information coefficients are computed on the members at the decision date, not on the members at each past date.",
+      "Traded as the active position (top fifth minus equal-weighted universe) to remove market exposure. The portfolio construction, including the 20% cut and any risk-allocation step, is our assumption."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "regime switching",
+    "signal combination",
+    "multi-agent",
+    "momentum",
+    "reversal",
+    "low volatility"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "macro-pattern-matching-sajadi-2026",
+  "name": "Stock Selection by Matching Macroeconomic Patterns",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "^TNX",
+    "^IRX",
+    "HYG",
+    "IEF",
+    "TIP",
+    "USO",
+    "UUP"
+  ],
+  "instrument_description": "Trades point-in-time S&P 500 members. The yield indices and ETFs are used only as macro signals and are never held.",
+  "rebalance": "M",
+  "summary": "Each month, hold up to ten S&P 500 stocks from different correlation clusters that react asymmetrically to macro forces and did best after past periods resembling today's macro environment.",
+  "rationale": "Companies differ in how they respond to changes in interest rates, credit conditions, inflation expectations, oil and the dollar, and the response to a rise can differ from the response to a fall. If macro environments recur and investors are slow to price these differences, a stock's behaviour after similar past episodes may say something about its next month.\n\nSpreading the picks across groups of related stocks is meant to limit concentration in a single theme or company-specific shock. The analogue sample is short and overlapping, so the effect could easily be noise.",
+  "rules": [
+    "Decide at the last session of each month, using the last 500 sessions of daily data up to and including that date (fewer if less is available, but at least 400; otherwise hold cash).",
+    "Forward-fill missing values of the signal series. Build six daily macro factors: (1) change in ^TNX (rate level); (2) change in ^TNX minus ^IRX (term slope); (3) HYG return minus IEF return (credit conditions); (4) TIP return minus IEF return (inflation expectations); (5) USO return (oil); (6) UUP return (US dollar). Divide each factor by its standard deviation over the window, without removing the mean.",
+    "Eligible stocks are the S&P 500 members on the decision date with a price on at least 98% of the window's sessions, including the first and the decision date. Forward-fill their gaps and use simple daily returns.",
+    "Screening: for each eligible stock and each factor f separately, run an OLS regression of the stock's daily return on a constant, max(f, 0) and min(f, 0), giving an upside beta and a downside beta. The stock's asymmetry score is the mean over the six factors of the absolute difference between the two betas. Keep the 100 stocks with the highest score.",
+    "Grouping: compute the correlation matrix of the 100 stocks' daily returns over the last 252 sessions. Apply average-linkage agglomerative clustering with distance sqrt(0.5 * (1 - correlation)) until 10 clusters remain.",
+    "Macro state: for every session, sum each standardised factor over the last 21 sessions (six numbers). Standardise each of the six series to mean 0 and standard deviation 1 across the sessions in the window that have a full 21-session sum.",
+    "Pattern matching, stage one: among past sessions t that have a full macro state and whose following 21 sessions end on or before the decision date, pick the 50 whose state vector is closest to today's in Euclidean distance.",
+    "Pattern matching, stage two: for each of the 100 stocks, take its total return over the 21 sessions following each of the 50 matched sessions. Its score is the mean of these 50 returns divided by their standard deviation.",
+    "In each cluster, select the stock with the highest score, provided the score is above zero. Give each selected stock a weight of 10% of NAV. A cluster with no positive score leaves its 10% in cash. No shorting and no leverage; all signal instruments have weight 0. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Online Portfolio Selection Using Macroeconomic Pattern Matching",
+    "authors": [
+      "Seyed Mehrzad Asaad Sajadi",
+      "Sasan Barak",
+      "Ali Fereydooni"
+    ],
+    "year": 2026,
+    "journal": "Journal of Economic Dynamics and Control",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.jedc.2026.105480",
+    "url": "https://doi.org/10.1016/j.jedc.2026.105480",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's macroeconomic variables are unknown to us. We use six market-price proxies: yield level, term slope, high-yield versus Treasury returns, TIPS versus Treasury returns, oil and the dollar.",
+      "The stock universe is the point-in-time S&P 500, which may differ from the paper's universe.",
+      "Asymmetric sensitivity is measured with separate upside and downside betas per factor, and the 100 most asymmetric stocks are kept. Both choices are ours.",
+      "The grouping method (average-linkage correlation clustering into 10 groups) is our assumption.",
+      "The matching method (Euclidean nearest neighbours, 21-session state and holding horizon, 50 analogues) is our assumption.",
+      "Allocation is one stock per cluster in equal weight rather than an optimised online portfolio update.",
+      "Rebalanced monthly; the paper's frequency is not stated in the abstract.",
+      "Analogues are searched within only about two years of history, because of the engine's data window. The paper likely used a much longer history.",
+      "Long-only, so returns are likely to be strongly correlated with the stock market."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily closes for ^TNX, ^IRX, HYG, IEF, TIP, USO, UUP"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "online portfolio selection",
+    "pattern matching",
+    "macroeconomic sensitivity",
+    "asymmetric beta",
+    "clustering"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "vol-timing-shen-2019",
+  "name": "GARCH Volatility Timing on Japan, Global and Asian Equities",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWJ",
+    "ACWI",
+    "AAXJ",
+    "MCHI",
+    "EWH",
+    "EWT"
+  ],
+  "instrument_description": "US-listed ETFs standing in for the four equity benchmarks: Japan (EWJ), global (ACWI), Asia ex-Japan (AAXJ) and Greater China (MCHI, EWH and EWT together).",
+  "rebalance": "D",
+  "summary": "Hold each of four regional equity markets only while its GARCH forecast of volatility is no higher than that forecast's recent average, and keep that slice in cash otherwise.",
+  "rationale": "Volatility clusters and can be forecast, while expected returns do not seem to rise enough in turbulent periods to pay for the extra risk. A manager who lowers market exposure when conditional volatility is unusually high could therefore improve risk-adjusted returns.\n\nThe paper looked for this behaviour in Singapore-sold equity funds. It found signs of it mainly among Japan and global funds, and mostly the opposite among Asia ex-Japan and Greater China funds. We turn the behaviour it measures into a mechanical rule and test it directly on the markets.",
+  "rules": [
+    "There are four equal sleeves of 25% of NAV: Japan (EWJ), global (ACWI), Asia ex-Japan (AAXJ) and Greater China (MCHI, EWH and EWT, one third of the sleeve each, so 1/12 of NAV apiece).",
+    "The decision is made at every session close (daily). For each sleeve, take the last 500 daily log returns up to and including that day. The Greater China return on each day is the simple average of the daily log returns of MCHI, EWH and EWT.",
+    "Subtract the sample mean from the 500 returns. Fit a GARCH(1,1) with variance targeting: h(t) = (1 - a - b) * V + a * e(t-1)^2 + b * h(t-1), where V is the sample variance of the 500 demeaned returns e, and h for the first observation equals V.",
+    "Choose a and b by maximum Gaussian likelihood over a grid: a from 0.02 to 0.20 in steps of 0.01, b from 0.70 to 0.98 in steps of 0.01, keeping only pairs with a + b <= 0.995.",
+    "Compute the one-step-ahead volatility forecast s = sqrt(h) for the next session, and the mean m of the 500 fitted daily volatilities sqrt(h(t)) in the window.",
+    "If s <= m, the sleeve is invested (25% of NAV long in its ETF or ETFs). If s > m, the sleeve's weight is zero and that money stays in cash. There is no shorting and no leverage, and each sleeve is decided independently.",
+    "Set target weights on the first decision date. After that, issue new weights only on days when at least one sleeve switches between invested and cash; otherwise make no change.",
+    "Each sleeve is expected to be out of the market roughly a third of the time."
+  ],
+  "paper": {
+    "title": "Volatility Timing in CPF Investment Funds in Singapore: Do They Outperform Non-CPF Funds?",
+    "authors": [
+      "Xiaoyi Shen",
+      "Albert K. C. Tsui",
+      "Zhaoyong Zhang"
+    ],
+    "year": 2019,
+    "journal": "Risks",
+    "volume": "7(4)",
+    "pages": "106",
+    "doi": "10.3390/risks7040106",
+    "url": "https://doi.org/10.3390/risks7040106",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2000,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper measures the volatility-timing skill of mutual funds by regression and does not test a trading strategy. The rule here is our translation of the behaviour it measures.",
+      "The paper models fund beta as linear in the gap between conditional volatility and its mean. We use an on/off switch at the mean so that the rule differs materially from buy-and-hold.",
+      "US-listed ETFs in US dollars replace the MSCI Japan, World, Asia ex-Japan and Golden Dragon indices. ACWI includes emerging markets, and an equal mix of MCHI, EWH and EWT replaces the Golden Dragon index.",
+      "GARCH(1,1) with variance targeting and a grid search, re-estimated daily on 500 sessions. The paper chose GARCH or EGARCH by fit over its full sample, with possible ARMA mean terms.",
+      "The volatility mean is taken over the trailing 500-session window, not over the whole sample.",
+      "No risk-free rate, currency-risk factor, size or value factors or weekday dummies are used; these belong to the fund regressions.",
+      "Equal weights across the four regions are our assumption."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWJ, ACWI, AAXJ, MCHI, EWH, EWT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "GARCH",
+    "market timing",
+    "Asian equities"
+  ]
+}

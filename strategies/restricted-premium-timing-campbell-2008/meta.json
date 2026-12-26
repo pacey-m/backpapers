@@ -1,0 +1,82 @@
+{
+  "id": "restricted-premium-timing-campbell-2008",
+  "name": "Equity Premium Timing with Sign-Restricted T-Bill Regressions",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "SPY (S&P 500 ETF) is traded; the 13-week Treasury bill yield index ^IRX is used only as a signal and as the risk-free rate.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the stock market's excess return from the Treasury bill rate, discard forecasts that contradict economic theory, and size an S&P 500 position between 0% and 150% from the forecast and recent variance.",
+  "rationale": "Expected stock returns may vary with the interest rate environment: high short rates have tended to precede weak excess returns, plausibly because they coincide with tight monetary policy and late-cycle conditions. Regressions that try to capture this are noisy and can produce implausible estimates on limited data.\n\nThe paper's point is that simple theory-based limits, namely that a slope must have the expected sign and that the expected equity premium cannot be negative, remove many of the worst forecasts. Even a very small improvement in forecast accuracy can then matter to an investor who sizes the position by expected return over variance.",
+  "rules": [
+    "Decide on the last session of each month. SPY is the only traded instrument; ^IRX is never traded (weight 0).",
+    "Take month-end values as the last available close of each calendar month in the history up to and including the decision date, for SPY and ^IRX (forward-fill missing ^IRX values). Let y(s) be the ^IRX close at month-end s divided by 100.",
+    "For each month-end s that has a preceding month-end s-1, compute the monthly excess return r(s) = SPY(s) / SPY(s-1) - 1 - y(s-1) / 12, and pair it with the predictor x = y(s-1).",
+    "Use all such pairs available in the history window (at most about 33 months). If there are fewer than 24 pairs, hold 0% SPY.",
+    "Fit an ordinary least squares regression with intercept: r(s) = a + b * y(s-1).",
+    "Slope restriction: theory here says a higher bill rate predicts a lower excess return. If b is greater than or equal to zero, or the predictor has no variation, set the monthly forecast to the long-run average excess return, fixed at 0.005 (0.5% a month). Otherwise the forecast is a + b * y(t), where y(t) is the bill rate at the decision date.",
+    "Forecast restriction: if the forecast is negative, set it to zero.",
+    "Estimate the monthly return variance as the sample variance (ddof = 1) of the same excess returns r(s).",
+    "SPY weight = forecast / (3 * variance), where 3 is the risk aversion coefficient, limited to the range 0 to 1.5. Any capital not in SPY stays in cash; weights above 1 are borrowed.",
+    "The position is out of the market whenever the restricted forecast is zero. How often this happens was not estimated in advance; the paper does not report it."
+  ],
+  "paper": {
+    "title": "Predicting Excess Stock Returns Out of Sample: Can Anything Beat the Historical Average?",
+    "authors": [
+      "John Y. Campbell",
+      "Samuel Brodsky Thompson"
+    ],
+    "year": 2008,
+    "journal": "Review of Financial Studies",
+    "volume": "21(4)",
+    "pages": "1509-1531",
+    "doi": "10.1093/rfs/hhm055",
+    "url": "https://doi.org/10.1093/rfs/hhm055",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1871,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The regression uses a rolling window of at most about 33 months (at least 24), while the paper uses an expanding sample spanning decades (the bill rate from 1920). The coefficients are therefore far noisier.",
+      "The historical average excess return used when the slope has the wrong sign is a fixed assumption of 0.5% a month, not an expanding average from 1871.",
+      "Variance is estimated over the same window of at most about 33 months instead of a rolling five years.",
+      "Only the Treasury bill rate predictor is used. The paper studies many predictors, and its strongest results come from valuation ratios that need earnings or book data.",
+      "SPY stands in for the S&P 500 total return, and the Yahoo ^IRX yield for the Treasury bill rate.",
+      "Uninvested cash earns no interest in this test, whereas the paper's investor earns the bill rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes of ^IRX (13-week Treasury bill yield)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "market timing",
+    "equity premium prediction",
+    "predictive regression",
+    "interest rates"
+  ]
+}
