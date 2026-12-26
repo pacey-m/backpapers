@@ -1,0 +1,91 @@
+{
+  "id": "maxsharpe-futures-shetty-2026",
+  "name": "Annual Shrinkage Max-Sharpe Portfolio across Ten Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "GC=F",
+    "CL=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Ten CME futures: S&P 500 and Nasdaq-100 E-minis, 10-year and 30-year Treasuries, gold, WTI crude oil, copper, corn, euro and Japanese yen.",
+  "rebalance": "M",
+  "summary": "Once a year, build a long-only maximum-Sharpe portfolio of ten futures from shrunk estimates of returns and risk over the past three years or so, then hold it untouched for twelve months.",
+  "rationale": "Mean-variance optimisation aims to earn more return per unit of risk by favouring assets with strong recent risk-adjusted returns and low correlation with each other. Raw estimates are very noisy, so pulling average returns towards the group mean, shrinking the covariance matrix and bounding each weight are meant to keep the optimiser from taking extreme positions on estimation error.\n\nAcross equity, bond, commodity and currency futures the diversification potential is much larger than within one stock market. The open question is whether past three-year estimates say anything about the following year; the paper's own stock test found little link between in-sample and out-of-sample Sharpe ratios.",
+  "rules": [
+    "The universe is ten futures: ES=F, NQ=F, ZN=F, ZB=F, GC=F, CL=F, HG=F, ZC=F, 6E=F and 6J=F. The strategy is called at each month-end.",
+    "New weights are formed only at the last session of March each year. On every other month-end the strategy returns 'no change', so positions drift with prices and are not rebalanced.",
+    "Exception for the start: if no position is held yet, form weights at the first decision date, using only data up to and including the most recent end-of-March session.",
+    "Estimation window: the daily simple returns of the ten futures over all sessions available up to the formation date, at most the last 690 returns (about 2.75 years). Use only sessions on which all ten have a return. If fewer than 500 such returns exist, hold nothing.",
+    "Expected returns: take each future's mean daily return over the window and shrink it halfway towards the average of the ten means (mu_i = 0.5 * own mean + 0.5 * cross-sectional mean).",
+    "Covariance: the Ledoit-Wolf (2004) shrinkage estimator of the daily return covariance matrix, with a scaled identity matrix (average variance on the diagonal) as the target and the shrinkage intensity computed from the same window.",
+    "Weights: maximise the Sharpe ratio w'mu / sqrt(w' Sigma w), with a zero risk-free rate, subject to weights summing to 1 and each weight between 0.01 and 0.25.",
+    "If no portfolio within these bounds has a positive expected return, use the minimum-variance portfolio under the same bounds instead.",
+    "Weights are notional exposure as a fraction of NAV (total 100%, all long, no leverage). The portfolio is always invested once started."
+  ],
+  "paper": {
+    "title": "Mean -Variance Optimization of NSE Large Cap Portfolios-A Seven Cycle Out -of-Sample Test against Nifty 50 TRI (2019-2026)",
+    "authors": [
+      "Sumanth Shetty"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7682542",
+    "url": "https://doi.org/10.2139/ssrn.7682542",
+    "ssrn_id": "7682542",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper optimises ten large-cap Indian stocks from different sectors; we apply the same construction to ten CME futures from several asset classes, which the paper does not test.",
+      "Only the maximum-Sharpe portfolio with a 25% cap is run; the minimum-variance portfolio (except as a fallback), the 20% and 30% caps and the equal-weight comparison are left out.",
+      "The estimation window is at most 690 daily returns (about 2.75 years) rather than about three years, because of the engine's history limit.",
+      "Annual formation at the end of March follows the paper's apparent April-to-March test years; the first portfolio is formed late if the backtest starts between formation dates.",
+      "The Ledoit-Wolf shrinkage target (scaled identity) is our choice.",
+      "The risk-free rate is taken as zero, since futures returns are already excess returns.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, NQ=F, ZN=F, ZB=F, GC=F, CL=F, HG=F, ZC=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "mean-variance",
+    "maximum Sharpe",
+    "Ledoit-Wolf",
+    "shrinkage",
+    "futures",
+    "annual rebalancing"
+  ]
+}

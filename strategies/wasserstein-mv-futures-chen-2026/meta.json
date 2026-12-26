@@ -1,0 +1,95 @@
+{
+  "id": "wasserstein-mv-futures-chen-2026",
+  "name": "Robust Mean-Variance Futures Spread (Wasserstein Penalty vs Equal Weight)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Front-month CME futures on 14 markets: two US equity indices, 10-year and 30-year Treasuries, crude oil, natural gas, gold, copper, corn, soybeans, live cattle, and the euro, yen and Australian dollar.",
+  "rebalance": "W",
+  "summary": "Each week, go long a norm-penalised (Wasserstein-robust) mean-variance portfolio of 14 futures and short the equal-weighted portfolio of the same markets.",
+  "rationale": "A mean-variance optimiser with a penalty on the length of the weight vector leans toward markets with a better recent trade-off between return and risk, while the penalty stops it from piling into a single one. The paper argues that this penalty mainly decides how many positions the portfolio effectively holds, and that the number adapts to each estimation window.\n\nShorting the equal-weighted basket removes much of the common exposure and isolates the optimiser's choices: a mix of short-term return chasing and a tilt toward low-risk markets. There is no strong reason to expect a premium from 60-day average returns, which are very noisy, so this is mainly an out-of-sample check.",
+  "rules": [
+    "Rebalance on the last session of each week. The universe is the 14 front futures listed above.",
+    "On the decision date, take the last 61 sessions of adjusted closes (up to and including that date), forward-filling isolated missing values within the window. A market is eligible if all 61 values then exist. Compute 60 simple daily returns for each eligible market.",
+    "Expected return vector mu: the arithmetic mean of each market's 60 daily returns (daily units, not annualised).",
+    "Covariance matrix Sigma: Ledoit-Wolf (2004) shrinkage of the daily covariance toward a scaled identity. With T = 60, N eligible markets, demeaned return rows x_t and S = X'X/T: m = trace(S)/N; d2 = sum((S - m*I)^2)/N; b2 = min(d2, (1/T^2) * sum over t of sum((x_t x_t' - S)^2)/N); s = b2/d2 (0 if d2 = 0); Sigma = s*m*I + (1 - s)*S.",
+    "Robust weights phi: maximise phi'mu - 10 * phi'Sigma phi - 0.001 * sqrt(sum of phi_i^2), subject to phi_i >= 0 and sum of phi_i = 1. The 0.001 is the square root of the Wasserstein radius delta = 1e-6. There is no position cap.",
+    "Target weight of each eligible market: phi_i - 1/N (long the robust portfolio, short the equal-weighted one). Ineligible markets get weight 0.",
+    "Weights are notional exposure as a fraction of NAV. No further scaling or volatility targeting is applied; net notional is zero and gross exposure stays below 2. If fewer than 2 markets are eligible, all weights are 0."
+  ],
+  "paper": {
+    "title": "Wasserstein Penalisation as an Endogenous Breadth Constraint in Penalised Mean-Variance Portfolio Selection",
+    "authors": [
+      "Jiahao Chen"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.30046",
+    "ssrn_id": null,
+    "arxiv_id": "2611.30046",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies panels of 255 Chinese A-shares; we apply its optimiser to 14 CME futures across equity indices, Treasuries, energy, metals, agriculture and currencies. The paper makes no claim about these markets.",
+      "With 14 markets of very different volatility, the penalty and risk-aversion settings (delta = 1e-6, lambda = 10) imply a different effective number of holdings from the paper's.",
+      "The paper's long-only robust portfolio is turned into a long-short spread against equal weights, which mirrors its robust-versus-equal-weight comparison but is not proposed there as a strategy.",
+      "Rebalancing on the last session of each week stands in for the paper's five-day holding period (some of its other tables use ten days).",
+      "Of the radii the paper reports, we use delta = 1e-6.",
+      "Leaving out markets without a full 61-session window and forward-filling isolated gaps are our own choices.",
+      "Front-month futures returns are used with notional weights; a small account cannot hold these exact weights because contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS, LE, 6E, 6J and 6A futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "distributionally robust optimization",
+    "Wasserstein",
+    "mean-variance",
+    "futures",
+    "long-short"
+  ]
+}

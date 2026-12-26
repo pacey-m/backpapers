@@ -1,0 +1,91 @@
+{
+  "id": "klrp-futures-carbone-2026",
+  "name": "Cluster-Divergence Risk Budgeting across Asset-Class Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "ZC=F",
+    "6E=F"
+  ],
+  "instrument_description": "One future per asset class: E-mini S&P 500, 10-year T-note, gold, WTI crude oil, corn and the euro.",
+  "rebalance": "M",
+  "summary": "Each month, hold six asset-class futures long, giving a smaller share of portfolio risk to markets whose volatility clustering departs further from a random-walk reference.",
+  "rationale": "Ordinary risk parity looks only at how large price fluctuations are, not at how volatility is arranged through time. Measuring how far the durations of high and low volatility spells are from those of a memoryless benchmark is meant to capture that second dimension of risk. Markets with more unusual volatility structure receive a smaller risk budget, as a form of caution.\n\nThe source paper finds only modest and statistically insignificant gains on equity indices, so this cross-asset test is exploratory.",
+  "rules": [
+    "Universe: ES=F, ZN=F, GC=F, CL=F, ZC=F, 6E=F. Decide at the last session of each month, using all daily closes available up to and including that date (expanding window, limited by the engine to about 700 sessions).",
+    "Compute simple daily returns of each future and keep only the dates on which all six returns exist. If fewer than 252 such returns are available, hold no positions.",
+    "Volatility series for each market: v_t = sample standard deviation (ddof=1) of the 10 daily returns ending at t.",
+    "For each moving-average window n in {5, 10, 20, 40, 60}: compute m_t, the simple mean of the n values of v ending at t, and mark each t as 'above' if v_t >= m_t and 'below' otherwise.",
+    "A crossing is a date whose mark differs from the previous date's mark. Cluster durations tau are the numbers of sessions between consecutive crossings. The incomplete segments before the first crossing and after the last one are discarded.",
+    "For each n, let P(tau) be the relative frequency of each integer duration tau from 1 to the longest observed duration tau_max. Let the reference Q(tau) be tau^(-1.5) (the random-walk case, Hurst exponent 0.5), normalised to sum to 1 over 1..tau_max.",
+    "For each n, compute the Kullback-Leibler divergence D_n = sum of P(tau) * ln(P(tau) / Q(tau)) over the durations with P(tau) > 0. A market's divergence D_i is the average of D_n over the five windows, with a floor of 0.000001.",
+    "Risk budgets: b_i = (1 / D_i) / sum over all six markets of (1 / D_j).",
+    "Covariance matrix S: sample covariance of the daily returns over the same expanding window.",
+    "Find the long-only weights whose risk contributions match the budgets: minimise 0.5 * w'Sw - sum of b_i * ln(w_i) with w_i > 0 (cyclical coordinate descent), then rescale w to sum to 1.",
+    "Hold these weights as notional exposure (gross 100% of NAV, no leverage, no shorts) until the next month-end. The strategy is always invested."
+  ],
+  "paper": {
+    "title": "Entropy-informed risk parity and structural risk allocation",
+    "authors": [
+      "A. Carbone",
+      "Linda Ponta",
+      "Luigi Riso",
+      "Maria Grazia Zoia"
+    ],
+    "year": 2026,
+    "journal": "International Review of Financial Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.irfa.2026.105551",
+    "url": "https://doi.org/10.1016/j.irfa.2026.105551",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies five equity indices. We apply its rule to six futures from different asset classes.",
+      "Volatility is estimated from daily closes (10-session rolling standard deviation) instead of tick-by-tick data.",
+      "The cluster-divergence construction (moving-average windows, random-walk power-law reference with exponent 1.5, averaging across windows) is our choice.",
+      "Only the Kullback-Leibler budgets inversely proportional to divergence are tested, not the Shannon entropy version, the hybrid blend with equal budgets or the paper's two-stage formulation.",
+      "The expanding window is capped at about 700 sessions by the engine.",
+      "Weights are scaled to 100% notional exposure with no leverage.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, GC=F, CL=F, ZC=F, 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "risk parity",
+    "risk budgeting",
+    "cluster entropy",
+    "Kullback-Leibler divergence",
+    "futures"
+  ]
+}

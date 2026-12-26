@@ -1,0 +1,84 @@
+{
+  "id": "voltiming-fleming-2003",
+  "name": "Volatility Timing across Stock, Bond and Gold Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZB=F",
+    "GC=F"
+  ],
+  "instrument_description": "Front-month E-mini S&P 500, 30-year Treasury bond and gold futures.",
+  "rebalance": "D",
+  "summary": "Each day, re-weight stock, bond and gold futures to the mean-variance mix for a 10% volatility target, holding expected returns fixed and letting only the estimated volatilities and correlations change.",
+  "rationale": "Volatilities and correlations cluster and so can be forecast much better than average returns. An investor who reacts to these forecasts can cut exposure to assets that have become risky or less diversifying, and may earn a better return per unit of risk than with constant weights.\n\nThe paper argues that sharper risk estimates, built from high-frequency returns, are worth a measurable fee to a risk-averse investor. Our test can only check the timing idea with estimates from daily returns.",
+  "rules": [
+    "Universe: ES=F (stocks), ZB=F (long Treasury bonds) and GC=F (gold), front contracts. The strategy is evaluated at the close of every session.",
+    "Compute daily simple returns of each future from its back-adjusted closes. Use only dates on which all three returns exist, up to and including the decision date, and at most the latest 500 of them. If fewer than 250 are available, hold no positions.",
+    "Estimate the daily covariance matrix as an exponentially weighted average of the outer products of the return vectors, without subtracting a mean. The return k sessions before the decision date (k = 0 for the latest) has weight exp(-0.031 * k), and the weights are normalised to sum to 1. Multiply by 252 to annualise, giving Sigma.",
+    "Use constant annual expected excess returns that never change: mu = 0.06 for ES=F, 0.02 for ZB=F and 0.02 for GC=F.",
+    "Compute the portfolio with the highest expected return at 10% annual volatility: z = inverse(Sigma) * mu, then w = 0.10 * z / sqrt(mu' * z). Weights may be negative (short).",
+    "If the sum of the absolute weights exceeds 2, multiply all weights by 2 divided by that sum.",
+    "Set the three futures' notional exposures to w (fractions of NAV), rebalancing daily. Capital not used earns nothing."
+  ],
+  "paper": {
+    "title": "The economic value of volatility timing using “realized” volatility",
+    "authors": [
+      "Jeff Fleming",
+      "Chris Kirby",
+      "Barbara Ostdiek"
+    ],
+    "year": 2003,
+    "journal": "Journal of Financial Economics",
+    "volume": "67(3)",
+    "pages": "473-509",
+    "doi": "10.2139/ssrn.276921",
+    "url": "https://doi.org/10.1016/s0304-405x(02)00259-3",
+    "ssrn_id": "276921",
+    "arxiv_id": null,
+    "first_public": "2001",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions, supplemented by the widely documented setup of this paper and its companion study (stock, bond and gold futures, daily mean-variance rebalancing).",
+      "The paper's main contribution, covariance estimates built from intraday (realized) returns, is not reproduced: we use an exponentially weighted estimator on daily returns, which is closer to the benchmark the paper improves upon.",
+      "The decay rate of 0.031 per day and the 500-session window are our choices, not estimates taken from the paper.",
+      "The expected excess returns (6% stocks, 2% bonds, 2% gold) are fixed assumptions of ours, not the paper's sample means.",
+      "The 10% volatility target and the maximum-return formulation are our choice among the usual objectives; gross exposure is capped at 2.",
+      "E-mini S&P 500, the 30-year T-bond future (ZB) and CME gold front contracts stand in for the paper's futures contracts.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZB=F, GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "mean-variance",
+    "realized volatility",
+    "futures"
+  ]
+}
