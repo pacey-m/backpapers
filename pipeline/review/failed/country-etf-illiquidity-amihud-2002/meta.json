@@ -1,0 +1,101 @@
+{
+  "added": "2026-12-25",
+  "asset_class": [
+    "equity"
+  ],
+  "category": "factor",
+  "cost_bps": null,
+  "id": "country-etf-illiquidity-amihud-2002",
+  "instrument_description": "21 long-running iShares single-country equity ETFs covering developed and emerging markets.",
+  "instruments": [
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWC",
+    "EWA",
+    "EWH",
+    "EWS",
+    "EWL",
+    "EWP",
+    "EWI",
+    "EWQ",
+    "EWD",
+    "EWN",
+    "EWK",
+    "EWO",
+    "EWW",
+    "EWZ",
+    "EWY",
+    "EWT",
+    "EWM",
+    "EZA"
+  ],
+  "is_benchmark": false,
+  "name": "Illiquidity Premium Across Country ETFs",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Yakov Amihud"
+    ],
+    "citation_verified": false,
+    "doi": "10.1016/s1386-4181(01)00024-6",
+    "first_public": null,
+    "journal": "Journal of Financial Markets",
+    "pages": "31-56",
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 1997,
+    "sample_start": 1963,
+    "ssrn_id": null,
+    "title": "Illiquidity and stock returns: cross-section and time-series effects",
+    "url": "https://doi.org/10.1016/s1386-4181(01)00024-6",
+    "volume": "5(1)",
+    "year": 2002
+  },
+  "rationale": "Investors who hold assets that are costly to trade should demand a higher expected return as compensation, especially because selling them in a hurry moves the price against the seller. The ratio of the absolute daily return to the dollar volume traded is a simple proxy for this price impact.\n\nApplying the idea to country ETFs is our extension. An ETF's own trading volume understates the liquidity of its underlying shares, which can be created and redeemed, so any premium may be much weaker than among individual stocks.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "Daily bars with close and volume for the 21 country ETFs, from 2016"
+    ],
+    "deviations": [
+      "The paper's text was not available; the rule is built from widely documented knowledge of the illiquidity measure, and the details listed here are our assumptions.",
+      "Country ETFs are sorted instead of individual NYSE stocks, which the paper does not test.",
+      "The paper relates illiquidity to returns with cross-sectional regressions; we use a long-short sort into thirds with equal weights.",
+      "Illiquidity is measured from the ETF's own trading volume, not from the liquidity of its underlying shares.",
+      "The signal is averaged over the previous 252 sessions and updated monthly, whereas the paper uses the previous calendar year's average to explain the next year's monthly returns.",
+      "No control for size, beta, volatility or past returns, and no trimming of extreme stocks as in a stock-level study.",
+      "Trades are made at the open of the second session of the month."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Universe: EWJ, EWG, EWU, EWC, EWA, EWH, EWS, EWL, EWP, EWI, EWQ, EWD, EWN, EWK, EWO, EWW, EWZ, EWY, EWT, EWM and EZA, using one-day bars (regular-hours close and volume).",
+    "The strategy is called once a day at the close. It acts only on the first session of each calendar month; on all other days it returns no change. Orders fill one bar later, at the next session's open.",
+    "The signal uses only bars up to and including the last session of the previous month.",
+    "For each ETF and each of the last 252 sessions in that window, compute the daily return r = close / previous close - 1 and the dollar volume = close x volume. The daily illiquidity is |r| / dollar volume.",
+    "Skip days with a missing price, zero or missing volume, or an absolute return above 35% (treated as a split or data error).",
+    "An ETF's score is the mean of its daily illiquidity over the valid days. It needs at least 200 valid days to be ranked.",
+    "Rank the eligible ETFs by score. Let n be the number of eligible ETFs divided by 3, rounded down (7 when all 21 are eligible). Break ties by ticker in alphabetical order.",
+    "Go long the n ETFs with the highest score (most illiquid), each with weight +1/n, and short the n ETFs with the lowest score (most liquid), each with weight -1/n. Gross exposure is 200% and net exposure is zero. All other ETFs have weight 0.",
+    "If fewer than 6 ETFs are eligible, hold no positions.",
+    "Between monthly decisions the positions are left unchanged."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the data_coverage failure is a gap in the market data that `strategy.py` cannot fix (EWK has no trades on 14 sessions, first 2022-11-25), and removing or replacing EWK would break `meta.instruments` and the rules, so either the engine must accept these no-trade sessions (rule 5 already skips missing days in the signal, though order fills and valuation would also need handling) or `meta.json` must ",
+  "summary": "Each month, buy the third of country ETFs whose prices move most per dollar traded and short the third whose prices move least.",
+  "tags": [
+    "illiquidity",
+    "liquidity premium",
+    "country ETFs",
+    "long-short",
+    "cross-sectional"
+  ],
+  "verified": false
+}

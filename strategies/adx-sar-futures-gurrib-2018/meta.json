@@ -1,0 +1,97 @@
+{
+  "id": "adx-sar-futures-gurrib-2018",
+  "name": "Weekly ADX and Parabolic SAR Trend System on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F"
+  ],
+  "instrument_description": "Twelve front-month futures: S&P 500 and Nasdaq-100 E-minis, 10-year and 30-year Treasuries, WTI crude, natural gas, gold, copper, corn, soybeans, wheat and live cattle.",
+  "rebalance": "W",
+  "summary": "Each week, go long or short each of twelve non-currency futures when the 14-week ADX shows a strong trend, and leave the trade when the weekly Parabolic SAR flips against it.",
+  "rationale": "Trends can persist when investors react slowly to news and when hedgers or other price-insensitive participants keep trading in one direction. The ADX is meant to keep the system out of markets that are moving sideways, while the Parabolic SAR is a trailing stop that tightens as a move extends and so limits how much is given back.\n\nThe source paper tested this pair of indicators on currencies, with mixed results. Applying it to equity, bond, energy, metal, grain and livestock futures shows whether the rule has value in markets with different drivers.",
+  "rules": [
+    "Universe: the twelve futures ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, ZW=F and LE=F. Each has a fixed slice of 1/12 of NAV in notional terms. Decisions are made on the last session of each week.",
+    "Weekly bars, built separately for each market from its daily settlement prices: for each calendar week, high = the largest daily settlement, low = the smallest, close = the last. The first week in the data window is dropped because it may be incomplete. A market with fewer than 60 weekly bars gets weight 0.",
+    "Directional movement, from the second bar on: up = high[t] - high[t-1] and down = low[t-1] - low[t]. +DM = up if up > down and up > 0, else 0. -DM = down if down > up and down > 0, else 0. True range TR = the largest of high[t] - low[t], |high[t] - close[t-1]| and |low[t] - close[t-1]|.",
+    "Wilder smoothing over 14 weeks for TR, +DM and -DM: the first smoothed value is the sum of the first 14 observations, then S[t] = S[t-1] - S[t-1]/14 + x[t]. +DI = 100 * S(+DM) / S(TR) and -DI = 100 * S(-DM) / S(TR); both are 0 if S(TR) is 0.",
+    "DX = 100 * |+DI - (-DI)| / (+DI + (-DI)), or 0 if the denominator is 0. ADX: the first value is the simple mean of the first 14 DX values, then ADX[t] = (13 * ADX[t-1] + DX[t]) / 14.",
+    "Parabolic SAR on the weekly bars, with acceleration factor (AF) starting at 0.02, rising by 0.02 at each new extreme point (EP), and capped at 0.20. Start at the second bar: the trend is up if close[2] >= close[1], otherwise down. In an up trend SAR = min(low[1], low[2]) and EP = max(high[1], high[2]). In a down trend SAR = max(high[1], high[2]) and EP = min(low[1], low[2]). AF = 0.02.",
+    "For each later bar in an up trend: first compute SAR = prior SAR + AF * (EP - prior SAR), and cap it at the lower of the two previous bars' lows. If this bar's low is below that SAR, the trend flips to down: SAR = max(EP, this bar's high), EP = this bar's low, AF = 0.02. Otherwise, if this bar's high exceeds EP, set EP to that high and add 0.02 to AF (maximum 0.20).",
+    "For each later bar in a down trend: compute SAR = prior SAR + AF * (EP - prior SAR), and raise it to at least the higher of the two previous bars' highs. If this bar's high is above that SAR, the trend flips to up: SAR = min(EP, this bar's low), EP = this bar's high, AF = 0.02. Otherwise, if this bar's low is below EP, set EP to that low and add 0.02 to AF (maximum 0.20).",
+    "Position of each market, rebuilt by stepping through the weekly bars in order, starting flat at the first bar that has an ADX value. At each bar, first apply the exit: close a long if the SAR trend is down, and close a short if the SAR trend is up.",
+    "Then, if flat (including just after an exit on the same bar), apply the entry: go long if ADX > 25, +DI > -DI and the SAR trend is up. Go short if ADX > 25, -DI > +DI and the SAR trend is down. Otherwise stay flat.",
+    "An open position is held until the SAR exit, even if ADX falls to 25 or below or the DI lines cross.",
+    "Target weight of each market = +1/12 if long, -1/12 if short, 0 if flat, reset to these values at every weekly rebalance. Unused slices are not redistributed, so gross exposure is at most 100% of NAV."
+  ],
+  "paper": {
+    "title": "Performance of the Average Directional Index as a market timing tool for the most actively traded USD based currency pairs",
+    "authors": [
+      "Ikhlaas Gurrib"
+    ],
+    "year": 2018,
+    "journal": "Banks and Bank Systems",
+    "volume": "13(3)",
+    "pages": null,
+    "doi": "10.21511/bbs.13(3).2018.06",
+    "url": "https://doi.org/10.21511/bbs.13(3).2018.06",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-08",
+    "sample_start": 2000,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper tests USD currency pairs. This entry applies its indicator system to twelve equity-index, Treasury, commodity and livestock futures, which the paper does not study.",
+      "Indicator settings are not given in the abstract: we use the standard 14-period ADX with a threshold of 25 and a Parabolic SAR with step 0.02 and maximum 0.20.",
+      "The entry conditions (ADX above 25, direction from the DI lines and agreement with the SAR) and the SAR-only exit are our reading of how the two indicators are combined.",
+      "Weekly highs and lows are the extremes of daily settlement prices, not true intraweek highs and lows. This narrows the ranges and changes the ADX and SAR values.",
+      "Only the weekly version is tested, not the monthly one.",
+      "Equal 1/12 notional slices with no volatility scaling are our choice, so volatile markets such as natural gas contribute more risk than Treasuries.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS, ZW and LE futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "ADX",
+    "parabolic SAR",
+    "trend following",
+    "futures",
+    "technical analysis"
+  ]
+}
