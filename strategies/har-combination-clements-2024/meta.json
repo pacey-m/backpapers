@@ -1,0 +1,85 @@
+{
+  "added": "2026-12-26",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "category": "volatility",
+  "cost_bps": null,
+  "id": "har-combination-clements-2024",
+  "instrument_description": "US (Dow Jones), developed ex-US and emerging-market equities, long-term Treasuries, gold, crude oil and the euro, all through US-listed ETFs.",
+  "instruments": [
+    "DIA",
+    "EFA",
+    "EEM",
+    "TLT",
+    "GLD",
+    "USO",
+    "FXE"
+  ],
+  "is_benchmark": false,
+  "name": "Volatility Timing with an Equal-Weight HAR Forecast",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Adam E. Clements",
+      "Andrey L. Vasnev"
+    ],
+    "citation_verified": false,
+    "doi": "10.1002/for.3029",
+    "first_public": "2023-09",
+    "journal": "Journal of Forecasting",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": null,
+    "sample_start": null,
+    "ssrn_id": null,
+    "title": "Forecast combination puzzle in the HAR model",
+    "url": "https://doi.org/10.1002/for.3029",
+    "volume": null,
+    "year": 2024
+  },
+  "rationale": "Volatility clusters, so recent realized variance says a good deal about the next day's risk. The HAR model blends a daily, a weekly and a monthly measure using regression weights, but estimated combination weights are noisy and often forecast worse out of sample than a simple average.\n\nA better risk forecast should help a volatility-timing investor, who holds less of an asset when its expected risk is high and more when it is low. Any gain depends on expected returns not rising in step with volatility.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "5-minute regular-hours bars for DIA, EFA, EEM, TLT, GLD, USO, FXE"
+    ],
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's volatility-timing portfolio rule is not described in the abstract. We use a 10% volatility target per asset, equal 1/7 slices and a leverage cap of 2 per slice.",
+      "Of the simple combinations the paper studies, we use only the plain average of the daily, weekly (5 sessions) and monthly (22 sessions) predictors, not the average of simpler HAR-style models.",
+      "Liquid ETFs stand in for the paper's indices, individual Dow Jones stocks, commodities and exchange rates. The choice of seven assets is ours.",
+      "Realized variance is built from 5-minute bars of the ETFs and includes the squared overnight return, which the paper's measure may not.",
+      "The current day's realized variance omits the last few minutes before the close, because the decision is made before the session ends.",
+      "The strategy is long-only and always invested, so its returns will be related to those of the assets held."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Universe: DIA, EFA, EEM, TLT, GLD, USO and FXE. Use 5-minute regular-hours bars. Decide once a day, one minute before the close (\"close-1\"), so that orders fill at the close.",
+    "For each ETF and each session, compute the realized variance as the sum of: the squared log return from the previous session's last bar close to this session's first bar open (overnight part); the squared log return from the first bar's open to its close; and the squared log returns between consecutive 5-minute bar closes within the session.",
+    "For the current session, use only the bars already completed at the decision time. Earlier sessions use all their bars.",
+    "Daily predictor: the current session's realized variance. Weekly predictor: the mean realized variance of the last 5 sessions, including the current one. Monthly predictor: the mean realized variance of the last 22 sessions, including the current one.",
+    "Forecast variance for the next session = (daily + weekly + monthly) / 3, with no estimated coefficients. Forecast annualised volatility = square root of (252 x forecast variance).",
+    "Each ETF has a slice of 1/7. Its target weight is (1/7) x min(2, 0.10 / forecast annualised volatility), that is, a 10% volatility target per asset with leverage capped at 2 within the slice. All positions are long.",
+    "If an ETF has fewer than 22 sessions of realized variance, or its forecast is zero or missing, its weight is 0. Weights are not rescaled to fill unused slices; uninvested capital stays in cash. The total of the weights therefore never exceeds 2.",
+    "Rebalance to the new target weights every session. The strategy is never short and is normally always invested; only the size of each position changes."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "Size a long position in each of seven assets every day by the inverse of its forecast volatility, where the forecast is the plain average of the last day's, last week's and last month's realized variance.",
+  "tags": [
+    "realized volatility",
+    "HAR model",
+    "forecast combination",
+    "volatility timing"
+  ],
+  "verified": false
+}

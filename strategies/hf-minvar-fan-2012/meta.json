@@ -1,0 +1,94 @@
+{
+  "added": "2026-12-26",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "real-estate"
+  ],
+  "category": "allocation",
+  "cost_bps": null,
+  "id": "hf-minvar-fan-2012",
+  "instrument_description": "Twelve liquid US-listed ETFs covering US, developed and emerging equities, real estate, Treasuries, corporate credit, gold and broad commodities.",
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "IEF",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC"
+  ],
+  "is_benchmark": false,
+  "name": "Gross-Exposure-Constrained Minimum Variance with Intraday Covariance",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Jianqing Fan",
+      "Yingying Li",
+      "Ke Yu"
+    ],
+    "citation_verified": false,
+    "doi": "10.1080/01621459.2012.656041",
+    "first_public": null,
+    "journal": "Journal of the American Statistical Association",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": null,
+    "sample_start": null,
+    "ssrn_id": null,
+    "title": "Vast Volatility Matrix Estimation Using High-Frequency Data for Portfolio Selection",
+    "url": "https://doi.org/10.1080/01621459.2012.656041",
+    "volume": null,
+    "year": 2012
+  },
+  "rationale": "Volatilities and correlations change over time, and intraday returns give many observations from a short, recent window, so the risk estimate can adapt faster than one built from months of daily prices. A better forecast of next-day covariance should give a portfolio with lower realised risk.\n\nLimiting gross exposure stops estimation errors from turning into large offsetting positions, while still allowing some short positions that hedge risk. The method targets risk rather than expected return, so any gain in risk-adjusted performance relies on low-risk assets and hedges being adequately rewarded.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "1-minute bars (aggregated to 15 minutes) for SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, LQD, HYG, GLD, DBC"
+    ],
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Twelve multi-asset ETFs replace the paper's 30 Dow Jones Industrial Average stocks. This avoids a hand-picked stock list with survivorship bias and gives returns that differ more from the stock market.",
+      "Prices are sampled on a fixed 15-minute grid instead of tick data with pairwise-refresh or all-refresh time synchronisation. No microstructure-noise correction is applied.",
+      "The 10-session estimation window, daily rebalancing and gross-exposure limit of 1.6 are our choices.",
+      "Overnight returns are left out of the covariance estimate, although the positions are exposed to them.",
+      "The paper's simulations and low-frequency comparison portfolios are not reproduced."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Decide once per session, 15 minutes before the close, using 15-minute bars; orders fill one minute later.",
+    "Estimation window: the 10 most recent completed sessions before the decision day. The decision day's own bars are not used.",
+    "For each of these sessions and each ETF, compute 15-minute log returns: the first return of the day is from the first bar's open to its close, and each later one is from the previous bar's close to the current bar's close. Overnight returns are excluded. A missing bar is treated as an unchanged price (zero return).",
+    "All ETFs are sampled on the same 15-minute grid. The daily covariance matrix is the sum of the outer products of the synchronised return vectors over the 10 sessions, divided by 10, without subtracting a mean.",
+    "If the matrix has eigenvalues below a tiny positive floor (1e-10), raise them to that floor.",
+    "Choose the weights that minimise portfolio variance w' S w, subject to the weights summing to 1 and the sum of their absolute values being at most 1.6 (so at most 130% long and 30% short). There are no individual position limits and no expected-return input.",
+    "Trade to these weights every session. The portfolio is always fully invested; there is no timing signal and no cash allocation.",
+    "If fewer than 10 completed sessions are available, or any ETF has no bars in one of them, leave the positions unchanged."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "Each day, hold the long-short minimum-variance portfolio with total gross exposure of at most 160%, using a covariance matrix estimated from the last ten days of 15-minute returns.",
+  "tags": [
+    "minimum variance",
+    "high-frequency covariance",
+    "gross exposure constraint",
+    "portfolio selection"
+  ],
+  "verified": false
+}

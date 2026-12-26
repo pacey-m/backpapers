@@ -1,0 +1,82 @@
+{
+  "id": "vol-managed-market-liu-2019",
+  "name": "Volatility-Managed Stock Market without Look-Ahead Bias",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY as a proxy for the aggregate US stock market.",
+  "rebalance": "M",
+  "summary": "Each month, hold more of the US stock market after a calm month and less after a turbulent one, with exposure inversely proportional to last month's variance and scaled using only past data.",
+  "rationale": "Volatility tends to persist from one month to the next, while expected returns do not appear to rise in proportion to it in the short run. Cutting exposure after turbulent months could therefore improve the return earned per unit of risk.\n\nThe paper's point is that the usual implementation chooses its scaling constant with knowledge of the whole sample. Once only past information is used, the authors find large drawdowns and no reliable advantage over simply holding the market, apart from the financial crisis period.",
+  "rules": [
+    "Decide at the last session of each month using SPY adjusted daily closes up to and including that day.",
+    "Group the daily simple returns by calendar month. Use only months with at least 15 daily returns in the available price window.",
+    "For each month m, compute the realised variance V(m) as the sum of squared deviations of that month's daily returns from their monthly mean, multiplied by 22 divided by the number of daily returns in the month.",
+    "For each month m, compute the monthly return R(m) by compounding its daily returns.",
+    "Form all pairs of consecutive months available, including the month just ended as the last return month: the unmanaged return R(m+1) and the raw managed return R(m+1) / V(m).",
+    "Set the scaling constant c to the standard deviation of the unmanaged returns divided by the standard deviation of the raw managed returns, both over these pairs. Only past data enter c, and it is re-estimated every month.",
+    "Set the SPY weight to c / V(t), where V(t) is the realised variance of the month just ended. Cap the weight at 2.0; it is never negative.",
+    "If fewer than 12 pairs are available, hold no position.",
+    "Capital not invested in SPY stays in cash; a weight above 1.0 is financed with borrowed cash.",
+    "The strategy is always long the market and only changes size: it is not expected to leave the market entirely at any time."
+  ],
+  "paper": {
+    "title": "Volatility-Managed Portfolio: Does It Really Work?",
+    "authors": [
+      "Fang Liu",
+      "Xiaoxiao Tang",
+      "Guofu Zhou"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2019.1.107",
+    "url": "https://doi.org/10.3905/jpm.2019.1.107",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "We assume the standard inverse-variance rule based on the previous month's realised variance.",
+      "The scaling constant is estimated over the price window available to the engine (at most about 700 sessions, roughly 32 months), not over a long expanding history.",
+      "The constant is chosen so that managed and unmanaged returns had equal volatility over that past window.",
+      "Exposure is capped at 2.0 (engine limit).",
+      "SPY total returns are used in place of the market's excess returns, and uninvested cash earns no interest.",
+      "The paper's three alternative volatility-timing rules are not implemented because the abstract does not describe them."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "volatility-managed",
+    "look-ahead bias",
+    "market timing"
+  ]
+}

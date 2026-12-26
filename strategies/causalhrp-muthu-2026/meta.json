@@ -1,0 +1,93 @@
+{
+  "id": "causalhrp-muthu-2026",
+  "name": "Market-Hedged Hierarchical Risk Parity with a Sparse Dependence Network",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks held long with hierarchical risk parity weights, hedged by a short position in SPY.",
+  "rebalance": "M",
+  "summary": "Each month, weight S&P 500 stocks by hierarchical risk parity, ordering them with a sparse partial-correlation network and sizing them on market-removed covariance, then short SPY to offset the portfolio's market beta.",
+  "rationale": "Hierarchical allocation spreads risk across groups of related stocks without inverting a full covariance matrix for the weights. The paper asks whether a causal graph describes those relationships better than correlation. It finds that a sparse dependence network behaves like the graph's links, and that removing the common market factor behaves like the graph's edge directions.\n\nThe paper finds no significant Sharpe gain over ordinary hierarchical risk parity, so no strong premium should be expected from the method itself. With the market hedged out, what is left mainly reflects a tilt towards stocks whose stock-specific risk is low, set against the capitalisation-weighted index.",
+  "rules": [
+    "Decide at the last session of each month. All inputs use the 253 most recent daily closes up to and including that date, giving 252 daily returns.",
+    "The stock set is every S&P 500 member on the decision date that has a valid close on all 253 sessions. SPY is not part of the stock set. Stocks are indexed in alphabetical ticker order. N is their number.",
+    "Compute daily log returns for the N stocks. Standardise each stock's 252 returns to mean 0 and standard deviation 1.",
+    "Compute the Ledoit-Wolf shrunk covariance of the standardised returns, shrinking towards a scaled identity. With T = 252, S = X'X/T, mu = trace(S)/N, d2 = ||S - mu*I||_F^2 / N, b2 = min(d2, (1/T^2) * sum over t of ||x_t x_t' - S||_F^2 / N) and delta = b2/d2, the estimate is delta*mu*I + (1 - delta)*S.",
+    "Invert this estimate to get P, and form partial correlations r_ij = -P_ij / sqrt(P_ii * P_jj).",
+    "Build the network matrix M: keep the 6.5% of unordered stock pairs with the largest |r_ij| (the number kept is 0.065 * N * (N - 1) / 2, rounded). Keep their signed values in both M_ij and M_ji. Set every other entry, including the diagonal, to 0.",
+    "The distance between stocks i and j is the Euclidean distance between rows i and j of M.",
+    "Run single-linkage hierarchical clustering on these distances. Take the dendrogram's leaf order as the stock ordering, with the lower-numbered child cluster placed first at each merge.",
+    "Build the market-removed covariance from the unstandardised log returns. The market return each day is the equal-weight mean of the N stock returns. Regress each stock on it with an intercept, and take the sample covariance (divisor T - 1) of the residuals.",
+    "Recursive bisection: start with weight 1 on every stock and the full ordered list. Split each list of more than one stock into its first floor(n/2) stocks and the rest.",
+    "For each half, the cluster variance is w'Cw, where C is the block of the market-removed covariance for that half and w are inverse-variance weights from the diagonal of C, normalised to sum to 1.",
+    "Multiply the weights in the first half by a = 1 - V1/(V1 + V2) and those in the second half by 1 - a. Repeat on each half until single stocks remain. The stock weights are all non-negative and sum to 1.",
+    "Hedge: compute the daily simple returns, over the same 252 sessions, of a portfolio holding these stock weights constant. Regress them on SPY's daily simple returns (with intercept) to get beta. Set the SPY weight to minus beta, with beta limited to the range 0 to 1.",
+    "Hold the stock and SPY weights until the next month-end. Stocks not in the stock set get weight 0."
+  ],
+  "paper": {
+    "title": "Portfolio Optimisation with Causal Networks",
+    "authors": [
+      "Joshua Muthu"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.39911",
+    "ssrn_id": null,
+    "arxiv_id": "2611.39911",
+    "first_public": "2026-11",
+    "sample_start": 2007,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.634,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 7, defactored-hrp at the 252-day window (also Section 5.3.2): net of 5 bps, 2007-2024, no risk-free rate subtracted. It is long-only and unhedged on 99 stocks and clusters on the DYNOTEARS skeleton, so it is not directly comparable with our hedged version."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "No causal discovery (DYNOTEARS or VARLiNGAM) and no macro driver series. The graph's links are replaced by the paper's graph-free partial-correlation control, and its edge directions by the paper's market-removed covariance control.",
+      "The paper does not test these two controls together in one allocator. Its market-removed control clusters on the causal graph's skeleton.",
+      "A short SPY beta hedge is added. The paper's portfolios are long-only and fully invested, so its Sharpe ratios are not directly comparable with ours.",
+      "Point-in-time S&P 500 members instead of the paper's fixed set of 99 large stocks chosen from 2018-2020 constituents.",
+      "The network keeps 6.5% of stock pairs, chosen to match the paper's reported graph density of about 6.3-6.9%. With about five times as many stocks, each stock therefore has many more links than in the paper.",
+      "Only the 252-day estimation window is used, out of the paper's four windows.",
+      "Rebalanced at calendar month-ends instead of every 21 trading days.",
+      "Details of the standardisation, the Ledoit-Wolf target, the use of signed partial correlations and the leaf ordering are our assumptions where the paper does not state them."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "hierarchical risk parity",
+    "partial correlation network",
+    "causal discovery",
+    "beta hedge",
+    "portfolio allocation"
+  ]
+}

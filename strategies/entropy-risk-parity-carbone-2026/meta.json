@@ -1,0 +1,86 @@
+{
+  "id": "entropy-risk-parity-carbone-2026",
+  "name": "Entropy-Informed Risk Parity on Equity Indices",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "DIA",
+    "EWG",
+    "EWI"
+  ],
+  "instrument_description": "ETF proxies for five large equity markets: S&P 500, Nasdaq-100, Dow Jones Industrial Average, Germany and Italy.",
+  "rebalance": "M",
+  "summary": "A monthly long-only risk-budgeting portfolio of five equity markets that gives a smaller share of risk to markets whose volatility clustering departs further from a random-walk benchmark.",
+  "rationale": "Ordinary risk parity looks only at how large price swings are and how assets move together. It ignores how calm and turbulent spells are arranged in time, which may carry extra information about the kind of risk an asset has.\n\nMeasuring how far the durations of volatility clusters are from those expected of a memoryless process gives one number for that structure. A cautious investor can then give less of the risk budget to the more structured markets. The authors themselves report only modest and statistically insignificant gains, so no strong edge should be expected.",
+  "rules": [
+    "Universe: SPY, QQQ, DIA, EWG, EWI. Decide at the last session of each month using only data up to and including that date.",
+    "For each ETF compute daily log returns of adjusted closes. The volatility series is the sample standard deviation (ddof=1) of the last 5 daily returns, computed for every session. Keep the most recent 500 values of that series, or all available if fewer. If fewer than 252 values are available, hold cash.",
+    "For each moving-average window n in {5, 10, 15, 20, 25, 30, 35, 40, 45, 50}, compute the trailing n-session simple average of the volatility series and, where the average is defined, the sign of (volatility minus average). A zero difference takes the previous sign.",
+    "A cluster is a run of sessions between two consecutive sign changes, and its duration tau is the number of sessions in the run. Discard the incomplete first and last runs.",
+    "For each n, P(tau) is the relative frequency of cluster durations. The reference Q(tau) is proportional to tau^(-1.5) (the random-walk case, Hurst exponent 0.5) for integer tau from 1 to L, normalised to sum to one, where L is the number of volatility values used.",
+    "For each n compute the Kullback-Leibler divergence D(n) = sum over observed tau of P(tau) * ln(P(tau) / Q(tau)). The ETF's divergence D is the average of D(n) over the windows that have at least one complete cluster.",
+    "Risk-averse risk budgets: b_i = (1 / max(D_i, 1e-6)) divided by the sum of that quantity over the five ETFs.",
+    "Estimate the sample covariance matrix of the daily log returns of the five ETFs over the most recent 500 sessions (or all available, matching the volatility sample).",
+    "Find the long-only risk-budgeting weights: minimise 0.5 * x'Cx - sum_i b_i * ln(x_i) with x > 0 (for example by cyclical coordinate descent until the change is below 1e-10), then set w_i = x_i / sum(x), so that each ETF's share of portfolio variance equals b_i.",
+    "Hold these weights, fully invested with no leverage or short positions, until the next month-end. The portfolio is never out of the equity market."
+  ],
+  "paper": {
+    "title": "Entropy-informed risk parity and structural risk allocation",
+    "authors": [
+      "A. Carbone",
+      "Linda Ponta",
+      "Luigi Riso",
+      "Maria Grazia Zoia"
+    ],
+    "year": 2026,
+    "journal": "International Review of Financial Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.irfa.2026.105551",
+    "url": "https://doi.org/10.1016/j.irfa.2026.105551",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper measures cluster entropy and divergence on tick-by-tick volatility; we use a 5-session volatility series built from daily closes.",
+      "The abstract does not name the five indices. We assume S&P 500, Nasdaq, Dow Jones, DAX and FTSE MIB, traded through SPY, QQQ, DIA, EWG and EWI (QQQ tracks the Nasdaq-100, and EWG and EWI are US-dollar country ETFs, not the indices themselves).",
+      "Only the Kullback-Leibler risk-averse configuration is tested, not the Shannon entropy, risk-seeking or hybrid ones.",
+      "The budget mapping (inverse of the divergence), the random-walk reference distribution and the moving-average windows are our assumptions; the paper's two-stage formulation is not reproduced.",
+      "A rolling window of up to 500 sessions replaces the paper's expanding window."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, DIA, EWG, EWI"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "risk parity",
+    "risk budgeting",
+    "cluster entropy",
+    "Kullback-Leibler divergence"
+  ]
+}

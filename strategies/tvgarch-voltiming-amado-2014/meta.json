@@ -1,0 +1,85 @@
+{
+  "id": "tvgarch-voltiming-amado-2014",
+  "name": "Volatility Timing with a Time-Varying Long-Run Variance (Market-Hedged)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members held long with weights inversely proportional to forecast variance, hedged with a short position in SPY.",
+  "rebalance": "W",
+  "summary": "Each week, weight S&P 500 stocks by the inverse of a variance forecast that combines a slowly shifting long-run level with short-run GARCH dynamics, and hedge the market exposure with a short SPY position.",
+  "rationale": "A stock's volatility clusters in the short run, but its normal level also shifts over the years. A GARCH model with a constant long-run variance can mistake such a shift for very persistent shocks, so letting the baseline move smoothly should give better variance forecasts and therefore better risk-based weights.\n\nTilting towards stocks with low forecast variance and hedging the market exposure also leans on the low-risk effect: leverage-constrained and lottery-seeking investors tend to overpay for risky stocks.",
+  "rules": [
+    "On the last session of each week, take the S&P 500 members of that date. A stock is eligible if it has a complete history of the latest 481 adjusted closes, giving 480 daily simple returns. SPY is not part of the stock selection.",
+    "For each eligible stock, subtract the 480-session mean from its returns. Call the results r_t, and set rescaled time t = 1/480, 2/480, ..., 1.",
+    "Long-run variance: for every location c in {0.10, 0.15, ..., 0.90} and slope gamma in {10, 30, 100}, form the logistic transition G_t = 1 / (1 + exp(-gamma * (t - c))). Regress r_t squared on a constant and G_t by ordinary least squares, and take the fitted values as g_t, floored at 0.05 times the mean of r_t squared.",
+    "Add a constant candidate, g_t equal to the mean of r_t squared. For each stock keep the candidate with the lowest sum over t of log(g_t) + r_t^2 / g_t.",
+    "Multiply the chosen g_t by the mean of r_t^2 / g_t, so that the standardised returns z_t = r_t / sqrt(g_t) have a mean square of 1.",
+    "Short-run variance: run a GARCH(1,1) filter with fixed parameters on z_t, starting at h_1 = 1 and updating h_(t+1) = 0.05 + 0.05 * z_t^2 + 0.90 * h_t up to h_481.",
+    "The variance forecast of a stock is g_480 (the last long-run value, held flat) times h_481.",
+    "Long leg: give each eligible stock a weight proportional to 1 / forecast variance, with weights summing to 1. Cap each weight at 0.02 and redistribute the excess proportionally among uncapped stocks until no weight exceeds the cap.",
+    "Hedge: compute the daily returns of the long leg over the latest 252 sessions using the current weights held constant, and estimate its beta to SPY's daily returns by ordinary least squares. Set the SPY weight to minus that beta, with the beta limited to the range 0 to 1.",
+    "Hold these weights until the next weekly rebalance. Any remaining capital stays in cash."
+  ],
+  "paper": {
+    "title": "Conditional Correlation Models of Autoregressive Conditional Heteroscedasticity With Nonstationary GARCH Equations",
+    "authors": [
+      "Cristina Amado",
+      "Timo Teräsvirta"
+    ],
+    "year": 2014,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": "32(1)",
+    "pages": "69-87",
+    "doi": "10.1080/07350015.2013.847376",
+    "url": "https://doi.org/10.1080/07350015.2013.847376",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies pairs of seven NYSE stocks from the S&P 500; we apply the weighting to all point-in-time S&P 500 members.",
+      "Correlations are ignored in the weights (inverse-variance volatility timing); the paper's constant and dynamic conditional correlation models are not estimated.",
+      "The long-run variance has at most one logistic transition, chosen from a fixed grid and fitted by least squares, instead of the paper's specification tests and likelihood estimation of the TV-GARCH model.",
+      "The short-run GARCH parameters are fixed at common values (0.05 and 0.90) rather than estimated for each stock.",
+      "The estimation window is a rolling 480 sessions.",
+      "Weekly rebalancing is our choice.",
+      "The SPY beta hedge and the 2% cap per stock are our additions, so that returns differ from simply holding the market.",
+      "The paper compares variance specifications against each other; we test only the time-varying one."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "GARCH",
+    "TV-GARCH",
+    "low risk",
+    "market-neutral"
+  ]
+}

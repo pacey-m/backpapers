@@ -1,0 +1,79 @@
+{
+  "id": "wasserstein-breadth-chen-2026",
+  "name": "Wasserstein-Penalised Mean-Variance Stocks versus Equal Weight",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500: long a concentrated robust mean-variance portfolio and short an equal-weighted portfolio of the same stocks.",
+  "rebalance": "W",
+  "summary": "Each week, buy a long-only mean-variance portfolio of S&P 500 stocks penalised by the size of its weight vector, and short the equal-weighted portfolio of the same stocks against it.",
+  "rationale": "A Wasserstein robustness penalty on a long-only portfolio acts like a limit on concentration: the larger the radius, the more names are held. With a small radius the optimiser still tilts towards stocks with high recent average returns and low estimated risk, so any gain over equal weighting would come from short-term momentum and low-risk effects, with the penalty controlling how strongly the book bets on them.\n\nThe paper argues that the apparent benefit of robustness is mostly a choice of diversification level, and that the advantage over equal weighting was not stable across its two subperiods. Sample means over 60 days are very noisy, so there is good reason to doubt that the spread survives costs.",
+  "rules": [
+    "Decide on the last session of each week.",
+    "Universe: the S&P 500 members on the decision date that have all of their last 61 adjusted daily closes. N is the number of such stocks.",
+    "From those 61 closes compute 60 daily simple returns for each stock.",
+    "Expected return vector mu: each stock's arithmetic mean of the 60 daily returns (not annualised).",
+    "Covariance matrix Sigma: the Ledoit-Wolf (2004) linear shrinkage of the 60-day sample covariance S (returns demeaned, divided by T = 60) towards m times the identity, where m = trace(S)/N. With x_t the demeaned return vector of day t, d2 = ||S - mI||_F^2, b2 = min(d2, (1/T^2) * sum over t of ||x_t x_t' - S||_F^2), intensity s = b2/d2, and Sigma = s*m*I + (1 - s)*S.",
+    "Find the weights phi that maximise phi'mu - 10 * phi'Sigma phi - 0.001 * ||phi||_2, subject to phi >= 0 and sum(phi) = 1. Here 10 is the risk aversion and 0.001 is the square root of the Wasserstein radius 0.000001. There is no cap on a single position.",
+    "Set any phi below 0.00001 to zero and rescale the remaining weights to sum to 1.",
+    "The target weight of each eligible stock is phi_i - 1/N. This is long 100% of NAV in the robust portfolio and short 100% of NAV in the equal-weighted portfolio, netted stock by stock, so gross exposure is below 2.",
+    "Stocks that are not eligible get zero weight. The position is held until the next weekly decision and is always on."
+  ],
+  "paper": {
+    "title": "Wasserstein Penalisation as an Endogenous Breadth Constraint in Penalised Mean-Variance Portfolio Selection",
+    "authors": [
+      "Jiahao Chen"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.30046",
+    "ssrn_id": null,
+    "arxiv_id": "2611.30046",
+    "first_public": "2026-11",
+    "sample_start": 2018,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses fourteen overlapping panels of 255 Chinese A-shares; we use the point-in-time S&P 500 members (about 500 stocks).",
+      "We trade the difference between the robust portfolio and the equal-weighted portfolio, a comparison the paper reports, rather than the long-only book, so that the result does not mostly repeat the stock market.",
+      "Weekly rebalancing on the last session of the week stands in for the paper's five-session holding periods.",
+      "Of the radii the paper examines we use only 0.000001, with risk aversion 10 and no position cap.",
+      "Dropping weights below 0.00001 and rescaling is our own numerical choice.",
+      "The breadth-matched, return-floored and exact robust variants and the breadth-cap tracking rules are not implemented."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "distributionally robust optimization",
+    "Wasserstein",
+    "mean-variance",
+    "portfolio breadth",
+    "long-short"
+  ]
+}
