@@ -1,0 +1,110 @@
+{
+  "added": "2026-12-25",
+  "asset_class": [
+    "equity"
+  ],
+  "category": "momentum",
+  "cost_bps": null,
+  "id": "volume-momentum-lee-2000",
+  "instrument_description": "26 US sector and industry ETFs, used in place of individual stocks.",
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "XBI",
+    "XHB",
+    "XME",
+    "XOP",
+    "XRT",
+    "KBE",
+    "KRE",
+    "KIE",
+    "SMH",
+    "IBB",
+    "ITA",
+    "ITB",
+    "IYT",
+    "IGV",
+    "IHI",
+    "IYR",
+    "GDX"
+  ],
+  "is_benchmark": false,
+  "name": "Price Momentum in High-Volume Industries",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Charles M.C. Lee",
+      "Bhaskaran Swaminathan"
+    ],
+    "citation_verified": false,
+    "doi": "10.1111/0022-1082.00280",
+    "first_public": null,
+    "journal": "The Journal of Finance",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 1995,
+    "sample_start": 1965,
+    "ssrn_id": null,
+    "title": "Price Momentum and Trading Volume",
+    "url": "https://doi.org/10.1111/0022-1082.00280",
+    "volume": null,
+    "year": 2000
+  },
+  "rationale": "The paper argues that trading volume shows where a stock stands in a cycle of investor attention: heavily traded names tend to be popular, glamour-like ones, and lightly traded names neglected, value-like ones. It finds that volume helps predict how strong price momentum is and how long it lasts before reversing.\n\nMomentum is usually explained by slow reaction to information, followed at long horizons by overreaction. Volume is offered as a link between the two. Whether this carries over from single stocks to industry funds, where volume also reflects hedging and tactical trading, is an open question.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "Daily bars (close and volume) from 2016 for the 26 ETFs"
+    ],
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "26 sector and industry ETFs replace the paper's individual NYSE/AMEX stocks.",
+      "The paper measures volume as share turnover (volume over shares outstanding). Shares outstanding are not available, so each ETF's dollar volume relative to its own earlier level is used instead.",
+      "ETF trading volume also reflects hedging and tactical trading, so it is not the same as turnover of the underlying stocks.",
+      "Volume terciles and momentum deciles are replaced by a sequential sort (top half by volume, then thirds by momentum) because the universe is small.",
+      "The 6-month formation and 6-month overlapping holding periods, with no skipped month, are our choice of the standard specification.",
+      "Each side is 50% of NAV rather than 100%.",
+      "The ETF list was chosen today from funds that still trade, which carries some survivorship bias.",
+      "Orders fill at the open of the session after month-end.",
+      "The sample years are taken from common knowledge of the paper, not from the text.",
+      "The Open Source Asset Pricing signal MomVol (momentum in high-volume stocks) guided the choice of the main strategy."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "The strategy decides once a month, at the close of the last NYSE session of the month, using one bar per day (close and volume). Orders fill at the next session's open. On every other day it makes no change.",
+    "Momentum signal: for each ETF, the total return over the last 126 sessions (close today divided by the close 126 sessions earlier, minus 1). No month is skipped.",
+    "Volume signal: for each ETF, daily dollar volume is close times share volume. Abnormal volume is the mean daily dollar volume over the last 126 sessions divided by the mean daily dollar volume over the 252 sessions before those 126.",
+    "Only ETFs with at least 378 sessions of valid history are eligible.",
+    "First sort: rank the eligible ETFs by abnormal volume and keep the top half (13 of 26; round down if the number is odd). This is the high-volume group.",
+    "Second sort: within the high-volume group, rank by the momentum signal. The number per side is one third of the group, rounded down (4 of 13).",
+    "A monthly cohort is long the top third at +0.5 in total, equally weighted, and short the bottom third at -0.5 in total, equally weighted.",
+    "Holding period: the target portfolio is the simple average of the cohorts formed at the last six month-ends, including today's. Each cohort is computed with data available at its own formation date. If fewer than six past month-ends have enough history, average those that do.",
+    "Trade to these target weights each month-end. Positions in the same ETF from different cohorts net out. Capital not used stays in cash."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "Among the sector and industry ETFs with unusually heavy recent trading, buy the past six months' winners and short the losers, holding each monthly selection for six months.",
+  "tags": [
+    "momentum",
+    "trading volume",
+    "turnover",
+    "industry momentum",
+    "long-short"
+  ],
+  "verified": false
+}

@@ -1,0 +1,93 @@
+{
+  "id": "ai-chain-connectedness-yang-2026",
+  "name": "AI-Linkage Minimum Connectedness Portfolio on China's Industrial Chain",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "PICK",
+    "CNXT",
+    "CHIQ",
+    "ROBO"
+  ],
+  "instrument_description": "Traded: PICK (upstream proxy, global metals and mining), CNXT (midstream proxy, China ChiNext shares) and CHIQ (downstream proxy, China consumer discretionary). ROBO (robotics and AI equities) is used only as the AI information signal.",
+  "rebalance": "W",
+  "summary": "Each week, weight upstream, midstream and downstream equity proxies so as to favour the stages whose changing sensitivity to AI news is least connected with that of the others.",
+  "rationale": "AI news can affect raw material suppliers, manufacturers and consumer businesses at different speeds and through different channels, and these links change over time. A stage whose AI sensitivity moves more independently of the others may offer better diversification than price covariance alone would suggest.\n\nThe effect is a risk-allocation idea rather than a clear return anomaly. The portfolio stays fully invested in equities, so much of its return will follow the underlying markets.",
+  "rules": [
+    "Instruments: PICK (upstream), CNXT (midstream), CHIQ (downstream) and ROBO (AI signal, always weight 0). Decide on the last session of each week.",
+    "Take daily simple returns of the four ETFs over the most recent 500 sessions where all four have prices (use all available if fewer). If fewer than 400 returns are available, hold cash.",
+    "For each of the four return series, fit an AR(1) with intercept by least squares on the window and keep the residuals e_t.",
+    "For each residual series, compute a GARCH(1,1) variance with fixed alpha = 0.05 and beta = 0.90, with variance targeting: omega = var(e) * (1 - alpha - beta), h_1 = var(e), h_t = omega + alpha * e_(t-1)^2 + beta * h_(t-1). Standardise: z_t = e_t / sqrt(h_t).",
+    "For each stage i, run a DCC(1,1) between z_i and z_ROBO with fixed a = 0.03 and b = 0.95: Qbar is the average of the outer products of (z_i, z_ROBO) over the window, Q_1 = Qbar, Q_t = (1 - a - b) * Qbar + a * z_(t-1) z_(t-1)' + b * Q_(t-1). The correlation is rho_t = Q12 / sqrt(Q11 * Q22).",
+    "The stage's dynamic AI response is beta_(i,t) = rho_t * sqrt(h_(i,t) / h_(ROBO,t)).",
+    "Discard the first 100 beta observations. Take daily first differences of the three beta series, then subtract each series' mean and divide by its standard deviation over the remaining window. Call the resulting 3-vector x_t.",
+    "Estimate a TVP-VAR(1) without intercept on x_t with a Kalman filter and forgetting factors kappa1 = 0.99 (coefficients) and kappa2 = 0.96 (error covariance). Initialise the coefficients, their covariance and the error covariance from an OLS VAR(1) on the first 100 observations of x_t, then filter over the remaining observations.",
+    "At each filter step: P_pred = P / kappa1; v = x_t - Z_t a; S = Sigma + Z_t P_pred Z_t'; K = P_pred Z_t' S^-1; a = a + K v; P = (I - K Z_t) P_pred; then, with the updated residual u = x_t - Z_t a, Sigma = kappa2 * Sigma + (1 - kappa2) * u u'. Here a is the stacked coefficient vector and Z_t holds the lagged x_(t-1).",
+    "Using the final coefficient matrix A and error covariance Sigma, compute the generalised forecast error variance decomposition with a 10-step horizon (h = 0..9, Psi_h = A^h): theta_ij = (1 / Sigma_jj) * sum_h (e_i' Psi_h Sigma e_j)^2 / sum_h (e_i' Psi_h Sigma Psi_h' e_i). Normalise each row to sum to 1, giving C_ij.",
+    "Build the pairwise connectedness matrix M with M_ii = 1 and M_ij = 2 * (C_ij + C_ji) / (C_ii + C_ij + C_ji + C_jj).",
+    "Weights are w = M^-1 1 / (1' M^-1 1), using the pseudo-inverse. Set negative weights to zero and rescale the rest to sum to 1 (long-only, fully invested, no leverage).",
+    "Hold these weights in PICK, CNXT and CHIQ until the next weekly decision. The portfolio is expected to be invested all the time once it has started."
+  ],
+  "paper": {
+    "title": "Dynamic Linkages and Asset Allocation Across China’s Industrial Chain in the AI Era",
+    "authors": [
+      "Xuemei Yang",
+      "Wang Gao",
+      "Yuanyuan Jiang"
+    ],
+    "year": 2026,
+    "journal": "Mathematics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/math14214046",
+    "url": "https://doi.org/10.3390/math14214046",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "US-listed ETF proxies replace the paper's Chinese industrial-chain stage portfolios, whose construction is not known to us.",
+      "The upstream proxy PICK holds global metals and mining companies, not specifically Chinese upstream firms.",
+      "CNXT (ChiNext board) stands in for midstream manufacturing and CHIQ (China consumer discretionary) for downstream consumption and services. Both mix in firms from other stages.",
+      "The AI information measure is the return of the global robotics and AI ETF ROBO.",
+      "An AR(1) mean equation replaces ARMA. GARCH and DCC parameters are fixed rather than estimated by maximum likelihood.",
+      "The multifactor starting point is reduced to a single AI factor, with no other control factors.",
+      "The TVP-VAR uses one lag, forgetting factors 0.99 and 0.96, a 10-step horizon, a rolling 500-session window and differenced AI responses.",
+      "The portfolio rule is assumed to be the long-only minimum connectedness portfolio.",
+      "Weekly rebalancing is our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for PICK, CNXT, CHIQ, ROBO"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "connectedness",
+    "TVP-VAR",
+    "DCC-GARCH",
+    "China",
+    "artificial intelligence",
+    "asset allocation"
+  ]
+}

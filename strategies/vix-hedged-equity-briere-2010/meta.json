@@ -1,0 +1,85 @@
+{
+  "id": "vix-hedged-equity-briere-2010",
+  "name": "Equities Hedged with a VaR-Calibrated Long VIX Futures Sleeve",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "VIXY"
+  ],
+  "instrument_description": "SPY for US large-cap equities and VIXY, an ETF of short-term VIX futures, as the long implied volatility position.",
+  "rebalance": "M",
+  "summary": "Each month, hold 63% in US equities and add a long VIX futures position sized so that its sleeve carries the same trailing tail risk per unit of capital as equities.",
+  "rationale": "Implied volatility tends to jump when share prices fall sharply, so a long position in it can offset part of an equity portfolio's worst losses. This comes from the way falling prices raise company leverage and the way higher expected risk pushes prices down.\n\nThe hedge is not free: VIX futures usually lose value in calm markets as they roll down towards spot. Sizing the position by a tail-risk measure that accounts for skewness and fat tails is meant to keep the hedge in proportion to the equity risk it offsets.",
+  "rules": [
+    "Rebalance at the last session of each month, using daily adjusted closes of SPY and VIXY up to and including that day.",
+    "For each of the two ETFs, compute rolling 21-session simple returns (close today divided by close 21 sessions earlier, minus 1), one for every session, keeping the most recent 672 of them (overlapping). Use only dates on which both ETFs have a price. If fewer than 252 such returns exist, hold nothing.",
+    "For each return series compute the mean m, the standard deviation s (dividing by n), the skewness S (third central moment over s cubed) and the excess kurtosis K (fourth central moment over s to the fourth, minus 3).",
+    "With z = -2.3263 (the 1% normal quantile), compute the Cornish-Fisher quantile w = z + (z^2 - 1)*S/6 + (z^3 - 3z)*K/24 - (2z^3 - 5z)*S^2/36. The 99% monthly modified Value-at-Risk is VaR = -(m + w*s).",
+    "The expansion breaks down for very skewed series. So if w is greater than -1, or VaR is not positive, replace that ETF's VaR with the historical one: minus the 1st percentile (linear interpolation) of the same return series.",
+    "Leverage L = VaR of SPY divided by VaR of VIXY, capped at 1. If either VaR is still not positive, set L = 0.",
+    "Target weights: SPY 63%, VIXY +37% times L. The rest of the capital stays in cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Volatility Exposure for Strategic Asset Allocation",
+    "authors": [
+      "Marie Brière",
+      "Alexandre Burgues",
+      "Ombretta Signori"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "36(3)",
+    "pages": null,
+    "doi": "10.3905/jpm.2010.36.3.105",
+    "url": "https://doi.org/10.3905/jpm.2010.36.3.105",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2008",
+    "sample_start": 1990,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.1,
+      "annual_return": 0.0411,
+      "annual_vol": 0.0934,
+      "source_note": "Table 14 (Appendix 4), 'Equity + LV' minimum modified VaR portfolio (63% equity, 37% long volatility), out-of-sample August 1999 to August 2008, in the working-paper version. The in-sample figures for February 1990 to July 1999 (Table 13) are Sharpe 1.15, return 15.88% and volatility 8.64%."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "VIXY (an ETF of short-term VIX futures, with its fund fees) replaces the paper's rolling one-month VIX futures position, which before 2004 was estimated from the VIX index.",
+      "The leverage is re-estimated every month on a trailing window of at most 672 overlapping 21-session returns. The paper fixes it once from its 1990-1999 sub-sample of monthly returns, averaged over four start days.",
+      "The 63% / 37% split is taken as fixed from the paper's in-sample minimum modified VaR optimisation and is not re-optimised.",
+      "When the Cornish-Fisher quantile is implausible (above -1) we use the historical 1% quantile. We also cap the leverage at 1. Neither safeguard is in the paper.",
+      "The paper's volatility sleeve also earns one-month LIBOR on its collateral. Here uninvested cash earns nothing."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and VIXY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "VIX futures",
+    "tail hedge",
+    "modified Value-at-Risk",
+    "volatility",
+    "asset allocation"
+  ]
+}

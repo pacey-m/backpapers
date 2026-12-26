@@ -1,0 +1,109 @@
+{
+  "added": "2026-12-25",
+  "asset_class": [
+    "equity"
+  ],
+  "category": "factor",
+  "cost_bps": null,
+  "id": "low-volume-premium-etf-lee-2000",
+  "instrument_description": "28 US sector and industry ETFs, traded long and short.",
+  "instruments": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "XLRE",
+    "SMH",
+    "IGV",
+    "IBB",
+    "XBI",
+    "IHI",
+    "KBE",
+    "KRE",
+    "KIE",
+    "XOP",
+    "OIH",
+    "XME",
+    "GDX",
+    "XHB",
+    "ITB",
+    "XRT",
+    "IYT",
+    "ITA",
+    "IYZ"
+  ],
+  "is_benchmark": false,
+  "name": "Low-Minus-High Abnormal Trading Volume in Sector and Industry ETFs",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Charles M.C. Lee",
+      "Bhaskaran Swaminathan"
+    ],
+    "citation_verified": false,
+    "doi": "10.1111/0022-1082.00280",
+    "first_public": null,
+    "journal": "The Journal of Finance",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 1995,
+    "sample_start": 1965,
+    "ssrn_id": null,
+    "title": "Price Momentum and Trading Volume",
+    "url": "https://doi.org/10.1111/0022-1082.00280",
+    "volume": null,
+    "year": 2000
+  },
+  "rationale": "Heavy trading tends to accompany popular, glamorous segments that investors have bid up on optimistic expectations, while thinly traded ones are neglected and priced cheaply. As expectations correct, the neglected group should outperform the popular one.\n\nThe paper documents this for individual stocks using share turnover. Applying it to industry portfolios, with volume measured against each fund's own history, is our own extension of the idea.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "Daily bars with close and volume for the 28 ETFs, from 2016"
+    ],
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "28 US sector and industry ETFs instead of individual NYSE and AMEX stocks. ETF trading volume largely reflects hedging and fund flows, not interest in the underlying companies.",
+      "Abnormal dollar volume (six-month mean relative to the preceding twelve-month mean of the same fund) instead of the level of average daily share turnover, because shares outstanding are not available and ETF volume levels are not comparable across funds.",
+      "Terciles with equal weights within each leg; six-month formation and six-month overlapping holding periods are our choice of the specification to test.",
+      "The signal is computed at month-end but traded at the open two sessions later (decision at the close of the first session of the month).",
+      "Volume covers regular trading hours only.",
+      "The ETF list was chosen today from funds that survived and are liquid, which introduces some selection bias.",
+      "The 2016 start of the volume data limits the volume baseline to twelve months; early cohorts may be fewer than six."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Use one daily bar per session (close and volume) for each of the 28 ETFs. The strategy decides at the close and orders fill at the following session's open.",
+    "Trade only on the first session of each calendar month (the current bar's month differs from the previous bar's month). On all other sessions return no change.",
+    "A formation date is the last session of a completed calendar month. On a rebalance day, use the six most recent formation dates, the latest being the month-end just before the current session. Data from the current session are not used in the signal.",
+    "Daily dollar volume of an ETF is its daily close multiplied by its daily share volume.",
+    "For each formation date and ETF, abnormal volume is the mean daily dollar volume over the 126 sessions ending on the formation date, divided by the mean daily dollar volume over the 252 sessions immediately before those 126.",
+    "An ETF is eligible on a formation date only if it has all 378 sessions of data needed. No past returns are used.",
+    "For each formation date, rank the eligible ETFs by abnormal volume. Let n be the number of eligible ETFs divided by three, rounded down. The n lowest form the long leg, each with weight +1/n. The n highest form the short leg, each with weight -1/n. All others get zero.",
+    "The target weight of each ETF is the simple average of its weights across the six formation-date portfolios (six overlapping monthly cohorts, each held six months). If fewer than six formation dates have enough data, average over those available. If none has at least six eligible ETFs, hold nothing.",
+    "Each cohort is 100% long and 100% short, so gross exposure is at most 200% of NAV. Offsetting positions across cohorts are netted and the result is not rescaled."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 3, 5 and 8 need about 480–487 daily bars (378 sessions, plus five months of sessions back to the oldest of six formation dates, plus the current bar), but by my calendar count the lookback can be at most about 472 to start after XLRE's missing bar on 2016-02-16; a shorter lookback would always drop the sixth cohort and change the strategy, so the fix has to be in the engine's data or start d",
+  "summary": "Each month, buy the sector and industry ETFs whose dollar trading volume has been unusually low over the past six months and short those where it has been unusually high, holding each monthly selection for six months.",
+  "tags": [
+    "trading volume",
+    "long-short",
+    "sector rotation",
+    "industry ETFs",
+    "neglect effect"
+  ],
+  "verified": false
+}
