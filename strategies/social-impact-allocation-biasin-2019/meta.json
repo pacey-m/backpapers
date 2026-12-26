@@ -1,0 +1,95 @@
+{
+  "id": "social-impact-allocation-biasin-2019",
+  "name": "Mean-Variance Timing of Social Impact Stocks Against Government Bonds",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "ICLN",
+    "XLV",
+    "PHO",
+    "MOO",
+    "IEF",
+    "BNDX"
+  ],
+  "instrument_description": "A social impact equity basket (clean energy, health care, water and agribusiness ETFs) set against a government-bond basket (7-10 year US Treasuries and USD-hedged international bonds).",
+  "rebalance": "M",
+  "summary": "Each month, split capital between a basket of social impact themed equities and government bonds using mean-variance weights built from historical mean returns and GARCH volatility forecasts, allowing leverage and short positions.",
+  "rationale": "Companies with a measurable social or environmental purpose may face demand that depends less on the business cycle, so their shares could diversify a portfolio and pair well with government bonds. An optimiser raises exposure when the recent reward for risk looks high and forecast volatility is low, and cuts it, or borrows against the other leg, otherwise.\n\nThe evidence is weak: the paper covers about five years of a strong market with a hand-selected stock list, and historical mean returns are notoriously noisy forecasts.",
+  "rules": [
+    "Equity composite E: daily return = 0.614 x ICLN + 0.182 x XLV + 0.114 x PHO + 0.091 x MOO daily returns, with the four weights divided by their sum so they total exactly 1 (fixed weights, applied to each day's returns).",
+    "Bond composite B: daily return = 0.60 x BNDX + 0.40 x IEF daily returns.",
+    "Decide on the last session of each month, using the most recent 600 daily simple returns of E and B up to and including that date. If fewer than 500 are available, hold nothing.",
+    "Expected daily returns mu_E and mu_B are the simple averages of those returns.",
+    "For each composite, fit a Gaussian GARCH(1,1) to the demeaned returns with variance targeting: omega = (1 - a - b) x v, where v is the sample variance. Choose a from 0.02 to 0.20 in steps of 0.02 and b from 0.70 to 0.98 in steps of 0.02, keeping a + b <= 0.995, by maximum Gaussian log-likelihood. Start the variance recursion at v.",
+    "Forecast each composite's variance as the average over the next 22 sessions: with h1 the one-step-ahead GARCH variance, the k-th day forecast is v + (a + b)^(k-1) x (h1 - v), for k = 1 to 22.",
+    "The covariance between E and B is their sample correlation over the same returns times the two forecast volatilities.",
+    "With risk aversion g = 5, the equity weight is wE = (mu_E - mu_B + g x (var_B - cov_EB)) / (g x (var_E + var_B - 2 x cov_EB)). The bond weight is wB = 1 - wE.",
+    "Limit wE to the range -0.5 to 1.5, so that gross exposure never exceeds 2; then set wB = 1 - wE.",
+    "Each ETF's target weight is its composite's weight times its share in the composite. Hold these targets until the next month-end."
+  ],
+  "paper": {
+    "title": "Macro Asset Allocation with Social Impact Investments",
+    "authors": [
+      "Massimo Biasin",
+      "Roy Cerqueti",
+      "Emanuela Giacomini",
+      "Nicoletta Marinelli",
+      "Anna Grazia Quaranta",
+      "Luca Riccetti"
+    ],
+    "year": 2019,
+    "journal": "Sustainability",
+    "volume": "11(11)",
+    "pages": "3140",
+    "doi": "10.3390/su11113140",
+    "url": "https://doi.org/10.3390/su11113140",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-06",
+    "sample_start": 2002,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's own index of 50 hand-selected social impact stocks is replaced by a fixed basket of four sector ETFs (ICLN, XLV, PHO, MOO), weighted by the paper's firm counts for environment and energy, health, water and agriculture. The other social areas (ICT, education, housing, financial services) are dropped.",
+      "These ETFs hold many firms that would not meet the paper's social impact criteria, and the choice of proxies is ours.",
+      "The Morningstar Global Government Bond Index is replaced by 60% BNDX (USD-hedged international investment-grade bonds, including some non-government bonds) and 40% IEF, to approximate local-currency returns.",
+      "Only the mean-variance, two-asset portfolio (social impact equities and bonds) with risk aversion 5 is tested. The naive, copula, three-asset and other risk-aversion versions are not.",
+      "The paper maximises expected power utility over 10,000 simulated 22-day paths; we use the closed-form quadratic mean-variance weight, which is deterministic.",
+      "Means, correlations and GARCH parameters use a rolling 600-session window rather than the paper's history from 2002.",
+      "GARCH parameters are chosen on a grid with variance targeting.",
+      "The equity weight is limited to between -0.5 and 1.5; the paper allows larger positions.",
+      "Rebalancing is at calendar month-ends instead of every 22 working days.",
+      "The paper ignores trading, borrowing and shorting costs; our backtest charges them."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ICLN, XLV, PHO, MOO, IEF, BNDX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "social impact investing",
+    "mean-variance",
+    "GARCH",
+    "asset allocation",
+    "thematic equity"
+  ]
+}

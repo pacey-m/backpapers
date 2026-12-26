@@ -1,0 +1,84 @@
+{
+  "id": "qqq-active-collar-szado-2010",
+  "name": "Active QQQ Collar (Delta-Replicated) with Momentum and Volatility Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "^VXN"
+  ],
+  "instrument_description": "QQQ is traded to mimic the price sensitivity of a collared position. The Nasdaq-100 volatility index (^VXN) is used only as a signal and pricing input.",
+  "rebalance": "D",
+  "summary": "Mimic a monthly QQQ collar by holding QQQ at the collar's theoretical delta, loosening or tightening the strikes according to price momentum and implied volatility.",
+  "rationale": "A collar gives up part of the upside to pay for downside protection, which helps in falling markets and hurts in rising ones. Adapting the strikes to conditions aims to keep more upside when the trend is favourable and more protection when it is not.\n\nMomentum can persist because investors react slowly to news. Unusually high implied volatility has often coincided with larger subsequent equity returns, as compensation for bearing risk in stressed markets, so capping the upside tightly at such times may be costly.",
+  "rules": [
+    "Each calendar month is one collar cycle. The roll date R is the first session of the current calendar month. The strikes are set from data up to and including R's close and stay fixed until the next roll date.",
+    "Momentum signal at R: momentum is positive if QQQ's close on R is above the simple average of its last 50 daily closes (including R), otherwise negative.",
+    "Base strikes at R, with S_R the QQQ close on R: if momentum is positive, put strike Kp = 0.97 x S_R and call moneyness = 1.03; if momentum is negative, put strike Kp = 0.99 x S_R and call moneyness = 1.01.",
+    "Volatility signal at R: take the mean and standard deviation of the last 252 daily closes of ^VXN (including R). If ^VXN on R is above mean + 1 standard deviation, add 0.01 to the call moneyness. If it is below mean - 1 standard deviation, subtract 0.01. Otherwise leave it unchanged. The call strike is Kc = call moneyness x S_R.",
+    "Every session t, let n be the number of sessions since R (0 on R), tau = max(21 - n, 1) / 252, S the QQQ close on t and sigma = ^VXN close on t / 100.",
+    "For a strike K compute d1 = (ln(S / K) + 0.5 x sigma^2 x tau) / (sigma x sqrt(tau)), with zero interest rate and dividend yield, and let N be the standard normal distribution function.",
+    "Set the QQQ weight to the delta of long stock, long put and short call: w = N(d1 at Kp) - N(d1 at Kc), clipped to the range 0 to 1. The rest of the capital stays in cash. ^VXN always has weight 0.",
+    "Rebalance daily to the new weight. The exposure is partial most of the time: on average well over a third of the capital (often more than half) is expected to be out of the market, rising towards fully out or fully in only near the end of a cycle."
+  ],
+  "paper": {
+    "title": "Loosening Your Collar:Alternative Implementations of QQQ Collars",
+    "authors": [
+      "Edward Szado",
+      "Thomas Schneeweis"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Trading",
+    "volume": "5(2)",
+    "pages": null,
+    "doi": "10.3905/jot.2010.5.2.035",
+    "url": "https://doi.org/10.3905/jot.2010.5.2.035",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "No options are traded. The collar is replaced by a daily-rebalanced QQQ position equal to its Black-Scholes delta, so option premiums, the volatility risk premium, skew and protection against overnight gaps are not reproduced.",
+      "^VXN is used as the implied volatility for both strikes and all maturities, with zero interest rate and dividend yield.",
+      "Both put and call have a one-month life and are rolled on the first session of each month, assumed to last 21 sessions.",
+      "The strike levels (puts 1% to 3% below spot, calls 0% to 4% above) and the size of each adjustment are our assumptions.",
+      "Momentum is measured with a 50-day moving average and volatility regimes with a one-standard-deviation band around the 252-day mean of ^VXN; the paper's exact definitions and direction of adjustment are not known to us.",
+      "The paper's macroeconomic factor (unemployment and business cycle) is omitted because the data are not available.",
+      "The paper's application to a small-cap mutual fund is not tested.",
+      "Cash earns no interest."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ and ^VXN"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "collar",
+    "options overlay",
+    "synthetic replication",
+    "momentum",
+    "implied volatility",
+    "QQQ"
+  ]
+}

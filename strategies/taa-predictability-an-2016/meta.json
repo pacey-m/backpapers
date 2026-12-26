@@ -1,0 +1,90 @@
+{
+  "id": "taa-predictability-an-2016",
+  "name": "Annual Tactical Stock-Bond Allocation from Rates, Term Spread and Dividend Yield",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "^GSPC",
+    "^IRX",
+    "^TNX",
+    "^FVX"
+  ],
+  "instrument_description": "Trades SPY (US stocks) and IEF (7-10 year Treasuries). The S&P 500 price index and the 3-month, 5-year and 10-year Treasury yields are used only as signals.",
+  "rebalance": "M",
+  "summary": "Once a year, set the split between US stocks and Treasuries from return forecasts based on the short rate, the yield curve slope and the dividend yield, then hold that target with monthly rebalancing.",
+  "rationale": "Expected returns on stocks and bonds appear to change with the economic state: a high dividend yield has tended to precede better equity returns, while high short rates and a steep yield curve have favoured bonds relative to stocks. These patterns are usually read as time-varying risk premia.\n\nAn investor who updates the target mix only occasionally can capture much of this slow-moving variation without paying to review it constantly. The paper finds that an annual review is about the best trade-off when each review has a cost.",
+  "rules": [
+    "Rebalance at the last session of each month. The target is set from data as of the last session of the most recent December (the current session if it is the last session of December) and stays unchanged until the next December.",
+    "All signals use closes on or before that December decision date, with missing yield values forward-filled. Short rate r = ^IRX close / 100.",
+    "Two-year yield proxy: y2 = r + (1.75 / 4.75) * (y5 - r), where y5 = ^FVX close / 100. Term spread s = ^TNX close / 100 - y2.",
+    "Dividend yield d = (SPY_t / SPY_{t-252}) / (GSPC_t / GSPC_{t-252}) - 1 + 0.0009, using SPY adjusted closes and ^GSPC closes over the past 252 sessions; floor d at 0.",
+    "Forecast monthly excess stock return: ms = -0.0028 + 0.0055*r + 0.0108*s + 0.2235*d.",
+    "Forecast monthly excess bond return: mb = -0.0020 + 0.0340*r + 0.2653*s.",
+    "Convert to annual expected simple excess returns: es = 12*ms + 0.1455^2/2 and eb = 12*mb + 0.0683^2/2.",
+    "With stock volatility 0.1455, bond volatility 0.0683, correlation 0.10 and risk aversion 7.9, let V = 0.1455^2 + 0.0683^2 - 2*0.10*0.1455*0.0683. The stock weight is w = (es - eb + 7.9*(0.0683^2 - 0.10*0.1455*0.0683)) / (7.9*V).",
+    "Clip w to the range [-0.5, 1.5]. Hold w in SPY and 1 - w in IEF, so the portfolio is always fully invested with no cash position. Signal-only tickers have weight 0.",
+    "The portfolio is an allocation that is always invested. With recent low dividend yields, the stock weight is expected to be well below that of a conventional 60/40 mix most of the time."
+  ],
+  "paper": {
+    "title": "Three Essays on Asset Pricing",
+    "authors": [
+      "Byeong-Je An"
+    ],
+    "year": 2016,
+    "journal": "Columbia Academic Commons (doctoral dissertation)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.7916/d8c82nv1",
+    "url": "https://doi.org/10.7916/d8c82nv1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016",
+    "sample_start": 1941,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the second essay (tactical asset allocation, co-authored with Ang and Collin-Dufresne) is replicated.",
+      "The regression coefficients are the paper's 1941-2013 estimates, held fixed and not re-estimated.",
+      "Weights are the one-period mean-variance solution. The paper's dynamic optimum also includes intertemporal hedging demands, which are omitted, so the stock weight will differ from the paper's.",
+      "Volatilities and correlation are fixed at the full-sample values from the paper's summary statistics. Risk aversion of 7.9 is the paper's value.",
+      "The two-year yield is not available, so it is interpolated linearly between the 3-month and 5-year yields.",
+      "The dividend yield is inferred from the gap between SPY total return and S&P 500 price return over 252 sessions, plus an approximate fund fee.",
+      "IEF stands in for the 10-year constant-maturity Treasury index, and SPY for the S&P 500 total return.",
+      "The target is reset each December and restored monthly, whereas the paper assumes continuous rebalancing between decisions.",
+      "The stock weight is limited to [-0.5, 1.5] to keep gross exposure within 2; the paper sets no such bound."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and IEF",
+      "Daily closes for ^GSPC, ^IRX, ^TNX, ^FVX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "tactical asset allocation",
+    "return predictability",
+    "dividend yield",
+    "term spread",
+    "stocks and bonds"
+  ]
+}
