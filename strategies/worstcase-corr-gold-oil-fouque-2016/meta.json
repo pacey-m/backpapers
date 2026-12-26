@@ -1,0 +1,83 @@
+{
+  "id": "worstcase-corr-gold-oil-fouque-2016",
+  "name": "Worst-Case Correlation Long/Short Allocation in Gold and Crude Oil",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F",
+    "CL=F"
+  ],
+  "instrument_description": "COMEX gold and NYMEX WTI crude oil futures (front contract), each held long or short.",
+  "rebalance": "M",
+  "summary": "Each month, size long or short positions in gold and crude oil futures from their past-year returns and volatilities, using whichever correlation in the recently observed range gives the least attractive opportunity.",
+  "rationale": "An investor who does not trust a single correlation estimate can plan for the value within a plausible range that leaves the least attainable risk-adjusted return. This limits positions that rely heavily on a hedge or diversification benefit that may vanish. When one asset's Sharpe ratio is small relative to the other's and the matching correlation is plausible, the robust choice is to drop the weaker asset altogether.\n\nThe expected returns here come from the past year, so the positions also follow commodity trends and any persistent futures premium in gold and oil.",
+  "rules": [
+    "Rebalance at the last session of each month using daily closes of GC=F and CL=F up to and including that date. Daily returns are simple close-to-close returns of the back-adjusted futures series, using only sessions on which both have a price.",
+    "For each market i, set mu_i to 252 times the mean daily return over the last 252 returns, and sigma_i to the sample standard deviation of those same 252 returns times the square root of 252. Its Sharpe ratio is theta_i = mu_i / sigma_i.",
+    "Build the range of plausible correlations: compute the correlation of the two return series over a rolling 63-return window, for the windows ending on each of the last 504 sessions (566 returns are needed). rho_low is the smallest of these values and rho_high the largest. Clip both to [-0.95, 0.95].",
+    "Let a be the market with the larger absolute Sharpe ratio (gold if tied) and b the other. Compute r = theta_b / theta_a. The worst-case correlation rho* is r limited to the interval [rho_low, rho_high].",
+    "Set the weights with relative risk aversion gamma = 4: w_a = (theta_a - rho* x theta_b) / (gamma x (1 - rho*^2) x sigma_a) and w_b = (theta_b - rho* x theta_a) / (gamma x (1 - rho*^2) x sigma_b). If r lies inside [rho_low, rho_high], then w_b = 0 and w_a = theta_a / (gamma x sigma_a).",
+    "Weights are notional exposure as a fraction of NAV and may be positive (long) or negative (short). If |w_gold| + |w_oil| exceeds 2, scale both down proportionally so the sum equals 2.",
+    "If there are fewer than 566 joint returns, or theta_a is zero, or a volatility is zero, hold no position."
+  ],
+  "paper": {
+    "title": "Portfolio Optimization with Ambiguous Correlation and Stochastic Volatilities",
+    "authors": [
+      "Jean‐Pierre Fouque",
+      "Chi Seng Pun",
+      "Hoi Ying Wong"
+    ],
+    "year": 2016,
+    "journal": "SIAM Journal on Control and Optimization",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1137/15m1032533",
+    "url": "https://doi.org/10.1137/15m1032533",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Applying the rule to gold and crude oil futures is our choice to test it on a different market; the abstract speaks only of two risky assets and a risk-free asset.",
+      "The paper's practical strategy uses option implied volatility surfaces. We have no options data, so volatilities are 252-session realised values and the correlation range is the minimum and maximum of rolling 63-session realised correlations over two years.",
+      "Expected returns are estimated as the trailing 252-session mean return, which the abstract does not specify and which makes the positions behave partly like trend following.",
+      "Only the leading-order, Merton-type allocation with worst-case correlation is used; the asymptotic stochastic-volatility correction terms are omitted.",
+      "Constant relative risk aversion of 4 is assumed.",
+      "Continuous-time trading is replaced by monthly rebalancing, and gross exposure is capped at 2.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for gold (GC=F) and WTI crude oil (CL=F) futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "robust portfolio",
+    "ambiguous correlation",
+    "gold",
+    "crude oil",
+    "futures",
+    "long-short"
+  ]
+}

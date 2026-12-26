@@ -1,0 +1,88 @@
+{
+  "id": "hedge-fund-clone-filter-korsos-2026",
+  "name": "Hedge Fund Cloning with a Dirichlet Particle Filter",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "MUB",
+    "HYG",
+    "MBB",
+    "GLD",
+    "USO",
+    "UUP",
+    "QAI"
+  ],
+  "instrument_description": "Nine traded ETFs for US, developed ex-US and emerging equities, municipal, high-yield and mortgage bonds, gold, crude oil and the US dollar. QAI, a hedge fund tracker ETF, is only the return series being cloned and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, infer from recent returns which mix of nine asset-class ETFs best explains a hedge fund proxy, and hold that predicted mix for the next month.",
+  "rationale": "Aggregate hedge fund returns are largely driven by exposures to broad asset classes, and those exposures change gradually. A filter that tracks the hidden mix from the return series alone may recover the managers' current positioning, and so give similar exposure through cheap liquid funds without the fees.\n\nThe weights are constrained to be non-negative and to sum to one, and they drift with asset performance between updates, as a portfolio left untouched would. Any benefit depends on the hedge fund industry's allocation choices being worth copying, which the paper itself does not claim.",
+  "rules": [
+    "Decide on the last session of each month. Take each ticker's adjusted close on the last session of every calendar month in the available history, including the decision date, and compute simple monthly returns between consecutive month-ends.",
+    "Use the most recent 30 monthly returns (at least 24 are required; otherwise hold nothing). The observed series y is QAI's monthly return. The explanatory vector r holds the monthly returns of SPY, EFA, EEM, MUB, HYG, MBB, GLD, USO and UUP, in that order.",
+    "Run the particle filter from scratch at every decision with 10,000 particles and a random generator re-seeded with 12345.",
+    "First month of the window: draw each particle's nine weights from a Dirichlet distribution with all nine parameters equal to 1.",
+    "Every later month t: for each particle, take its resampled weights from month t-1, multiply each by one plus that asset's return in month t-1, and divide by their sum. Draw the new weights from a Dirichlet distribution with parameters 1600 times this drifted vector.",
+    "In every month t, give each particle an importance weight proportional to (1 + (e / 0.01)^2 / 6) raised to the power -3.5, where e is y in month t minus the particle's weights times r in month t (Student-t error with 6 degrees of freedom and scale 0.01). Normalise, then resample the 10,000 particles multinomially with these probabilities.",
+    "After the last month (the one just ended), drift every resampled particle by that month's asset returns and renormalise it to sum to one. The target weights are the average of these drifted particles: the one-step-ahead predicted weights.",
+    "Hold the nine ETFs at the target weights (long only, summing to 100% of NAV) until the next month-end. QAI's weight is always 0. No leverage is applied."
+  ],
+  "paper": {
+    "title": "The Dirichlet Portfolio Model: Uncovering the Hidden Composition of Hedge Fund Portfolios",
+    "authors": [
+      "Laszlo Frank Korsos"
+    ],
+    "year": 2026,
+    "journal": "arXiv",
+    "volume": null,
+    "pages": null,
+    "doi": "10.48550/arxiv.2612.37082",
+    "url": "https://doi.org/10.48550/arxiv.2612.37082",
+    "ssrn_id": null,
+    "arxiv_id": "2612.37082",
+    "first_public": "2013-08",
+    "sample_start": 1995,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper clones the HFRI Fund Weighted Composite Index, which is not freely available. We clone the QAI ETF, itself a rules-based hedge fund replicator built from ETFs and net of its own fees, so this is a loose proxy for the hedge fund industry.",
+      "The asset list follows the paper's later nine-asset set, with ETFs in place of indices and spot prices: SPY, EFA, EEM, MUB, HYG, MBB, GLD, USO (oil futures, not WTI spot) and UUP (a dollar futures fund).",
+      "The paper states an error variance of 0.01, which would make monthly returns almost uninformative about the weights. We use an error scale (standard deviation) of 0.01, in line with the tracking errors the paper reports.",
+      "The concentration of 1600 and 6 degrees of freedom are held fixed. The paper's later online parameter learning and net leverage estimate are not implemented.",
+      "The filter is restarted each month on the latest 30 monthly returns, because of the engine's limited history, whereas the paper filters one long sample from 1995.",
+      "The particle count (10,000), the uniform starting prior and the random seed are our assumptions.",
+      "Returns are not de-smoothed; QAI is exchange-traded, so smoothing is less of an issue than for self-reported fund indices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, MUB, HYG, MBB, GLD, USO, UUP, QAI"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "hedge fund replication",
+    "particle filter",
+    "Dirichlet",
+    "style analysis",
+    "state space model"
+  ]
+}
