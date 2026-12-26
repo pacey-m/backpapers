@@ -1,0 +1,88 @@
+{
+  "id": "credit-factor-timing-konstantinov-2026",
+  "name": "Bond Factor Forecasts for Long-Short Investment-Grade Credit",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "VCSH",
+    "VCIT",
+    "VCLT",
+    "LQD",
+    "QLTA",
+    "SHY",
+    "IEF",
+    "TLT"
+  ],
+  "instrument_description": "Traded: five US investment-grade corporate bond ETFs (short, intermediate and long maturity, broad market, and higher quality). Signal only: short, intermediate and long Treasury ETFs used to build the factors.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the return of five investment-grade corporate bond ETFs from lagged level, steepness, spread and momentum factors, then buy the two with the best risk-adjusted forecasts and short the two with the worst.",
+  "rationale": "Corporate bond returns are driven by interest rate risk and credit spread risk, and the pay for bearing each may change with market conditions. If recent behaviour of the yield curve, credit spreads and bond momentum carries information about next month's returns, for example because investors and dealers adjust positions slowly, a regression on these factors can tell which parts of the credit market are likely to do better.\n\nThe long-short form bets on differences between credit segments, not on the overall direction of the corporate bond market.",
+  "rules": [
+    "Rebalance at the last session of each month. The credit ETFs are VCSH, VCIT, VCLT, LQD and QLTA. SHY, IEF and TLT are used only to build factors and always have weight 0.",
+    "From the price history available on the decision date (up to about 700 sessions), take the last adjusted close of each calendar month, including the decision date as the current month-end, and compute simple monthly returns.",
+    "For each month s compute three factors: level L(s) = return of IEF; steepness S(s) = return of TLT minus return of SHY; spread C(s) = return of LQD minus return of IEF.",
+    "Momentum factor M(s): rank the five credit ETFs on their compounded return over the six months s-6 to s-1. M(s) is the equal-weighted return in month s of the top two minus the equal-weighted return in month s of the bottom two. It exists only when six earlier monthly returns are available.",
+    "For each credit ETF separately, run an ordinary least squares regression with an intercept of its return in month s+1 on L(s), S(s), C(s) and M(s), using every month pair available in the window whose month s+1 is no later than the current month. Require at least 18 pairs; otherwise hold nothing.",
+    "The forecast for next month is the fitted intercept plus the slopes times the current month's four factor values.",
+    "Estimate each credit ETF's volatility as the standard deviation of its daily returns over the last 60 sessions. The score is the forecast divided by (daily volatility times the square root of 21).",
+    "Go long the two ETFs with the highest scores and short the two with the lowest; the middle one gets weight 0.",
+    "Give each of the four positions a raw weight of plus or minus 1 divided by its daily volatility, then multiply all four by the same number so that the absolute weights sum to 2. The net exposure is whatever results. Uninvested cash earns nothing."
+  ],
+  "paper": {
+    "title": "When Factors Sleep and Wake: The Dynamic Nature of Factor Investing in US and European Investment-Grade Credit",
+    "authors": [
+      "Gueorgui S. Konstantinov",
+      "Dominik Humer"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.090",
+    "url": "https://doi.org/10.3905/jpm.2026.090",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only the US market is tested; the European investment-grade market is left out.",
+      "ETFs by maturity and quality replace the paper's credit sector portfolios.",
+      "The synthetic factors are our own ETF-return proxies: IEF for level, TLT minus SHY for steepness (not duration-neutral), LQD minus IEF for spread (not exactly duration-matched), and a six-month winner-minus-loser spread for momentum.",
+      "The predictive regression uses one-month lags, monthly data and a rolling window of at most about 33 months, with at least 18 observations.",
+      "The long-two, short-two portfolio with inverse-volatility weights and gross exposure of 2 is our own construction to turn the expected returns into a trade.",
+      "The five ETFs overlap heavily (LQD, VCIT and QLTA in particular), so the cross-section is narrow."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VCSH, VCIT, VCLT, LQD, QLTA, SHY, IEF, TLT"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "corporate bonds",
+    "credit",
+    "factor timing",
+    "predictive regression",
+    "long-short"
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "minconnect-georgescu-2026",
+  "name": "Minimum Connectedness Portfolio of Payment Processors and Banks, Market-Hedged",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 69974\\n2019-06-28    1.842411\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                    V        MA      PYPL  ...       USB       PNC       SPY\\n2018-01-02  0.091994  0.083419  0.090270  ...0.080118  0.907107\\n2019-06-28  0.081102  0.085751  0.074584  ...  0.076358  0.079419  0.890665\\n\\n[375 rows x 13 columns].sum\n +          where                    V        MA      PYPL  ...       USB       PNC       SPY\\n2018-01-02  0.091994  0.083419  0.090270  ...0.080118  0.907107\\n2019-06-28  0.081102  0.085751  0.074584  ...  0.076358  0.079419  0.890665\\n\\n[375 rows x 13 columns] = abs()\n +            where abs =                    V        MA      PYPL  ...       USB       PNC       SPY\\n2018-01-02  0.091994  0.083419  0.090270  ...0.080118 -0.907107\\n2019-06-28  0.081102  0.085751  0.074584  ...  0.076358  0.079419 -0.890665\\n\\n[375 rows x 13 columns].abs\n +              where                    V        MA      PYPL  ...  ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "V",
+    "MA",
+    "PYPL",
+    "XYZ",
+    "FISV",
+    "GPN",
+    "JPM",
+    "BAC",
+    "WFC",
+    "C",
+    "USB",
+    "PNC",
+    "SPY"
+  ],
+  "instrument_description": "Six US-listed payment companies and six large US banks held long, with an equal-sized short position in SPY as a market hedge.",
+  "rebalance": "M",
+  "summary": "Each month, weight six payment stocks and six bank stocks so as to minimise their estimated return connectedness, and short the S&P 500 ETF against the basket.",
+  "rationale": "Stocks whose returns are only weakly explained by the others should spread risk better, so tilting towards them may give a more diversified portfolio than equal weights. Connectedness is measured by how much of each stock's return variation the other stocks account for, on the same day and with a one-day delay.\n\nThe paper itself finds this criterion did worse than minimum variance and equal weighting, because low linkage is not the same as low risk. The market hedge is our addition, so that the test shows what the selection adds beyond general equity exposure.",
+  "rules": [
+    "Universe: payment companies V, MA, PYPL, XYZ, FISV, GPN and banks JPM, BAC, WFC, C, USB, PNC (12 stocks). SPY is used only as the hedge and does not enter the estimation.",
+    "Decide on the last session of each month. Take the latest 200 daily simple returns of the 12 stocks, up to and including that day, together with each stock's one-day lag (201 returns are needed, giving 200 paired observations of current and lagged returns).",
+    "For each stock i, the dependent variable is its return on day t. The 23 regressors are the day-t returns of the other 11 stocks and the day t-1 returns of all 12 stocks (including stock i).",
+    "Decompose the regression R-squared into one non-negative share per regressor with the Genizi method. Let Rxx be the correlation matrix of the regressors and rxy their correlations with the dependent variable. Take the symmetric square root of Rxx from its eigendecomposition. Compute b = (Rxx^(-1/2)) rxy. The vector of shares is the element-wise square of Rxx^(1/2), multiplied by the element-wise square of b. The shares sum to the R-squared.",
+    "For each pair i not equal to j, the connectedness share s_ij is the share of stock j's day-t return plus the share of stock j's day t-1 return in the regression for stock i. The own share is s_ii = 1 minus the sum of s_ij over all j other than i (this includes the unexplained part and the own lag).",
+    "Build the 12x12 pairwise connectedness matrix P: for i not equal to j, P_ij = 2 (s_ij + s_ji) / (s_ii + s_ij + s_ji + s_jj). Set every diagonal element to 1.",
+    "Compute the raw weights w = P^(-1) 1 / (1' P^(-1) 1), where 1 is a vector of ones. Set negative weights to zero and rescale the rest so that the 12 weights sum to 1.",
+    "Hold the 12 stocks at these weights (+100% of NAV in total) and SPY at -100% of NAV.",
+    "If there are not yet 201 valid returns for all 12 stocks, hold nothing (all weights zero). Weights are reset only at month-end."
+  ],
+  "paper": {
+    "title": "Connectedness Between Digital Payment Processors and Legacy Banks: An R2 Decomposition Approach to Portfolio Construction",
+    "authors": [
+      "Irina Alexandra Georgescu",
+      "Jani Kinnunen"
+    ],
+    "year": 2026,
+    "journal": "FinTech",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/fintech5040103",
+    "url": "https://doi.org/10.3390/fintech5040103",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2021,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract does not name the twelve companies. We chose six payment stocks and six large US banks that all have long price histories, so the list probably differs from the paper's.",
+      "The stock list was picked today from surviving, well-known companies, which introduces selection and survivorship bias.",
+      "A short SPY position of equal size is added as a market hedge. The paper's portfolio is not hedged.",
+      "The estimation window (200 sessions), the single lag, monthly rebalancing and the use of simple returns are assumed.",
+      "Negative weights are set to zero and the rest rescaled; the paper's treatment of short positions is not stated in the abstract.",
+      "The own share used in the pairwise index is defined as one minus the sum of the shares of the other stocks; the paper's exact construction is not known."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for V, MA, PYPL, XYZ, FISV, GPN, JPM, BAC, WFC, C, USB, PNC and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "connectedness",
+    "R2 decomposition",
+    "minimum connectedness portfolio",
+    "banks",
+    "fintech",
+    "market-hedged"
+  ]
+}

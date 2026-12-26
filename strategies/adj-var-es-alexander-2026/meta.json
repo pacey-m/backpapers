@@ -1,0 +1,87 @@
+{
+  "id": "adj-var-es-alexander-2026",
+  "name": "Long-Short Mean-Risk Allocation with a Combined VaR and Expected Shortfall Limit",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "BIL",
+    "IEF",
+    "SPY",
+    "REET",
+    "GBTC"
+  ],
+  "instrument_description": "T-bills (BIL), 7-10 year US Treasuries (IEF), US large-cap equities (SPY), global real estate (REET) and a Bitcoin trust (GBTC), each of which may be held long or short within its own limit.",
+  "rebalance": "M",
+  "summary": "Each month, pick the long-short mix of five asset classes that targets a 10% expected annual return with the smallest combined tail risk (0.5% Value-at-Risk or penalised 5% Expected Shortfall, whichever is larger), estimated from the last six months.",
+  "rationale": "Regulators often prescribe a Value-at-Risk figure, which ignores how bad losses are beyond the cut-off, while firms watch Expected Shortfall internally. Optimising against the larger of the two should steer the portfolio away from mixes with heavy intermediate losses, at the price of a somewhat different extreme tail.\n\nAny investment value comes mostly from the inputs: the expected returns and covariances are taken from recent history, so the allocation leans long assets that have recently risen and short those that have fallen, subject to tight position limits. The paper is a risk-management study and does not claim that this earns excess returns.",
+  "rules": [
+    "Decide at the last session of each month. Assets in order: BIL (money market), IEF (government bonds), SPY (equities), REET (real estate), GBTC (Bitcoin).",
+    "Take the last 127 sessions on which all five have an adjusted close and compute the 126 daily log returns. Let m be their mean times 252 and S their sample covariance matrix times 252 (one-year horizon).",
+    "Model the one-year simple return of asset i as R_i = exp(Z_i) - 1, with Z jointly normal with mean m and covariance S. Its expected value is mu_i = exp(m_i + S_ii/2) - 1.",
+    "Scenarios: draw a 5,000 by 5 matrix of standard normals once with numpy.random.default_rng(12345), append its negative (10,000 scenarios in total), and reuse the same draws at every date. Set Z = m + L e, where L is the Cholesky factor of S.",
+    "Candidate portfolios (weights as fractions of NAV): GBTC in {-0.025, -0.0125, 0, 0.0125, 0.025}; SPY from -0.20 to 0.20 in steps of 0.05; REET from -0.25 to 0.25 in steps of 0.05; IEF from -1.00 to 1.00 in steps of 0.10; BIL = 1 minus the sum of the other four.",
+    "Keep only candidates with BIL between -1.00 and 1.00 and with a sum of absolute weights of at most 2.",
+    "For each candidate, the portfolio return in each scenario is X = sum of weight times R_i. VaR = minus the 50th smallest X (0.5% level). ES = minus the mean of the 500 smallest X (5% level). The risk is max(VaR, ES + 0.05), which is the adjusted VaR-ES with an internal limit of c2 = -0.05.",
+    "Among candidates with expected return (sum of weight times mu_i) of at least 0.10, choose the one with the lowest risk. Break ties by higher expected return, then by lower sum of absolute weights.",
+    "If no candidate reaches an expected return of 0.10, choose the candidate with the highest expected return.",
+    "Hold the chosen weights until the next month-end. Before 127 common sessions are available, hold nothing."
+  ],
+  "paper": {
+    "title": "Beyond regulatory VaR: The impact of internal ES on portfolio selection",
+    "authors": [
+      "Jascha Alexander",
+      "Christian Laudagé",
+      "Jörn Sass"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.30892",
+    "ssrn_id": null,
+    "arxiv_id": "2612.30892",
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper optimises on two fixed half-year windows of 2020 and does not run a trading backtest. We re-estimate on a rolling 126-session window every month.",
+      "BIL (US T-bills) stands in for the euro short-term rate, IEF (US Treasuries) for the FTSE World Government Bond Index, and REET for the FTSE EPRA/NAREIT Developed Index. Returns are in US dollars.",
+      "GBTC stands in for Bitcoin because crypto pairs cannot be mixed with ETFs. Its price traded at sizeable premiums and discounts to Bitcoin before it became an ETF in 2024.",
+      "The sum of absolute weights is capped at 2. The paper's individual position limits would allow up to 2.475.",
+      "We use the combination c2 = -5% and ES level 5%, one of several the paper compares, with its 10% expected return target.",
+      "10,000 fixed antithetic scenarios and a coarse weight grid replace the paper's 1 million simulations and its optimiser.",
+      "The fallback to the highest expected return when the 10% target cannot be reached is our assumption."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for BIL, IEF, SPY, REET, GBTC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "mean-risk optimisation",
+    "Value-at-Risk",
+    "Expected Shortfall",
+    "long-short allocation",
+    "Solvency II"
+  ]
+}
