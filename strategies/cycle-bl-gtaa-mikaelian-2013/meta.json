@@ -1,0 +1,88 @@
+{
+  "id": "cycle-bl-gtaa-mikaelian-2013",
+  "name": "Business-Cycle Black-Litterman Global Tactical Allocation",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "IEF",
+    "LQD",
+    "VNQ",
+    "DBC",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Traded: US equities (SPY), developed ex-US equities (EFA), 7-10 year Treasuries (IEF), investment-grade corporate bonds (LQD), US REITs (VNQ) and commodities (DBC). Signal only: 10-year Treasury yield (^TNX) and 13-week T-bill rate (^IRX).",
+  "rebalance": "M",
+  "summary": "Each month, classify the business cycle into one of five phases from the yield curve, short rates and the equity trend, then tilt a Black-Litterman multi-asset portfolio toward the assets that usually do well in that phase.",
+  "rationale": "Risk premiums are thought to vary over the business cycle: growth assets tend to be rewarded in recoveries and expansions, commodities late in an expansion, and government bonds in slowdowns and recessions. An investor who can tell which phase the economy is in could tilt away from equilibrium weights accordingly.\n\nThe Black-Litterman framework blends these qualitative views with the returns implied by a neutral portfolio, which keeps the resulting weights more stable than plugging raw forecasts into an optimiser.",
+  "rules": [
+    "Rebalance at the last session of each month. Traded assets are SPY, EFA, IEF, LQD, VNQ and DBC; ^TNX and ^IRX are signals only and always have weight 0. Month-end values are the last available close of each calendar month up to and including the decision date.",
+    "Signals: 'up' is true if SPY's month-end close is above the simple average of its last 10 month-end closes (including the current one). S = ^TNX minus ^IRX at the current month-end, in percentage points. dr = ^IRX at the current month-end minus ^IRX six month-ends earlier.",
+    "Classify the phase. If not up and dr <= 0: Recession. If not up and dr > 0: Slowdown. If up and S < 0.5: Late upswing. If up, S >= 1.5 and dr <= 0.25: Initial recovery. Otherwise (up): Early upswing.",
+    "View scores in the order (SPY, EFA, IEF, LQD, VNQ, DBC): Initial recovery (+1, +1, 0, +1, +1, 0); Early upswing (+1, +1, -1, 0, +1, +1); Late upswing (0, 0, -1, -1, 0, +1); Slowdown (-1, -1, +1, 0, -1, 0); Recession (-1, -1, +1, 0, -1, -1).",
+    "Covariance: Sigma is the sample covariance of daily simple returns of the six traded assets over the last 504 sessions, multiplied by 252.",
+    "Equilibrium portfolio w_eq in the same order: (0.35, 0.20, 0.20, 0.10, 0.05, 0.10). Implied returns Pi = delta * Sigma * w_eq with delta = 2.5.",
+    "Views: one absolute view on every asset (P = identity), Q_i = Pi_i + 0.3 * score_i * sigma_i, where sigma_i is the square root of Sigma_ii. A score of 0 is a view equal to the implied return. tau = 0.05 and Omega is the diagonal of tau * Sigma.",
+    "Posterior returns: mu = Pi + tau*Sigma * inverse(tau*Sigma + Omega) * (Q - Pi).",
+    "Weights: maximise mu'w - (delta/2) * w'Sigma w subject to every weight >= 0 and the weights summing to 1 (long only, fully invested, no leverage). Hold these weights until the next month-end.",
+    "If fewer than 504 daily returns for the traded assets or fewer than 10 month-ends of signal data are available, hold no position."
+  ],
+  "paper": {
+    "title": "Cycle-Adjusted Capital market expectations under Black-Litterman framework in Global tactical asset allocation",
+    "authors": [
+      "Anna Mikaelian"
+    ],
+    "year": 2013,
+    "journal": "Review of Business and Economics Studies",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://cyberleninka.ru/article/n/cycle-adjusted-capital-market-expectations-under-black-litterman-framework-in-global-tactical-asset-allocation/pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013",
+    "sample_start": 1979,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper predicts the phase from key macroeconomic indicators; we replace this with a price-based proxy (10-year minus 3-month yield spread, 6-month change in the T-bill rate and SPY's 10-month trend).",
+      "The five phase names (initial recovery, early upswing, late upswing, slowdown, recession) and the classification thresholds are our assumptions.",
+      "The view scores for each asset in each phase are our own stylised choices, based on common textbook patterns rather than the paper's facts.",
+      "The asset universe is assumed and represented by six ETFs.",
+      "The equilibrium weights are fixed by us because market capitalisations are not available.",
+      "delta = 2.5, tau = 0.05, the view size of 0.3 times volatility, the Omega choice, the 504-session covariance window and the long-only, fully invested constraint are our assumptions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, IEF, LQD, VNQ, DBC",
+      "Daily values of ^TNX and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "Black-Litterman",
+    "business cycle",
+    "tactical asset allocation",
+    "yield curve"
+  ]
+}

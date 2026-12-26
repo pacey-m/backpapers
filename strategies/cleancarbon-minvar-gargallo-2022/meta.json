@@ -1,0 +1,88 @@
+{
+  "id": "cleancarbon-minvar-gargallo-2022",
+  "name": "Minimum-Risk Energy, Clean Energy and Carbon Portfolio with ADCC-GARCH",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "IXC",
+    "ICLN",
+    "KRBN"
+  ],
+  "instrument_description": "Global oil and gas equities (IXC) as the dirty-energy leg, global clean energy equities (ICLN) and a carbon allowance futures ETF (KRBN).",
+  "rebalance": "D",
+  "summary": "Each day, hold the lowest-risk mix of conventional energy stocks, clean energy stocks and carbon allowances, using an asymmetric dynamic-correlation GARCH forecast of their covariance.",
+  "rationale": "Volatility and correlations between energy shares and emission permits change over time and tend to cluster, so recent data can forecast near-term risk. Carbon allowances and clean energy firms respond to different forces than oil and gas producers, such as climate policy and the cost of capital, which leaves room for diversification.\n\nA portfolio that re-weights as the forecast covariance moves aims to reduce risk, especially in crisis periods when fixed weights can become concentrated in the most turbulent asset. This is a risk-management effect rather than a return signal.",
+  "rules": [
+    "Decide at every daily close using IXC, ICLN and KRBN. Take simple daily returns over the most recent 500 sessions on which all three have prices, or all available if fewer. Do nothing (hold cash) until at least 252 returns exist.",
+    "Subtract each asset's window mean from its returns to get residuals e, and let s2 be the window variance of e (divide by T).",
+    "For each asset fit an asymmetric GARCH (GJR) variance: h(t) = s2*(1 - alpha - beta - gamma/2) + alpha*e(t-1)^2 + gamma*e(t-1)^2*[e(t-1)<0] + beta*h(t-1), starting at h(1) = s2.",
+    "Choose alpha from {0, 0.02, 0.05, 0.10}, gamma from {0, 0.05, 0.10} and beta from {0.80, 0.85, 0.90, 0.94, 0.97}, keeping only combinations with alpha + beta + gamma/2 < 0.999. Take the one with the highest Gaussian log-likelihood, -0.5*sum(ln h(t) + e(t)^2/h(t)).",
+    "Form standardised residuals z(t) = e(t)/sqrt(h(t)) and their negative parts n(t) = min(z(t), 0). Compute Qbar = average of z z' and Nbar = average of n n' over the window.",
+    "Run the asymmetric DCC recursion: Q(t) = (1-a-b)*Qbar - g*Nbar + a*z(t-1)z(t-1)' + b*Q(t-1) + g*n(t-1)n(t-1)', starting at Q(1) = Qbar. R(t) is Q(t) rescaled to a unit diagonal.",
+    "Choose a from {0.01, 0.02, 0.05, 0.08}, b from {0.85, 0.90, 0.93, 0.96, 0.98} and g from {0, 0.02, 0.05}. Keep only combinations with a + b + g < 0.999 whose intercept matrix (1-a-b)*Qbar - g*Nbar is positive definite. Take the one with the highest correlation log-likelihood, -0.5*sum(ln det R(t) + z(t)' R(t)^-1 z(t)).",
+    "Forecast next session's covariance H = D R D, where R comes from one more step of the DCC recursion and D is the diagonal matrix of one-step-ahead GARCH volatilities.",
+    "Set weights to the global minimum-variance solution w = H^-1 1 / (1' H^-1 1). Short positions are allowed and the weights sum to 1.",
+    "If the sum of absolute weights exceeds 2, scale all weights by 2 divided by that sum; the rest stays uninvested.",
+    "Rebalance to the new weights every session."
+  ],
+  "paper": {
+    "title": "Dynamic risk management in European energy portfolios: Evolution of the role of clean and carbon markets",
+    "authors": [
+      "Pilar Gargallo",
+      "Luis Lample",
+      "Jesús Miguel",
+      "Manuel Salvador"
+    ],
+    "year": 2022,
+    "journal": "Energy Reports",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.egyr.2022.11.146",
+    "url": "https://doi.org/10.1016/j.egyr.2022.11.146",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022-11",
+    "sample_start": 2010,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies European energy assets. We use US-listed global ETFs: IXC for dirty energy and ICLN for clean energy.",
+      "KRBN, a global carbon allowance futures ETF with a large EU allowance share, stands in for EU emission permits.",
+      "KRBN only starts in 2020, so the backtest begins much later than 2018.",
+      "The exact asset set and portfolio combinations of the paper are unknown; we use one three-asset portfolio.",
+      "The GARCH and ADCC parameters are picked from a coarse grid with variance targeting, not by continuous maximum likelihood. A single model (GJR with ADCC) is used instead of comparing several models.",
+      "The estimation window of up to 500 sessions (at least 252), daily rebalancing, allowing short positions and the gross exposure cap of 2 are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IXC, ICLN, KRBN"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "ADCC-GARCH",
+    "volatility timing",
+    "carbon allowances",
+    "clean energy"
+  ]
+}

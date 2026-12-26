@@ -1,0 +1,130 @@
+{
+  "id": "crashsens-futures-chabiyo-2018",
+  "name": "Crash-Sensitivity Premium across Non-Equity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "multi-asset",
+    "commodities",
+    "currencies",
+    "bonds"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "UB=F",
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "6M=F",
+    "6N=F"
+  ],
+  "instrument_description": "36 traded front-month futures (US Treasuries, energy, metals, grains and oilseeds, livestock, softs and currencies). The E-mini S&P 500 (ES=F) is used only as the market signal.",
+  "rebalance": "M",
+  "summary": "Each month, buy the third of non-equity futures most likely to crash together with the S&P 500 and short the third least likely to do so.",
+  "rationale": "Investors who fear crashes should dislike assets that fall hardest exactly when the stock market collapses, and should ask for a higher expected return to hold them. Assets that hold up in those episodes work like insurance, so they can be priced richly and earn less.\n\nThe paper documents this for US stocks. Here the same idea is tested across futures markets, where the long side is expected to hold cyclical assets and the short side defensive ones. The premium is not established for these markets by the paper, so this is an extension of its idea.",
+  "rules": [
+    "Universe: the 36 futures other than ES=F. ES=F represents the market, is used only to compute the signal, and always has weight 0.",
+    "Decide on the last session of each month. For each future, take the last 253 sessions up to and including that date and compute simple daily returns of the future and of ES=F from consecutive closes, without forward-filling. Keep only days on which both returns exist and are finite (at most 252 pairs). A future is eligible if it has at least 100 such pairs and a close on the decision date.",
+    "Turn each return series in the pair sample into pseudo-observations u = rank / (n + 1), using average ranks for ties (u for the future, v for ES=F).",
+    "Fit to (u, v) a three-part copula mixture: w1 * Clayton(theta1) + w2 * Gaussian(rho) + w3 * survival (180-degree rotated) Clayton(theta3), with non-negative weights summing to 1. The Clayton density is (1+theta) * (u*v)^(-theta-1) * (u^(-theta) + v^(-theta) - 1)^(-2-1/theta). The survival Clayton density is the Clayton density evaluated at (1-u, 1-v). The Gaussian density is (1-rho^2)^(-1/2) * exp(-(rho^2*(x^2+y^2) - 2*rho*x*y) / (2*(1-rho^2))), with x and y the standard normal quantiles of u and v.",
+    "Maximise the log-likelihood by expectation-maximisation. theta1 and theta3 are restricted to 60 log-spaced values from 0.05 to 10, and rho to the values from -0.95 to 0.95 in steps of 0.025. Start with equal weights, theta1 and theta3 at the grid value nearest 1, and rho at the grid value nearest the correlation of x and y. In each iteration, compute each observation's probability of belonging to each part, set each weight to the mean of those probabilities, and set each parameter to the grid value with the highest probability-weighted log density for its part. Stop after 200 iterations or when the log-likelihood improves by less than 0.000001.",
+    "The lower tail dependence of the future with the market is LTD = w1 * 2^(-1/theta1).",
+    "Rank the eligible futures from highest to lowest LTD, rounded to 4 decimals. Break ties by the rank (Spearman) correlation with ES=F over the same pairs, higher correlation ranking higher, and then by ticker in alphabetical order.",
+    "With N eligible futures and k = floor(N / 3): hold the k highest ranked long, each with weight +1/k, and the k lowest ranked short, each with weight -1/k (100% long and 100% short notional, gross exposure 2). All other futures and ES=F have weight 0. If N is below 15, hold no positions.",
+    "Hold the weights until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Crash Sensitivity and the Cross Section of Expected Stock Returns",
+    "authors": [
+      "Fousseni Chabi-Yo",
+      "Stefan Ruenzi",
+      "Florian Weigert"
+    ],
+    "year": 2018,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109018000121",
+    "url": "https://doi.org/10.1017/s0022109018000121",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-02",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0432,
+      "annual_vol": null,
+      "source_note": "Table 4, Panel A and introduction: value-weighted strong-minus-weak LTD quintile spread of 0.360% a month (4.32% a year) on US stocks, 1963-2012. It is not a futures result. The paper gives no Sharpe ratio or volatility for it."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies individual US stocks. Applying its lower-tail-dependence sort to futures across asset classes is our extension and is not tested in the paper.",
+      "The market is the E-mini S&P 500 future instead of the CRSP stock market return.",
+      "One fixed copula mixture (Clayton, Gaussian, rotated Clayton, one of the paper's robustness specifications) replaces the monthly choice among 64 mixtures by Integrated Anderson-Darling distance.",
+      "The mixture is fitted by expectation-maximisation with parameters restricted to a fixed grid.",
+      "Terciles with equal notional weights replace value-weighted quintiles. No adjustment is made for the very different volatilities of the markets.",
+      "Ties in LTD, common among markets with no estimated lower tail dependence, are broken by rank correlation with the market. The paper does not describe this.",
+      "Futures settle at different times of day (for example metals and grains before equity index futures), so daily co-movement is measured asynchronously and tail dependence is probably understated for some markets.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts, which are thinly traded compared with the main ICE contracts. Real trading costs could be higher than modelled.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ES=F and the 36 traded futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "crash risk",
+    "lower tail dependence",
+    "copula",
+    "futures",
+    "cross-asset",
+    "long-short"
+  ]
+}

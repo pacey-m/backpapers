@@ -1,0 +1,84 @@
+{
+  "id": "regime-trend-treasury-crude-wolf-2026",
+  "name": "Regime-Filtered Treasuries and Trend-Filtered Crude at Target Volatility",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ZN=F",
+    "CL=F"
+  ],
+  "instrument_description": "10-year US Treasury note futures and WTI crude oil futures, front contracts.",
+  "rebalance": "M",
+  "summary": "Hold volatility-scaled long positions in 10-year Treasury futures and WTI crude futures, halving the Treasury leg when a two-state hidden Markov model signals stress and the crude leg when it trades below its 200-session average.",
+  "rationale": "Scaling each position by its recent volatility keeps risk steadier over time, because turbulent periods tend to cluster and are often poorly rewarded. A statistical regime filter aims to cut exposure when returns look like they come from a high-variance state, and a long moving-average filter aims to avoid holding a commodity through extended declines.\n\nThe paper proposes this overlay for an equity and gold mix. Applying it to Treasuries and crude oil tests whether the same defensive mechanics work on other markets.",
+  "rules": [
+    "Rebalance at the close of the last session of each month. The portfolio has two long-only legs, ZN=F (10-year T-note) and CL=F (WTI crude oil), both computed from daily simple returns of the back-adjusted futures prices up to and including the decision date.",
+    "Volatility scaling: for each leg, realised volatility is the sample standard deviation of the last 60 daily returns times the square root of 252. The base weight is 0.10 divided by that volatility, capped at 1.5 of NAV.",
+    "Treasury regime filter: at each decision date, fit a two-state Gaussian hidden Markov model (each state has its own mean and variance) by expectation-maximisation (Baum-Welch) to the most recent daily returns of ZN=F, using up to 700 returns and at least 500. The stress state is the one with the larger variance.",
+    "If the filtered probability of the stress state on the decision date (using data up to that date only) is above 0.5, multiply the ZN=F base weight by 0.5; otherwise keep it unchanged.",
+    "Crude trend filter: if the latest CL=F price is below the simple average of its last 200 daily prices (including the decision date), multiply the CL=F base weight by 0.5; otherwise keep it unchanged.",
+    "If the two weights sum to more than 2, scale both down proportionally so that they sum to 2.",
+    "The weights are notional futures exposure. There are no short positions, and exposure removed by a filter is not moved to the other leg. Both legs are always held, at full or half size.",
+    "A leg without enough history for its volatility or filter calculation gets a weight of zero."
+  ],
+  "paper": {
+    "title": "Regime-Aware Balanced Allocation a Defensive Equity-Gold Strategy for Long-Horizon Investors Based on Volatility Scaling, A Statistical Regime Filter and Gold Trend, 2010-2026",
+    "authors": [
+      "Luca Wolf"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7799980",
+    "url": "https://doi.org/10.2139/ssrn.7799980",
+    "ssrn_id": "7799980",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper trades Nasdaq-100 and gold futures. This entry applies its rule to 10-year T-note and WTI crude futures, which the paper does not test.",
+      "The volatility target of 10% per leg, the 60-session volatility window, the 1.5 cap per leg and the gross cap of 2 are our choices.",
+      "The paper estimates the regime model once on 2010-2019. We re-estimate it each month on a rolling window of up to 700 daily returns, because the engine cannot supply the fixed long training sample.",
+      "The regime model's inputs (daily returns, Gaussian states) and the 0.5 probability threshold are our choices.",
+      "The gold trend filter is replaced by a 200-session moving-average filter on crude oil.",
+      "Monthly rebalancing is assumed.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F and CL=F futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility targeting",
+    "hidden Markov model",
+    "regime filter",
+    "trend filter",
+    "futures",
+    "Treasuries",
+    "crude oil"
+  ]
+}

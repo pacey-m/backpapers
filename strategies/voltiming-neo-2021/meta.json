@@ -1,0 +1,81 @@
+{
+  "id": "voltiming-neo-2021",
+  "name": "Volatility Timing with the Slope of Volatility Deciles",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, sorted into ten groups by trailing volatility. One group is held at a time: the least volatile or the most volatile.",
+  "rebalance": "M",
+  "summary": "Hold the least volatile tenth of S&P 500 stocks by default, and switch to the most volatile tenth for a month when returns across the volatility deciles have just risen significantly with risk.",
+  "rationale": "Low-volatility stocks have tended to earn better risk-adjusted returns than volatile ones, but volatile stocks usually lead in strong markets. If market conditions persist from one month to the next, a clearly upward-sloping pattern of returns across volatility groups signals that taking more risk is likely to keep paying.\n\nThe paper also links the result to diversification: volatile stocks move more closely together, so holding calm stocks in weak markets keeps the portfolio better diversified.",
+  "rules": [
+    "Decide at the last session of each month, using only daily adjusted closes up to that day. The stocks considered are the S&P 500 members on the decision date.",
+    "Let t be the current month-end and t-1 the previous month-end. For each stock, measure volatility at t-1 as the standard deviation of its daily simple returns over the 252 sessions ending at t-1. A stock needs all 252 returns and a price at t to be included.",
+    "Rank these stocks by that volatility and split them into ten groups of as nearly equal size as possible: decile 1 is the least volatile and decile 10 the most volatile.",
+    "For each decile, compute the equal-weighted average of its stocks' simple returns from the close at t-1 to the close at t.",
+    "Run an ordinary least squares regression, with an intercept, of the ten decile returns on the decile number (1 to 10). Compute the usual t-statistic of the slope (8 degrees of freedom).",
+    "If the slope is positive and its t-statistic exceeds 2.306 (5% two-sided), the target for the next month is the high-volatility portfolio. In every other case (insignificant or negative slope) it is the low-volatility portfolio.",
+    "Re-sort the stocks at t by the standard deviation of their daily returns over the 252 sessions ending at t (all 252 returns required), again into ten groups.",
+    "Buy the chosen group at t: decile 10 if the signal says high volatility, otherwise decile 1. Weight its stocks equally, with weights summing to 100% of NAV. All other stocks get zero weight. There are no short positions and no leverage.",
+    "Hold until the next month-end, when the whole procedure is repeated. The portfolio is always invested in stocks. The low-volatility decile is the default holding."
+  ],
+  "paper": {
+    "title": "Volatility Timing under Low-Volatility Strategy",
+    "authors": [
+      "Poh Ling Neo",
+      "Chyng Wen Tee"
+    ],
+    "year": 2021,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2021.1.293",
+    "url": "https://doi.org/10.3905/jpm.2021.1.293",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Universe is the S&P 500 members rather than the paper's US stock sample, which is likely broader and includes smaller stocks.",
+      "Volatility is measured from 252 daily returns; the paper's estimation window is not known to us.",
+      "The slope test is a regression of the latest month's ten decile returns on the decile number, with a 5% two-sided threshold; the paper's exact statistical test and estimation window are not known to us.",
+      "Deciles are equal-weighted and rebalanced monthly.",
+      "The previous month's deciles used for the signal are formed from the members on the current decision date, not those of the previous month-end.",
+      "Long-only as described in the abstract, so returns will share much of the stock market's movement."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "low volatility",
+    "volatility timing",
+    "decile portfolios",
+    "regime switching",
+    "cross-sectional"
+  ]
+}
