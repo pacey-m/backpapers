@@ -1,0 +1,88 @@
+{
+  "id": "robust-inflation-allocation-kusuda-2024",
+  "name": "Robust Stock, Treasury and TIPS Timing on Rate and Inflation States",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "TIP",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Traded: US large-cap stocks (SPY), 7-10 year Treasuries (IEF) and inflation-protected Treasuries (TIP). Signal only: the 10-year Treasury yield (^TNX) and the 13-week T-bill yield (^IRX).",
+  "rebalance": "M",
+  "summary": "Each month, size long or short positions in stocks, nominal Treasuries and TIPS with a cautious mean-variance rule whose expected returns depend on the 10-year yield and a market-based inflation indicator.",
+  "rationale": "If the rewards for bearing equity, interest-rate and inflation risk change with the state of the economy, an investor can gain by holding more of an asset when its expected excess return is high relative to its risk. The level of interest rates and the pricing of inflation-protected against nominal bonds are natural observable summaries of that state.\n\nAn investor who distrusts the estimated model (robustness) behaves as if more risk averse, which shrinks every position. This guards against trusting noisy return forecasts too much.",
+  "rules": [
+    "Decide at each month-end. The traded assets are SPY, IEF and TIP. Use only data up to and including the decision date. Forward-fill missing values of ^TNX and ^IRX.",
+    "State variable 1 on day t is the ^TNX close (10-year Treasury yield, in percent).",
+    "State variable 2 (inflation-deflation indicator) on day t is log(TIP_t / IEF_t) minus the average of log(TIP / IEF) over the 126 sessions ending on day t.",
+    "For each asset and each past day t, the 21-session excess return is P_(t+21) / P_t - 1 minus (^IRX_t / 100) x 21 / 252.",
+    "For each asset, run an ordinary least squares regression with an intercept of the 21-session excess return on both state variables at day t. Use the most recent 504 days t for which the 21-session forward return is already known (t no later than 21 sessions before the decision date). The daily observations overlap. If fewer than 252 complete observations exist, hold no positions.",
+    "The expected 21-session excess return vector mu is each asset's fitted regression evaluated at the two state variables of the decision date.",
+    "The covariance matrix Sigma is 21 times the sample covariance of the three assets' daily simple returns over the 63 sessions ending on the decision date.",
+    "Weights are w = Sigma^-1 x mu / 8, where 8 is the sum of an assumed relative risk aversion of 4 and an assumed ambiguity aversion of 4. Weights may be positive or negative.",
+    "Clip each weight to the range -1 to +1. Then, if the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "The rest of the capital stays in cash. Hold the positions until the next month-end."
+  ],
+  "paper": {
+    "title": "A Linear Approximate Robust Strategic Asset Allocation with Inflation-Deflation Hedging Demand",
+    "authors": [
+      "Koji Kusuda",
+      "Kentaro Kikuchi"
+    ],
+    "year": 2024,
+    "journal": "Research Square",
+    "volume": null,
+    "pages": null,
+    "doi": "10.21203/rs.3.rs-3012011/v2",
+    "url": "https://doi.org/10.21203/rs.3.rs-3012011/v2",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The two-factor quadratic security market model and its estimation method are replaced by rolling linear regressions of excess returns on two observable variables (the 10-year yield and a TIP/IEF price-ratio indicator), with a trailing 63-session covariance standing in for stochastic volatility.",
+      "Only the market-timing part of the myopic demand is modelled. The intertemporal hedging demand and the separate inflation-deflation hedging demand are omitted; inflation information enters only through the second state variable.",
+      "The finite investment horizon and consumption decision are ignored.",
+      "The asset menu (SPY, IEF, TIP and cash) is our assumption about the paper's stock, nominal bond and inflation-indexed bond.",
+      "Risk aversion 4, ambiguity aversion 4, monthly rebalancing, the estimation windows and the per-asset and gross exposure limits are our choices.",
+      "The estimation sample is about two years, much shorter than a structural model would normally use, so the forecasts are noisy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, TIP",
+      "Daily closes of ^TNX and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "robust portfolio choice",
+    "market timing",
+    "inflation hedging",
+    "TIPS",
+    "mean-variance"
+  ]
+}

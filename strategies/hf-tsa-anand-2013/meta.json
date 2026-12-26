@@ -1,0 +1,93 @@
+{
+  "id": "hf-tsa-anand-2013",
+  "name": "Kernel-Regression Tactical Allocation across Hedge Fund Styles",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "FTLS",
+    "MNA",
+    "WTMF",
+    "HYG",
+    "IEF",
+    "CWB",
+    "SPY",
+    "XLY",
+    "XLP",
+    "^VIX"
+  ],
+  "instrument_description": "Five hedge-fund-style sleeves built from ETFs (long/short equity, merger arbitrage, managed futures, duration-hedged high-yield credit, equity-hedged convertibles). XLY, XLP and ^VIX serve only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the next month's return of five hedge-fund-style sleeves from the current economic, volatility, risk-aversion and crowding state with a kernel regression, and hold the best sleeves with positive forecasts.",
+  "rationale": "Hedge fund styles earn alternative risk premia whose payoff depends on the environment: merger and credit trades suffer when investors become risk averse or funding is stressed, trend followers tend to do better in turbulent periods, and crowded trades are prone to sharp unwinds.\n\nThese links are unlikely to be linear or well described by normal returns, so a kernel regression that averages what happened in similar past states may capture them and help shift capital between styles.",
+  "rules": [
+    "Five sleeves are each defined by a daily return made from simple daily ETF returns r: (1) long/short equity = r(FTLS); (2) merger arbitrage = r(MNA); (3) managed futures = r(WTMF); (4) high-yield credit = r(HYG) - 0.5*r(IEF); (5) convertible arbitrage = r(CWB) - 0.6*r(SPY).",
+    "Four factors are computed at any session s. Leading-indicator proxy: the 126-session change in ln(XLY/XLP). Volatility: the mean of the ^VIX close over the last 21 sessions. Risk aversion: the 63-session total return of IEF minus the 63-session total return of HYG. Crowdedness: the average of the 10 pairwise correlations of the five sleeves' daily returns over the last 63 sessions.",
+    "Decide on the last session t of each month. Build training samples at sessions s = t-21, t-26, t-31, ... (every 5 sessions backwards), as far as the available history allows all four factors to be computed at s.",
+    "For each sample, the target of each sleeve is its compounded daily return over sessions s+1 to s+21, so no data after t is used.",
+    "Standardise each factor with the mean and standard deviation of the training samples, and standardise the factor values at t with the same figures.",
+    "For each sleeve, forecast the next 21-session return by Nadaraya-Watson kernel regression: a weighted average of the sample targets, with weight exp(-0.5 * squared Euclidean distance between the standardised factors of the sample and of t, divided by h^2), where h = n^(-1/8) and n is the number of samples.",
+    "Keep the sleeves with a forecast above zero, rank them by forecast divided by the standard deviation of the sleeve's daily returns over the last 63 sessions, and select at most the top three.",
+    "Give each selected sleeve a size of one third of NAV. The ETF weights are one third times the sleeve's leg coefficients (for example, high-yield credit is +0.333 HYG and -0.167 IEF), with weights in the same ETF added together. Unfilled thirds stay in cash.",
+    "If fewer than 60 training samples are available, hold only cash. XLY, XLP and ^VIX always have zero weight. Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "The Influence of Macroeconomic and BehavioralFactors on Tactical Strategy Allocation (TSA)for Funds of Hedge Funds",
+    "authors": [
+      "Gaurav Anand",
+      "Iliya Kutsarov",
+      "Thomas Maier",
+      "Marcus Storr"
+    ],
+    "year": 2013,
+    "journal": "The Journal of Wealth Management",
+    "volume": "16(2)",
+    "pages": "63",
+    "doi": "10.3905/jwm.2013.16.2.063",
+    "url": "https://doi.org/10.3905/jwm.2013.16.2.063",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Liquid ETFs and ETF spreads stand in for hedge fund strategy indices or funds, which are not freely available or tradable. Their returns may differ greatly from those of hedge funds.",
+      "The OECD leading indicator is replaced by the 6-month change in the consumer discretionary to consumer staples price ratio.",
+      "Risk aversion is proxied by the 3-month return of Treasuries minus high-yield bonds, and volatility by the VIX.",
+      "Crowdedness is proxied by the average correlation among the sleeves, not by fund positioning or flows.",
+      "The kernel (Gaussian), bandwidth, sample spacing, one-month forecast horizon, choice of up to three sleeves and equal sizing are our choices.",
+      "The regression is trained on at most about 700 sessions of overlapping samples, likely far shorter than the paper's history.",
+      "The hedge ratios of the credit and convertible sleeves are fixed assumptions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for FTLS, MNA, WTMF, HYG, IEF, CWB, SPY, XLY, XLP and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "hedge funds",
+    "kernel regression",
+    "tactical allocation",
+    "alternative beta",
+    "regime"
+  ]
+}
