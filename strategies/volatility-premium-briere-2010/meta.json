@@ -1,0 +1,85 @@
+{
+  "id": "volatility-premium-briere-2010",
+  "name": "Harvesting the Volatility Risk Premium at Equity-Like Tail Risk",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "VIXY",
+    "SPY"
+  ],
+  "instrument_description": "Short position in VIXY (short-term VIX futures ETF) as the volatility premium exposure. SPY is used only to set the risk budget and is never held.",
+  "rebalance": "M",
+  "summary": "Stay short equity volatility, resized each month so that the position's estimated extreme monthly loss matches that of holding US equities.",
+  "rationale": "Implied volatility has tended to exceed the volatility that later occurs, because investors pay to insure against market falls and volatility spikes. Whoever sells that insurance collects a premium most of the time.\n\nThe payoff is very asymmetric, with many small gains and occasional large losses. The position is therefore sized with a tail-risk measure that accounts for skewness and fat tails, not with volatility alone.",
+  "rules": [
+    "Rebalance on the last session of each month, using daily adjusted closes up to and including that date (all available history, at most about 700 sessions). The position is always a short in VIXY; there is no timing signal.",
+    "Form overlapping 21-session simple returns, one ending on each session of the window, for two series: a long position in SPY, r = SPY(t)/SPY(t-21) - 1, and a short position in VIXY, r = -(VIXY(t)/VIXY(t-21) - 1). Use only dates on which both SPY and VIXY have prices, so both series cover the same period.",
+    "For each series compute the mean m, standard deviation s, skewness S and excess kurtosis K (plain sample moments). With z = -2.3263 (1% quantile of the normal distribution), compute the Cornish-Fisher quantile w = z + (z^2 - 1)*S/6 + (z^3 - 3z)*K/24 - (2z^3 - 5z)*S^2/36.",
+    "The 99% modified Value-at-Risk of each series is -(m + w*s). If this is smaller than the normal Value-at-Risk -(m + z*s), use the normal value instead.",
+    "Leverage L = modified VaR of SPY divided by modified VaR of the short VIXY series.",
+    "Set the VIXY weight to -L, limited to the range -0.5 to 0. SPY's weight is always 0. The rest of the capital is uninvested cash.",
+    "If fewer than 252 sessions of common history are available, or either VaR is not positive, hold no position."
+  ],
+  "paper": {
+    "title": "Volatility Exposure for Strategic Asset Allocation",
+    "authors": [
+      "Marie Brière",
+      "Alexandre Burgues",
+      "Ombretta Signori"
+    ],
+    "year": 2010,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "36(3)",
+    "pages": null,
+    "doi": "10.3905/jpm.2010.36.3.105",
+    "url": "https://doi.org/10.3905/jpm.2010.36.3.105",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2008",
+    "sample_start": 1990,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.31,
+      "annual_return": 0.3713,
+      "annual_vol": 0.1178,
+      "source_note": "Table 1 (Appendix 3), VRP strategy (short 1-month S&P 500 variance swap, leveraged to the equity modified VaR, including the cash return), monthly returns, February 1990 to August 2008. Read from the open-access working paper version (CEB WP 08/034)."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper sells 1-month S&P 500 variance swaps. We short VIXY, an ETF of short-term VIX futures, which earns a related premium (the futures term premium and falling implied volatility) but not the gap between implied and realized variance.",
+      "The paper calibrates leverage once on 1990-1999 data. We recalibrate each month on a trailing window of at most about 700 sessions, using overlapping 21-session returns.",
+      "The fallback to the normal VaR, the 0.5 cap on the short position and the 252-session minimum are our assumptions.",
+      "Month-end rebalancing only; the paper averages four start dates within the month.",
+      "The paper adds the 1-month LIBOR return on the collateral; uninvested cash earns nothing here.",
+      "The paper's headline portfolio combines equities, long volatility and the premium strategy. This entry tests the premium strategy alone, because with VIX futures proxies the long and short volatility legs would largely cancel each other."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VIXY and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility risk premium",
+    "short volatility",
+    "VIX futures",
+    "modified Value-at-Risk"
+  ]
+}
