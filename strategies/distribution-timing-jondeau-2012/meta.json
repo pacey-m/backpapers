@@ -1,0 +1,87 @@
+{
+  "id": "distribution-timing-jondeau-2012",
+  "name": "Distribution Timing Across Five Stock Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "EWJ",
+    "EWU",
+    "EWG",
+    "EWQ"
+  ],
+  "instrument_description": "Country equity ETFs for the United States, Japan, the United Kingdom, Germany and France.",
+  "rebalance": "W",
+  "summary": "Each week, go long or short five large stock markets using forecasts of their return, volatility, skewness and kurtosis, chosen to maximise a fourth-order approximation of a risk-averse investor's expected utility.",
+  "rationale": "Weekly equity returns are not normally distributed: large losses are more frequent than a bell curve implies, and the degree of asymmetry and tail risk changes over time along with volatility. A risk-averse investor who dislikes negative skewness and fat tails should therefore hold different positions when the forecast shape of returns changes, not only when expected return or variance changes.\n\nThe paper argues that using forecasts of all four moments, which it calls distribution timing, adds economic value over timing returns and volatility alone.",
+  "rules": [
+    "Universe: SPY, EWJ, EWU, EWG, EWQ. Decide on the last session of each week.",
+    "Weekly returns: take the adjusted close on the last session of each week, up to and including the decision date, and compute simple week-on-week returns. Use the most recent 130 weekly returns. If fewer than 130 are available for any ETF, hold no position.",
+    "Expected return: for each non-US ETF, run an OLS regression over the window of its weekly return on a constant, its own return of the previous week and SPY's return of the previous week. For SPY, use only a constant and its own previous-week return. With 130 returns this gives 129 observations. The forecast for next week (mu) is the fitted equation applied to the latest week's returns. The residuals are e_t.",
+    "Volatility: for each ETF, fit a GARCH(1,1) to its 129 residuals with variance targeting: h_t = v*(1-a-b) + a*e_{t-1}^2 + b*h_{t-1}, where v is the mean squared residual and h_1 = v. Choose a from 0.00, 0.02, ..., 0.20 and b from 0.50, 0.55, ..., 0.90, 0.92, 0.94, 0.96, 0.98, keeping only a+b <= 0.995. Pick the pair with the highest Gaussian log-likelihood. The next-week variance forecast is h_{T+1} from the same recursion.",
+    "Shape of the distribution: form the standardised residuals z_t = e_t / sqrt(h_t) as 129 joint five-market vectors. Give each an exponential weight with a half-life of 52 weeks (newest weighted most), with weights summing to 1. Re-centre and rescale each market's z so that its weighted mean is 0 and its weighted variance is 1.",
+    "Return scenarios for next week: for each past week s, the scenario return of market i is mu_i + sqrt(h_{i,T+1}) * z_{i,s}, with probability equal to that week's weight. These scenarios carry the recent correlations, skewness, kurtosis and co-moments.",
+    "Objective: for portfolio weights w, the scenario portfolio return is r_s = sum_i w_i * scenario_{i,s}. Let m1 be its weighted mean and m2, m3, m4 its weighted second, third and fourth central moments. With relative risk aversion g = 5, maximise m1 - (g/2)*m2 + (g*(g+1)/6)*m3 - (g*(g+1)*(g+2)/24)*m4. Cash earns zero.",
+    "Constraints: each weight lies between -1 and +1, and the sum of absolute weights is at most 2. Long and short positions are allowed, and there is no full-investment constraint; any unused capital stays in cash.",
+    "Trade to the optimal weights and hold them until the next weekly decision."
+  ],
+  "paper": {
+    "title": "On the Importance of Time Variability in Higher Moments for Asset Allocation",
+    "authors": [
+      "Éric Jondeau",
+      "Michael Rockinger"
+    ],
+    "year": 2012,
+    "journal": "Journal of Financial Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/jjfinec/nbr006",
+    "url": "https://doi.org/10.1093/jjfinec/nbr006",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The five markets are assumed to be the US, Japan, the UK, Germany and France, traded through US-listed country ETFs. These are priced in dollars, so currency moves are included, and they close at US hours.",
+      "The paper's multivariate model with time-varying higher moments is replaced by a lagged-return regression, a univariate GARCH(1,1) per market and exponentially weighted historical standardised residuals for the joint shape.",
+      "No Bayesian treatment of parameter uncertainty.",
+      "Estimation uses a rolling window of 130 weeks, set by the engine's history limit, with a parameter grid search for GARCH.",
+      "Risk aversion of 5, a fourth-order Taylor expansion taken around current wealth, and a zero risk-free rate are our choices.",
+      "Short positions are allowed, with a per-market limit of 100% and a gross limit of 200%; these limits are our assumption.",
+      "The strategy is the full distribution-timing portfolio itself, not its gain over a volatility-timing portfolio, which is what the paper measures."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EWJ, EWU, EWG, EWQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "higher moments",
+    "skewness",
+    "kurtosis",
+    "distribution timing",
+    "GARCH",
+    "international equities"
+  ]
+}

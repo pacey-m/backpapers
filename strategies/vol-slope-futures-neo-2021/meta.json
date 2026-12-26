@@ -1,0 +1,103 @@
+{
+  "id": "vol-slope-futures-neo-2021",
+  "name": "Volatility-Slope Timing Across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "Twenty CME futures: three US equity indices, two Treasuries, two energy, three metals, three grains, two livestock and five currencies.",
+  "rebalance": "M",
+  "summary": "Each month, go long the most volatile futures and short the calmest when last month's returns rose significantly with volatility, and hold the opposite risk-balanced spread otherwise.",
+  "rationale": "When investors are willing to take risk, the most volatile assets tend to earn the most, while in weak or uncertain periods the calmer ones hold up better. If these conditions persist from one month to the next, the slope of returns across volatility groups can indicate which side to favour.\n\nThe default position leans toward low-volatility markets, which investors limited in their use of leverage may underprice relative to the risk they carry. The source paper studies US stocks, so applying the idea across futures markets is our own extension.",
+  "rules": [
+    "Decide on the last session of each month. All returns are daily simple returns of the back-adjusted futures series.",
+    "A contract is eligible at a given month-end if it has at least 252 daily returns up to and including that date. Its volatility is the standard deviation of its last 252 daily returns.",
+    "Signal groups: take the last session of the previous month. Using only data up to that date, sort the eligible contracts from lowest to highest volatility and split them into five groups as equal in size as possible (4 each when all 20 are eligible; any extra contracts go to the lower-volatility groups first). Group 1 is the calmest and group 5 the most volatile.",
+    "Group returns: for each contract, compute its compounded return from the last session of the previous month to the current month-end. Each group's return is the equal-weighted average of its contracts' returns.",
+    "Slope test: run an ordinary least-squares regression with an intercept of the five group returns on the group rank 1, 2, 3, 4, 5. Compute the slope's t-statistic with 3 degrees of freedom. The market state is 'aggressive' only if the slope is positive and the t-statistic exceeds 2.353 (one-sided 5% level).",
+    "Position groups: using data up to the current month-end, sort the eligible contracts again by 252-session volatility and form five groups in the same way.",
+    "If the state is aggressive, go long group 5 (high volatility) and short group 1 (low volatility). Otherwise go long group 1 and short group 5. The latter is expected to be the position in most months.",
+    "Risk scaling: for each of the two legs, build the daily return series of its equal-weighted basket over the last 63 sessions and annualise its standard deviation with the square root of 252. The leg's gross notional is 5% divided by that volatility.",
+    "If the two legs' notionals add to more than 2.0, multiply both by the same factor so that they add to 2.0, which keeps their risk equal.",
+    "Split each leg's notional equally among its contracts, positive for the long leg and negative for the short leg. Contracts in groups 2 to 4, and ineligible contracts, get zero weight. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Volatility Timing under Low-Volatility Strategy",
+    "authors": [
+      "Poh Ling Neo",
+      "Chyng Wen Tee"
+    ],
+    "year": 2021,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2021.1.293",
+    "url": "https://doi.org/10.3905/jpm.2021.1.293",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies volatility deciles of US stocks; we apply the idea to 20 futures across asset classes, which is our own extension.",
+      "Five volatility groups instead of ten, because there are only 20 markets.",
+      "The paper holds either the high- or the low-volatility portfolio long; we hold a long-short spread between the two.",
+      "The slope is estimated from one month of five group returns, with a one-sided 5% t-test. The paper's exact regression window and test are not known to us.",
+      "Volatility is measured over 252 sessions for sorting and 63 sessions for leg scaling (our choices).",
+      "Each leg is scaled to 5% annualised volatility, with total gross exposure capped at 2.0. The legs are balanced by risk, not by notional.",
+      "Volatility sorts across asset classes largely separate currencies and bonds (calm) from energy, metals and grains (volatile), so the spread is partly an asset-class bet.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for the 20 CME futures listed"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "low volatility",
+    "volatility timing",
+    "futures",
+    "regime switching",
+    "long-short"
+  ]
+}

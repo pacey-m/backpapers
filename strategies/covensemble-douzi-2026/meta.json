@@ -1,0 +1,83 @@
+{
+  "id": "covensemble-douzi-2026",
+  "name": "Covariance-Ensemble Minimum-Variance Stocks, Market-Hedged",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Long-only minimum-variance basket of S&P 500 members (point-in-time), with a short SPY position that offsets its market beta.",
+  "rebalance": "M",
+  "summary": "Each month, build a minimum-variance basket of S&P 500 stocks from the average of four covariance estimates and hedge its market beta by shorting SPY.",
+  "rationale": "Every covariance estimator makes its own kind of error, so averaging several may protect against relying on a badly chosen one when building a low-risk portfolio. Minimum-variance portfolios tend to hold defensive, low-beta stocks, which have historically earned more per unit of market risk than theory predicts, possibly because leverage-constrained or benchmarked investors overpay for high-beta names.\n\nShorting the index against the basket removes most of the general market exposure, leaving the return of the low-risk selection itself.",
+  "rules": [
+    "Rebalance at the last session of each month.",
+    "Stock universe: the S&P 500 members on the decision date that have all of the last 253 daily closes. SPY is never part of the stock basket. Compute 252 daily simple returns for each stock and for SPY.",
+    "Estimator 1 (sample): S, the sample covariance matrix of the 252 stock returns (demeaned, divided by 252).",
+    "Estimator 2 (linear shrinkage): Ledoit-Wolf (2004) shrinkage of S toward mu*I, where mu is the average sample variance and the shrinkage intensity is the standard data-driven estimate clipped to [0, 1].",
+    "Estimator 3 (one-factor model): regress each stock's returns on SPY returns by OLS. The covariance is beta*beta'*var(SPY) plus a diagonal matrix of residual variances.",
+    "Estimator 4 (cluster model): from the sample correlation matrix, form distances sqrt(0.5*(1 - correlation)) and run average-linkage agglomerative clustering until 10 clusters remain. Replace each within-cluster off-diagonal correlation by the average off-diagonal correlation of that cluster, and each between-cluster correlation by the average correlation of that pair of clusters. Keep the diagonal at 1 and rescale with the sample standard deviations.",
+    "The ensemble covariance is the equal-weighted average (25% each) of the four matrices.",
+    "Find the stock weights that minimise w' * Sigma_ensemble * w subject to the weights summing to 1, each between 0 and 5%. Drop weights below 0.01% and rescale the rest to sum to 1.",
+    "Estimate the basket's beta: apply the new weights to the past 252 daily stock returns and regress that series on SPY returns. Clip the beta to the range 0 to 1.",
+    "Target weights: each stock gets its minimum-variance weight (100% long in total) and SPY gets minus the basket beta. Gross exposure is therefore at most 200%."
+  ],
+  "paper": {
+    "title": "Do Covariance Ensembles Help Carbon-Capped Portfolios? Evidence from US Large-Capitalisation Stocks",
+    "authors": [
+      "Mouhab Douzi"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7808819",
+    "url": "https://doi.org/10.2139/ssrn.7808819",
+    "ssrn_id": "7808819",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2013,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The carbon-intensity cap is left out because it needs facility emissions data. The abstract reports that it barely changes portfolio volatility.",
+      "The universe is the point-in-time S&P 500 members, not the paper's fixed set of 327 stocks with emissions data.",
+      "The SPY beta hedge is our addition, so that the returns differ from holding the market. The paper studies the risk of the stock portfolio itself.",
+      "The four estimators (sample, Ledoit-Wolf shrinkage toward a scaled identity, one-factor on SPY, 10-cluster block correlation) use our own definitions; the paper's exact versions are not known.",
+      "The 252-session estimation window, monthly rebalancing, long-only constraint and 5% cap per stock are assumed.",
+      "Only the equal-weighted ensemble is traded, not the performance-weighted one or the single estimators."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "covariance estimation",
+    "shrinkage",
+    "ensemble",
+    "low volatility",
+    "beta hedge"
+  ]
+}

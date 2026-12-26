@@ -1,0 +1,78 @@
+{
+  "id": "har-voltarget-bakir-2026",
+  "name": "HAR Volatility Targeting on Turkish Equities",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "TUR"
+  ],
+  "instrument_description": "iShares MSCI Turkey ETF, a US-listed proxy for the Borsa İstanbul equity market.",
+  "rebalance": "W",
+  "summary": "Each week, scale a long position in Turkish equities up or down according to a forecast of next week's variance made from daily, weekly and monthly past variance.",
+  "rationale": "Volatility clusters, so recent daily, weekly and monthly variance says a good deal about risk over the coming days. If expected returns do not rise in step with that risk, holding less when forecast variance is high and more when it is low can improve the return per unit of risk and soften crisis losses.\n\nThe paper asks whether spillover networks between Borsa İstanbul sectors improve such forecasts and concludes that they add nothing out of sample. We therefore test only the simpler forecast without the network.",
+  "rules": [
+    "Instrument: TUR only. Decide on the last session of each week, using adjusted closes up to and including that day.",
+    "Compute daily log returns r_t of TUR and use the daily variance proxy v_t = r_t squared.",
+    "For each session t define three predictors: D_t = v_t, W_t = the mean of v over the last 5 sessions (t-4 to t), and M_t = the mean of v over the last 22 sessions (t-21 to t). The target Y_t = the mean of v over the next 5 sessions (t+1 to t+5).",
+    "On each decision date, fit by ordinary least squares Y_t = a + b_D*D_t + b_W*W_t + b_M*M_t on the most recent 500 sessions t whose target is fully known (t+5 is no later than the decision date). If fewer than 500 are available, use all of them, provided there are at least 250; otherwise hold no position.",
+    "Forecast next week's daily variance F by applying the fitted coefficients to D, W and M at the decision date.",
+    "Let V be the mean of v over the sessions used as t in the regression (the long-run variance level). Floor F at 0.25 times V.",
+    "Set the TUR weight to the square root of V / F, capped at 1.5. The position is always long. Any weight above 1 is borrowed and any weight below 1 leaves the remainder in cash.",
+    "Hold the weight until the next weekly decision. The strategy is expected to be invested all the time, with only the size of the position changing."
+  ],
+  "paper": {
+    "title": "The Predictive Redundancy of Volatility Connectedness: A Forecasting Audit of Borsa İstanbul Sector Indices",
+    "authors": [
+      "Muhammed Raşid BAKIR"
+    ],
+    "year": 2026,
+    "journal": "International Review of Economics & Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.iref.2026.106306",
+    "url": "https://doi.org/10.1016/j.iref.2026.106306",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2013,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a forecasting study. Its volatility-targeting overlay is a secondary check whose construction the abstract does not describe.",
+      "TUR (a US-listed ETF priced in US dollars, so it includes lira exchange-rate risk) replaces the twelve Borsa İstanbul sector indices.",
+      "The forecast uses only the ETF's own daily, weekly and monthly variance. The cross-sector and macro predictors of the paper's preferred specification, and all network features, are left out.",
+      "Daily variance is proxied by the squared close-to-close log return.",
+      "The 500-session estimation window, 5-session forecast horizon, weekly rebalancing, long-run variance target, forecast floor and 1.5 weight cap are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for TUR"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility targeting",
+    "HAR",
+    "realized variance",
+    "Turkey",
+    "emerging markets"
+  ]
+}

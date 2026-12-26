@@ -1,0 +1,84 @@
+{
+  "id": "minvar-hedged-reddy-2026",
+  "name": "Minimum-Variance Large-Cap Stocks Hedged Against the Market",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Long a capped minimum-variance portfolio of point-in-time S&P 500 members, short SPY in proportion to the portfolio's estimated market beta.",
+  "rebalance": "M",
+  "summary": "Each month, buy the long-only minimum-variance portfolio of large-cap stocks (at most 10% per stock) and short the index ETF to remove its estimated market exposure.",
+  "rationale": "Expected returns are estimated very noisily, while volatilities and correlations are more persistent. A portfolio built only from the covariance matrix therefore tends to deliver its promised risk reduction, unlike one that tries to maximise the Sharpe ratio.\n\nLow-risk stocks have also often earned more than their market beta would imply, possibly because leverage-constrained or benchmark-driven investors bid up high-beta names. Shorting the index against the minimum-variance portfolio isolates that difference.",
+  "rules": [
+    "Rebalance on the last session of each month.",
+    "Build weekly closes from the daily data: the last available adjusted close of each calendar week up to and including the decision date (the current week counts, ending on the decision date). Keep the most recent 105 weekly closes, giving up to 104 simple weekly returns. If fewer than 100 weekly returns are available, hold no positions.",
+    "Eligible stocks are the S&P 500 members on the decision date that have a price at every one of those weekly closes. SPY is never part of the stock portfolio.",
+    "Estimate the covariance matrix of the eligible stocks' weekly returns with Ledoit-Wolf (2004) linear shrinkage toward a scaled identity matrix (average sample variance on the diagonal, zero elsewhere), using the data-driven shrinkage intensity clipped to [0, 1].",
+    "Find the stock weights that minimise portfolio variance subject to weights summing to 1, each weight between 0 and 0.10, and no short stock positions.",
+    "Set stock weights below 0.0001 to zero and rescale the rest to sum to 1.",
+    "Compute the weekly returns that these fixed weights would have had over the same window, and estimate their beta to SPY as their covariance with SPY's weekly returns divided by the variance of SPY's weekly returns.",
+    "Hold the stock weights long (100% of NAV in total) and a SPY weight equal to minus the beta, with the beta limited to the range 0 to 1. Gross exposure is therefore at most 2.",
+    "Hold these positions until the next month-end."
+  ],
+  "paper": {
+    "title": "Shifting Efficient Frontiers in Contemporary Stock Markets: Evidence on the Time-Varying Mean–Variance Opportunity Set of the Indian Equity Market, 2005–2026",
+    "authors": [
+      "B. Amarnath Reddy",
+      "Bharat Bhushan Singh",
+      "CH V L L Kusuma Kumari"
+    ],
+    "year": 2026,
+    "journal": "Restitution Law Review",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://restitutionlawreview.co.uk/index.php/rlr/article/view/446",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2005,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "US S&P 500 members (point in time) replace the 47 NIFTY 50 constituents, so this does not test the Indian market.",
+      "The SPY hedge sized by estimated beta is our addition, made so that the returns do not simply repeat the stock market. The paper compares unhedged portfolios with equal weighting and the NIFTY 50 index.",
+      "Only the minimum-variance portfolio with the 10% stock cap is tested, not the other strategies the paper evaluates (nine in total).",
+      "Monthly rebalancing is assumed.",
+      "The 104-week estimation window follows the paper's rolling-window analysis; its use for the out-of-sample strategies is assumed. At least 100 weekly returns are accepted.",
+      "The Ledoit-Wolf shrinkage target (scaled identity) is assumed.",
+      "With about 500 stocks and about 104 weekly observations, the covariance estimate relies much more on shrinkage than the paper's 47-stock universe does."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "low risk",
+    "Ledoit-Wolf shrinkage",
+    "beta hedge",
+    "efficient frontier"
+  ]
+}

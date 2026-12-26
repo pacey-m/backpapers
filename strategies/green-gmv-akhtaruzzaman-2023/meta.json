@@ -1,0 +1,93 @@
+{
+  "id": "green-gmv-akhtaruzzaman-2023",
+  "name": "Minimum-Variance Portfolio with a Green Bond (GARCH-EVT-Copula)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "GLD",
+    "DBC",
+    "GRNB"
+  ],
+  "instrument_description": "US equities (SPY), 7-10 year Treasuries (IEF), gold (GLD), broad commodities (DBC) and a green bond ETF (GRNB) as the green asset.",
+  "rebalance": "W",
+  "summary": "Each week, hold the long-only global minimum-variance mix of equities, Treasuries, gold, commodities and green bonds, using a risk forecast that combines GARCH volatility, extreme-value tails and a copula for dependence.",
+  "rationale": "Volatility and co-movement between assets persist over short horizons, so a forecast built from recent data can help choose a mix with lower future risk. Modelling the tails separately is meant to stop rare large moves from being understated.\n\nA green bond may add diversification because its investor base and issuer mix differ from those of equities and commodities. This is an allocation scheme with no return signal, so any edge comes from risk reduction rather than from predicting returns.",
+  "rules": [
+    "Universe: SPY, IEF, GLD, DBC and GRNB. Decide on the last session of each week.",
+    "Take the most recent 250 daily log returns of each ETF up to and including the decision date. Use only dates on which all five have prices. If fewer than 250 joint returns exist, hold nothing (all weights 0).",
+    "For each ETF, subtract the window mean from its returns to get residuals e_t, and let s2 be the mean of e_t squared. Fit a GARCH(1,1) with variance targeting: h_t = (1 - a - b)*s2 + a*e_(t-1)^2 + b*h_(t-1), with h_1 = s2.",
+    "Choose a from 0.02 to 0.15 and b from 0.75 to 0.98, both in steps of 0.01 and keeping a + b <= 0.995, by maximising the Gaussian log-likelihood, the sum of -0.5*(ln h_t + e_t^2/h_t).",
+    "Compute the standardised residuals z_t = e_t / sqrt(h_t) and the next-day volatility forecast sigma = sqrt((1 - a - b)*s2 + a*e_T^2 + b*h_T).",
+    "Model the distribution of each ETF's z with extreme-value tails. The lower threshold is the 10% empirical quantile of z and the upper threshold is the 90% quantile. Exceedances are the positive distances beyond each threshold.",
+    "Fit a generalised Pareto distribution to each tail by probability-weighted moments. Sort the n exceedances y ascending, set a0 = mean(y) and a1 = mean((1 - (i - 0.35)/n) * y_i). Then shape xi = 2 - a0/(a0 - 2*a1), clipped to [-0.5, 0.5], and scale beta = 2*a0*a1/(a0 - 2*a1).",
+    "Turn each z_t into a probability u_t. Between the thresholds, u = rank/(n_obs + 1). In a tail, let p be the share of observations beyond the threshold and y the exceedance. The tail probability is q = p*(1 + xi*y/beta)^(-1/xi), or p*exp(-y/beta) if xi is near 0. Set u = q in the lower tail and u = 1 - q in the upper tail. Clip u to [0.000001, 0.999999].",
+    "Gaussian copula: convert each u_t to a standard normal score and compute the correlation matrix R of the scores across the five ETFs.",
+    "For each ETF, evaluate the inverse of its semiparametric distribution (generalised Pareto in the tails, linearly interpolated empirical quantiles of z in between) at u = (k - 0.5)/10000 for k = 1..10000. Let m be the standard deviation of these values.",
+    "Forecast covariance: Cov_ij = (sigma_i*m_i) * (sigma_j*m_j) * R_ij.",
+    "Set weights to the global minimum-variance portfolio: minimise w'Cov w subject to the weights summing to 1 and each weight being at least 0. There is no upper cap, no return forecast and no leverage.",
+    "Hold these target weights until the next weekly decision. The portfolio is always fully invested; it is expected to be dominated by the two bond ETFs."
+  ],
+  "paper": {
+    "title": "Does green improve portfolio optimisation?",
+    "authors": [
+      "Md Akhtaruzzaman",
+      "Ameet Kumar Banerjee",
+      "Sabri Boubaker",
+      "Faten Moussa"
+    ],
+    "year": 2023,
+    "journal": "Energy Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.eneco.2023.106831",
+    "url": "https://doi.org/10.1016/j.eneco.2023.106831",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's asset list is unknown to us. We use SPY, IEF, GLD and DBC for conventional asset classes and the GRNB green bond ETF as the green asset.",
+      "GRNB only started trading in 2017, so the backtest starts once 250 joint daily returns exist (about 2018).",
+      "Of the four allocation methods (equal weight, minimum variance, global minimum variance, certainty-equivalence tangency), only the global minimum variance portfolio is tested, as the abstract says it had the best risk measures.",
+      "Long-only weights with no caps are assumed.",
+      "Weekly rebalancing and a 250-day estimation window are assumed.",
+      "GARCH(1,1) with variance targeting fitted by grid search, 10% tails fitted by probability-weighted moments and a Gaussian copula are our choices.",
+      "The covariance is computed directly from the fitted volatilities, marginal dispersions and copula correlation instead of by simulating scenarios."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, GLD, DBC, GRNB"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "GARCH",
+    "extreme value theory",
+    "copula",
+    "green bonds",
+    "portfolio optimisation"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "recovery-timing-schneider-2019",
+  "name": "Market Timing with Option-Recovered Sharpe Ratios",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^VIX",
+    "^SKEW"
+  ],
+  "instrument_description": "SPY is traded. The CBOE VIX and SKEW indices are used only as signals for the option-implied variance and skewness of the S&P 500.",
+  "rebalance": "M",
+  "summary": "Hold US equities only when the Sharpe ratio implied by option-market variance and skewness is above its two-year median, and otherwise stay in cash.",
+  "rationale": "Option prices show how much investors will pay to insure against different market outcomes. Under mild restrictions on how these prices relate to risk premia, they can be turned into forward-looking estimates of the market's expected return and risk without relying on a long return history.\n\nThe resulting reward per unit of risk tends to rise in stressed periods, when investors demand more compensation for bearing equity risk. A timing rule that takes exposure when this estimate is high is therefore countercyclical: it collects a risk premium at times when others are reluctant to hold it.",
+  "rules": [
+    "Decide at the last session of each month, using daily closes of ^VIX and ^SKEW up to and including that day. Forward-fill missing index values and drop days where either index is still missing.",
+    "For every day t, compute the option-implied one-month variance v = (VIX/100)^2 / 12.",
+    "For every day t, compute the option-implied skewness S = (100 - SKEW) / 10.",
+    "The recovered expected one-month excess return of the market is mu = v. The recovered variance of the market return is s2 = v * d, with d = 1 + S * sqrt(v) - v, where d is floored at 0.25.",
+    "The conditional Sharpe ratio is SR = mu / sqrt(s2), which equals sqrt(v / d).",
+    "On each decision date, compare that day's SR with the median of the daily SR values over the last 504 sessions, including the decision day. If fewer than 252 daily values are available, hold cash.",
+    "If SR is strictly above the median, hold 100% in SPY. Otherwise hold 0% in SPY and keep everything in cash.",
+    "^VIX and ^SKEW always have zero weight. The rule is expected to be out of the market about half of the time."
+  ],
+  "paper": {
+    "title": "(Almost) Model‐Free Recovery",
+    "authors": [
+      "Paul Georg Schneider",
+      "Fabio Trojani"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Finance",
+    "volume": "74(1)",
+    "pages": "323-370",
+    "doi": "10.1111/jofi.12737",
+    "url": "https://doi.org/10.1111/jofi.12737",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The VIX and SKEW indices replace the moments the paper derives from S&P 500 option prices.",
+      "The recovery is simplified to a pricing kernel whose inverse is linear in the market return (the log-investor case). This is our assumption, not the paper's minimum variance projection on several realized moments. The gross risk-free rate is set to 1.",
+      "The paper's optimal portfolios also take exposure to realized higher moments, such as variance. We trade only the market itself.",
+      "The portfolio is a binary long-or-cash rule against a 504-session median, instead of the paper's continuous optimal weights.",
+      "The monthly horizon and rebalancing, the 0.25 floor on the variance adjustment and the 252-value minimum history are our choices.",
+      "SPY is used as the market portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily closes for ^VIX and ^SKEW"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "recovery",
+    "pricing kernel",
+    "implied moments",
+    "market timing",
+    "VIX",
+    "SKEW"
+  ]
+}
