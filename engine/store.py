@@ -47,8 +47,11 @@ from engine import config
 log = logging.getLogger(__name__)
 
 FIELDS = ["open", "high", "low", "close", "volume"]
-#: Two downloads of the same daily return may differ by this much (Yahoo's single-precision noise).
-SAME_RETURN = 1e-5
+#: Two downloads of the same daily return may differ by this much (Yahoo's single-precision noise, about
+#: 1e-6, on top of rounding left in the first stored rows, up to 1e-5). At 1e-5 the noise tipped one S&P 500
+#: stock after another over the line, and each time every strategy on the index was rerun (2026-12-26). Real
+#: corrections are far larger: of 948 tickers none differed by between 1e-5 and 5e-5.
+SAME_RETURN = 2e-5
 #: A one-day move this large, up or down, waits before it is believed (see chain()).
 SUSPICIOUS_MOVE = 0.45
 SUSPICIOUS_DAYS = 3

@@ -62,6 +62,19 @@ def test_cent_rounding_does_not_count_as_a_correction():
     assert store.chain(old, fresh, tick=0.01)[1] is None
 
 
+def test_noise_never_rewrites_the_past():
+    """Rounding left in the first row plus the noise of a download is no correction; a hundredth of a percent is."""
+    full = pd.Series(np.linspace(100.0, 150.0, 200), index=pd.bdate_range("2020-01-01", periods=200))
+    old = full.copy()
+    old.iloc[0] *= 1 + 1e-5
+    noise = 1 + 1.5e-6 * np.where(np.arange(200) % 2, 1.0, -1.0)
+    new, first = store.chain(old.iloc[:-1], full * noise)
+    assert first is None and new.iloc[:-1].equals(old.iloc[:-1]) and len(new) == 200
+    fixed = full.copy()
+    fixed.iloc[100:] *= 1.0001
+    assert store.chain(old.iloc[:-1], fixed)[1] == full.index[100]
+
+
 def test_yields_that_touch_zero_are_stored_as_they_are():
     s = pd.Series([0.1, 0.0, -0.1, 0.05], index=cal.sessions("2021-01-04", "2021-01-07"))
     new, first = store.chain(s.iloc[:2], s)
