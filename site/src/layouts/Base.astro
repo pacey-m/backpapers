@@ -1,0 +1,73 @@
+---
+/**
+ * Page shell used by every page: <head>, header with navigation, footer.
+ * Fonts are self-hosted via @fontsource (latin subset only, to keep pages light).
+ */
+import '@fontsource/source-serif-4/latin-400.css';
+import '@fontsource/source-serif-4/latin-400-italic.css';
+import '@fontsource/source-serif-4/latin-600.css';
+import '@fontsource/source-serif-4/latin-700.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '../styles/global.css';
+import { loadIndex } from '../lib/data';
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Which nav item to mark as current. */
+  nav?: 'library' | 'correlations' | 'portfolio' | 'methodology';
+}
+const { title, description, nav } = Astro.props;
+const index = loadIndex();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const pageTitle = title === 'Backpapers' ? title : `${title} | Backpapers`;
+const text = description ?? 'Published quant strategies, re-tested out of sample.';
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const links = [
+  { key: 'library', href: `${base}/`, label: 'Library' },
+  { key: 'correlations', href: `${base}/correlations/`, label: 'Correlations' },
+  { key: 'portfolio', href: `${base}/portfolio/`, label: 'Portfolio' },
+  { key: 'methodology', href: `${base}/methodology/`, label: 'Methodology' },
+];
+const generated = index.generated_at ? index.generated_at.replace('T', ' ').replace(/(:\d\d)(\.\d+)?Z$/, '$1 UTC') : '—';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={text} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Backpapers" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={text} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href={`${base}/`}>
+          <span class="brand-name">Backpapers</span>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          {links.map((l) => (
+            <a href={l.href} aria-current={nav === l.key ? 'page' : undefined}>{l.label}</a>
+          ))}
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>Data through {index.data_end ?? '—'}. Results generated {generated}.</p>
+        <p>Not investment advice. Research summaries are our own words; papers are linked, not hosted.</p>
+      </div>
+    </footer>
+  </body>
+</html>

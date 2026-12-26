@@ -1,0 +1,164 @@
+---
+/**
+ * Methodology: how every number on the site is produced.
+ * All numeric settings come from results/index.json "config" (copied from engine/config.py
+ * by the engine), so this page never drifts from the code. Keep the prose in sync with
+ * engine/backtest.py and engine/metrics.py when those change.
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex } from '../lib/data';
+import { num } from '../lib/format';
+
+const index = loadIndex();
+const c = index.config;
+const cr = c?.crypto ?? null;   // crypto settings (missing in older results)
+const fx = c?.forex ?? null;    // forex settings (missing in older results)
+const fu = c?.futures ?? null;  // futures settings (missing in older results)
+const nFutures = fu ? Object.keys(fu.markets).length : 41;
+const sp = c?.universes?.SP500 ?? null;
+const lag = c?.exec_lag ?? 1;
+const sessions = lag === 1 ? 'one session' : `${lag} sessions`;
+---
+<Base title="Methodology" nav="methodology" description="Data, backtest assumptions, statistics and the live ledger behind Backpapers.">
+  <h1>Methodology</h1>
+  <div class="prose">
+    <p>
+      Every strategy is re-implemented from the paper's rules and run through one shared engine with
+      the same data, calendar, execution delay and costs. This page explains each assumption and
+      each statistic.
+    </p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#data">Data</a><a href="#window">Out-of-sample window</a><a href="#execution">Execution</a>
+      <a href="#statistics">Statistics</a><a href="#live">Live ledger</a><a href="#clusters">Correlation clusters</a>
+      <a href="#labels">Statuses and labels</a><a href="#limitations">Limitations</a>
+    </nav>
+
+    <h2 id="data">Data</h2>
+    <ul>
+      <li><strong>Prices:</strong> daily closing prices from Yahoo Finance, adjusted for splits and dividends, so returns are total returns. They are compared with a second source (Alpaca) every night, and a dividend or spin-off that Yahoo missed is added when both sources agree on the price itself.</li>
+      <li><strong>Intraday prices:</strong> strategies marked Intraday use 1-minute bars of US stocks and ETFs from Alpaca's free market data (all US exchanges, from 2016, regular trading hours only), adjusted for splits and dividends the same way.</li>
+      <li><strong>Crypto:</strong> daily crypto prices are Yahoo Finance's closes at 24:00 UTC (bitcoin and litecoin from 2014, most other large coins from November 2017). Intraday crypto strategies use Coinbase's free 1-minute candles ({(cr?.intraday_tickers ?? ['BTC-USD', 'ETH-USD', 'LTC-USD']).join(', ')}). Today's list of coins contains only survivors, which flatters strategies that pick among many coins.</li>
+      <li><strong>Currencies:</strong> currency pairs of the G10 currencies ({(fx?.currencies ?? ['USD', 'EUR', 'JPY', 'GBP', 'CHF', 'CAD', 'AUD', 'NZD', 'NOK', 'SEK']).join(', ')}) are priced from the European Central Bank's daily euro reference rates (set around 14:15 Frankfurt time; a pair is the cross of two euro rates). A position also earns the interest rate of the currency it holds and pays the rate of the one it borrows, as a broker's daily rollover does. The rates are short-term central-bank and money-market rates from FRED, each used only from the day it was known (monthly averages from the month after next). There are no intraday currency strategies, because no free source has complete minute prices.</li>
+      <li><strong>Futures:</strong> {nFutures} CME futures markets (equity indices, Treasuries and SOFR, energy, metals, grains, livestock, softs and currencies) are priced from CME's official daily settlement prices, from 2012, bought from Databento. Each market is a continuous series: it holds the contract with the most open interest (as published the session before) among the nearest four months, rolls to the next one before expiry, and is back-adjusted by ratio so a roll is not a price jump. The second and third contracts are available as separate series, and the roll yield (front against next contract, annualised) is available as a signal. The prices are licensed, so only strategy results are shown, never the prices themselves.</li>
+      <li><strong>S&amp;P 500 stocks:</strong> strategies that select stocks from the S&amp;P 500 see, on each date, the companies that were in the index on that date, including those later removed, taken over or bankrupt, so they do not only pick from today's survivors. Membership comes from a hand-checked public history of index changes, updated with Wikipedia's list of changes and today's list. Prices of today's members come from Yahoo Finance like every other stock's, those of companies that left the index from Alpaca, both from {sp?.data_start ?? '2016-01-04'}. A stock that is delisted while held is closed at its last price.{sp?.stocks ? ` ${sp.stocks} different stocks have been members since 2015.` : ''}</li>
+      <li><strong>Cash and spreads:</strong> the interest on borrowed cash is the US federal funds rate from FRED, used from the day after it applies. Bid-ask spreads are measured from Alpaca's historical quotes.</li>
+      <li><strong>Factors:</strong> daily Fama-French five factors and the momentum factor from Kenneth French's data library, used only for the factor regressions. They are published with a lag, so the regression period ends a month or two before the price data.</li>
+      <li><strong>Calendar:</strong> the official NYSE trading calendar. Month-end and week-end mean the last NYSE session of the month or week. Crypto trades every day, so crypto strategies run on their own 24/7 calendar: every day is a session that closes at 24:00 UTC, weeks end on Sunday, and a strategy holds either crypto or exchange-listed assets, never both. Currencies trade around the clock on weekdays, so currency strategies run on a 24/5 calendar: every weekday is a session (holidays included) and weeks end on Friday. Futures use NYSE sessions.</li>
+    </ul>
+    <p>All data is free and public except the futures settlement prices, which are bought. Strategies that need other paid data (accounting data, analyst forecasts, options) are listed as not replicable.</p>
+
+    <h2 id="window">Backtest window, in sample and out of sample</h2>
+    <p>
+      Returns are reported only from the first NYSE session on or after <strong>{c?.oos_start ?? index.oos_start}</strong>.
+      Earlier prices are used only to warm up signals, such as a 12-month lookback, and never appear in any statistic.
+    </p>
+    <p>
+      <strong>Later starts.</strong> If an instrument started trading too late to warm up the signal before then (a coin
+      listed in 2020, an ETF launched in 2019), the strategy's backtest starts on the first day its signal can be computed
+      for every instrument, and it is compared with its benchmark over the same dates. It needs at least
+      {c?.min_backtest_years ?? 3} years of backtest; with less, the strategy is not run. Such strategies carry a
+      "from" label (for example "from 2021") in the library table.
+    </p>
+    <p>
+      Within that window, each strategy's returns are split at the <strong>publication of its paper</strong>.
+      Days before publication are <em>in sample</em>: the authors could have seen them while designing the
+      strategy. Days after it are <em>out of sample</em>: the strategy was fixed before that data existed.
+      Only the year of publication is recorded, so out of sample starts on 1 January of the following year,
+      which never credits a paper with data from its own publication year. For a paper published before
+      {' '}{(c?.oos_start ?? index.oos_start).slice(0, 4)}, the whole backtest is out of sample. For a recent paper, part
+      or all of the backtest is in sample, and the strategy page and the OOS Sharpe column say so; the live
+      record is then the real test. Ratios for a period (Sharpe, CAGR, volatility) are shown once it has
+      {' '}{c?.oos_min_days ?? 63} sessions. The strategy page also shows, for reference, the Sharpe ratio after the
+      end of the paper's own data sample.
+    </p>
+    {index.data_start && index.data_end && <p>The current data runs from {index.data_start} to {index.data_end}.</p>}
+
+    <h2 id="execution">Execution model</h2>
+    <ul>
+      <li><strong>Decide at the close, trade later.</strong> On a decision date the strategy sees prices up to and including that day's close. Its target weights are traded at the close {sessions} later. A strategy cannot see the future by construction.</li>
+      <li><strong>Intraday strategies.</strong> These decide at fixed times of day using only the bars completed by then, and each order fills at the price one minute later. A decision at the close fills at the next session's opening price. Returns are still reported once a day, close to close, so intraday and daily strategies are compared on the same footing. Borrowing is charged only on leverage held overnight.</li>
+      <li><strong>Holdings drift.</strong> Between decision dates positions move with prices and are not rebalanced back to target.</li>
+      <li><strong>Costs.</strong> Every trade pays half the bid-ask spread of what is traded, plus {num(c?.cost_bps, 0)} basis point for commission and slippage. The spread is measured for each stock and ETF from real quotes at eight moments between 2019 and 2026: about 0.1 basis points for SPY, 1 to 3 for most funds, over 10 for the thinnest. Where no quote was found it counts as {num(c?.half_spread_bps, 0)}. All returns shown are net of these costs. Trades are assumed too small to move the price.</li>
+      <li><strong>Cash and leverage.</strong> Uninvested capital, including the proceeds of short sales, earns nothing. Borrowed money pays the federal funds rate plus {num((c?.borrow_spread_bps ?? 150) / 100, 1)}% a year. Target gross exposure (the sum of absolute target weights) is capped at {num(c?.max_gross_leverage, 1)} times NAV at every rebalance; a strategy that asks for more fails. Between rebalances holdings drift with prices, so actual gross exposure can end up slightly above the cap until the next rebalance.</li>
+      <li><strong>Shorts.</strong> A short position earns the negative of the total return, so it pays the dividends, plus a borrowing fee of {num((c?.short_borrow_bps ?? 50) / 100, 1)}% a year ({num((c?.hard_to_borrow_bps ?? 500) / 100, 0)}% for leveraged, inverse, volatility and single-commodity funds, which are hard to borrow).</li>
+      <li><strong>Crypto.</strong> Trades pay {num(cr?.cost_bps ?? 25, 0)} basis points of the traded value (a small account's exchange fee), and both borrowing and short positions pay {num((cr?.borrow_spread_bps ?? 1000) / 100, 0)}% a year, because crypto margin and funding are expensive. Intraday crypto never closes overnight, so a decision at the 24:00 UTC close fills one minute later, like any other decision.</li>
+      <li><strong>Currencies.</strong> Trades pay half the pair's typical bid-ask spread (an estimate: 0.3 basis points for the euro against the dollar, 3 for the Scandinavian currencies) plus {num(fx?.cost_bps ?? 1, 0)} basis point. Positions need no cash: each day they earn or pay the interest-rate difference between their two currencies, minus a broker markup of {num((fx?.financing_spread_bps ?? 100) / 100, 0)}% a year on every open position, long or short. Gross exposure is therefore the leverage.</li>
+      <li><strong>Futures.</strong> Weights are notional exposure: +100% means futures worth the whole account. Positions need no cash and pay no borrowing rate, because a futures return is already a return in excess of cash; the margin is idle cash and earns nothing. Trades pay half the market's typical bid-ask spread (an estimate from its price step: 0.3 basis points for the E-mini S&amp;P 500, 10 for the thinnest) plus {num(fu?.cost_bps ?? 1, 0)} basis point, and each roll trades the position twice (sell the old contract, buy the new one). One contract is large (an E-mini S&amp;P 500 is worth about $300,000), so a small account cannot hold the exact weights.</li>
+      <li><strong>Stocks leaving the index.</strong> A stock that leaves the S&amp;P 500 is sold at the strategy's next decision. An order for a stock that has no price on the execution day is not filled.</li>
+    </ul>
+
+    <h2 id="statistics">Statistics</h2>
+    <p>All statistics use daily net returns. No cash rate is subtracted unless it says so, because cash earns nothing here.</p>
+    <dl class="facts">
+      <dt>Total return</dt><dd>Growth of $1 over the period, minus 1.</dd>
+      <dt>CAGR</dt><dd>Compound annual growth rate: (1 + total return)<sup>1/years</sup> − 1, where years = (last date − first date) ÷ 365.25 calendar days.</dd>
+      <dt>Volatility</dt><dd>Standard deviation of daily returns × √252 (crypto: × √365, since it trades every day; currencies: × √260, every weekday).</dd>
+      <dt>Sharpe ratio</dt><dd>Mean daily return ÷ its standard deviation × √252 (crypto: √365; currencies: √260).</dd>
+      <dt>Sharpe above cash</dt><dd>The Sharpe ratio after subtracting what the invested money could have earned at the federal funds rate. Most papers report this figure. It equals the Sharpe ratio for futures, currencies and portfolios whose long and short sides cancel out.</dd>
+      <dt>Sortino ratio</dt><dd>Mean daily return ÷ downside deviation × √252 (crypto: √365; currencies: √260), where downside deviation is the root mean square of the negative returns (positive days count as zero).</dd>
+      <dt>Maximum drawdown</dt><dd>The largest fall of the growth-of-$1 curve from a previous peak, with the peak and trough dates.</dd>
+      <dt>Calmar ratio</dt><dd>CAGR ÷ |maximum drawdown|.</dd>
+      <dt>Best / worst month</dt><dd>Highest and lowest calendar-month compounded return; positive months is the share of months above zero.</dd>
+      <dt>Turnover</dt><dd>Annual sum of the absolute value of all trades as a fraction of NAV, counting buys and sells (two-sided). 200% means the portfolio was traded twice over.</dd>
+      <dt>Break-even cost</dt><dd>The cost per unit traded, in basis points, at which the strategy's annual return would be zero: gross (pre-cost) return ÷ turnover. Shown only when the gross return is positive, so a strategy whose costs already erase its edge can still show a break-even cost (below the cost charged). A low number means the edge is easily eaten by trading frictions.</dd>
+      <dt>PSR</dt><dd>Probabilistic Sharpe ratio (Bailey and López de Prado, 2012): the probability that the true Sharpe ratio is above zero, given the sample length, skewness and fat tails of the returns.</dd>
+      <dt>DSR</dt><dd>Deflated Sharpe ratio (Bailey and López de Prado, 2014): the PSR measured against the Sharpe ratio the best of {index.n_trials ?? 'N'} unrelated strategies would reach by luck alone, using the spread of Sharpe ratios across the library. It corrects for the fact that we test many strategies. Values near 1 are convincing; values near 0 are not.</dd>
+      <dt>Beta, correlation</dt><dd>Of daily returns against the benchmark on the same dates: S&amp;P 500 buy and hold (also for futures strategies), bitcoin buy and hold for crypto strategies, or an equal-weight basket long the other nine G10 currencies against the dollar for currency strategies. The library's Corr. column is this correlation: near 1 means the strategy mostly tracks that market.</dd>
+      <dt>Factor exposures</dt><dd>Regression of daily returns above cash on the {c?.factor_model ?? 'FF5+MOM'} factors: market (Mkt-RF), size (SMB), value (HML), profitability (RMW), investment (CMA) and momentum (MOM). Alpha is the intercept × 252. Standard errors: {c?.factor_se ?? 'Newey-West'}. A t-statistic above about 2 in absolute value is conventionally significant. Crypto returns are first compounded into NYSE sessions (a weekend counts toward Monday).</dd>
+      <dt>Decay</dt><dd>Our out-of-sample (after publication) Sharpe ratio minus the Sharpe ratio the paper reported (delta), and their ratio. The paper figure is shown only after it has been checked against the paper. McLean and Pontiff (2016) found that anomaly returns fall by roughly a quarter out of sample and by over half after publication, so some decay is the norm.</dd>
+    </dl>
+
+    <h2 id="live">Live ledger</h2>
+    <p>
+      A backtest can always be tuned until it looks good. The live record cannot. When a strategy enters
+      the library it is registered with its start date and a hash of its code. After every NYSE close, the
+      tracker appends one row per strategy (date, code version, return, cost, NAV, holdings) to an
+      append-only file in the repository. Rows are never recomputed, edited or deleted, and git history
+      makes any change visible.
+    </p>
+    <p>
+      Each day's rows are simulated forward from the holdings recorded the day before; they are never
+      re-derived from a fresh backtest. If a day is missed, the next run fills it with the same code,
+      which was fixed before those prices existed.
+    </p>
+    <p>
+      If a live strategy's code or its settings (trading cost, execution delay or
+      borrowing fees) change, a new <em>version</em> starts. The new code is never credited with a session that
+      has already closed: any unrecorded sessions are booked under the old version, holding its last
+      recorded positions with no trades, and the new version starts at the next session. It trades from
+      those recorded positions to its own targets at that session's close and pays the cost. The old rows
+      stay as they were. Live statistics appear once a ledger has 20 sessions, and are very noisy for the
+      first year or two.
+    </p>
+
+    <h2 id="clusters">Correlation clusters</h2>
+    <p>
+      Strategies are grouped by average-linkage hierarchical clustering on the distance 1 − correlation of
+      daily returns. Two groups merge while their average correlation exceeds {num(c?.cluster_threshold)}.
+      The number of groups is the number of distinct bets in the library, which is usually much
+      smaller than the number of strategies.
+    </p>
+
+    <h2 id="labels">Statuses and labels</h2>
+    <dl class="facts">
+      <dt><span class="label">active</span></dt><dd>Code exists, passed validation, is backtested and tracked live.</dd>
+      <dt><span class="label">not replicable</span></dt><dd>Listed for reference only, usually because the paper needs data that is not free (for example accounting data or analyst forecasts). No code or results.</dd>
+      <dt><span class="label">failed</span></dt><dd>Code exists but did not pass validation, or the backtest raised an error. A not-replicable entry whose metadata does not match the schema is also shown as failed.</dd>
+      <dt><span class="label">retired</span></dt><dd>No longer tracked. Its ledger is kept.</dd>
+      <dt><span class="label">hand-coded</span> / <span class="label">AI-generated</span></dt><dd>Who wrote strategy.py: a person, or the automated paper-ingestion pipeline.</dd>
+      <dt><span class="label">verified</span> / <span class="label">unverified</span></dt><dd>Verified only after a person has checked the code line by line against the paper's rules. AI-generated code is never shown as verified until then.</dd>
+      <dt>Replication confidence</dt><dd>High, medium, low or none: how closely our implementation can follow the paper with free data. Each strategy page lists every deviation.</dd>
+      <dt>Validation</dt><dd>Automated checks before a strategy is run: only allowed imports (math, numpy, pandas and the engine's strategy interface, plus the standard-library helpers __future__, typing and dataclasses), no file or network access, clock, randomness or global state, metadata matching the schema, tickers matching the declared instruments, finite weights within the leverage limit, and identical output on repeated runs.</dd>
+    </dl>
+
+    <h2 id="limitations">Limitations</h2>
+    <ul>
+      <li><strong>Proxies.</strong> Many papers trade markets we cannot price exactly. Where a futures market is in our data we use it; otherwise we use liquid ETFs, which changes the universe, adds fund fees and shortens the history. Our futures cover CME only, so papers using ICE or LME contracts (Brent on ICE, softs, base metals) get a CME look-alike or a smaller set of markets.</li>
+      <li><strong>Short history.</strong> The backtest starts in {(c?.oos_start ?? index.oos_start).slice(0, 4)}, and for recent papers the out-of-sample part is shorter still. A few years of data cannot distinguish a modest edge from luck; read PSR and DSR alongside the Sharpe ratio.</li>
+      <li><strong>Survivorship.</strong> ETFs that closed are not in Yahoo's data, today's list of coins holds only survivors, and the library itself favours well-known papers. Stock strategies avoid the worst of it by trading the S&amp;P 500's members as they were on each date; a strategy that names individual stocks chosen today does not.</li>
+      <li><strong>Costs are averages.</strong> Each stock or fund has one spread for the whole period, although spreads widen in a crisis and around the open. Short sellers' fees are one rate for all ordinary stocks, and a stock is assumed to be available to borrow. Price impact and taxes are ignored. The spreads of currencies and futures are estimates, not measurements.</li>
+      <li><strong>Our own reading.</strong> Rules are our interpretation of each paper and may differ from the authors' intent. Summaries and rationale are written in our own words; papers are linked, never hosted.</li>
+      <li><strong>Not investment advice.</strong> This is a research notebook. Past and simulated performance does not predict future results.</li>
+    </ul>
+  </div>
+</Base>

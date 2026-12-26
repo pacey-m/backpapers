@@ -1,0 +1,311 @@
+---
+/**
+ * Library: one row per strategy from results/index.json.
+ * Rows are rendered server-side; the small script at the bottom filters and sorts them
+ * in the browser using data-* attributes (works without JavaScript, minus filtering).
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex, loadDetail, benchmarkCorrelation, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, shortAuthors } from '../lib/data';
+import { pct, num, signed, sortVal, DASH } from '../lib/format';
+
+const index = loadIndex();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const rank = (s: (typeof index.strategies)[number]) => (s.is_benchmark ? 2 : s.status === 'active' ? 0 : 1);
+const rows = [...index.strategies].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+
+const papers = rows.filter((s) => !s.is_benchmark);
+const nLive = papers.filter((s) => s.live).length;
+const uniq = (xs: string[]) => [...new Set(xs)].sort();
+const categories = uniq(rows.map((s) => s.category));
+const assetClasses = uniq(rows.flatMap((s) => s.asset_class));
+const rebalances = ['I', 'D', 'W', 'M'].filter((r) => rows.some((s) => s.rebalance === r));
+const statuses = uniq(rows.map((s) => s.status));
+/** What a strategy trades, from its calendar (results: "nyse" covers stocks and ETFs). */
+const MARKET_LABEL: Record<string, string> = { nyse: 'Stocks & ETFs', futures: 'Futures', crypto: 'Crypto', forex: 'Forex' };
+const market = (s: (typeof rows)[number]) => s.calendar ?? 'nyse';
+const markets = Object.keys(MARKET_LABEL).filter((m) => rows.some((s) => s.status === 'active' && market(s) === m));
+/** Correlation with the strategy's benchmark (S&P 500, Bitcoin or dollar basket); null if unknown. */
+const corr = (s: (typeof rows)[number]) => (s.is_benchmark ? null : benchmarkCorrelation(s.id));
+
+/** Is the paper's Sharpe only what the AI noted (not checked by a person)? */
+const noted = (s: (typeof rows)[number]) => s.decay?.paper_sharpe != null && s.decay?.paper_sharpe_checked === false;
+
+/** Checkbox filters: several values may be ticked; none ticked means all. [value, label] pairs. */
+type Multi = { name: string; label: string; options: [string, string][] };
+const multisBefore: Multi[] = [
+  { name: 'category', label: 'Category', options: categories.map((c) => [c, c]) },
+  { name: 'asset', label: 'Asset class', options: assetClasses.map((c) => [c, c]) },
+  { name: 'market', label: 'Traded with', options: markets.map((m) => [m, MARKET_LABEL[m]]) },
+];
+const multisAfter: Multi[] = [
+  { name: 'rebalance', label: 'Rebalance', options: rebalances.map((r) => [r, REBALANCE_LABEL[r] ?? r]) },
+  { name: 'status', label: 'Status', options: statuses.map((s) => [s, STATUS_LABEL[s] ?? s]) },
+];
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-11-20" -> "Nov 2026" (full date is in the cell's title). */
+const monthYear = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`.trim();
+
+/** Text the search box matches against: names, authors, tags, tickers, category and the summary. */
+function searchText(s: (typeof rows)[number]): string {
+  const tags = loadDetail(s.id)?.meta?.tags ?? [];
+  return [s.name, s.id, ...(s.paper?.authors ?? []), ...tags, ...s.instruments, s.category, ...s.asset_class, s.summary ?? '']
+    .join(' ').toLowerCase();
+}
+---
+<Base title="Backpapers" nav="library" description="A library of published quantitative trading strategies, re-tested out of sample since 2018.">
+  <h1>Strategy library</h1>
+  <p class="prose">
+    Trading strategies from published research, each re-implemented on free data and
+    re-tested on returns after {index.oos_start}, net of costs, with a live record that
+    cannot be backfilled.
+  </p>
+  <dl class="figures">
+    <div><dt>Strategies</dt><dd>{papers.length}</dd></div>
+    <div><dt>Live-tracked</dt><dd>{nLive}</dd></div>
+    <div><dt>Benchmarks</dt><dd>{rows.length - papers.length}</dd></div>
+    <div><dt>Backtest from</dt><dd>{index.oos_start}</dd></div>
+    <div><dt>Data through</dt><dd>{index.data_end ?? DASH}</dd></div>
+  </dl>
+
+  <form class="filters" id="filters" role="search" onsubmit="return false">
+    <label class="field grow">
+      <span>Search</span>
+      <input type="search" name="q" placeholder="Name, author, tag, ticker or keyword" autocomplete="off" />
+    </label>
+    {multisBefore.map((m) => (
+      <div class="field multi" data-name={m.name}>
+        <span id={`f-${m.name}`}>{m.label}</span>
+        <details>
+          <summary aria-describedby={`f-${m.name}`}>All</summary>
+          <div class="opts" role="group" aria-labelledby={`f-${m.name}`}>
+            {m.options.map(([v, l]) => <label><input type="checkbox" name={m.name} value={v} /> {l}</label>)}
+            <button type="button" class="clear">Clear</button>
+          </div>
+        </details>
+      </div>
+    ))}
+    <label class="field">
+      <span title="Correlation of daily returns with the strategy's benchmark (S&P 500, Bitcoin or the dollar basket). High means it mostly tracks that market.">Corr. to benchmark</span>
+      <select name="corr">
+        <option value="">Any</option>
+        <option value="0.8">Below 0.8</option>
+        <option value="0.5">Below 0.5</option>
+        <option value="0.3">Below 0.3</option>
+      </select>
+    </label>
+    {multisAfter.map((m) => (
+      <div class="field multi" data-name={m.name}>
+        <span id={`f-${m.name}`}>{m.label}</span>
+        <details>
+          <summary aria-describedby={`f-${m.name}`}>All</summary>
+          <div class="opts" role="group" aria-labelledby={`f-${m.name}`}>
+            {m.options.map(([v, l]) => <label><input type="checkbox" name={m.name} value={v} /> {l}</label>)}
+            <button type="button" class="clear">Clear</button>
+          </div>
+        </details>
+      </div>
+    ))}
+    <label class="check"><input type="checkbox" name="bench" checked /> Show benchmarks</label>
+    <span class="count" id="count" aria-live="polite">{rows.length} strategies</span>
+  </form>
+
+  <div class="table-wrap">
+    <table class="lib" id="library">
+      <thead>
+        <tr>
+          <th aria-sort="none" data-key="name" data-type="text"><button type="button">Strategy</button></th>
+          <th aria-sort="none" data-key="category" data-type="text"><button type="button">Category</button></th>
+          <th aria-sort="none" data-key="assets" data-type="text"><button type="button">Assets</button></th>
+          <th aria-sort="none" class="n" data-key="ninst" data-type="num"><button type="button" title="Number of instruments traded">Instr.</button></th>
+          <th aria-sort="none" data-key="rebal" data-type="text"><button type="button" title="Rebalance frequency">Rebal.</button></th>
+          <th aria-sort="none" class="n" data-key="psr" data-type="num"><button type="button" title="Sharpe ratio reported in the paper. * = noted by the AI that read it, not checked by a person">Paper Sharpe</button></th>
+          <th aria-sort="none" class="n" data-key="sharpe" data-type="num"><button type="button" title={`Sharpe ratio of the whole backtest since ${index.oos_start}, net of costs`}>Sharpe 2018+</button></th>
+          <th aria-sort="none" class="n" data-key="oos" data-type="num"><button type="button" title="Sharpe ratio after the paper's publication only (out of sample), net of costs">OOS Sharpe</button></th>
+          <th aria-sort="none" class="n" data-key="cagr" data-type="num"><button type="button">CAGR</button></th>
+          <th aria-sort="none" class="n" data-key="mdd" data-type="num"><button type="button" title="Maximum drawdown">Max DD</button></th>
+          <th aria-sort="none" class="n" data-key="corr" data-type="num"><button type="button" title="Correlation of daily returns with the strategy's benchmark (S&P 500, Bitcoin or the dollar basket) since 2018. Near 1: it mostly tracks that market.">Corr.</button></th>
+          <th aria-sort="none" class="n" data-key="live" data-type="num"><button type="button" title="Sharpe ratio of the live ledger once it has 20 sessions">Live</button></th>
+          <th aria-sort="none" class="n" data-key="decay" data-type="num"><button type="button" title="OOS Sharpe minus paper Sharpe">Decay Δ</button></th>
+          <th aria-sort="none" class="n" data-key="dsr" data-type="num"><button type="button" title="Deflated Sharpe ratio: probability the Sharpe is above zero after allowing for the number of strategies tried">DSR</button></th>
+          <th>Labels</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((s) => {
+          const labels = strategyLabels(s);
+          const live = s.live;
+          const liveText = !live ? DASH : live.sharpe !== null ? num(live.sharpe) : `since ${monthYear(live.start)}`;
+          const liveSince = !!live && live.sharpe === null;
+          const byline = s.paper ? `${shortAuthors(s.paper.authors)} (${s.paper.year})` : 'Benchmark';
+          return (
+            <tr
+              class:list={[{ benchmark: s.is_benchmark, inactive: s.status !== 'active' }]}
+              data-search={searchText(s)}
+              data-category={s.category}
+              data-assets={s.asset_class.join(' ')}
+              data-rebalance={s.rebalance}
+              data-market={market(s)}
+              data-corr={sortVal(corr(s))}
+              data-status={s.status}
+              data-benchmark={s.is_benchmark ? '1' : '0'}
+            >
+              <td class="name" data-v={s.name}>
+                <a href={`${base}/strategies/${s.id}/`}>{s.name}</a>
+                <span class="byline">{byline}</span>
+              </td>
+              <td data-v={s.category}>{s.category}</td>
+              <td data-v={s.asset_class.join(', ')}>{s.asset_class.join(', ')}</td>
+              <td class="n" data-v={sortVal(s.instruments.length || null)} title={s.instruments.join(', ') || 'none'}>{s.instruments.length || DASH}</td>
+              <td data-v={s.rebalance}>{REBALANCE_LABEL[s.rebalance] ?? s.rebalance}</td>
+              <td class="n" data-v={sortVal(s.decay?.paper_sharpe)} title={noted(s) ? 'noted by AI, not checked' : undefined}>{num(s.decay?.paper_sharpe)}{noted(s) && '*'}</td>
+              <td class="n" data-v={sortVal(s.backtest?.sharpe)} title={s.backtest?.start_note ? `backtest from ${s.backtest.start}: ${s.backtest.start_note}` : undefined}>{num(s.backtest?.sharpe)}</td>
+              <td class="n" data-v={sortVal(s.is_benchmark ? null : s.decay?.oos_sharpe)} title={s.decay?.oos_start ? `out of sample since ${s.decay.oos_start}` : 'no out-of-sample data yet'}>{s.is_benchmark ? DASH : num(s.decay?.oos_sharpe)}</td>
+              <td class="n" data-v={sortVal(s.backtest?.cagr)}>{pct(s.backtest?.cagr)}</td>
+              <td class="n" data-v={sortVal(s.backtest?.max_drawdown)}>{pct(s.backtest?.max_drawdown)}</td>
+              <td class="n" data-v={sortVal(corr(s))}>{num(corr(s))}</td>
+              <td class:list={['n', { 'live-since': liveSince }]} data-v={sortVal(live?.sharpe)} title={live ? `${live.days} ledger sessions since ${live.start}` : 'not live-tracked'}>{liveText}</td>
+              <td class="n" data-v={sortVal(s.decay?.delta)}>{signed(s.decay?.delta)}{s.decay?.delta != null && noted(s) && '*'}</td>
+              <td class="n" data-v={sortVal(s.deflated_sharpe)}>{num(s.deflated_sharpe)}</td>
+              <td class="labels-cell">{labels.map((l) => <span class="label">{l}</span>)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="buttons"><button type="button" id="more" hidden>Show more</button></p>
+  <p class="prose">
+    Sharpe ratios are annualised, on daily returns net of trading costs. Idle cash earns nothing and no risk-free rate is subtracted.
+    OOS Sharpe counts only the days after the paper was published (from 1 January of the following year);
+    for papers published before {index.oos_start.slice(0, 4)} it equals Sharpe {index.oos_start.slice(0, 4)}+.
+    Paper Sharpe is empty when the paper gives none for this rule, or when only its abstract is free to read;
+    * marks a figure noted by the AI that read the paper and not yet checked by a person. Live shows the live Sharpe after
+    20 ledger sessions, before that the date tracking started. See <a href={`${base}/methodology/`}>Methodology</a>.
+  </p>
+</Base>
+
+<script>
+  // Client-side filtering and sorting of the library table.
+  const form = document.getElementById('filters') as HTMLFormElement;
+  const table = document.getElementById('library') as HTMLTableElement;
+  const tbody = table.tBodies[0];
+  let rows = Array.from(tbody.rows);      // in the order shown
+  const PAGE = 100;                       // rows drawn at once; "Show more" adds as many again
+  let limit = PAGE;
+  const more = document.getElementById('more')!;
+  const count = document.getElementById('count')!;
+
+  // Checkbox filters (.multi): a <details> dropdown; none ticked means all.
+  const multis = Array.from(form.querySelectorAll<HTMLElement>('.multi'));
+  const boxes = (m: HTMLElement) => Array.from(m.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
+  /** The dropdown's text: "All", the one ticked value, or "3 selected". */
+  function summarise(m: HTMLElement) {
+    const ticked = boxes(m).filter((b) => b.checked);
+    m.querySelector('summary')!.textContent =
+      ticked.length === 0 ? 'All' : ticked.length === 1 ? ticked[0].parentElement!.textContent!.trim() : `${ticked.length} selected`;
+  }
+  for (const m of multis) {
+    m.querySelector('.clear')!.addEventListener('click', () => {
+      boxes(m).forEach((b) => (b.checked = false));
+      summarise(m);
+      applyFilters();
+    });
+    // One dropdown open at a time.
+    m.querySelector('details')!.addEventListener('toggle', (e) => {
+      const d = e.target as HTMLDetailsElement;
+      if (d.open) form.querySelectorAll('details[open]').forEach((o) => o !== d && o.removeAttribute('open'));
+    });
+  }
+  const closeAll = () => form.querySelectorAll('details[open]').forEach((o) => o.removeAttribute('open'));
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest?.('.multi')) closeAll();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAll();
+  });
+
+  /** Show the rows that match the filters, the first `limit` of them. */
+  function applyFilters(keep = false) {
+    if (!keep) limit = PAGE;
+    const f = new FormData(form);
+    const q = String(f.get('q') ?? '').trim().toLowerCase();
+    const terms = q ? q.split(/\s+/) : [];
+    const picked = (name: string) => new Set(f.getAll(name).map(String));
+    const cat = picked('category');
+    const asset = picked('asset');
+    const reb = picked('rebalance');
+    const mkt = picked('market');
+    const status = picked('status');
+    const maxCorr = f.get('corr') ? Number(f.get('corr')) : null;
+    const bench = f.get('bench') !== null;
+    let shown = 0;
+    for (const r of rows) {
+      const d = r.dataset;
+      const ok =
+        terms.every((t) => (d.search ?? '').includes(t)) &&
+        (!cat.size || cat.has(d.category ?? '')) &&
+        (!asset.size || (d.assets ?? '').split(' ').some((a) => asset.has(a))) &&
+        (!reb.size || reb.has(d.rebalance ?? '')) &&
+        (!mkt.size || mkt.has(d.market ?? '')) &&
+        (maxCorr === null || (d.corr !== '' && d.corr !== undefined && Number(d.corr) < maxCorr)) &&
+        (!status.size || status.has(d.status ?? '')) &&
+        (bench || d.benchmark !== '1');
+      if (ok) shown++;
+      r.hidden = !ok || shown > limit;
+    }
+    count.textContent = `${shown} of ${rows.length} match`;
+    more.hidden = shown <= limit;
+    more.textContent = `Show more (${Math.min(limit, shown)} of ${shown} shown)`;
+  }
+  more.addEventListener('click', () => { limit += PAGE; applyFilters(true); });
+  form.addEventListener('input', () => applyFilters());
+  form.addEventListener('change', (e) => {
+    const m = (e.target as Element).closest<HTMLElement>('.multi');
+    if (m) summarise(m);
+    applyFilters();
+  });
+
+  // Sorting: click a header; nulls (empty data-v) always go last.
+  const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));
+  headers.forEach((th) => {
+    th.querySelector('button')!.addEventListener('click', () => {
+      const col = th.cellIndex;
+      const isNum = th.dataset.type === 'num';
+      const dir = th.getAttribute('aria-sort') === 'descending' ? 'ascending'
+        : th.getAttribute('aria-sort') === 'ascending' ? 'descending'
+        : isNum ? 'descending' : 'ascending';
+      headers.forEach((h) => h.setAttribute('aria-sort', 'none'));
+      th.setAttribute('aria-sort', dir);
+      const sign = dir === 'ascending' ? 1 : -1;
+      const val = (r: HTMLTableRowElement) => r.cells[col].dataset.v ?? '';
+      rows = [...rows].sort((a, b) => {
+        const va = val(a), vb = val(b);
+        if (va === '' && vb === '') return 0;
+        if (va === '') return 1;
+        if (vb === '') return -1;
+        return sign * (isNum ? Number(va) - Number(vb) : va.localeCompare(vb));
+      });
+      rows.forEach((r) => tbody.appendChild(r));
+      applyFilters();
+    });
+  });
+
+  // Linkable filters: /?q=trend+following&category=trend&asset=equity,commodity&market=futures&corr=0.5&rebalance=M&status=active
+  // (strategy pages link their tags and category here). Several values: repeat the name or
+  // separate them with commas. Unknown values are ignored.
+  const params = new URLSearchParams(location.search);
+  const q = params.get('q');
+  if (q !== null) (form.elements.namedItem('q') as HTMLInputElement).value = q;
+  for (const m of multis) {
+    const given = params.getAll(m.dataset.name!).flatMap((v) => v.split(','));
+    // Unless asked otherwise, only strategies with a backtest: not the failed or untestable ones.
+    const wanted = new Set(m.dataset.name === 'status' && !given.length ? ['active'] : given);
+    boxes(m).forEach((b) => (b.checked = wanted.has(b.value)));
+    summarise(m);
+  }
+  const corrSel = form.elements.namedItem('corr') as HTMLSelectElement;
+  const c = params.get('corr');
+  if (c !== null && Array.from(corrSel.options).some((o) => o.value === c)) corrSel.value = c;
+  applyFilters();
+</script>
