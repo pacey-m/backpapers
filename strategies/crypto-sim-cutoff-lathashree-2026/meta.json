@@ -1,0 +1,90 @@
+{
+  "id": "crypto-sim-cutoff-lathashree-2026",
+  "name": "Crypto Selection by Excess Return-to-Beta (Single Index Model)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "TRX-USD",
+    "LINK-USD"
+  ],
+  "instrument_description": "Eight large altcoins are traded long-only. BTC-USD is the market proxy used in the calculation and is never held.",
+  "rebalance": "M",
+  "summary": "Each month, hold the altcoins whose trailing 12-month average return per unit of Bitcoin beta clears the Single Index Model cut-off, and stay in cash if none has a positive one.",
+  "rationale": "The Single Index Model splits each asset's risk into a part explained by the market and a part specific to the asset, then favours assets that have paid the most per unit of market risk while penalising large specific risk. In crypto, Bitcoin is a natural stand-in for the market.\n\nBecause expected returns are estimated from the past year, the rule acts as a beta-adjusted momentum selection. It can work if relative strength among coins persists, and it leaves the market after broad declines. A 12-month estimate is very noisy, so the choice may be concentrated and unstable.",
+  "rules": [
+    "Rebalance at each month-end (the last UTC calendar day of the month). BTC-USD is the market proxy only and its weight is always 0. The candidates are ETH-USD, XRP-USD, LTC-USD, BCH-USD, ADA-USD, XLM-USD, TRX-USD and LINK-USD.",
+    "Take the last 13 month-end closes, including the decision date, and compute 12 simple monthly returns for each coin and for BTC. A coin is a candidate only if all 13 of its month-end closes exist. If BTC lacks them, hold only cash.",
+    "For each candidate, compute the mean monthly return Ri (arithmetic mean of the 12 returns) and beta_i = sample covariance with BTC returns divided by the sample variance of BTC returns (var_m), both with ddof = 1.",
+    "Compute each candidate's residual variance as var_ei = sample variance of its returns minus beta_i squared times var_m, with a floor of 0.000001.",
+    "The risk-free rate is 0. Keep only candidates with Ri > 0 and beta_i > 0, and compute their excess return-to-beta ratio ERB_i = Ri / beta_i.",
+    "Sort the kept candidates by ERB from highest to lowest. For each rank k, compute C_k = var_m * sum over j=1..k of (Rj * beta_j / var_ej), divided by (1 + var_m * sum over j=1..k of (beta_j^2 / var_ej)).",
+    "The cut-off C* is C_k at the largest k for which ERB_k > C_k. The selected coins are ranks 1 to k.",
+    "For each selected coin, compute Z_i = (beta_i / var_ei) * (ERB_i - C*). Its weight is Z_i divided by the sum of Z over the selected coins, so the portfolio is 100% invested, long only, with no per-coin cap. All other coins have weight 0.",
+    "If no candidate has both Ri > 0 and beta_i > 0, hold only cash until the next month-end. This is expected mainly in prolonged crypto bear markets, possibly around a third of months."
+  ],
+  "paper": {
+    "title": "Risk-Return Analysis of Selected Indian Banking Stocks and Optimal Portfolio Selection Using Sharpe's Single Index Model",
+    "authors": [
+      "Lathashree B C",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25597051",
+    "url": "https://doi.org/10.5281/zenodo.25597051",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies five Indian bank stocks with the Nifty Bank index as market proxy; this entry applies the method to eight altcoins with BTC-USD as the proxy, which the paper does not test.",
+      "The paper builds one portfolio in-sample from a single 12-month window; we re-estimate it every month on the trailing 12 months and hold it for the following month.",
+      "The risk-free rate is set to 0, matching uninvested cash that earns nothing; the abstract does not give the paper's rate.",
+      "Coins with non-positive mean return or non-positive beta are excluded, and the portfolio is all cash when none remains.",
+      "Long only with no weight cap, so the portfolio can be concentrated in a single coin.",
+      "The coin list was chosen today from coins that still trade, so the results carry survivorship bias.",
+      "Most of these coins have daily history only from November 2017, so the 12-month estimation window delays the start of the backtest to late 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, XRP-USD, LTC-USD, BCH-USD, ADA-USD, XLM-USD, TRX-USD, LINK-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "single index model",
+    "excess return to beta",
+    "crypto",
+    "portfolio selection",
+    "cross-sectional momentum"
+  ]
+}

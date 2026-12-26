@@ -1,0 +1,91 @@
+{
+  "id": "auditable-tactical-wong-2026",
+  "name": "State-Based Tactical Allocation with Fast De-Risking and Slow Re-Risking",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "DBC",
+    "IEF",
+    "TLT",
+    "GLD",
+    "SHY"
+  ],
+  "instrument_description": "US, developed and emerging equities, US REITs, commodities, intermediate and long Treasuries, gold and short Treasuries. SPY also supplies the market-state signal.",
+  "rebalance": "W",
+  "summary": "Each week, pick a growth, balanced or defensive multi-asset portfolio from the US equity trend and volatility state, cutting risk at once but restoring it slowly, with momentum and volatility controls on top.",
+  "rationale": "Large equity losses tend to coincide with downtrends and elevated volatility, both of which persist and can be observed in prices. Moving to defensive assets quickly and returning only after conditions have stayed better for several weeks aims to limit drawdowns and avoid being whipsawed, at the price of a slower recovery.\n\nThe momentum filter drops assets in their own prolonged declines, and the volatility cap reduces exposure when the chosen portfolio becomes unusually risky.",
+  "rules": [
+    "Decide on the last session of each week, using adjusted daily closes up to and including that day.",
+    "Trend indicator: up if SPY's close is above its 200-session simple moving average (including the current close), otherwise down.",
+    "Volatility indicator: compute SPY's 20-session realised volatility (standard deviation of daily simple returns times sqrt(252)) for each session. It is high if today's value is above the median of the last 504 daily values of that series (including today), otherwise low.",
+    "Raw state of a decision date: 2 (growth) if the trend is up and volatility is low; 0 (defensive) if the trend is down and volatility is high; 1 (balanced) otherwise.",
+    "Held state: the minimum of the raw states on the current weekly decision date and the three preceding weekly decision dates (the last session of each of those weeks), each computed with data up to that date only. A worse state therefore applies immediately, while a better one applies only after four consecutive weeks at or above it.",
+    "Growth book (state 2): SPY 35%, EFA 20%, EEM 10%, VNQ 10%, DBC 10%, IEF 15%.",
+    "Balanced book (state 1): SPY 20%, EFA 10%, IEF 30%, GLD 15%, SHY 25%.",
+    "Defensive book (state 0): IEF 30%, TLT 10%, GLD 20%, SHY 40%. It holds no equities.",
+    "Momentum control: for every ETF in the chosen book other than SHY, compute its 252-session total return (close today divided by the close 252 sessions earlier, minus 1). If it is not greater than SHY's 252-session return, move that ETF's whole weight to SHY.",
+    "Volatility control: apply the resulting weights to the last 60 daily returns of each ETF (weights held constant), and annualise the standard deviation of that portfolio return series with sqrt(252). If it exceeds 10%, multiply every non-SHY weight by 10% divided by that volatility and add the freed weight to SHY.",
+    "No leverage and no short positions: the weights are non-negative and sum to 100%. SHY is the defensive holding in place of cash."
+  ],
+  "paper": {
+    "title": "Auditable Tactical Allocation Systems: Preregistered Recursive Walk-Forward Protocol",
+    "authors": [
+      "WONG Ping Kuen",
+      "Wilson H.S. Tong"
+    ],
+    "year": 2026,
+    "journal": "OSF Preprints",
+    "volume": null,
+    "pages": null,
+    "doi": "10.17605/osf.io/79zuh",
+    "url": "https://doi.org/10.17605/osf.io/79zuh",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-09",
+    "sample_start": 2000,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The source is a preregistration of an experiment, not a report of results, so there are no published performance figures to compare against.",
+      "The state definition (SPY 200-session trend and 20-session volatility against its 504-session median) is our choice; the protocol studies a space of definitions we have not seen.",
+      "The three state books, their ETFs and their weights are our choice.",
+      "The de-risking and re-risking rule (immediate cut, four-week confirmation to add risk), the 12-month momentum filter against SHY and the 10% volatility cap are our choices.",
+      "One fixed specification is used; the protocol's annual walk-forward selection and fallback rules are not reproduced.",
+      "Liquid ETFs stand in for the protocol's asset panel, which is not described in the abstract."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, VNQ, DBC, IEF, TLT, GLD, SHY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "tactical asset allocation",
+    "regime switching",
+    "volatility control",
+    "momentum",
+    "drawdown protection"
+  ]
+}

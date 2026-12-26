@@ -1,0 +1,92 @@
+{
+  "id": "notrade-band-kallsen-2013",
+  "name": "Cost-Aware No-Trade Band Around the Optimal Position (Futures)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Ten CME futures across equity index, Treasury, metals, energy, grains, livestock and currency markets.",
+  "rebalance": "D",
+  "summary": "In each of ten futures markets, aim for a long or short position proportional to estimated return over variance, and trade only when the current holding drifts outside a cost-dependent band around that aim.",
+  "rationale": "An investor who likes return and dislikes risk would, without trading costs, hold a position proportional to expected return divided by variance and adjust it continuously. With small proportional costs, chasing every small change costs more than it gains, so it is better to leave the holding alone inside a band around the ideal and trade only back to the edge when it leaves. The band widens with the cube root of the cost and with how fast the ideal position moves.\n\nThe theory takes expected returns as given. Here they are estimated from the past year of returns, so any profit depends on trends persisting, as in time-series momentum. The band mainly serves to reduce turnover.",
+  "rules": [
+    "Each of the ten futures is treated as a separate single-asset problem and gets an equal one-tenth slice of capital. All steps below are done per market on daily simple returns r of the back-adjusted settlement prices.",
+    "Drift estimate on day s: b_s = 252 times the mean of the last 252 daily returns up to and including s.",
+    "Variance estimate on day s: v_s = 252 times the sample variance of the last 63 daily returns up to and including s.",
+    "Frictionless target position on day s, as a multiple of the market's slice: pi_s = b_s / (p * v_s), with risk aversion p = 5, then clipped to the range -2 to +2. Positive is long and negative is short.",
+    "Activity rate on day s: eta_s = (sum over the last 126 days u of (pi_u - pi_(u-1) * (1 + r_u))^2) / (sum over the same 126 days of r_u^2).",
+    "Half-width of the no-trade band on day s: delta_s = (3 * eta_s * eps / (2 * p))^(1/3), with p = 5 and an assumed proportional cost eps = 0.0002 (2 basis points) for every market.",
+    "Holding path: on the decision date t, rebuild the holding h over the last 126 sessions ending at t. Start with h = pi on the first of these sessions. On each later session s, set h_s to h_(s-1) clipped to the interval [pi_s - delta_s, pi_s + delta_s], then clip to -2 to +2. So h is unchanged inside the band and moves only to the nearer edge when outside it.",
+    "The portfolio weight of each market (notional exposure as a fraction of NAV) is h_t / 10, so gross exposure is at most 2.",
+    "Decide daily at the close. If h_t equals h_(t-1) (within 1e-9) on the rebuilt path for every market, return no change. Otherwise return the weights h_t / 10 for all ten markets. The first decision of the backtest always returns the weights.",
+    "A market without enough price history for these estimates, or with zero estimated variance, has weight 0. Capital needs no cash for futures, and unused slice exposure is left empty."
+  ],
+  "paper": {
+    "title": "Portfolio Optimization under Small Transaction Costs: a Convex Duality Approach",
+    "authors": [
+      "Jan Kallsen",
+      "Li, Shen"
+    ],
+    "year": 2013,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": "10.48550/arxiv.1309.3479",
+    "url": "https://doi.org/10.48550/arxiv.1309.3479",
+    "ssrn_id": null,
+    "arxiv_id": "1309.3479",
+    "first_public": "2013-09",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is purely theoretical, with no data, backtest or choice of market. The empirical test is our own construction around its leading-order policy.",
+      "The paper takes the drift and volatility as known processes. We estimate them from trailing 252-day and 63-day windows, so the results depend heavily on these choices.",
+      "The risk aversion (5), the assumed cost used for the band width (2 basis points) and the position cap (2 times the slice) are our choices.",
+      "The activity rate is estimated from the past 126 days of target positions instead of being derived from a model.",
+      "The paper's single risky asset with constant absolute risk aversion is applied separately to ten futures with equal capital slices, ignoring correlations between them.",
+      "Continuous-time reflection at the band edges is replaced by a daily check with execution at the next close. The holding path is rebuilt over a rolling 126-session window, and the price drift of actual positions between trades is not tracked.",
+      "The paper's forced liquidation when losses or wealth become extreme is not implemented.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME settlement prices for ES, ZN, GC, CL, HG, ZC, ZS, LE, 6E and 6J futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "transaction costs",
+    "no-trade region",
+    "optimal portfolio",
+    "mean-variance timing",
+    "futures"
+  ]
+}
