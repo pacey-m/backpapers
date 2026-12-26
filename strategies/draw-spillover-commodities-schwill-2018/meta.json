@@ -1,0 +1,86 @@
+{
+  "id": "draw-spillover-commodities-schwill-2018",
+  "name": "Large-Run Spillover Between Paired Commodity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F",
+    "SI=F",
+    "CL=F",
+    "BZ=F",
+    "ZC=F",
+    "ZW=F"
+  ],
+  "instrument_description": "Three pairs of closely linked front-month commodity futures: gold and silver, WTI and Brent crude oil, corn and Chicago wheat.",
+  "rebalance": "D",
+  "summary": "When one commodity future makes an unusually large uninterrupted rise or fall, take a position in the same direction in its paired market for a few days.",
+  "rationale": "Closely related commodities share supply, demand and investor flows, so a sharp multi-day move in one may contain information that the other has not yet fully absorbed. Large uninterrupted runs are where herding, forced selling and feedback trading are thought to be strongest.\n\nThe source study measures information flowing in both directions between large runs in two related exchange rates. Carrying that idea over to commodity pairs, and turning a statistical dependence into a directional trade, is our own assumption.",
+  "rules": [
+    "Markets and pairs: (GC=F, SI=F), (CL=F, BZ=F), (ZC=F, ZW=F). Within each pair each market acts as leader for the other, so there are six leader-to-follower links.",
+    "Every session, for each market, compute daily simple returns from its back-adjusted closes, using only that market's available prices up to the date.",
+    "A draw (run) is a maximal stretch of consecutive daily returns with the same sign. A zero return does not end a run; it belongs to the run already in progress. The size of a draw is the compounded return over its sessions, product of (1 + r) minus 1, so falls are negative and rises positive.",
+    "For a market on session s, take the last 500 daily returns ending at s and split them into draws. The last draw is the one in progress at s. The reference set is all the other draws except the first one in the window, which may be cut off by the window edge.",
+    "The lower threshold is the 5% quantile and the upper threshold the 95% quantile (linear interpolation) of the signed sizes of all reference draws, rises and falls pooled. At least 100 reference draws and 500 returns are required, otherwise there is no trigger.",
+    "The market triggers +1 on session s if the size of the draw in progress (from its first session through s) is above the upper threshold. It triggers -1 if the size is below the lower threshold. Otherwise it does not trigger.",
+    "On each decision date t, the signal for a follower is the most recent non-zero trigger of its leader among sessions t, t-1 and t-2. If there is none, the signal is 0. A position therefore lasts for 3 sessions after the leader's last triggering session.",
+    "The follower's target weight is its signal times 1/3 of NAV (long for +1, short for -1, flat for 0). Weights are not rescaled when fewer markets are active, and gross exposure is at most 2.",
+    "Rebalance daily to these target weights. The unused part of the capital stays in cash. Most markets are expected to be flat on most days."
+  ],
+  "paper": {
+    "title": "Entropy Analysis of Financial Time Series",
+    "authors": [
+      "Stephan Schwill"
+    ],
+    "year": 2018,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1807.09423",
+    "ssrn_id": null,
+    "arxiv_id": "1807.09423",
+    "first_public": "2018-07",
+    "sample_start": 2001,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper proposes no trading rule: it measures dependence and transfer entropy between large runs. The directional follow-the-leader trade is our own construction.",
+      "The paper studies EUR/USD and GBP/USD. Applying the idea to commodity futures pairs is our extension and is not tested in the paper.",
+      "Entropy measures are not computed. The rule assumes that a large run in the leader predicts a move in the same direction in the follower.",
+      "Run thresholds use a trailing 500-session window, not the full sample, to avoid look-ahead.",
+      "A run counts as large as soon as its cumulative return so far passes a threshold, without waiting for the run to end.",
+      "The 3-session holding period and the fixed weight of 1/3 per follower are our choices.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement-based prices for GC=F, SI=F, CL=F, BZ=F, ZC=F, ZW=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "lead-lag",
+    "spillover",
+    "drawdown",
+    "drawup",
+    "commodity futures",
+    "transfer entropy"
+  ]
+}
