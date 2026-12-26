@@ -1,0 +1,109 @@
+{
+  "id": "regime-gated-futures-wang-2026",
+  "name": "Volatility-Regime-Gated Momentum, Reversal and Carry in Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "23 CME futures: equity indices, US Treasuries, energy, metals, grains, livestock and currencies.",
+  "rebalance": "M",
+  "summary": "A monthly long-short futures portfolio that blends momentum, one-month reversal and carry, shifting weight between momentum and reversal according to how each has done in the current volatility regime.",
+  "rationale": "Trend, reversal and carry rest on different sources of return, such as slow reaction to news, payment for supplying liquidity and compensation for bearing hedgers' risk. Their strength may depend on how turbulent markets are.\n\nIf that dependence is persistent, tilting toward the signal that has worked in similar conditions should beat a fixed blend. It only does so if the gain exceeds the extra trading and the error in estimating performance from few observations.",
+  "rules": [
+    "Decide on the last session of each month T, using only data in the history window up to and including T. A month-end is the last session of a calendar month in the window (T included).",
+    "Signals for each market i at a month-end s, using positions counted in sessions: momentum = close[s-21] / close[s-252] - 1; reversal = -(close[s] / close[s-21] - 1); carry = the market's annualised roll yield on the decision date (used only at s = T).",
+    "Volatility of market i at s: standard deviation of its daily returns over the 63 sessions ending at s, times sqrt(252).",
+    "Signal portfolio at s: among markets with a valid signal and positive volatility (at least 10, otherwise the portfolio is empty), rank the signal values ascending (average ranks for ties), subtract the mean rank, divide each by the market's volatility at s, then scale so that the sum of absolute weights equals 1. Higher signal means long, lower means short.",
+    "Regime variable V(s) for each month-end s with at least 63 daily returns behind it: the cross-market median of the 21-session annualised standard deviation of daily returns ending at s, each market's figure first divided by its own standard deviation of daily returns (annualised) over the whole history window up to T.",
+    "Regimes: take the 1/3 and 2/3 quantiles of all available V(s) in the window up to and including T. A month-end is low-volatility if V(s) is at or below the 1/3 quantile, high-volatility if above the 2/3 quantile, and medium otherwise. The same two thresholds label T and all past month-ends.",
+    "Past performance: for momentum and reversal separately, for every past month-end s < T that has 252 sessions of history behind it, form the signal portfolio at s and compute its return to the next month-end as the sum of weight times the market's simple price return over that interval.",
+    "Gate: keep only the past months whose formation date s is in the same regime as T. For momentum and for reversal compute the mean of those returns divided by their standard deviation, and set the score to that ratio if positive, otherwise 0.",
+    "Signal weights: carry always gets 1/3. Momentum and reversal share the remaining 2/3 in proportion to their scores. If fewer than 4 past months fall in the current regime, or both scores are 0, momentum and reversal get 1/3 each.",
+    "Target weights: form the three signal portfolios at T, add them using the signal weights, then rescale the combined weights so that the sum of absolute values is 1.5. If a signal portfolio at T is empty, it contributes nothing before rescaling. If the combined weights are all zero, hold no positions."
+  ],
+  "paper": {
+    "title": "Multi-Agent Quantitative Investment Strategies",
+    "authors": [
+      "Yile Wang",
+      "Mingyu Fan"
+    ],
+    "year": 2026,
+    "journal": "Preprints.org",
+    "volume": null,
+    "pages": null,
+    "doi": "10.20944/preprints202611.3057.v1",
+    "url": "https://doi.org/10.20944/preprints202611.3057.v1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2014,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies a panel of Chinese A-share stocks; here the regime-gating idea is applied to CME futures, long and short.",
+      "The signals (12-1 month momentum, one-month reversal, roll-yield carry), the volatility regime variable and the gating formula are our choices, not the paper's.",
+      "Three regimes follow the abstract's finding that three is best; defining them by volatility terciles is our assumption.",
+      "Carry keeps a fixed one-third weight and is not gated, because the roll yield is only available on the decision date, so its past performance cannot be rebuilt.",
+      "Signal performance is measured over a rolling window of about 700 sessions (roughly 20 usable months, only a few per regime), much shorter than the paper's training windows, so the gate is noisy.",
+      "Past signal performance is measured gross of trading costs, and the paper's closed-form threshold rule for deciding whether to gate is not implemented.",
+      "Gross exposure is fixed at 1.5 with inverse-volatility rank weights; there is no equal-weight benchmark leg.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME daily settlement prices for the 23 futures listed",
+      "Annualised roll yield of each future on the decision date"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "regime switching",
+    "signal gating",
+    "futures",
+    "momentum",
+    "reversal",
+    "carry",
+    "long-short"
+  ]
+}

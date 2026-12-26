@@ -1,0 +1,99 @@
+{
+  "id": "carry-regression-campbell-2008",
+  "name": "Sign-Restricted Carry Regressions Across Futures",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 3–6 need each market's roll yield at past month-ends, but the contract only gives the current value (`ctx.carry`), with no history in `prices` or `ctx`; storing it between calls breaks the no-state and determinism rules, and it cannot be rebuilt from back-adjusted front-contract prices, so the engine would need to pass a point-in-time roll-yield history up to the decision date.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500, 10-year and 30-year US Treasuries, crude oil, gold, copper, corn, soybeans, the euro, the yen and the Australian dollar.",
+  "rebalance": "M",
+  "summary": "Each month, forecast every futures market's next-month return from its own roll yield, with the regression slope barred from being negative, and go long or short by the sign of the forecast in inverse-volatility sizes.",
+  "rationale": "A positive roll yield (backwardation) pays a futures holder if spot prices do not move against it, and is usually read as compensation for bearing risk that hedgers or other investors want to shed. Theory therefore says higher carry should not predict lower returns.\n\nPredictive regressions estimated on short samples are noisy and can produce slopes with the wrong sign. Replacing such a slope with zero, so the forecast falls back to the average past return, discards estimates that contradict theory and should reduce out-of-sample forecast error. The paper showed this for US stock market predictors; applying it to carry in other futures markets is our extension.",
+  "rules": [
+    "Trade eleven front-month futures: ES=F, ZN=F, ZB=F, CL=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F and 6A=F. Decide on the last session of each month; each market is handled separately.",
+    "Within the available price history (up to about 700 sessions), take the last session of each calendar month as a month-end. The current decision date is the latest month-end.",
+    "For every month-end t before the current one, form a pair (x_t, r_t+1): x_t is the market's annualised roll yield (front against next contract, positive = backwardation) observed at month-end t, and r_t+1 is the back-adjusted close at the following month-end divided by the close at month-end t, minus 1. Skip pairs with a missing value.",
+    "Use all valid pairs in the window. A market needs at least 24 pairs and a current roll yield; otherwise its weight is zero.",
+    "Fit ordinary least squares r_t+1 = a + b x_t with an intercept.",
+    "Theory restriction: if b is positive, the forecast is a + b times the current roll yield. If b is zero or negative, or x has no variation, the slope is set to zero and the forecast is the plain average of r_t+1 over the same pairs.",
+    "Direction: long if the forecast is positive, short if it is negative, flat if it is exactly zero. Negative forecasts are traded short, not truncated to zero.",
+    "Volatility: the standard deviation of the last 60 daily returns of the market up to the decision date, multiplied by the square root of 252.",
+    "Weight (notional as a fraction of NAV) = direction x 0.20 / (11 x volatility), with 11 fixed even when some markets are flat. Cap each absolute weight at 0.5.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "Hold the weights until the next month-end. The strategy is long-short and is expected to hold positions in most markets at all times."
+  ],
+  "paper": {
+    "title": "Predicting Excess Stock Returns Out of Sample: Can Anything Beat the Historical Average?",
+    "authors": [
+      "John Y. Campbell",
+      "Samuel Brodsky Thompson"
+    ],
+    "year": 2008,
+    "journal": "Review of Financial Studies",
+    "volume": "21(4)",
+    "pages": "1509-1531",
+    "doi": "10.1093/rfs/hhm055",
+    "url": "https://doi.org/10.1093/rfs/hhm055",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1871,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper forecasts only the US stock market. Applying its slope restriction to eleven futures markets is our extension.",
+      "The predictor is each market's futures roll yield, which the paper does not study. We assume the theoretically expected slope is positive.",
+      "The estimation window is a rolling one of at most about 33 months, with a 24-month minimum. The paper uses an expanding window with at least 20 years of data.",
+      "The paper's second restriction (a negative equity premium forecast is set to zero) is not applied, so negative forecasts lead to short positions.",
+      "Positions follow the sign of the forecast with inverse-volatility sizing. The paper instead sizes a stock-versus-bills position with mean-variance utility, limited to 0-150%.",
+      "The sizing constants (0.20 risk scale, 60-day volatility, 0.5 cap per market, gross exposure of at most 2) are our assumptions.",
+      "Roll yields of seasonal commodities such as corn and soybeans include seasonal effects, which are not removed.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted settlement prices and roll yields for ES=F, ZN=F, ZB=F, CL=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F, 6A=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "carry",
+    "term structure",
+    "predictive regression",
+    "sign restriction",
+    "market timing",
+    "futures"
+  ]
+}

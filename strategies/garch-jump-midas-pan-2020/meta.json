@@ -1,0 +1,88 @@
+{
+  "id": "garch-jump-midas-pan-2020",
+  "name": "Volatility Timing with a GARCH-Jump-MIDAS Forecast",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "SPY is traded. The 10-year Treasury yield index (^TNX) and the 13-week T-bill yield index (^IRX) are signals only.",
+  "rebalance": "D",
+  "summary": "Size an S&P 500 position each day by a variance forecast that combines a slow macro-driven component, a fast GARCH component and an allowance for jumps.",
+  "rationale": "Stock volatility clusters in the short run and also drifts slowly with the state of the economy, while sudden price jumps behave differently from ordinary fluctuations. Separating these three parts may give better variance forecasts than a plain GARCH model.\n\nExpected returns do not appear to rise one for one with predictable volatility, so an investor who cuts exposure when forecast variance is high and adds when it is low may earn a better return per unit of risk.",
+  "rules": [
+    "Each session t, use the available history (up to about 700 sessions). Daily log return r = ln(SPY close / previous SPY close). Term spread = ^TNX close minus ^IRX close, in percentage points, with missing values forward-filled.",
+    "Estimation data end at the last session of the calendar month before the month of t. Drop the first, possibly partial, calendar month of the window. For each complete month m, v_m is the mean of squared daily log returns in that month and S_m is the term spread at its last session.",
+    "Long-run (MIDAS) component: use 12 monthly lags with weights phi_k proportional to (1 - k/13)^4 for k = 1..12, normalised to sum to 1. Define X1_m = sum of phi_k * ln(v_{m-k}) and X2_m = sum of phi_k * S_{m-k}.",
+    "Fit ln(v_m) = c + a * X1_m + b * X2_m by ordinary least squares over all complete months that have 12 earlier complete months (at least 12 observations are required, otherwise hold no position). The raw long-run variance of a month, including the month of t, is exp(c + a*X1 + b*X2), computed only from earlier months. Every day in a month takes that month's value.",
+    "Let mu be the mean daily log return over the estimation days that have a long-run value, and e = r - mu. Multiply the raw long-run variance by the average of e^2 / raw variance over those days. The result is tau, so that e^2 / tau averages 1 on the estimation days.",
+    "Short-run component: g_t = (1 - alpha - beta) + alpha * e_{t-1}^2 / tau_{t-1} + beta * g_{t-1}, starting at g = 1 on the first day that has tau.",
+    "Jumps: a daily Poisson number of jumps n with intensity lambda, each of mean zero and variance kappa * tau_t. The diffusive variance is (1 - lambda*kappa) * tau_t * g_t. The density of e_t is the sum over n = 0..3 of the Poisson probability of n times a zero-mean normal density with variance (1 - lambda*kappa) * tau_t * g_t + n * kappa * tau_t.",
+    "Choose alpha, beta, lambda and kappa by maximising the sum of log densities over the estimation days on a fixed grid: alpha in {0.02, 0.05, 0.08, 0.11, 0.14, 0.17, 0.20}; beta in {0.70, 0.75, 0.80, 0.84, 0.87, 0.90, 0.93}; lambda in {0.02, 0.05, 0.10}; kappa in {2, 4, 8}. Keep only combinations with alpha + beta < 0.995.",
+    "Keep the fitted parameters, mu and the scaling constant fixed, and run the g recursion forward through day t. The forecast daily variance for the next session is h = tau * ((1 - lambda*kappa) * g_{t+1} + lambda*kappa), where tau is the value for the month of t.",
+    "Expected excess return: the mean over the whole available window of SPY's daily simple return minus the previous session's ^IRX / 100 / 252.",
+    "SPY weight = expected daily excess return / (3 * h), where 3 is the risk aversion. Clip the weight to the range 0 to 1.5. The rest stays in cash, or is borrowed if the weight is above 1. Trade to the new weight every session.",
+    "The position is long-only and is expected to be in the market almost all the time. It goes to zero only if the trailing mean excess return is negative."
+  ],
+  "paper": {
+    "title": "Macroeconomic fundamentals, jump dynamics and expected volatility",
+    "authors": [
+      "Zhiyuan Pan",
+      "Ruijun Bu",
+      "Li Liu",
+      "Yudong Wang"
+    ],
+    "year": 2020,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2020.1736317",
+    "url": "https://doi.org/10.1080/14697688.2020.1736317",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's macroeconomic variables are replaced by one market-based proxy, the 10-year minus 13-week Treasury yield spread, alongside lagged realised variance.",
+      "The model is estimated in two steps (a least-squares long-run component, then a grid-search likelihood for the short-run and jump parameters) instead of joint maximum likelihood.",
+      "Jumps have constant intensity, zero mean size and variance proportional to the long-run variance. The paper's jump specification may be richer.",
+      "Estimation uses a rolling window of about 700 sessions and is updated monthly, much shorter than the paper is likely to have used.",
+      "The volatility-timing rule (mean-variance weight, historical-mean return forecast, risk aversion 3, weight limits 0 to 1.5, daily rebalancing) is the usual choice in this literature, not taken from the paper.",
+      "SPY is traded in place of the S&P 500 index, and uninvested cash earns nothing.",
+      "The strategy is long-only on the stock market, so its returns are likely to resemble the benchmark."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, ^TNX and ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "GARCH-MIDAS",
+    "jumps",
+    "macroeconomic fundamentals"
+  ]
+}

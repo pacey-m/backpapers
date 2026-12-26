@@ -1,0 +1,93 @@
+{
+  "id": "macro-analogue-futures-sajadi-2026",
+  "name": "Macro-Analogue Timing on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month futures on the S&P 500, 10-year Treasury notes, WTI crude oil, gold, copper, corn, the euro and the Japanese yen. Rates, oil, gold and the two currencies also describe the macro state.",
+  "rebalance": "M",
+  "summary": "Each month, find the past days whose rate, oil, gold and currency moves looked most like today's, and go long or short each of eight futures according to how it performed in the month after those days.",
+  "rationale": "Markets may respond in recurring ways to particular combinations of interest-rate, commodity and currency moves, because policy reactions and investor reallocation take weeks to play out. If so, what followed similar conditions in the past carries some information about the next month.\n\nThe approach makes no assumption of a linear relationship and can turn from long to short as the environment changes. The risk is that a short history offers few truly comparable episodes, so the matches may be mostly noise.",
+  "rules": [
+    "Decide on the last session of each month. All returns are computed from back-adjusted futures closes as price ratios, using only data up to and including the decision date.",
+    "Macro state on a session s: the five trailing 21-session returns (close on s divided by close 21 sessions earlier, minus 1) of ZN=F (interest rates), CL=F (oil), GC=F (gold), 6E=F (euro) and 6J=F (yen).",
+    "Standardise each of the five state variables by subtracting its mean and dividing by its standard deviation, both computed over all sessions in the available history window (up to about 700 sessions, ending at the decision date) on which all five values exist.",
+    "Candidate past sessions are those with a complete macro state that lie at least 21 sessions before the decision date, so that their following 21-session return is fully known. If there are fewer than 250 candidates, hold no positions.",
+    "Compute the Euclidean distance between today's standardised state and each candidate's standardised state, and select the 50 candidates with the smallest distance (the analogues). Analogues may be adjacent or overlapping in time.",
+    "For each of the eight futures, average over the 50 analogues its return over the following 21 sessions (close 21 sessions after the analogue divided by the close on the analogue, minus 1). The signal is +1 if the average is positive, -1 if negative and 0 if exactly zero.",
+    "Estimate each future's annualised volatility as the standard deviation of its last 63 daily returns times the square root of 252.",
+    "Set each future's weight (notional as a fraction of NAV) to signal x (0.20 / volatility) / 8. A future with missing or zero volatility, or with no valid analogue returns, gets weight 0.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2. Hold the positions until the next month-end."
+  ],
+  "paper": {
+    "title": "Online Portfolio Selection Using Macroeconomic Pattern Matching",
+    "authors": [
+      "Seyed Mehrzad Asaad Sajadi",
+      "Sasan Barak",
+      "Ali Fereydooni"
+    ],
+    "year": 2026,
+    "journal": "Journal of Economic Dynamics and Control",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1016/j.jedc.2026.105480",
+    "url": "https://doi.org/10.1016/j.jedc.2026.105480",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper selects and groups stocks by their sensitivity to macro forces; this version applies only the historical pattern-matching idea, to eight cross-asset futures, long and short.",
+      "Macroeconomic conditions are proxied by 21-session returns of 10-year note, crude oil, gold, euro and yen futures rather than by the paper's macro variables.",
+      "The two-stage matching is simplified to choosing the 50 nearest past sessions by Euclidean distance and then averaging each market's following 21-session return.",
+      "The history searched is limited to the engine's window of about 700 sessions, so comparable macro episodes may be few.",
+      "The positive and negative beta decomposition and the online portfolio weight update are not used; weights follow the sign of the analogue return with inverse-volatility scaling (20% per position divided by 8, 63-session volatility).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES, ZN, CL, GC, HG, ZC, 6E and 6J futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "pattern matching",
+    "macro regimes",
+    "nearest neighbours",
+    "futures",
+    "long-short"
+  ]
+}

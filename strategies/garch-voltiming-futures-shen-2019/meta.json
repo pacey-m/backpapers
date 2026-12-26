@@ -1,0 +1,95 @@
+{
+  "id": "garch-voltiming-futures-shen-2019",
+  "name": "GARCH Volatility Timing on Bond, Commodity and Currency Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Front-month CME futures: 10-year and 30-year US Treasuries, WTI crude oil, natural gas, gold, copper, corn, soybeans, and the euro, Japanese yen and Australian dollar.",
+  "rebalance": "D",
+  "summary": "Hold each of eleven bond, commodity and currency futures long only while its GARCH volatility forecast is no higher than its average over the past 500 sessions, and otherwise stay flat in that market.",
+  "rationale": "Volatility clusters, so a high forecast today tends to be followed by further turbulence. If expected returns do not rise enough to pay for that extra risk, cutting exposure in turbulent spells should improve the return earned per unit of risk.\n\nThe paper studies whether fund managers lower their market exposure when conditional volatility is above normal. It looks only at equity funds, so carrying the idea to bond, commodity and currency futures is our own test. The link between volatility and returns may well differ in those markets.",
+  "rules": [
+    "Universe: eleven futures (ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F, 6A=F), each with a fixed sleeve of 1/11 of NAV in notional terms. Decisions are made every session at the close.",
+    "For each market separately, take the simple daily returns of the back-adjusted closes available up to and including the decision date (at most about 699 returns). Drop missing or non-finite returns. If fewer than 550 returns remain, the market's weight is 0.",
+    "Subtract the mean of these returns to get residuals e(t), and let V be the mean of the squared residuals.",
+    "Fit a GARCH(1,1) with variance targeting: h(1) = V and h(t+1) = (1 - alpha - beta) * V + alpha * e(t)^2 + beta * h(t).",
+    "Choose alpha and beta by grid search, maximising the Gaussian log-likelihood (the sum over all residuals of -0.5 * (ln h(t) + e(t)^2 / h(t))). The grid is alpha in {0.02, 0.04, 0.06, 0.08, 0.10, 0.13, 0.16, 0.20} and beta in {0.70, 0.75, 0.80, 0.84, 0.87, 0.90, 0.92, 0.94, 0.96, 0.975}, keeping only pairs with alpha + beta <= 0.995. Ties go to the first pair, looping over alpha and then beta in ascending order. Parameters are re-estimated at every decision.",
+    "With the chosen pair, compute the volatility forecasts s(t+1) = sqrt(h(t+1)) for each residual t. The last one is the forecast for the next session.",
+    "Compare the latest forecast with the simple mean of the last 500 forecasts (the latest one included), all from the same fitted parameters.",
+    "If the latest forecast is at or below that mean, the market's weight is +1/11 (long). If it is above, the weight is 0 (flat). There are no short positions.",
+    "Sleeves of flat markets are not redistributed, so gross exposure lies between 0 and 100% of NAV. Each market is expected to be out roughly 30-45% of the time."
+  ],
+  "paper": {
+    "title": "Volatility Timing in CPF Investment Funds in Singapore: Do They Outperform Non-CPF Funds?",
+    "authors": [
+      "Xiaoyi Shen",
+      "Albert K. C. Tsui",
+      "Zhaoyong Zhang"
+    ],
+    "year": 2019,
+    "journal": "Risks",
+    "volume": "7(4)",
+    "pages": "106",
+    "doi": "10.3390/risks7040106",
+    "url": "https://doi.org/10.3390/risks7040106",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2000,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper measures the volatility-timing skill of equity mutual funds by regression and does not test a trading rule. The long-or-flat rule is our own derivation from its timing coefficient.",
+      "Applied to Treasury, energy, metal, grain and currency futures, none of which the paper studies.",
+      "GARCH(1,1) with variance targeting, fitted by grid search on a rolling window, for every market. The paper chooses between fitted GARCH and EGARCH models on its full sample of equity indices.",
+      "A constant mean replaces the paper's autoregressive moving-average mean equation.",
+      "The paper compares volatility with its full-sample average. We use a trailing 500-session average of forecasts to avoid look-ahead.",
+      "Equal notional sleeves mean that the more volatile markets, such as natural gas and crude oil, dominate portfolio risk.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F, 6A=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "GARCH",
+    "futures",
+    "bonds",
+    "commodities",
+    "currencies"
+  ]
+}

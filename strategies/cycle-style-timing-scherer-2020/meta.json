@@ -1,0 +1,101 @@
+{
+  "id": "cycle-style-timing-scherer-2020",
+  "name": "Business-Cycle Long-Short Rotation Across US Equity Style ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "MTUM",
+    "QUAL",
+    "USMV",
+    "VLUE",
+    "IWM",
+    "IWF",
+    "IWD",
+    "DVY",
+    "RSP",
+    "SPHB",
+    "HYG",
+    "IEF",
+    "XLY",
+    "XLP",
+    "DBB",
+    "GLD",
+    "^TNX",
+    "^IRX",
+    "^VIX"
+  ],
+  "instrument_description": "Traded: ten US style and smart-beta ETFs (momentum, quality, minimum volatility, value, small size, large growth, large value, dividend, equal weight, high beta). Signal only: high-yield and Treasury ETFs, consumer discretionary and staples sector ETFs, base metals and gold ETFs, 10-year and 13-week Treasury yields, and the VIX.",
+  "rebalance": "M",
+  "summary": "Each month, identify the business-cycle phase from market indicators, then buy the three equity style ETFs that have done best relative to their peers in that phase and short the three that have done worst.",
+  "rationale": "Equity styles load differently on the economy: small, high-beta and value stocks tend to benefit when activity is recovering, while quality, low-volatility and dividend stocks tend to hold up when it weakens. If these tendencies persist, the past behaviour of each style within the current phase carries information about its relative performance now.\n\nHolding a long and a short leg of equal size removes most of the common market exposure, so the result depends mainly on whether the phase-dependent ranking of styles is real.",
+  "rules": [
+    "Traded ETFs: MTUM, QUAL, USMV, VLUE, IWM, IWF, IWD, DVY, RSP, SPHB. All other tickers are used only for signals and always have weight 0.",
+    "Five daily indicator series: (a) ^TNX close minus ^IRX close; (b) ln(HYG / IEF); (c) ln(XLY / XLP); (d) ln(DBB / GLD); (e) minus ln(^VIX). Missing values are forward-filled.",
+    "Each indicator is standardised on each day as (value minus its mean over the last 126 sessions, including that day) divided by its standard deviation over the same 126 sessions. The composite is the equal-weighted average of the five standardised values.",
+    "Month-end values are those of the last session of each calendar month. The phase at month-end k uses the composite C(k) and its value three month-ends earlier, C(k-3): recovery if C(k) <= 0 and C(k) > C(k-3); expansion if C(k) > 0 and C(k) > C(k-3); slowdown if C(k) > 0 and C(k) <= C(k-3); contraction if C(k) <= 0 and C(k) <= C(k-3).",
+    "Every daily return after month-end k, up to and including month-end k+1, is labelled with the phase observed at month-end k. Only months whose phase can be computed from the available history (at most about 700 sessions) are labelled.",
+    "For each traded ETF, the daily active return is its daily simple return minus the equal-weighted average daily return of the ten traded ETFs on the same day.",
+    "On each month-end rebalance date, determine the current phase. For each ETF, compute the conditional Sharpe ratio as the mean divided by the standard deviation of its active returns over all past days labelled with the current phase (up to and including today), times the square root of 252.",
+    "Go long the three ETFs with the highest conditional Sharpe ratios at +1/3 of NAV each, and short the three with the lowest at -1/3 of NAV each (100% long, 100% short). The other four have weight 0.",
+    "If fewer than 42 past daily returns are labelled with the current phase, hold no positions until the next rebalance. Positions are otherwise held until the next month-end."
+  ],
+  "paper": {
+    "title": "Practical Applications of Business Cycle–Related Timing of Alternative Risk Premia Strategies",
+    "authors": [
+      "Bernd Scherer",
+      "Matthias Apel"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Alternative Investments",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jai.22.s3.027",
+    "url": "https://doi.org/10.3905/jai.22.s3.027",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-03",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper builds its cycle model from economic indicators; we use five market-price proxies (term spread, credit, cyclical versus defensive stocks, base metals versus gold, VIX).",
+      "The four-phase definition (level and three-month direction of the composite) and the 126-session standardisation window are our choices.",
+      "This is the paper's smart-beta cross-check only, using ten US style ETFs that we selected instead of the paper's smart-beta universe.",
+      "Three ETFs long and three short (the paper uses four and four in its main universe of risk premia strategies).",
+      "Conditional Sharpe ratios are computed on returns relative to the average of the ten ETFs, so that the ranking is not driven by market exposure.",
+      "Phase sensitivities are estimated on a rolling window of roughly two years of labelled days, far shorter than a full business cycle.",
+      "The tactical long-short overlay is tested on its own, without the underlying risk-parity portfolio."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the ten style ETFs, HYG, IEF, XLY, XLP, DBB, GLD, ^TNX, ^IRX and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "business cycle",
+    "factor timing",
+    "smart beta",
+    "style rotation",
+    "long-short",
+    "regimes"
+  ]
+}
