@@ -17,6 +17,15 @@ Nothing on GitHub or Cloudflare has to change for this, and going back is one `g
 
 To set up the weekly check, see [MAINTENANCE.md](MAINTENANCE.md#setting-up-the-weekly-check).
 
+## Switching between VS Code and the cloud
+
+Chats don't travel, only what is saved on GitHub. So it is the same two steps in both directions:
+
+1. Before you leave, in either place: "Finish up, push everything to main in both repos, and update the notes in OWNER.md."
+2. Where you arrive, in a new chat. VS Code: "Get the latest version of both repos, then read CLAUDE.md and OWNER.md." Cloud, with both repositories added: "Read CLAUDE.md in backpapers first, then OWNER.md in backpapers-data."
+
+Don't let both work on the project at the same time.
+
 ## What you gain
 
 - You can work from any computer or phone, and a session goes on after you close the tab.
