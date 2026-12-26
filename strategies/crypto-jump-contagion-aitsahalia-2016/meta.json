@@ -1,0 +1,83 @@
+{
+  "id": "crypto-jump-contagion-aitsahalia-2016",
+  "name": "Crypto Jump Contagion Timing",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ether and Litecoin against the US dollar, each traded long or short.",
+  "rebalance": "D",
+  "summary": "Hold Bitcoin, Ether and Litecoin long when large daily drops have been rare, and cut or reverse each position as drops cluster within and across the three coins.",
+  "rationale": "Sharp falls tend to arrive in bunches: one crash raises the odds of another, both in the same asset and in related ones. Forced liquidations of leveraged positions, shared investors and herd selling are plausible reasons for this in crypto markets.\n\nIf the risk of further jumps is temporarily high and the expected return does not rise enough to pay for it, an investor should hold less of the affected assets, or short them, until the excitement dies down.",
+  "rules": [
+    "Each calendar day, compute the daily log return of each of the three coins from daily closes.",
+    "A coin has a down jump on day t (J = 1, otherwise 0) if its log return on day t is below -2 times the sample standard deviation of its previous 60 daily log returns (days t-60 to t-1, day t excluded).",
+    "For each coin i, compute an excitation score E_i as the sum over lags k = 0 to 89 days (k = 0 is the decision day) of 2^(-k/10) × (J_i(t-k) + 0.5 × the sum of J_j(t-k) over the other two coins). A jump therefore loses half its effect every 10 days, and a jump in another coin counts half as much as the coin's own.",
+    "If fewer than 90 days of jump indicators are available, use those available. A coin with fewer than 30 days of jump indicators gets weight 0, and its missing jump indicators count as 0 in the other coins' scores.",
+    "Set each coin's position score s_i = 1 - E_i / 1.5, limited to the range -1 to +1. It is fully long with no recent jumps, flat at E_i = 1.5 and fully short at E_i of 3 or more.",
+    "The target weight of each coin is s_i / 3, so gross exposure is at most 100% of NAV. The rest stays in cash.",
+    "Rebalance to the target weights every day. In calm periods the portfolio is close to fully long. We expect it to be materially below full exposure much of the time and net short during clustered sell-offs."
+  ],
+  "paper": {
+    "title": "Portfolio Choice in Markets with Contagion",
+    "authors": [
+      "Yacine Aït-Sahalia",
+      "T. R. Hurd"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/jjfinec/nbv024",
+    "url": "https://doi.org/10.1093/jjfinec/nbv024",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper is a theoretical portfolio-choice model. It is not an empirical test on cryptocurrencies, and applying it to BTC, ETH and LTC is our choice.",
+      "The model's mutually exciting jump process is not estimated. It is replaced by a fixed exponentially decaying count of past down jumps (10-day half-life, cross-coin weight 0.5, 90-day window).",
+      "Jumps are identified with a simple threshold of 2 trailing standard deviations on daily returns (60-day window).",
+      "The closed-form log-utility portfolio, which needs expected returns, covariances and jump sizes, is replaced by a linear position rule in the excitation score with equal capital per coin.",
+      "Consumption is ignored.",
+      "The three coins were chosen because they are still large and long-lived today, which introduces survivorship bias.",
+      "The journal issue year (2016) is used as the publication year; the article appeared online in late 2015."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "jumps",
+    "contagion",
+    "Hawkes process",
+    "crypto",
+    "market timing",
+    "long-short"
+  ]
+}

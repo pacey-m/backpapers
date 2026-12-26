@@ -1,0 +1,93 @@
+{
+  "id": "fx-factor-momentum-kim-2021",
+  "name": "G10 Currency Style-Factor Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies, each traded against the US dollar.",
+  "rebalance": "M",
+  "summary": "Each month, hold in equal parts whichever of three long-short currency styles (carry, momentum, long-term reversal) made money over the past 12 months.",
+  "rationale": "Style returns tend to persist: a factor that has done well over the past year often keeps doing so, possibly because the funding conditions, risk appetite and slow-moving capital behind it change gradually. Dropping styles with negative recent returns aims to sidestep long weak stretches, such as a prolonged carry unwind.\n\nThe paper studies this kind of tactical tilt on equity multifactor portfolios. Applying it to currency styles is our own extension of the idea to a market whose returns should have little to do with equity factors.",
+  "rules": [
+    "Universe: the nine foreign currencies EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK against USD. For each, build a foreign-currency price in US dollars: the pair's close for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and 1 divided by the close for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
+    "Decide on the last session of each month. A month-end price is the close on the last available session of a calendar month, with the decision date as the latest one. Month-end t is the current one and t-k is k months earlier.",
+    "Every factor portfolio is long 3 currencies at +1/3 each and short 3 currencies at -1/3 each, with zero weight in the other 3. Break ranking ties by currency code in alphabetical order.",
+    "Carry portfolio: take each currency's annual interest rate minus the US rate on the decision date. Go long the 3 highest and short the 3 lowest.",
+    "Momentum portfolio formed at a month-end s: rank by the spot return from month-end s-12 to s. Go long the 3 highest and short the 3 lowest.",
+    "Reversal portfolio formed at a month-end s: rank by the spot return from month-end s-18 to s. Go long the 3 lowest (biggest losers) and short the 3 highest (biggest winners).",
+    "Trailing 12-month return of momentum and of reversal: for each s from t-12 to t-1, form the portfolio at s using only prices up to s, and compute its return over the next month as the sum of weight times the currency's spot return from s to s+1. Compound these 12 monthly returns (product of 1 + r, minus 1).",
+    "Trailing 12-month return of carry (approximation, because only today's interest rates are used): take today's carry portfolio and compute the sum of weight times (the currency's spot return from month-end t-12 to t, plus today's annual rate difference against the US dollar).",
+    "Select the factors whose trailing 12-month return is strictly above zero. The target is the simple average of the current portfolios (formed at t) of the selected factors, so each gets an equal share of 1/n. Net the weights currency by currency.",
+    "If no factor has a positive trailing return, hold nothing.",
+    "Convert foreign-currency weights to pair weights: keep the sign for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and reverse it for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. Gross exposure is at most 2."
+  ],
+  "paper": {
+    "title": "Tactical factor allocation for multifactor portfolios",
+    "authors": [
+      "Saejoon Kim"
+    ],
+    "year": 2021,
+    "journal": "Applied Economics Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/13504851.2021.1893893",
+    "url": "https://doi.org/10.1080/13504851.2021.1893893",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies equity-based multifactor portfolios. We apply its factor-momentum tilt to G10 currency style factors, which is our own extension.",
+      "The 12-month factor momentum window and the rule of keeping only factors with positive returns, equally weighted, are our assumptions.",
+      "The factor definitions (long 3, short 3, equal weights, monthly rebalancing) are standard choices, not taken from the paper.",
+      "Long-term reversal uses an 18-month lookback instead of about 5 years, because the price window is about 700 sessions and 12 months of past factor returns are also needed.",
+      "The carry factor's trailing return applies today's ranking and interest-rate differences to the past 12 months, so it is not the realised return of a monthly rebalanced carry portfolio.",
+      "The trailing returns of momentum and reversal use spot price changes only and ignore interest earned or paid.",
+      "The US dollar is the funding currency and is not ranked itself. Emerging-market currencies are not used."
+    ],
+    "data_needed": [
+      "Daily reference rates for the nine G10 pairs against USD",
+      "Interest-rate differences for the nine pairs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "factor momentum",
+    "currencies",
+    "carry",
+    "momentum",
+    "reversal",
+    "tactical factor allocation"
+  ]
+}

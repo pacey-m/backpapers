@@ -1,0 +1,83 @@
+{
+  "id": "riskiness-bali-2011",
+  "name": "Low-Minus-High Riskiness Stocks (Aumann-Serrano Measure)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose past return distribution has the lowest economic riskiness and short those with the highest.",
+  "rationale": "A riskiness index in the Aumann-Serrano and Foster-Hart tradition looks at the whole distribution of gains and losses, so it penalises large and lopsided losses as well as ordinary volatility. If investors overpay for very risky stocks, for example because of leverage limits or a taste for lottery-like payoffs, the less risky stocks should earn more per unit of risk.\n\nThe paper argues that forward-looking versions of such measures help predict differences in risk-adjusted returns across stocks. Here the distribution is estimated from past prices, which is a weaker, backward-looking substitute.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members on that date that have at least 273 consecutive valid daily adjusted closes ending on that date.",
+    "For each stock, compute the 252 overlapping 21-session simple returns ending on each of the last 252 sessions (return = close[t] / close[t-21] - 1).",
+    "Build the stock's gamble g: subtract the mean of these 252 returns from each of them and add 0.005 (an assumed expected excess return of 0.5% per month, the same for every stock). Past average performance therefore does not affect the ranking.",
+    "Compute the Aumann-Serrano riskiness R as the unique positive number satisfying mean(exp(-g / R)) = 1 over the 252 values of g. Solve for a = 1/R > 0 by bisection; a larger a means lower riskiness.",
+    "Rank the eligible stocks by R. The long leg is the 10% with the lowest R and the short leg is the 10% with the highest R (number per leg = floor of eligible count / 10).",
+    "Equal-weight within each leg: the long leg totals +50% of NAV and the short leg -50% of NAV (dollar neutral, gross exposure 100%).",
+    "Hold until the next month-end, then recompute. Stocks no longer selected get zero weight."
+  ],
+  "paper": {
+    "title": "A Generalized Measure of Riskiness",
+    "authors": [
+      "Turan G. Bali",
+      "Nusret Cakici",
+      "Fousseni Chabi-Yo"
+    ],
+    "year": 2011,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.1110.1373",
+    "url": "https://doi.org/10.1287/mnsc.1110.1373",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's forward-looking measure uses the risk-neutral distribution implied by option prices. We use the historical distribution of past returns because no free options data is available.",
+      "We use the Aumann-Serrano special case that the generalized measure nests, not the generalized measure with its own parameter choices.",
+      "The expected excess return is fixed at 0.5% per month for all stocks, so the ranking depends only on the dispersion and shape of returns.",
+      "The distribution is estimated from 252 overlapping 21-session returns.",
+      "The direction (long low riskiness, short high riskiness) is our reading of the claim that riskiness ranks portfolios by expected return per unit of risk; the abstract does not state the sign.",
+      "Decile portfolios, equal weights, dollar neutrality and a one-month holding period are our choices. The paper also studies 3-, 6- and 12-month horizons.",
+      "The universe is the S&P 500 members, not the paper's broader set of stocks.",
+      "The signal is likely to be closely related to a low-volatility sort."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "riskiness",
+    "Aumann-Serrano",
+    "Foster-Hart",
+    "low risk anomaly",
+    "long-short",
+    "cross-section"
+  ]
+}
