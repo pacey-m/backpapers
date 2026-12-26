@@ -1,0 +1,90 @@
+{
+  "id": "gics-factor-minvar-fan-2016",
+  "name": "Minimum-Variance Stock Portfolio with a Sector-Block Factor Covariance",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members are traded long and short. SPY and nine Select Sector SPDR ETFs are used only as risk factors and to group stocks by sector.",
+  "rebalance": "M",
+  "summary": "Each month, hold a limited-leverage long-short minimum-variance portfolio of S&P 500 stocks, with risk estimated from market and sector ETF factors plus residual correlations kept only within a sector.",
+  "rationale": "Covariances among hundreds of stocks are very noisy when estimated directly. A few observable factors capture most of the common movement, and what is left over tends to be correlated mainly among firms in the same industry, so discarding residual links across sectors removes noise while keeping real structure.\n\nA better risk estimate should give a portfolio with lower realised volatility. Any excess risk-adjusted return would come from the tendency of low-risk stocks to earn more than their risk suggests, not from a forecast of returns.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members of that date. Keep only stocks with a price on each of the last 253 sessions, giving 252 daily simple returns. Compute the same returns for the factors SPY, XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV and XLY.",
+    "Assign each stock to one of nine sectors from prices. Regress each stock and each sector ETF on SPY (with an intercept) over the 252 days. The stock's sector is the sector ETF whose residual has the highest correlation with the stock's residual.",
+    "Regress each stock's returns by ordinary least squares on all ten factors together, with an intercept, over the 252 days. Call the loadings B and the regression residuals u.",
+    "Estimate the covariance matrix as B * Cov(factors) * B' + S. S is the sample covariance of the residuals with every entry between two stocks in different sectors set to zero (entries within a sector, including the variances, are kept unchanged).",
+    "Choose stock weights w that minimise w' * Sigma * w subject to sum(w) = 1 and sum(|w|) <= 1.6 (at most 130% long and 30% short). There are no expected-return inputs and no per-stock cap.",
+    "Trade to these weights and hold until the next month-end. SPY and the sector ETFs always have zero weight. Stocks that are not eligible have zero weight. The portfolio is always invested, so it is never out of the market."
+  ],
+  "paper": {
+    "title": "Incorporating Global Industrial Classification Standard Into Portfolio Allocation: A Simple Factor-Based Large Covariance Matrix Estimator With High-Frequency Data",
+    "authors": [
+      "Jianqing Fan",
+      "Alex Furger",
+      "Dacheng Xiu"
+    ],
+    "year": 2016,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2015.1052458",
+    "url": "https://doi.org/10.1080/07350015.2015.1052458",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Daily returns over 252 sessions replace the paper's high-frequency intraday returns.",
+      "GICS codes are not available, so each stock's sector is inferred from its correlation with sector ETF returns after removing the market.",
+      "Only the nine original sector SPDRs are used; real estate and communication services have no separate group.",
+      "The factor model is SPY plus the nine sector ETFs; the Fama-French factor variants are not tested.",
+      "The gross exposure limit of 1.6, the monthly rebalancing and the minimum-variance objective are our choices for the allocation study.",
+      "Stocks without a full 252-day history are excluded."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY, XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "covariance estimation",
+    "factor model",
+    "GICS sectors",
+    "long-short"
+  ]
+}

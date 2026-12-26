@@ -1,0 +1,82 @@
+{
+  "id": "longrun-divyield-guasoni-2012",
+  "name": "Long-Horizon Dividend-Yield Market Timing",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 06-28    2.260127\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =                  SPY  ^SP500TR  ^GSPC\\n2018-01-02  1.596598       0.0    0.0\\n2018-01-03  1.585990       0.0    0.0\\n2018...92       0.0    0.0\\n2019-06-27  2.318225       0.0    0.0\\n2019-06-28  2.260127       0.0    0.0\\n\\n[375 rows x 3 columns].sum\n +          where                  SPY  ^SP500TR  ^GSPC\\n2018-01-02  1.596598       0.0    0.0\\n2018-01-03  1.585990       0.0    0.0\\n2018...92       0.0    0.0\\n2019-06-27  2.318225       0.0    0.0\\n2019-06-28  2.260127       0.0    0.0\\n\\n[375 rows x 3 columns] = abs()\n +            where abs =                  SPY  ^SP500TR  ^GSPC\\n2018-01-02  1.596598       0.0    0.0\\n2018-01-03  1.585990       0.0    0.0\\n2018...92       0.0    0.0\\n2019-06-27 -2.318225       0.0    0.0\\n2019-06-28 -2.260127       0.0    0.0\\n\\n[375 rows x 3 columns].abs\n +              where                  SPY  ^SP500TR  ^GSPC\\n2018-01-02 ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^SP500TR",
+    "^GSPC"
+  ],
+  "instrument_description": "SPY is traded. The S&P 500 total-return index and price index are used only to measure the market's dividend yield.",
+  "rebalance": "M",
+  "summary": "Size a US equity position from how high the S&P 500 dividend yield is relative to its recent history, using the long-horizon optimal policy for a fairly risk-averse investor.",
+  "rationale": "If expected stock returns are higher when the dividend yield is high, an investor should hold more equity at those times and less, or even a short position, when the yield is low.\n\nUnexpected rises in the yield tend to coincide with price falls, so future opportunities improve just when current wealth drops. This makes equities partly self-hedging over long horizons, and a long-horizon investor with risk aversion above one holds more of them than a short-sighted investor would.",
+  "rules": [
+    "At each month-end, using only data up to and including that date, compute for every session t in the available history that has a session 252 sessions earlier the trailing one-year dividend yield d(t) = (TR(t) / TR(t-252)) / (PX(t) / PX(t-252)) - 1, where TR is the ^SP500TR close and PX is the ^GSPC close.",
+    "Let x(t) = ln d(t), skipping any session where d(t) is not positive or an input price is missing.",
+    "Standardise the latest value: z = (x(latest) - mean of x) / standard deviation of x (sample standard deviation, n-1), taken over all valid x values in the history window, including the latest. If there are fewer than 252 valid values or the standard deviation is zero, hold no position.",
+    "Set the SPY weight to w = 1.042 + 0.682 * z. This is the long-run optimal portfolio for relative risk aversion 5 under the paper's monthly calibration (correlation -0.935, volatility 4.36%, mean price of risk 0.0788, kappa 0.8944, mean reversion 0.0226), with the state variable equal to z divided by the square root of 2 * 0.0226.",
+    "Clip w to the range from -2 to +2. A negative w is a short SPY position and a weight above 1 is leveraged.",
+    "^SP500TR and ^GSPC always have weight 0. Rebalance SPY to w at every month-end; capital not used stays in cash.",
+    "The position turns short only when z is below about -1.53, which is expected to happen a small part of the time (roughly a tenth). The rest of the time it is long with a size that varies widely."
+  ],
+  "paper": {
+    "title": "Portfolios and risk premia for the long run",
+    "authors": [
+      "Paolo Guasoni",
+      "Scott Robertson"
+    ],
+    "year": 2012,
+    "journal": "The Annals of Applied Probability",
+    "volume": "22(1)",
+    "pages": "239-284",
+    "doi": "10.1214/11-aap767",
+    "url": "https://doi.org/10.1214/11-aap767",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is a theoretical portfolio-choice study with no backtest. We turn its calibrated one-asset, one-state example into a monthly trading rule.",
+      "The model parameters are fixed at the values the paper takes from earlier estimates on much older data, and are not re-estimated.",
+      "Risk aversion of 5 is our choice among the values the paper illustrates (2 and 5).",
+      "The dividend yield is inferred from the gap between the one-year returns of the S&P 500 total-return and price indices, which may differ from the index and yield definition used in the original calibration.",
+      "The state variable is the log dividend yield standardised over the roughly 450 daily values available in the engine's history window, not over a multi-decade sample, so 'high' and 'low' yield are relative to the last two years or so.",
+      "The weight is capped between -2 and +2 and updated monthly instead of continuously.",
+      "SPY is used as the equity index. Uninvested cash earns nothing, while the model's investor earns the risk-free rate.",
+      "The position is long most of the time, so returns are likely to overlap substantially with the stock market."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, ^SP500TR and ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "dividend yield",
+    "return predictability",
+    "market timing",
+    "intertemporal hedging",
+    "long horizon"
+  ]
+}
