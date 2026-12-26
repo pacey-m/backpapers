@@ -1,0 +1,92 @@
+{
+  "id": "jump-garch-midas-futures-timing-pan-2020",
+  "name": "Jump-GARCH Volatility Timing on Bond, Gold, Oil and Euro Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F"
+  ],
+  "instrument_description": "CME futures on the 10-year Treasury note, gold, WTI crude oil and the euro.",
+  "rebalance": "D",
+  "summary": "Trade four non-equity futures long or short in the direction of their past-year average return, sizing each position inversely to a volatility forecast from a GARCH model with jumps and a slow-moving long-run component.",
+  "rationale": "Volatility is persistent and partly predictable, so a forecast that separates slow changes in the risk level, short-lived clustering and sudden jumps can help cut exposure when risk is high and add to it when markets are calm. The paper studies this for US stocks. Here the same machinery is applied to bonds, gold, oil and a currency, whose risk cycles differ from the equity market's.\n\nThe direction of each position comes from the sign of the past year's average return. This relies on the tendency of futures trends to persist, which is often linked to slow reaction to information and hedging flows.",
+  "rules": [
+    "Markets: ZN=F, GC=F, CL=F and 6E=F, each modelled and sized separately. Decisions are made every session using closes up to and including that day. Daily simple returns r are computed from each market's back-adjusted closes, dropping missing values.",
+    "A market is traded only once it has at least 500 daily returns. Until then its weight is 0.",
+    "Long-run variance for day t: split the 252 returns before day t into 12 consecutive blocks of 21 returns, with block k=1 the most recent. RV_k is the mean squared return in block k. tau_t is the sum over k of w_k * RV_k, where w_k is proportional to (1 - k/13)^4 and the weights sum to 1. No return from day t or later enters tau_t.",
+    "Short-run GARCH factor: g_t = (1 - alpha - beta) + alpha * e_{t-1}^2 / tau_{t-1} + beta * g_{t-1}, where e = r - mu. mu is the mean return of the estimation sample. g starts at 1 on the first day that has a tau.",
+    "Jump intensity (autoregressive): lambda_t = (1 - rho) * theta + rho * lambda_{t-1} + gamma * (E_{t-1}[n] - lambda_{t-1}), starting at theta. E_{t-1}[n] is the posterior expected number of jumps on day t-1 after seeing its return.",
+    "Density of day t: a mixture over n = 0..5 jumps. The weight of n is the Poisson probability with mean lambda_t. Each component is normal with mean 0 for e_t and variance tau_t * (g_t * (1 - theta*kappa) + n * kappa). The posterior E_t[n] is the sum of n * Poisson * density divided by the sum of Poisson * density.",
+    "Parameters come from a fixed grid: alpha in {0.02, 0.05, 0.10}; beta in {0.75, 0.85, 0.89}; theta (average jumps per day) in {0.02, 0.05, 0.15}; kappa (jump variance relative to tau) in {2, 5, 10}, keeping only pairs with theta*kappa <= 0.5; rho in {0.5, 0.9}; gamma in {0.1, 0.4}.",
+    "Estimation is redone once a month for each market. Use only returns up to the last session of the previous calendar month, from at most the latest 700 sessions. Pick the grid point with the highest total log-likelihood over all days that have a tau. Keep these parameters and mu for every decision in the current month.",
+    "Daily forecast: run the recursions with the month's parameters from the start of the available window (at most 700 sessions) through the decision day. Then compute tau, g and lambda for the next session. The forecast daily variance is tau * (g * (1 - theta*kappa) + lambda * kappa), and sigma = sqrt(252 * that variance).",
+    "Direction: s = +1 if the mean of the last 252 daily returns up to the decision day is positive, -1 if it is negative, and 0 if it is exactly zero.",
+    "Position: each market has a quarter of the risk budget, with weight = s * 0.25 * 0.15 / sigma (mean-variance sizing that assumes the same expected Sharpe ratio in every market). Cap the absolute weight of each market at 0.75.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2. Trade to the new weights every session. No other capital is invested."
+  ],
+  "paper": {
+    "title": "Macroeconomic fundamentals, jump dynamics and expected volatility",
+    "authors": [
+      "Zhiyuan Pan",
+      "Ruijun Bu",
+      "Li Liu",
+      "Yudong Wang"
+    ],
+    "year": 2020,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2020.1736317",
+    "url": "https://doi.org/10.1080/14697688.2020.1736317",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies the S&P 500 index. This entry applies the idea to 10-year Treasury note, gold, crude oil and euro futures.",
+      "Macroeconomic variables are not available, so the long-run MIDAS component uses past realised variance with fixed Beta weights (12 blocks of 21 days, shape 5).",
+      "The jump part is our choice of an autoregressive jump-intensity mixture with zero-mean jumps. The paper's exact specification is not known to us.",
+      "Parameters are chosen monthly from a coarse grid on at most 700 sessions, instead of by full maximum likelihood on a long sample.",
+      "The direction from the sign of the past 252-day mean return, the equal risk budgets (weight inversely proportional to volatility rather than to variance), the 15% per-market volatility scale and the weight caps are our assumptions.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ZN=F, GC=F, CL=F, 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "GARCH",
+    "jumps",
+    "MIDAS",
+    "futures",
+    "time-series momentum"
+  ]
+}

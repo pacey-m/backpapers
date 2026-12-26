@@ -1,0 +1,102 @@
+{
+  "id": "regime-cvar-drawdown-bag-2026",
+  "name": "Regime-Conditioned Robust CVaR and Drawdown Control",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "IEF",
+    "TLT",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "Eleven ETFs covering US and international equities, real estate, Treasuries, corporate bonds, gold and broad commodities. The list is our assumption.",
+  "rebalance": "M",
+  "summary": "Each month, a three-state market regime estimate sets how cautious a tail-risk and drawdown optimiser is across eleven asset-class ETFs, limits Treasury duration when stocks and bonds move together, and cuts exposure during drawdowns.",
+  "rationale": "Volatility and the relation between stocks and bonds tend to persist, so recognising the current regime can give a better picture of near-term tail risk than treating all of the recent past alike. Allowing for error in the regime probabilities guards against trusting that estimate too much.\n\nA portfolio built only to minimise historical risk tends to pile into bonds, which hurts when bonds and stocks fall together. A duration cap in that regime, a return estimate anchored to a balanced reference portfolio and a drawdown-based exposure cut aim to avoid this.",
+  "rules": [
+    "Rebalance at each month-end. Use daily simple returns of the eleven ETFs from all closes available to the function (up to about 700 sessions). If fewer than 400 sessions have all three features below, hold nothing.",
+    "Daily features: (a) the natural log of SPY's 21-session return standard deviation times sqrt(252); (b) the natural log of the ratio of SPY's 5-session to 63-session return standard deviation; (c) the 63-session rolling correlation of SPY and IEF daily returns. Standardise each feature with its mean and standard deviation over all feature days available at the decision date.",
+    "Fit a three-state Gaussian hidden Markov model with diagonal covariances to these features by Baum-Welch, 30 iterations, variances floored at 0.05. Initialise by splitting the days into terciles of feature (a) for means and variances, with transition probabilities 0.95 on the diagonal and 0.025 elsewhere and a uniform initial distribution. It is sticky: each transition-matrix update adds 1 pseudo-count to every cell and 20 more to each diagonal cell, then normalises the rows. Label the states calm, middle and stress by ascending mean of feature (a).",
+    "Regime forecast p = the forward-filtered state probabilities on the decision date multiplied by the transition matrix.",
+    "Scenarios are the joint daily return vectors of the eleven ETFs on the most recent 504 feature days (or all of them if fewer). Within state k, scenario t has probability c(t,k) = smoothed probability of state k on day t divided by the sum of those probabilities over the scenario days.",
+    "Robust CVaR at 95% for weights w: daily loss L(t) = minus the portfolio return; h_k(a) = sum over t of c(t,k) * max(L(t) - a, 0). The value is the minimum over a of [a + 20 * max over q of sum_k q_k h_k(a)], where q ranges over probability vectors with sum_k |q_k - p_k| <= 0.5. The inner maximum moves up to 0.25 of probability from the states with the lowest h_k to the state with the highest h_k.",
+    "CDaR at 95%: take the cumulative sum (not compounded) of the portfolio's daily returns over the scenario days, starting at 0. The drawdown on each day is the running maximum minus the current value. CDaR is the average of the largest 5% of these drawdowns (number of days rounded up).",
+    "Expected annual returns mu = 0.8 * mu_eq + 0.2 * mu_hist. mu_hist is 252 times the mean daily return over the scenario days. mu_eq = 2.5 * S * w_ref, where S is the annualised sample covariance over the same days and w_ref is SPY 0.30, IWM 0.05, EFA 0.15, EEM 0.10, VNQ 0.05, IEF 0.10, TLT 0.05, LQD 0.05, HYG 0.05, GLD 0.05, DBC 0.05.",
+    "Risk aversion lambda = p_calm * 1 + p_middle * 2 + p_stress * 4.",
+    "Choose w to maximise mu'w - lambda * RobustCVaR(w) - 0.1 * CDaR(w), subject to 0 <= w_i <= 0.30 and sum of w = 1.",
+    "Duration cap: if the latest 63-session SPY-IEF correlation is above 0, require w_IEF + w_TLT <= 0.20; otherwise require w_IEF + w_TLT <= 0.60.",
+    "Drawdown budget: hold the optimised w at constant daily weights over the last 252 sessions, compound the returns (starting value 1), and let DD be the fall of the final value from its highest value in that path. The exposure multiplier is 1 if DD <= 0.05, falls linearly to 0.5 at DD = 0.15, and stays at 0.5 beyond that. The multiplier never goes below 0.5, so the portfolio cannot get stuck in cash.",
+    "Target weights are the multiplier times w. The rest is uninvested cash. The strategy is long-only and unleveraged."
+  ],
+  "paper": {
+    "title": "Regime-Conditioned Tail-Risk and Drawdown Control in Multi-Asset Portfolios",
+    "authors": [
+      "Rakesh Bag"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7797560",
+    "url": "https://doi.org/10.2139/ssrn.7797560",
+    "ssrn_id": "7797560",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.652,
+      "annual_return": 0.0596,
+      "annual_vol": null,
+      "source_note": "Abstract: RC-DRCD net Sharpe ratio and CAGR, out of sample January 2008 to November 2026, 11-ETF universe, net of 10 bps transaction costs."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's eleven ETFs are not named in the abstract; our list is an assumption.",
+      "The hidden Markov model is re-fitted on a rolling window of at most about 700 sessions, not an expanding window.",
+      "The feature definitions, three-state initialisation, stickiness strength and use of diagonal covariances are our choices.",
+      "The ambiguity radius is fixed at 0.5; the paper's baseline value and any regime-dependent adjustment are unknown.",
+      "The linear program is solved approximately by projected subgradient ascent, because no LP solver is available.",
+      "The risk-aversion levels, CDaR penalty, confidence levels, reference portfolio, shrinkage weight, position cap, duration limits and drawdown-budget multiplier are all our choices.",
+      "The drawdown multiplier is measured on a hypothetical constant-weight path of the current portfolio, not on the strategy's realised equity curve."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, EFA, EEM, VNQ, IEF, TLT, LQD, HYG, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "regime switching",
+    "hidden Markov model",
+    "CVaR",
+    "CDaR",
+    "distributionally robust optimisation",
+    "drawdown control"
+  ]
+}

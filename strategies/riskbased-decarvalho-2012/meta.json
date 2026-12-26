@@ -1,0 +1,83 @@
+{
+  "id": "riskbased-decarvalho-2012",
+  "name": "Beta-Hedged Minimum Variance Stock Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Long a minimum variance portfolio of point-in-time S&P 500 members, short SPY in proportion to that portfolio's estimated market beta.",
+  "rebalance": "M",
+  "summary": "Each month, hold the long-only minimum variance portfolio of S&P 500 stocks and short SPY by its beta, isolating the part of its return that is not market exposure.",
+  "rationale": "Risk-based stock portfolios can be read as a dose of market exposure plus tilts to a few known characteristics. Minimum variance mainly tilts towards low-beta stocks, which have tended to earn more than their market sensitivity would imply.\n\nUsual explanations are that investors who cannot or will not borrow bid up high-beta shares to get more return, and that benchmark-bound managers have little reason to buy dull stocks. Shorting the index by the portfolio's beta leaves mostly this low-risk tilt.",
+  "rules": [
+    "Rebalance on the last session of each month, using adjusted daily closes up to and including that day.",
+    "Eligible stocks are the S&P 500 members on that date that have all of the last 253 closes (252 daily simple returns). SPY is not part of the stock selection.",
+    "Compute the sample covariance matrix of the eligible stocks' 252 daily returns. Shrink it halfway towards a constant-correlation target: the target keeps each stock's sample variance and sets every pairwise correlation to the average of all off-diagonal sample correlations. The estimate is 0.5 x sample + 0.5 x target.",
+    "Find the weights that minimise portfolio variance under this estimate, subject to every weight being between 0 and 5% and the weights summing to 1 (long-only, fully invested).",
+    "Set weights below 0.05% to zero and rescale the remaining stock weights so they sum to 1.",
+    "Estimate the portfolio's beta: apply the final stock weights to the 252 daily stock returns to get a portfolio return series, then divide its covariance with SPY's daily returns over the same days by the variance of SPY's returns. Limit the result to the range 0 to 1.",
+    "Set the SPY weight to minus that beta. Stock weights sum to +1, so gross exposure is between 1 and 2.",
+    "All stocks not selected, and those no longer eligible, get zero weight. Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Demystifying Equity Risk–Based Strategies: A Simple Alpha plus Beta Description",
+    "authors": [
+      "Raul Leote de Carvalho",
+      "Xiao Long Lu",
+      "Pierre Moulin"
+    ],
+    "year": 2012,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "38(3)",
+    "pages": null,
+    "doi": "10.3905/jpm.2012.38.3.056",
+    "url": "https://doi.org/10.3905/jpm.2012.38.3.056",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The stock universe is the point-in-time S&P 500, not the paper's broader market-cap index universe.",
+      "The SPY beta hedge is our addition to isolate the return beyond market exposure; the paper studies long-only portfolios against a market-cap index.",
+      "Of the five strategies, only minimum variance is tested here.",
+      "Covariance uses 252 daily returns with a fixed 50% shrinkage towards constant correlation.",
+      "The 5% cap per stock, the removal of very small weights and monthly rebalancing are our choices.",
+      "Beta is estimated over the same 252 sessions and limited to between 0 and 1."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "low beta",
+    "risk-based portfolios",
+    "market neutral",
+    "low volatility"
+  ]
+}

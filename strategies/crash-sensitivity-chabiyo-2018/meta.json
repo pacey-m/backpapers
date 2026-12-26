@@ -1,0 +1,90 @@
+{
+  "id": "crash-sensitivity-chabiyo-2018",
+  "name": "Crash Sensitivity Premium: Long High Lower-Tail-Dependence Stocks, Short Low",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market return in the signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the fifth of S&P 500 stocks most likely to crash together with the market and short the fifth least likely to, with likelihood estimated from a copula model of one year of daily returns.",
+  "rationale": "Investors who particularly fear large losses should dislike stocks that fall hardest exactly when the whole market collapses, and should demand a higher expected return for holding them. Stocks that tend not to join market crashes act as a form of insurance, so they are bid up and earn less afterwards.\n\nThe measure looks only at how strongly a stock and the market cluster in their worst outcomes, which differs from ordinary beta or downside beta. The premium is paid for bearing crash risk, so the spread should be expected to lose sharply during market crashes.",
+  "rules": [
+    "Decide on the last session of each month; positions are held until the next month-end decision.",
+    "Take the last 252 daily simple returns up to and including the decision date (253 adjusted closes) for SPY, the market, and for each S&P 500 member on that date. A stock is eligible if at least 200 of those days have both a stock return and a SPY return; use only those paired days, and let n be their number. SPY is not ranked.",
+    "For each eligible stock, turn its returns and the matching SPY returns into pseudo-observations u (stock) and v (market): rank within the n paired days (1 = lowest, average rank for ties) divided by n + 1.",
+    "Model the joint density of (u, v) as a mixture w1 * Clayton(theta1) + w2 * Gaussian(rho) + w3 * rotated (survival) Clayton(theta3), with non-negative weights summing to 1. Clayton density: (1+t) * (u*v)^(-t-1) * (u^-t + v^-t - 1)^(-2-1/t). The rotated Clayton density is the Clayton density evaluated at (1-u, 1-v). Gaussian density: with x and y the standard normal quantiles of u and v, exp(-(r^2*(x^2+y^2) - 2*r*x*y) / (2*(1-r^2))) / sqrt(1-r^2).",
+    "Fit by maximum likelihood on fixed grids: theta1 and theta3 each take 30 log-spaced values from 0.05 to 10; rho takes the values -0.50 to 0.95 in steps of 0.05. Start at weights 1/3 each, theta1 = theta3 = the grid value closest to 1, and rho = 0.50. Repeat 20 times: (a) run 5 EM updates of the three weights with the parameters fixed; (b) for theta1, then rho, then theta3 in turn, set the parameter to the grid value that maximises the total log-likelihood of the mixture, holding everything else fixed.",
+    "The stock's lower tail dependence is LTD = w1 * 2^(-1/theta1).",
+    "Sort the eligible stocks by LTD (ties broken by ticker in alphabetical order). With k = floor(number of eligible stocks / 5), go long the k stocks with the highest LTD and short the k stocks with the lowest LTD.",
+    "Weight stocks equally within each side: +1/k for each long and -1/k for each short, so the portfolio is 100% long and 100% short (gross 200%). All other stocks and SPY have weight 0."
+  ],
+  "paper": {
+    "title": "Crash Sensitivity and the Cross Section of Expected Stock Returns",
+    "authors": [
+      "Fousseni Chabi-Yo",
+      "Stefan Ruenzi",
+      "Florian Weigert"
+    ],
+    "year": 2018,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109018000121",
+    "url": "https://doi.org/10.1017/s0022109018000121",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-02",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.048,
+      "annual_vol": null,
+      "source_note": "Conclusion (Section 4) of the February 2016 working paper: equal-weighted strong-minus-weak LTD quintile spread of 4.8% a year, 1963-2012, all US common stocks, with the full 64-copula selection. The value-weighted spread (Table 4, Panel A) is 0.360% a month, or 4.32% a year."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "One fixed copula mixture (Clayton, Gaussian, rotated Clayton), one of the paper's robustness variants, instead of choosing the best of 64 mixtures for each stock and month by Anderson-Darling distance.",
+      "Copula parameters are fitted by coordinate-wise search on fixed grids with EM weight updates rather than by continuous maximum likelihood.",
+      "Universe is the S&P 500 (large caps) instead of all NYSE, AMEX and Nasdaq common stocks; the premium may be weaker among large firms.",
+      "Equal weights within each leg instead of the paper's main value-weighted portfolios, because market capitalisation is not available.",
+      "SPY is the market return, and each stock is not removed from the market before estimation.",
+      "A 252-session window with at least 200 paired returns (the paper uses 12 months and at least 100 observations).",
+      "Based on the February 2016 working-paper version, not the final journal text."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "tail risk",
+    "lower tail dependence",
+    "copula",
+    "crash aversion",
+    "cross-section",
+    "long-short"
+  ]
+}

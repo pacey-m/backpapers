@@ -1,0 +1,88 @@
+{
+  "id": "regime-aware-balanced-wolf-2026",
+  "name": "Regime-Aware Balanced Nasdaq-Gold Allocation",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "NQ=F",
+    "GC=F"
+  ],
+  "instrument_description": "E-mini Nasdaq-100 futures and COMEX gold futures (front contracts).",
+  "rebalance": "M",
+  "summary": "Hold volatility-scaled long positions in Nasdaq-100 and gold futures, halving the equity position when a two-state hidden Markov model signals stress and halving the gold position when gold is in a downtrend.",
+  "rationale": "Gold has often behaved differently from growth stocks, so holding both can soften equity drawdowns. Volatility tends to cluster, so shrinking positions when risk rises, and when a statistical model sees a turbulent regime, may limit losses in bad years.\n\nA trend filter on gold aims to avoid carrying a full position through long declines. The goal is mainly to control drawdowns, and the abstract itself says the rule does not beat a static equity-gold mix on a risk-adjusted basis.",
+  "rules": [
+    "Decide at the last session of each month. Use daily simple returns of the back-adjusted NQ=F and GC=F series up to and including that session.",
+    "For each market, estimate annualised volatility as the standard deviation of its last 60 daily returns times the square root of 252.",
+    "Each market's base weight (notional, as a fraction of NAV) is 0.10 divided by its annualised volatility, capped at 1.0.",
+    "Regime filter: fit a two-state Gaussian hidden Markov model (state-specific mean and variance) by Baum-Welch to the daily NQ=F returns in the available history window (the most recent returns, up to about 700; at least 500 are required). The stress state is the one with the larger variance.",
+    "Compute the filtered (forward-only) probability of the stress state on the decision date. If it is above 0.5, multiply the NQ=F base weight by 0.5; otherwise leave it unchanged.",
+    "Gold trend filter: build the GC=F price index from the back-adjusted series and compare its latest value with its simple average over the last 200 sessions (including the latest). If it is below the average, multiply the GC=F base weight by 0.5; otherwise leave it unchanged.",
+    "Hold the two resulting long weights until the next month-end. There are no short positions and the two weights are not renormalised. Before enough history exists, hold nothing.",
+    "The strategy is always long both markets and is never fully out; only the size of each position changes."
+  ],
+  "paper": {
+    "title": "Regime-Aware Balanced Allocation a Defensive Equity-Gold Strategy for Long-Horizon Investors Based on Volatility Scaling, A Statistical Regime Filter and Gold Trend, 2010-2026",
+    "authors": [
+      "Luca Wolf"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7799980",
+    "url": "https://doi.org/10.2139/ssrn.7799980",
+    "ssrn_id": "7799980",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.81,
+      "annual_return": 0.07,
+      "annual_vol": 0.094,
+      "source_note": "Abstract. The Sharpe ratio of 0.81 is for the 2020-2026 out-of-sample period (0.74 in the development period). The 7.0% annual excess return over cash and 9.4% volatility are for the full December 2010 to November 2026 sample."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Volatility target of 10% a year for each position, a 60-session volatility window and a cap of 1.0 per position are assumed.",
+      "Monthly rebalancing is assumed.",
+      "The paper estimates the hidden Markov model once on 2010-2019 data. We re-estimate it at each decision date on a rolling window of up to about 700 sessions, so its definition of stress changes over time.",
+      "The model's input (daily Nasdaq-100 futures returns), its Gaussian form and the 0.5 filtered-probability threshold are assumed.",
+      "Gold downtrend is defined as a price below its 200-session moving average.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for NQ=F and GC=F futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility targeting",
+    "hidden Markov model",
+    "regime filter",
+    "gold",
+    "Nasdaq-100",
+    "trend filter"
+  ]
+}
