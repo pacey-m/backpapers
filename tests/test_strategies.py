@@ -1,7 +1,8 @@
 """The real strategies/<id>/strategy.py files, on synthetic data.
 
 * Every strategy with code imports, matches the interface, and backtests with
-  sane weights (meta.json is not checked here; run.py does that on real data).
+  sane weights that a broker would let the account hold (engine/margin.py; meta.json
+  is not checked here; run.py does that on real data).
 * Turn-of-the-month earns exactly the last session of each month and the first
   three of the next.
 
@@ -19,7 +20,7 @@ import pandas as pd
 import pytest
 
 from engine import backtest as bt
-from engine import config
+from engine import margin
 from engine.library import shard_of
 from engine.loader import discover, load_strategy_class
 from helpers import synth_market
@@ -41,7 +42,9 @@ def test_strategy_runs_on_synthetic_data(entry):
     assert res.returns.index[0] == mkt.prices.index[bt.first_oos_index(mkt.prices.index)]
     assert res.returns.index[0] == pd.Timestamp("2018-01-01" if mkt.calendar in ("crypto", "forex") else "2018-01-02")
     assert np.isfinite(res.returns).all()
-    assert (res.holdings.abs().sum(axis=1) <= config.MAX_GROSS_LEVERAGE * 1.2).all()
+    # What a strategy chooses is limited at every decision (bt.check_weights). Where prices take its
+    # positions afterwards is limited only by what a broker lets an account hold.
+    assert margin.used(res.holdings).max() <= 1.0
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e.id)

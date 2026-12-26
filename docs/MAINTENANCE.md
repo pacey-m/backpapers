@@ -47,6 +47,7 @@ Record a lasting lesson where the next session will read it: a rule or decision 
 | The pipeline runs for hours on one paper | A source that refuses requests. Papers no longer download minute history; the nightly collection does, for at most 10 minutes a run. |
 | Every daily run reruns the whole library | `why: engine`: a setting printed in another order by each process (a `set`). `why: older data` for futures: compared by rounded returns. |
 | 320 S&P 500 strategies rerun without a new day | One stock's history was rewritten for a rounding difference. The collection log says `corrected from <day>`; the tolerance is `store.SAME_RETURN`. |
+| Strategies fail the publish gate with a table of holdings | Until 2026-12-26 the test limited how far prices may carry positions to 240%. It is now the broker's own limit (`engine/margin.py`). |
 | One daily machine takes 50 minutes, the others 2 | The checkout of `backpapers-data` hung. It now gets 4 minutes and a second try. |
 | "The hosted runner lost communication" | Out of memory or disk. |
 | Prices missing for a while | FRED, the ECB, Yahoo or Alpaca down for hours. The next collection catches up. |
