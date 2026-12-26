@@ -1,0 +1,96 @@
+{
+  "id": "component-rotation-kong-2011",
+  "name": "Size/Value Rotation from Combined Return Forecasts",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IWF",
+    "IWB",
+    "IWD",
+    "IWO",
+    "IWM",
+    "IWN",
+    "SPY",
+    "TLT",
+    "LQD",
+    "^TNX",
+    "^IRX"
+  ],
+  "instrument_description": "Six Russell style ETFs standing in for size/value portfolios (large growth, blend and value; small growth, blend and value). SPY, TLT, LQD and the 10-year and 3-month Treasury yield indices are used only to build predictors.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the next-month return of six size/value style ETFs by averaging many one-variable regressions, then buy the two with the highest forecasts and short the two with the lowest.",
+  "rationale": "Expected returns vary with the business cycle, and segments such as small and value firms tend to be more exposed to economic conditions, so their returns may be more predictable. News can also spread gradually between market segments, which lets one segment's past return say something about another's next return.\n\nAny single predictive regression is noisy and unstable. Averaging the forecasts from many simple regressions reduces that noise, and rotating toward the segments with the higher combined forecasts tries to turn the differences in predictability into a relative-value return.",
+  "rules": [
+    "The traded set is six ETFs: IWF, IWB, IWD, IWO, IWM and IWN. SPY, TLT, LQD, ^TNX and ^IRX are signal-only and always have weight 0.",
+    "Decide on the last session of each month, using only data up to and including that date. Take month-end values as the last available close of each calendar month in the price window (all the history the engine provides, up to about 700 sessions).",
+    "Monthly return of an ETF = month-end close divided by the previous month-end close, minus 1.",
+    "At each month-end s, build 12 predictors: (1-6) the month-s return of each of the six traded ETFs; (7) the ^IRX month-end level; (8) the ^TNX month-end level; (9) the term spread, ^TNX minus ^IRX; (10) the month-s return of TLT; (11) the default return spread, the month-s return of LQD minus that of TLT; (12) the stock variance, the sum of squared daily simple returns of SPY within month s.",
+    "For each traded ETF i and each predictor k, fit by ordinary least squares with an intercept: return of ETF i in month s+1 = a + b * predictor k at month-end s, using every month pair in the window where both values exist. The latest usable pair ends at the current month-end t.",
+    "Each regression's forecast for month t+1 is a + b * predictor k at month-end t. If a predictor has zero variance in the window, its forecast is the mean of the dependent variable.",
+    "The combined forecast of ETF i is the simple average of its 12 individual forecasts.",
+    "If fewer than 24 month pairs are available, hold no positions.",
+    "Rank the six ETFs by combined forecast. Give the two highest a weight of +0.5 each, the two lowest -0.5 each, and the middle two 0. Gross exposure is 2 and net exposure is 0.",
+    "Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Predicting Market Components Out of Sample: Asset Allocation Implications",
+    "authors": [
+      "Aiguo Kong",
+      "David E. Rapach",
+      "Jack Strauss",
+      "Guofu Zhou"
+    ],
+    "year": 2011,
+    "journal": "The Journal of Portfolio Management",
+    "volume": "37(4)",
+    "pages": null,
+    "doi": "10.3905/jpm.2011.37.4.029",
+    "url": "https://doi.org/10.3905/jpm.2011.37.4.029",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Six Russell style ETFs (two size groups by growth, blend and value) replace the Fama-French size/book-to-market sorted portfolios.",
+      "The economic predictors are limited to variables that can be built from free price series (Treasury yields, term spread, long bond return, default return spread, stock variance). Valuation ratios, inflation and other fundamental or macro predictors are omitted.",
+      "All six components' lagged monthly returns are used as predictors for every component.",
+      "Forecasts are combined with a simple mean of the univariate regression forecasts.",
+      "Regressions use a rolling window of about 33 months, limited by the engine's history, instead of the paper's much longer estimation sample.",
+      "The rotation rule (long the top two, short the bottom two, equal weights, monthly) is our choice; the paper considers several rotation strategies whose exact construction is not known to us.",
+      "Raw returns are forecast rather than returns in excess of the T-bill rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IWF, IWB, IWD, IWO, IWM, IWN, SPY, TLT, LQD, ^TNX, ^IRX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "return predictability",
+    "forecast combination",
+    "style rotation",
+    "size",
+    "value",
+    "long-short"
+  ]
+}

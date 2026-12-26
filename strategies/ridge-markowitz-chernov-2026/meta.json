@@ -1,0 +1,85 @@
+{
+  "id": "ridge-markowitz-chernov-2026",
+  "name": "Ridge Markowitz Portfolio of Nonlinear Price Characteristics",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "The point-in-time members of the S&P 500, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, combine long-short stock portfolios built from price characteristics, their squares and their interactions with ridge-regularized mean-variance weights, and hold the resulting dollar-neutral stock portfolio.",
+  "rationale": "Stock characteristics may predict returns jointly and nonlinearly, so combining many characteristic portfolios while accounting for how they move together can earn more per unit of risk than any single sort. These premia could reflect compensation for risk or persistent behavioural mistakes.\n\nWith many correlated portfolios and short samples, the covariance matrix is poorly estimated. A ridge penalty stabilises the weights by shrinking the low-variance directions. The paper argues that this also gives up part of the attainable Sharpe ratio, so a test of the ridge portfolio is a test of the practical benchmark and not of the theoretical maximum.",
+  "rules": [
+    "Universe: on each month-end decision date t, take the S&P 500 members whose adjusted closes are all present for the latest 253 sessions up to the date being evaluated. The portfolio is rebalanced monthly.",
+    "At any formation date s, compute eight characteristics per stock from closes up to s only (P[s-k] is the close k sessions before s): (1) 12-1 month momentum P[s-21]/P[s-252]-1; (2) last-month return P[s]/P[s-21]-1; (3) 6-1 month momentum P[s-21]/P[s-126]-1; (4) standard deviation of the last 63 daily returns; (5) beta of the last 252 daily returns on the equal-weighted average daily return of the eligible stocks; (6) largest daily return in the last 21 sessions; (7) 52-week-high ratio P[s] divided by the highest of the last 252 closes; (8) same-month-last-year return P[s-231]/P[s-252]-1.",
+    "Rank each characteristic across eligible stocks (ties get the average rank) and map it to x = rank/(N+1) - 0.5, where N is the number of eligible stocks.",
+    "Build 44 signals per stock: the 8 values of x, the 8 squares x^2, and the 28 pairwise products x_a*x_b with a<b. Subtract the cross-sectional mean from every signal, then divide by the sum of its absolute values. Each signal is now a dollar-neutral factor portfolio with gross exposure 1.",
+    "Factor return history: for every earlier month-end s with 253 sessions of closes available, form the 44 factor portfolios at s and compute their daily returns (weights held constant, sum of weight times stock daily return) on each session after s up to and including the next month-end. A missing stock return counts as 0.",
+    "Use the daily factor returns of the most recent completed months ending at t, at most 21 months. If fewer than 9 months are available, hold no positions.",
+    "Estimate the vector of mean daily factor returns mu and their sample covariance matrix S over that window. Set the ridge penalty z = trace(S)/44 and the factor weights b = (S + z*I)^(-1) * mu, where I is the identity matrix. No sign constraints.",
+    "Form the 44 factor portfolios at t. Each stock's weight is the sum over factors of b_k times the stock's weight in factor k.",
+    "Scale the stock weights so that the sum of absolute weights equals 2 (about 100% long and 100% short). If all weights are zero, hold cash. Stocks that are not eligible get weight 0. Positions are held until the next month-end."
+  ],
+  "paper": {
+    "title": "The Hidden Sharpe Ratio",
+    "authors": [
+      "Mikhail Chernov",
+      "Bryan T. Kelly",
+      "Semyon Malamud",
+      "Johannes Schwab"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7679420",
+    "url": "https://doi.org/10.2139/ssrn.7679420",
+    "ssrn_id": "7679420",
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper estimates the maximal Sharpe ratio without building the efficient portfolio. We test a ridge-regularized Markowitz portfolio, which the paper treats as a benchmark that falls short of that maximum.",
+      "Only eight price-based characteristics are used, instead of the paper's large set that includes accounting and other data.",
+      "Nonlinearity is limited to squares and pairwise products of ranked characteristics.",
+      "S&P 500 members only, instead of the broad US stock universe; small and microcap stocks, where the paper's Sharpe ratio is much higher, are absent. No corporate bonds.",
+      "The ridge penalty (average factor variance), the estimation window of 9 to 21 months and monthly rebalancing are our choices.",
+      "Past factor returns used to estimate the weights are computed on the stocks that are members on the decision date, which tilts the estimate towards survivors. The traded portfolio itself uses point-in-time members.",
+      "Gross exposure is fixed at 2, with no volatility targeting."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "ridge regression",
+    "mean-variance",
+    "characteristics",
+    "long-short",
+    "market neutral",
+    "nonlinear"
+  ]
+}

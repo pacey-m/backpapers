@@ -1,0 +1,114 @@
+{
+  "id": "momentum-markowitz-wallberg-2026",
+  "name": "One-Month Momentum in a Risk-Capped ETF Portfolio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "VTV",
+    "VUG",
+    "MDY",
+    "IWM",
+    "SCHD",
+    "USMV",
+    "QUAL",
+    "AGG",
+    "TLT",
+    "IEF",
+    "TIP",
+    "MUB",
+    "LQD",
+    "LQDH",
+    "HYG",
+    "BNDX",
+    "EMB",
+    "IAGG",
+    "VWOB",
+    "GLD",
+    "SLV",
+    "PPLT",
+    "GBTC"
+  ],
+  "instrument_description": "25 US-listed funds: broad and style equity ETFs, government, corporate and international bond ETFs, three precious metals, and a bitcoin trust.",
+  "rebalance": "M",
+  "summary": "Each month, tilt a long-only multi-asset ETF portfolio toward last month's winners with an optimiser that limits expected volatility to 8%, position sizes and monthly trading.",
+  "rationale": "Assets that have recently risen may keep rising for a while, for instance because investors react slowly to news and flows follow performance. Across equities, bonds, metals and bitcoin, the recent return gives a simple ranking of where to put capital.\n\nThe forecast is very noisy, so it is restrained: a covariance model caps expected volatility, and limits on position size and monthly trading stop the portfolio from reacting violently to one month of prices.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes up to and including that day. The portfolio is long-only and unleveraged; whatever is not invested stays in cash.",
+    "A fund is eligible once it has at least 126 daily returns of history. Ineligible funds get weight 0.",
+    "Signal (alpha) for each eligible fund: the natural log of today's close divided by the close 21 sessions earlier.",
+    "Risk model, volatilities: use simple daily returns over the last 500 sessions (or all available, if fewer), assuming zero mean. Each fund's daily volatility is the square root of the exponentially weighted mean of its squared returns, with a half-life of 42 sessions.",
+    "Risk model, correlations: divide each fund's returns by its current volatility and clip the results to the range -4 to +4. Form the exponentially weighted second-moment matrix (half-life 126 sessions, weights normalised to sum to one) and rescale it to have a unit diagonal, giving the correlation matrix C.",
+    "Risk model, factors: fit C as F F' + D, with F holding 10 factors and D diagonal, by maximum-likelihood EM factor analysis. Start from the 10 largest eigenpairs of C (F = eigenvectors times square roots of eigenvalues, D = diagonal of C minus F F'). Stop when the relative changes in F and D are both below 1e-6, or after 500 iterations.",
+    "The daily covariance matrix is (F F' + D) scaled on both sides by the fund volatilities. Annualise it by multiplying by 252.",
+    "Previous weights (w_pre) are the holdings just before the trade, that is, last month's weights after price drift, with cash as the remainder. At the first decision they are all zero.",
+    "Choose new weights w that maximise the sum of alpha times w, minus 0.0005 times the sum of absolute weight changes from w_pre.",
+    "Constraints: every weight is between 0 and 10%; the weights sum to at most 100%; no fund's weight changes by more than 5 percentage points in one month; the sum of absolute weight changes is at most 20% (one-way turnover of 10%); and the expected annualised volatility from the risk model is at most 8%.",
+    "If drift has pushed a holding above 10%, sell it toward 10% as far as the trading limits allow and do not add to it. If no trade within the limits can bring expected volatility down to 8%, choose the allowed trade with the lowest expected variance."
+  ],
+  "paper": {
+    "title": "Simple Portfolios that Deliver Consistent Decent Returns",
+    "authors": [
+      "Oskar Edén Wallberg",
+      "Alexander Karolin"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.36491",
+    "ssrn_id": null,
+    "arxiv_id": "2610.36491",
+    "first_public": "2026-10",
+    "sample_start": 2005,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.78,
+      "annual_return": 0.08,
+      "annual_vol": 0.08,
+      "source_note": "Tables 24 and 25, 'Momentum Universe' (1-month momentum, Markowitz), full backtest 2005-01-01 to 2025-01-01, with 5 bp spread and IBIT/ETHA extended with coin prices. The return is geometric and in excess of the federal funds rate, and the Sharpe ratio is that excess return divided by volatility."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "GBTC replaces the bitcoin ETF IBIT, which the paper extends back to 2017 with coin prices. Before its 2024 conversion to an ETF, GBTC traded at large premiums and discounts to bitcoin.",
+      "The ether ETF ETHA is left out because it and any stock-market proxy have too short a history, so the universe has 25 funds instead of 26.",
+      "The paper chose this universe by removing the sector, country and commodity-futures categories after seeing backtest results over its own sample. The fund list also consists of ETFs that survive today.",
+      "The membership of the 26-fund universe is inferred from the paper's category table and its stated count of funds and categories.",
+      "The 10% turnover limit is read as one-way turnover (20% in summed absolute changes). The paper's code listing suggests a tighter limit that does not fit its reported turnover.",
+      "The winsorisation level (4 standard deviations), the 500-session estimation window and the EM stopping rule are our choices.",
+      "The handling of holdings above the cap and of an unattainable volatility target is our choice.",
+      "Uninvested cash earns nothing, whereas the paper credits it with the federal funds rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 25 funds"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "momentum",
+    "Markowitz",
+    "factor risk model",
+    "volatility target",
+    "ETF rotation"
+  ]
+}
