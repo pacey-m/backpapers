@@ -1,0 +1,104 @@
+{
+  "id": "fx-fundamentals-filippou-2026",
+  "name": "Volatility-Conditioned Currency Carry (Flight to Fundamentals)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, held long or short.",
+  "rebalance": "M",
+  "summary": "A monthly mean-variance currency portfolio whose carry forecast shrinks, and then reverses, when global FX volatility jumps, with a small extra tilt from currency-specific risk interacted with global FX correlation.",
+  "rationale": "Carry earns money while high-rate currencies fail to depreciate as much as interest parity predicts. In stressed markets investors unwind these positions and exchange rates move back towards what fundamentals imply, so high-rate currencies fall. Letting the effect of the interest differential depend on global FX volatility is meant to keep the carry premium in calm months and avoid, or profit from, carry crashes.\n\nThe paper also finds that currency-specific volatility matters more when currencies move together, which is consistent with limits to arbitrage and time-varying compensation for FX risk.",
+  "rules": [
+    "Universe: the nine currencies EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK, each against USD. All signals are written for the foreign currency: its price in US dollars is the pair close for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and 1 divided by the pair close for the USD_xxx pairs.",
+    "Decide on the last session of each month, using only the data up to that date. Daily returns are log changes of the dollar price of each currency. Use every complete calendar month of daily returns in the price window (drop a partial first month). If fewer than 24 months are available, hold nothing.",
+    "Interest differential d_i: the foreign annual interest rate minus the US rate on the decision date, as a decimal (the engine's pair rate difference, with its sign flipped for the USD_xxx pairs).",
+    "Global FX volatility: for each day take the average across the nine currencies of the absolute daily log return, then average these daily values within each month. Fit by OLS, over all available months, an AR(1) with intercept (this month's value on last month's). z_vol is the latest month's residual divided by the standard deviation of all the residuals, clipped to the range -3 to +3.",
+    "Global FX correlation: for each month compute the correlation of daily returns for all 36 currency pairs of the nine currencies and average them. Take the residuals of an AR(1) with intercept fitted to this monthly series in the same way (not rescaled).",
+    "Idiosyncratic volatility: the dollar factor is the equal-weighted average daily return of the nine currencies. The carry factor is the average daily return of the two currencies with the highest d_i on the decision date minus that of the two with the lowest (the same two groups applied to every past day). Within each month regress each currency's daily returns on an intercept and both factors. IV is the square root of the sum of squared residuals for that month.",
+    "Interaction signal q_i: for each currency form, month by month, IV times that month's correlation residual. q_i is the latest value minus the currency's mean of this product over all available months, divided by its standard deviation, clipped to -3 to +3.",
+    "Expected one-month excess return of being long currency i: mu_i = (d_i / 12) * (1 - z_vol) + 0.0013 * q_i. So the carry forecast is larger than normal when volatility surprises are low, zero at z_vol = 1, and negative above that.",
+    "Covariance matrix: build monthly log returns of each currency from month-end closes and take an exponentially weighted average of their cross-products with zero mean and a decay factor of 0.92 (weight 0.92^k for the month k months before the latest, weights normalised to sum to 1), using all available months.",
+    "Weights: maximise w'mu - 2.5 * w'Cov*w (risk aversion 5) subject to -0.5 <= w_i <= 0.5 for each currency. Any remainder is implicitly in US dollars.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "Trade the result: a long foreign currency position is a positive weight in the EUR, GBP, AUD and NZD pairs and a negative weight in the USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK pairs. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "Economic Fundamentals and Short-Run Exchange Rate Prediction: A Machine-Learning Perspective",
+    "authors": [
+      "Ilias Filippou",
+      "David E. Rapach",
+      "Mark Taylor",
+      "Guofu Zhou"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103391",
+    "url": "https://doi.org/10.1017/s0022109026103391",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1985,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.97,
+      "annual_return": 0.1289,
+      "annual_vol": 0.133,
+      "source_note": "Table 3, Panel A (1995:01-2020:09 out of sample), ML-Opt portfolio with the baseline elastic net forecast: mean-variance, risk aversion 5, weights within +/-0.5, excess returns."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "No elastic net or neural network is estimated. The forecast uses two of the interaction effects the paper's elastic net selected (bill differential with FX volatility, and idiosyncratic volatility with FX correlation), with fixed coefficients based on its full-sample 1985-2020 estimates.",
+      "The other selected predictors are omitted for lack of data or history: unemployment gap, dividend yield, price-earnings ratio, inflation differential, equity momentum, and the uncertainty, geopolitical risk and illiquidity indices.",
+      "The carry and volatility term is simplified to (d/12)*(1 - z_vol). This assumes a typical cross-country scale of 2 percentage points for the rate differential in place of the paper's country-specific standardisation, and takes the unconditional forecast of the exchange rate change as zero.",
+      "The engine's short-term interest rates stand in for 3-month government bill yields.",
+      "Danish krone is left out (not available), so nine currencies are used instead of ten.",
+      "AR(1) models and standardisations use only the roughly 32 months in the price window, not an expanding history from 1985. Clipping at 3 standard deviations is our assumption.",
+      "The carry factor for idiosyncratic volatility uses two-currency groups ranked on the current rate differential.",
+      "A gross exposure cap of 2 is added on top of the paper's limit of 0.5 per currency.",
+      "Daily ECB reference rates are used instead of Barclays and Reuters end-of-month quotes."
+    ],
+    "data_needed": [
+      "Daily rates for nine G10 currency pairs",
+      "Short-term interest rate differentials for those pairs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "foreign exchange",
+    "carry trade",
+    "FX volatility",
+    "regime switching",
+    "mean-variance",
+    "machine learning"
+  ]
+}
