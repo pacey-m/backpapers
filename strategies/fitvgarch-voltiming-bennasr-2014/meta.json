@@ -1,0 +1,83 @@
+{
+  "id": "fitvgarch-voltiming-bennasr-2014",
+  "name": "Volatility Timing with a Long-Memory, Time-Varying GARCH Forecast",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ACWI"
+  ],
+  "instrument_description": "iShares MSCI ACWI ETF (developed and emerging market equities), standing in for the Dow Jones Islamic Market World Index.",
+  "rebalance": "M",
+  "summary": "Each month, size a global equity position inversely to the variance forecast by a fractionally integrated GARCH model whose parameters can shift smoothly over time.",
+  "rationale": "Equity volatility is persistent and therefore forecastable, while expected returns move much less predictably with it. Cutting exposure when forecast variance is high and raising it when variance is low may then improve return per unit of risk.\n\nThe paper's argument is that volatility shows both long memory and gradual structural change, and that a model allowing for both describes risk better than a constant-parameter one, including when used to allocate a portfolio.",
+  "rules": [
+    "On the last session of each month, take the daily log returns of ACWI, multiplied by 100, over all closes available (at most the last 700 sessions). Subtract their sample mean to get residuals e_t, t = 1..T. If there are fewer than 500 returns, hold no position.",
+    "Define the fractional-differencing weights delta_1 = d and delta_k = delta_(k-1) * (k-1-d) / k, truncated at 500 lags. Squared residuals before the sample are set to the sample variance of the residuals.",
+    "The conditional variance is h_t = omega_t + beta_t * h_(t-1) + sum_(k=1..500) delta_k * e2_(t-k) - phi_t * sum_(k=2..500) delta_(k-1) * e2_(t-k) + (phi_t - beta_t) * e2_(t-1), where e2 is the squared residual. The initial h is the sample variance.",
+    "Parameters change smoothly over the window: G_t = 1 / (1 + exp(-gamma * (t/T - c))), and each of omega_t, beta_t and phi_t equals (1 - G_t) times its first-regime value plus G_t times its second-regime value. d is constant.",
+    "Bounds: 0 < d < 1, omega > 0, 0 <= beta < 1, 0 <= phi < 1, 1 <= gamma <= 100, 0.15 <= c <= 0.85. Any parameter set giving a non-positive h_t is rejected.",
+    "Estimate by Gaussian quasi-maximum likelihood (minimise the sum of log h_t + e2_t / h_t) in two steps. First fit the constant-parameter model (d, omega, beta, phi). Then fit the time-varying model, starting with both regimes equal to the first-step estimates, gamma = 10 and c = 0.5.",
+    "Forecast the variance for each of the next 21 sessions, holding omega, beta, phi at their values for t = T and replacing unknown future squared residuals by their own forecasts.",
+    "Annualised forecast variance: V = 252 * (mean of the 21 forecasts) / 10000.",
+    "Target weight in ACWI = min(1.5, 0.06 / (3 * V)), which is mean-variance sizing with an assumed 6% expected excess return and risk aversion of 3. The weight is never negative. The rest stays in cash.",
+    "The position is long at all times and only its size changes, so the strategy is expected to be essentially never fully out of the market."
+  ],
+  "paper": {
+    "title": "Modelling the volatility of the Dow Jones Islamic Market World Index using a fractionally integrated time-varying GARCH (FITVGARCH) model",
+    "authors": [
+      "Adnen Ben Nasr",
+      "Ahdi Noomen Ajmi",
+      "Rangan Gupta"
+    ],
+    "year": 2014,
+    "journal": "Applied Financial Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/09603107.2014.920476",
+    "url": "https://doi.org/10.1080/09603107.2014.920476",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "ACWI (conventional global equities) replaces the Dow Jones Islamic Market World Index, so no Shariah screening is applied.",
+      "The allocation rule (mean-variance sizing, 6% expected return, risk aversion 3, 1.5 cap) is our choice.",
+      "Uninvested cash earns nothing, instead of any risk-free asset the paper may have used.",
+      "FIGARCH(1,d,1) with one logistic transition, in which omega, beta and phi vary and d is constant, is assumed; the paper's exact specification and number of transitions are not known to us.",
+      "The model is re-estimated monthly on a rolling window of at most 700 sessions, with the fractional filter truncated at 500 lags, which is much shorter than a full-sample estimation.",
+      "Monthly rebalancing on a 21-session variance forecast is our choice."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for ACWI"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "FIGARCH",
+    "long memory",
+    "smooth transition",
+    "GARCH"
+  ]
+}
