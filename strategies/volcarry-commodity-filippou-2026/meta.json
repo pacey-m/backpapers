@@ -1,0 +1,95 @@
+{
+  "id": "volcarry-commodity-filippou-2026",
+  "name": "Commodity Carry That Reverses on Volatility Surprises",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F"
+  ],
+  "instrument_description": "Thirteen commodity futures: five energy, three metals, three grains and oilseeds, and two livestock markets.",
+  "rebalance": "M",
+  "summary": "Each month buy the commodity futures with the highest roll yield and sell those with the lowest, shrinking and then flipping the position when average commodity volatility is unexpectedly high.",
+  "rationale": "Carry strategies collect a premium in calm markets but tend to lose it when stress rises and investors pull out of crowded positions. The paper finds for currencies that the offsetting price move implied by interest-rate differences becomes stronger as global exchange-rate volatility rises, which works against the carry trade.\n\nHere we ask whether the same conditioning helps in commodities, where the roll yield plays the role of the interest-rate differential. Backwardated markets usually reward holders for taking on inventory and hedging risk, but that reward may be more than undone when volatility jumps unexpectedly. This transfer to commodities is our own hypothesis, not a result of the paper.",
+  "rules": [
+    "Universe: CL=F, BZ=F, NG=F, RB=F, HO=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F and HE=F (front contracts, back-adjusted). Decide on the last session of each month.",
+    "Daily volatility: for each session and market take the absolute value of the daily log return of the back-adjusted close. Average these across all markets that have a return that day.",
+    "Monthly volatility: for each calendar month, average the daily cross-market values of that month. Use the latest 30 complete calendar months, the month ending on the decision date included.",
+    "Volatility surprise: fit by ordinary least squares, with an intercept, a first-order autoregression of monthly volatility on its previous value over these 30 months (29 pairs). Take the residual of the latest month and divide it by the sample standard deviation of the 29 residuals. Call this z.",
+    "Position multiplier: m = 1 - z, limited to the range -1 to +1. So m is 1 (full carry) when z is zero or negative, falls linearly to 0 at z = 1, and reaches -1 (fully reversed carry) at z = 2 or above.",
+    "Carry signal: read each market's annualised roll yield (front against next contract, positive = backwardation) on the decision date. Rank the markets that have both a roll yield and a price on that date.",
+    "Let N be the number of ranked markets and k = N divided by 3, rounded down (k = 4 when all 13 are available). The long basket is the k markets with the highest roll yield and the short basket is the k with the lowest.",
+    "Weights: each market in the long basket gets +m/k and each in the short basket gets -m/k, so each side has notional exposure of |m| times NAV and gross exposure is at most 2. All other markets get 0.",
+    "If fewer than 6 markets can be ranked, or fewer than 30 complete months of volatility are available, hold no position. Weights are held until the next month-end."
+  ],
+  "paper": {
+    "title": "Economic Fundamentals and Short-Run Exchange Rate Prediction: A Machine-Learning Perspective",
+    "authors": [
+      "Ilias Filippou",
+      "David E. Rapach",
+      "Mark Taylor",
+      "Guofu Zhou"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103391",
+    "url": "https://doi.org/10.1017/s0022109026103391",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1985,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies only G10-type currencies. Applying its volatility conditioning to commodity futures is our own extension, and the paper reports no result for it.",
+      "Roll yield replaces the government bill yield differential as the carry signal.",
+      "The elastic net and neural network forecasts on 70 predictors are replaced by one fixed rule: a cross-sectional carry sort scaled by a volatility multiplier.",
+      "The multiplier m = 1 - z, limited to -1 to +1, is our assumption. The paper has a linear interaction with estimated coefficients and no such threshold.",
+      "Volatility is measured across the 13 commodity markets instead of across currencies, with the autoregression fitted on a rolling 30-month window.",
+      "Equal-weighted top and bottom thirds replace the paper's mean-variance portfolio.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices and roll yields for the 13 commodity futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "carry",
+    "commodity futures",
+    "term structure",
+    "volatility timing",
+    "roll yield"
+  ]
+}

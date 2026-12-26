@@ -1,0 +1,85 @@
+{
+  "id": "treasury-slope-timing-bansal-2013",
+  "name": "Treasury Futures Term-Spread Timing",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules compare each roll yield with its mean over the last 12 to 24 month-ends, but the contract only exposes the decision date's value (`ctx.carry`), and a strategy may not read engine data, keep state between calls or rebuild roll yield from back-adjusted front-contract prices; the engine would need to provide a point-in-time roll-yield history (for example `ctx.carry_history`, dated on or be",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F"
+  ],
+  "instrument_description": "CME Treasury futures: 2-year, 5-year and 10-year T-notes and the 30-year T-bond.",
+  "rebalance": "M",
+  "summary": "Each month, go long each Treasury future whose roll yield (a measure of curve slope) is above its recent average and short each one whose roll yield is below it.",
+  "rationale": "The extra return for holding long-dated bonds is not constant: it moves with how much investors want to be paid for risks such as uncertainty about inflation and growth. These shifts show up in the shape of the yield curve, so an unusually steep curve has tended to precede higher bond excess returns and an unusually flat or inverted one lower returns.\n\nThe paper links this to a model in which changing uncertainty drives bond risk premia. For a futures holder, the roll yield measures the bond's income over short-term financing cost, which is a direct reading of that slope.",
+  "rules": [
+    "Markets: the 2-year (ZT=F), 5-year (ZF=F), 10-year (ZN=F) and 30-year (ZB=F) Treasury futures, using the front contract. Decide on the last session of each month.",
+    "For each market, take its annualised roll yield (front against next contract, positive = backwardation) as read on each month-end session, using only values dated on or before the decision date.",
+    "For each market, compute the trailing average: the simple mean of the last 24 month-end roll yields, including the current one. If fewer than 24 are available, use all available ones, but require at least 12.",
+    "Signal for each market: +1 (long) if the current roll yield is strictly above its trailing average, -1 (short) if strictly below, and 0 if equal, if the current roll yield is missing, or if fewer than 12 month-end values are available.",
+    "For each market, compute volatility as the standard deviation of its daily returns over the last 60 sessions up to and including the decision date.",
+    "Base size of each market: (1 / its volatility) divided by the sum of (1 / volatility) over all four markets, multiplied by 2.0, so the four base sizes add up to 200% of NAV in notional terms and carry roughly equal risk.",
+    "Target weight of each market = signal times base size. A market with signal 0 gets weight 0, and the other markets are not rescaled.",
+    "Positions are held unchanged until the next month-end. Each market is expected to be long part of the time and short part of the time."
+  ],
+  "paper": {
+    "title": "A Long-Run Risks Explanation of Predictability Puzzles in Bond and Currency Markets",
+    "authors": [
+      "Ravi Bansal",
+      "Ivan Shaliastovich"
+    ],
+    "year": 2013,
+    "journal": "Review of Financial Studies",
+    "volume": "26(1)",
+    "pages": "1-33",
+    "doi": "10.1093/rfs/hhs108",
+    "url": "https://doi.org/10.1093/rfs/hhs108",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1969,
+    "sample_end": 2010,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not test a trading strategy: it reports predictive regressions and an equilibrium model. This long/short timing rule is our own translation of the finding that the yield curve predicts bond excess returns.",
+      "The slope is measured by each Treasury future's roll yield (front against next contract), not by zero-coupon yield spreads or the multi-forward-rate factor used in the paper. The roll yield can also be distorted by delivery options and changes in the cheapest-to-deliver bond.",
+      "The paper's main volatility-of-expectations predictors, built from professional forecaster surveys, are not used.",
+      "Comparing the slope with a 24-month trailing average (at least 12 months) is our assumption.",
+      "Monthly holding periods instead of the paper's mostly one-year return horizon on quarterly data.",
+      "Futures on 2-, 5-, 10- and 30-year Treasuries instead of excess returns on 2- to 5-year zero-coupon bonds.",
+      "Inverse-volatility sizing (60 sessions) with 200% gross notional exposure is our assumption.",
+      "Futures contracts are large, so a small account cannot hold these exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement-based returns for ZT=F, ZF=F, ZN=F and ZB=F",
+      "Annualised roll yield of each of the four futures, including its month-end history"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "term spread",
+    "yield curve",
+    "bond risk premium",
+    "carry",
+    "treasury futures"
+  ]
+}

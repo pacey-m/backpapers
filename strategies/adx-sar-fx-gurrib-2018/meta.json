@@ -1,0 +1,87 @@
+{
+  "id": "adx-sar-fx-gurrib-2018",
+  "name": "ADX and Parabolic SAR Trend Timing on Major Dollar Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "USD_JPY",
+    "GBP_USD",
+    "AUD_USD",
+    "USD_CAD",
+    "USD_CHF"
+  ],
+  "instrument_description": "Six of the most actively traded US dollar currency pairs among the G10 currencies.",
+  "rebalance": "W",
+  "summary": "Each week, go long or short major dollar pairs when the Average Directional Index shows a strong trend, and leave the trade when the Parabolic stop-and-reverse indicator flips.",
+  "rationale": "Currency trends can persist when central banks move rates gradually, and when investors and hedgers adjust their positions slowly in response to news. A trend-strength filter aims to trade only when there is a clear direction and to avoid repeated losses in sideways markets.\n\nThe trailing stop-and-reverse level gives a mechanical exit that tightens as a move extends. The paper itself finds the evidence modest and uneven across pairs, so a weak out-of-sample result would not be surprising.",
+  "rules": [
+    "Universe: EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD and USD_CHF. Each pair has its own slice of 1/6 of NAV and is handled independently. Decisions are made on the last session of each week.",
+    "Weekly bars: group all daily rates available up to the decision date by calendar week (weeks ending Friday). For each week, high = the highest daily close, low = the lowest daily close, close = the last daily close.",
+    "Directional movement for each weekly bar after the first: up = high - previous high; down = previous low - low. +DM = up if up > down and up > 0, else 0. -DM = down if down > up and down > 0, else 0. True range = max(high - low, |high - previous close|, |low - previous close|).",
+    "Wilder smoothing with N = 14 weeks: the first smoothed TR, +DM and -DM are the sums of the first 14 values; afterwards S = S - S/14 + new value. +DI = 100 * smoothed +DM / smoothed TR and -DI = 100 * smoothed -DM / smoothed TR (both 0 if smoothed TR is 0).",
+    "DX = 100 * |+DI - -DI| / (+DI + -DI), or 0 if the sum is 0. The first ADX is the simple mean of the first 14 DX values; afterwards ADX = (13 * previous ADX + DX) / 14.",
+    "Parabolic SAR on the same weekly bars, acceleration factor starting at 0.02, rising by 0.02 at each new extreme, capped at 0.20. Initialise at the second bar: uptrend if its close >= the first close, with SAR = lowest low of the two bars and extreme point (EP) = highest high of the two; otherwise downtrend, with SAR = highest high and EP = lowest low.",
+    "SAR update for each later bar: candidate = SAR + AF * (EP - SAR). In an uptrend, cap the candidate at the lows of the previous two bars (take the minimum); if the current low is below it, switch to a downtrend with SAR = old EP, EP = current low and AF = 0.02. Otherwise SAR = candidate and, if the current high exceeds EP, set EP to it and raise AF. A downtrend is the mirror image (floor the candidate at the previous two highs; flip if the current high is above it).",
+    "Position state is found by stepping through the weekly bars in order, starting flat, from the first bar where ADX exists. At each bar, first exit: close a long if the SAR is in a downtrend, and close a short if the SAR is in an uptrend.",
+    "Then, if flat (including right after an exit), enter long if ADX > 25, +DI > -DI and the SAR is in an uptrend. Enter short if ADX > 25, -DI > +DI and the SAR is in a downtrend. An open position is not closed merely because ADX falls below 25 or the DI lines cross.",
+    "The target weight of each pair is its state at the latest weekly bar: +1/6 if long, -1/6 if short, 0 if flat. Gross exposure is therefore at most 1."
+  ],
+  "paper": {
+    "title": "Performance of the Average Directional Index as a market timing tool for the most actively traded USD based currency pairs",
+    "authors": [
+      "Ikhlaas Gurrib"
+    ],
+    "year": 2018,
+    "journal": "Banks and Bank Systems",
+    "volume": "13(3)",
+    "pages": null,
+    "doi": "10.21511/bbs.13(3).2018.06",
+    "url": "https://doi.org/10.21511/bbs.13(3).2018.06",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-08",
+    "sample_start": 2000,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Indicator settings are Wilder's standard values (14 periods, SAR acceleration 0.02 step and 0.20 maximum) with an ADX threshold of 25.",
+      "The way ADX and Parabolic SAR are combined (ADX and DI lines for entry, SAR flip for exit, long and short) is our assumption.",
+      "Weekly highs and lows are taken from daily closing reference rates, not traded intraweek extremes, so the true range is understated and SAR flips differ.",
+      "The pair list is our choice of the most traded dollar pairs. The Chinese renminbi, which the paper includes, is not available.",
+      "The weekly version is implemented. The monthly version is left out because the available history is too short for a 14-month ADX.",
+      "The pairs are combined in an equal-weighted portfolio, whereas the paper appears to evaluate each pair separately.",
+      "Indicators are recomputed on each decision date from the limited history window, not from the start of the data."
+    ],
+    "data_needed": [
+      "Daily rates and interest rates for EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD, USD_CHF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "ADX",
+    "parabolic SAR",
+    "technical analysis",
+    "trend following",
+    "forex"
+  ]
+}
