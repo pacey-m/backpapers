@@ -1,0 +1,87 @@
+{
+  "id": "evt-cvar-energy-karmakar-2023",
+  "name": "Tail-Risk Optimised Energy Stocks, Hedged with the Sector",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "XLE"
+  ],
+  "instrument_description": "The ten S&P 500 members that move most closely with the energy sector (chosen at each decision date), held long, against a short position of the same size in the XLE energy sector ETF.",
+  "rebalance": "W",
+  "summary": "Each week, weight ten large US energy stocks to minimise a forecast of expected tail loss, using volatility and extreme-value models, and short the energy sector ETF against them.",
+  "rationale": "Stock volatility clusters and large losses occur more often than a normal distribution implies. A model that forecasts each stock's volatility, describes its tails separately and keeps the way the stocks move together should give better estimates of portfolio tail risk, and so better weights, than simpler methods.\n\nShorting the sector ETF removes most of the oil-driven sector move. What remains shows whether the tail-risk weighting does better than simply holding the sector. Any gain would probably come from leaning towards the more defensive, lower-risk energy companies.",
+  "rules": [
+    "Decide on the last session of each week. Use the adjusted daily closes of the S&P 500 members on that date and of XLE.",
+    "Eligible stocks are current members with a complete price history over the last 501 sessions (500 daily returns).",
+    "Identify energy stocks from prices: compute each eligible stock's correlation of daily returns with XLE over the last 252 sessions, and keep the 10 stocks with the highest correlation.",
+    "For each of the 10 stocks, use its 500 daily log returns. Fit an AR(1) mean by ordinary least squares, then a GARCH(1,1) to the AR residuals by Gaussian quasi-maximum likelihood with variance targeting (long-run variance = sample variance of the residuals). Search a grid of alpha from 0.02 to 0.20 in steps of 0.02 and beta from 0.70 to 0.98 in steps of 0.01, keeping only alpha + beta <= 0.995. Start the variance recursion at the sample variance.",
+    "Divide each AR residual by its fitted conditional volatility to get standardised residuals. Forecast next-session mean and volatility from the fitted AR(1) and GARCH equations.",
+    "Model each tail of each stock's standardised residuals with a generalised Pareto distribution. The threshold leaves 10% of observations (50) in the tail. Estimate shape and scale by probability-weighted moments on the exceedances.",
+    "Build 500 joint scenarios, one per historical date, so that the stocks' observed co-movement is kept. Within each stock, a residual among the 50 lowest or 50 highest is replaced by the fitted Pareto quantile at its empirical probability rank/(n+1), with tail probability 0.10. The other residuals are unchanged.",
+    "Turn each scenario into a next-session simple return for every stock: exp(forecast mean + forecast volatility x residual) - 1.",
+    "Choose long-only stock weights summing to 1 that minimise the 95% Conditional Value-at-Risk of the portfolio over the 500 scenarios (the average of the worst 5% of losses). There is no return target and no per-stock cap.",
+    "Target weights: the optimised weights in the 10 stocks (total +100% of NAV) and -100% in XLE. All other stocks have zero weight. Gross exposure is 200%.",
+    "If fewer than 10 eligible stocks or insufficient XLE history are available, hold no position."
+  ],
+  "paper": {
+    "title": "Downside Risk and Portfolio Optimization of Energy Stocks: A Study on the Extreme Value Theory and the Vine Copula Approach",
+    "authors": [
+      "Madhusudan Karmakar",
+      "Samit Paul"
+    ],
+    "year": 2023,
+    "journal": "The Energy Journal",
+    "volume": "44(2)",
+    "pages": null,
+    "doi": "10.5547/01956574.44.2.mkar",
+    "url": "https://doi.org/10.5547/01956574.44.2.mkar",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The static C- and D-vine copulas are replaced by joint historical scenarios of the standardised residuals (an empirical dependence structure), so the paper's main modelling contribution is only partly tested.",
+      "The stock list, portfolio sizes, estimation window, GARCH specification, tail threshold, confidence level and optimisation objective are our choices: 10 stocks, 500 sessions, AR(1)-GARCH(1,1), 10% tails, minimum 95% CVaR, long-only.",
+      "Energy stocks are picked at each date as the S&P 500 members most correlated with XLE, not from the paper's list. A non-energy stock could occasionally be selected, and smaller energy companies are excluded.",
+      "The short XLE hedge is our addition, made so that the test measures the weighting scheme rather than the energy sector's own return.",
+      "Weekly rebalancing is assumed; the paper's forecasting horizon and rebalancing frequency are not stated in the abstract.",
+      "GARCH parameters come from a grid search and Pareto parameters from probability-weighted moments, not full maximum likelihood.",
+      "The paper's VaR and CVaR forecast accuracy tests are not reproduced."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for XLE"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "GARCH",
+    "extreme value theory",
+    "vine copula",
+    "CVaR",
+    "energy stocks",
+    "portfolio optimisation"
+  ]
+}

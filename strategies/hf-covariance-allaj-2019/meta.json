@@ -1,0 +1,86 @@
+{
+  "id": "hf-covariance-allaj-2019",
+  "name": "Minimum-Variance Allocation with Noise-Robust Intraday Covariances",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "TLT",
+    "GLD"
+  ],
+  "instrument_description": "US large-cap equities (SPY), long-term US Treasuries (TLT) and gold (GLD).",
+  "rebalance": "I",
+  "summary": "Each day, hold the minimum-variance mix of US stocks, long Treasuries and gold, using a Fourier covariance estimate built from the past month of 1-minute returns.",
+  "rationale": "Covariances change over time and are persistent, so a portfolio that follows recent estimates can carry less risk than one with fixed weights. Intraday returns give many more observations than daily closes, which should make those estimates more precise.\n\nVery finely sampled prices are distorted by bid-ask bounce and by assets not trading at the same instant. An estimator that filters out the highest frequencies limits both problems, and the paper argues that this statistical gain carries over into a financial one.",
+  "rules": [
+    "Universe: SPY, TLT and GLD. Use 1-minute regular-hours bars. Decide once a day one minute before the close (\"close-1\"), so the orders fill at that day's close.",
+    "For each session and each ETF, compute 1-minute log returns from consecutive bar closes. The first return of the session runs from the first bar's open to its close. Overnight returns are excluded. Only bars completed by the decision time are used.",
+    "Give each return a time t = 2*pi*m/M, where m is the number of minutes from the session open to the end of that bar and M is the largest such m among the three ETFs' available bars that session.",
+    "For each session and ETF i, compute the Fourier coefficients d_i(k) = sum over that session's returns r of r * exp(-1j*k*t), for every integer k from -60 to 60.",
+    "The session covariance between ETFs i and j is the real part of the sum over k = -60..60 of d_i(k) * conj(d_j(k)), divided by 121. This is the Fourier (Malliavin-Mancino) estimator with cutting frequency 60; variances are the case i = j.",
+    "The covariance forecast is the equal-weighted average of the session covariance matrices of the last 22 sessions, including the current one.",
+    "Target weights are the global minimum-variance weights w = inverse(S)*1 / (1' * inverse(S) * 1), where S is the forecast matrix. They sum to 1 and may be negative.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2.",
+    "Rebalance to the new weights every session. Until 22 sessions of intraday data are available, or if S cannot be inverted, make no change (hold cash at the start)."
+  ],
+  "paper": {
+    "title": "On asset-allocation and high-frequency data: are there financial gains from using different covariance estimators?",
+    "authors": [
+      "Erindi Allaj",
+      "Maria Elvira Mancino"
+    ],
+    "year": 2019,
+    "journal": "Communications in Statistics - Simulation and Computation",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/03610918.2019.1643882",
+    "url": "https://doi.org/10.1080/03610918.2019.1643882",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The assets (SPY, TLT, GLD) are our choice of a standard stock, bond and gold allocation problem; the paper's assets are not known to us.",
+      "The global minimum-variance objective is our choice, as it needs no expected-return forecasts. The paper's allocation objective may differ.",
+      "Only one estimator is tested (Fourier, chosen as a noise- and asynchronicity-robust method); the paper's comparison across several estimators is not reproduced.",
+      "The cutting frequency of 60, the 22-session averaging window, daily rebalancing and the gross exposure cap of 2 are our assumptions.",
+      "1-minute bars are used instead of tick-by-tick data, which removes much of the asynchronicity the robust estimators are designed to handle.",
+      "Overnight returns are left out of the covariance estimate, and the current session is measured only up to the decision time."
+    ],
+    "data_needed": [
+      "1-minute regular-hours bars for SPY, TLT and GLD from 2016"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "minimum variance",
+    "realized covariance",
+    "Fourier estimator",
+    "high-frequency data",
+    "tactical asset allocation"
+  ]
+}

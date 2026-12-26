@@ -1,0 +1,81 @@
+{
+  "id": "bond-rate-spread-timing-an-2016",
+  "name": "Treasury Bond Timing from the Short Rate and Term Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "IEF",
+    "^IRX",
+    "^FVX",
+    "^TNX"
+  ],
+  "instrument_description": "IEF (7-10 year US Treasuries) is the only traded instrument, long or short. The 13-week, 5-year and 10-year US yield indices are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short intermediate US Treasuries according to whether a fixed regression on the short rate and the yield curve slope forecasts a positive or negative return above cash.",
+  "rationale": "The premium for holding long-term bonds rather than rolling short-term bills appears to change over time. A steep yield curve, and to a lesser degree a high short rate, has tended to come before better bond returns, which contradicts the idea that long yields only reflect expected future short rates.\n\nThe usual explanation is that investors ask for more compensation for interest-rate risk in some economic conditions than in others. The paper's own estimates of these two slopes are imprecise, so the effect may well be weak out of sample.",
+  "rules": [
+    "The decision is made at the last session of each month, using the latest available closes on or before that date of the yield indices ^IRX (13-week bill), ^FVX (5-year) and ^TNX (10-year). Each is quoted in percent and is divided by 100 to give a decimal annual rate.",
+    "Short rate r = ^IRX / 100.",
+    "The 2-year yield is approximated by linear interpolation in maturity between the 13-week and 5-year yields: y2 = r + (1.75 / 4.75) * (y5 - r), where y5 = ^FVX / 100.",
+    "Term spread s = y10 - y2, where y10 = ^TNX / 100.",
+    "Forecast of next month's bond return above cash: f = -0.0020 + 0.0340 * r + 0.2653 * s. The three coefficients are fixed at the paper's estimates and are never re-estimated.",
+    "If f > 0, hold IEF at a weight of +1.0. If f < 0, hold IEF at a weight of -1.0 (short). If f is exactly 0, hold nothing.",
+    "The weights of ^IRX, ^FVX and ^TNX are always 0. No stocks are held, and positions are reset to these weights at each month-end."
+  ],
+  "paper": {
+    "title": "Three Essays on Asset Pricing",
+    "authors": [
+      "Byeong-Je An"
+    ],
+    "year": 2016,
+    "journal": "Columbia Academic Commons (Columbia University)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.7916/d8c82nv1",
+    "url": "https://doi.org/10.7916/d8c82nv1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016",
+    "sample_start": 1941,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses the bond regression as an input to an optimal stock and bond allocation for a long-horizon investor. Trading only the sign of the bond forecast, long or short with no stocks, is our own simplification.",
+      "The position size of 100% of NAV, long or short, is our assumption.",
+      "IEF (7-10 year Treasuries) replaces the paper's 10-year constant maturity Treasury total return index.",
+      "No free 2-year yield series with enough history is used: the 2-year yield is linearly interpolated between the 13-week and 5-year yields, so the term spread only approximates the 10-year minus 2-year spread.",
+      "The short rate is Yahoo's ^IRX, a 13-week bill rate quoted on a discount basis.",
+      "The coefficients are the paper's full-sample estimates (1941-2013), held fixed. Neither slope is statistically significant in the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IEF",
+      "Daily closes of the yield indices ^IRX, ^FVX, ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "bond timing",
+    "term spread",
+    "yield curve",
+    "return predictability",
+    "Treasuries"
+  ]
+}
