@@ -1,0 +1,83 @@
+{
+  "id": "mincvar-cardinality-georgescu-2026",
+  "name": "Ten-Stock Minimum-CVaR Portfolio from Volatility-Filtered Scenarios",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, narrowed to the 50 least volatile as candidates, of which 10 are held.",
+  "rebalance": "M",
+  "summary": "Each quarter, hold the ten low-risk large-cap stocks, and the weights on them, that minimise the expected loss in the worst 5% of volatility-adjusted return scenarios.",
+  "rationale": "Choosing stocks and weights to limit tail losses uses information about volatility and about which stocks fall together, both of which persist more than average returns do. A small, capped set of holdings can therefore carry noticeably less downside risk than an equal-weighted basket.\n\nThe paper finds that the main benefit is lower risk with a Sharpe ratio similar to equal weighting, and that the more elaborate asymmetric dependence models add no detectable improvement. Any excess risk-adjusted return would be related to the low-risk anomaly.",
+  "rules": [
+    "Rebalance on the last session of March, June, September and December. Also build the portfolio on the first month-end call if nothing is held yet. On all other month-ends return no change.",
+    "Eligible stocks are the S&P 500 members on the decision date with 501 consecutive non-missing adjusted closes ending on that date, giving 500 daily simple returns.",
+    "Candidate set: the 50 eligible stocks with the lowest standard deviation of daily returns over the last 250 sessions (ties broken by ticker, alphabetically).",
+    "For each candidate, fit an AR(1) by ordinary least squares on the 500 returns, r_t = c + phi * r_(t-1) + e_t, which gives 499 residuals.",
+    "Filter the residuals with a GJR-GARCH(1,1) variance with fixed parameters: h_t = omega + (0.03 + 0.08 * I[e_(t-1) < 0]) * e_(t-1)^2 + 0.90 * h_(t-1), with omega = 0.03 * var(e) and the first h equal to var(e). Standardise as z_t = e_t / sqrt(h_t).",
+    "Build 499 joint one-day-ahead scenarios. Scenario s of a stock is c + phi * (latest return) + sqrt(h_next) * z_s, where h_next is the variance forecast for the next session. Use the same date s for all stocks, so the empirical cross-stock dependence is kept.",
+    "Portfolio CVaR at 95% is the average of the 25 largest scenario losses (ceil of 5% of 499), where the loss is minus the weighted sum of the scenario returns.",
+    "Step 1: minimise CVaR over all 50 candidates with weights between 0 and 0.20 that sum to 1, using projected subgradient descent.",
+    "Step 2 (cardinality limit): keep the 10 stocks with the largest step 1 weights and minimise CVaR again over these 10 only, with each weight between 0.02 and 0.20 and the weights summing to 1.",
+    "Hold the 10 resulting long-only weights until the next quarterly rebalance. There is no leverage and no short position. If fewer than 50 stocks are eligible, use all eligible ones as candidates; if fewer than 10 are eligible, hold cash."
+  ],
+  "paper": {
+    "title": "Asymmetric Tail Dependence and Metaheuristic Portfolio Optimisation: An R-Vine Copula Scenario Approach with Cardinality Constraints",
+    "authors": [
+      "Irina Alexandra Georgescu",
+      "Jani Kinnunen"
+    ],
+    "year": 2026,
+    "journal": "Symmetry",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3390/sym0004734940",
+    "url": "https://doi.org/10.3390/sym0004734940",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2012,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "S&P 500 point-in-time members replace the Dow Jones Industrial Average stocks.",
+      "The universe is narrowed to the 50 least volatile members before optimising. This screen is our own, and it tilts the portfolio towards low-volatility stocks more than a 30-stock Dow universe would.",
+      "R-vine copula simulation is replaced by filtered historical scenarios, which keep the empirical dependence between stocks without fitting pair-copulas.",
+      "The AR(1)-GJR-GARCH(1,1) skewed-t margins are approximated: the AR(1) is fitted by least squares and the GARCH parameters are fixed rather than estimated.",
+      "The genetic algorithm, differential evolution and particle swarm searches are replaced by a deterministic projected subgradient method with a two-step selection for the cardinality limit.",
+      "Only the CVaR objective is implemented, not the standard deviation one. CVaR level 95%, 10 holdings, weight bounds of 2% to 20% and no return target are our assumptions.",
+      "Quarterly rebalancing and a 500-session estimation window are our assumptions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "CVaR",
+    "cardinality constraint",
+    "portfolio optimisation",
+    "vine copula",
+    "low risk"
+  ]
+}
