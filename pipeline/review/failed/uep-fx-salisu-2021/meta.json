@@ -1,0 +1,95 @@
+{
+  "id": "uep-fx-salisu-2021",
+  "name": "Forecasting Currencies from Stock Return Differentials (Uncovered Equity Parity)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: no change to strategy.py can fix this, because `data_coverage` fails on the input data (^N225 has no price on 2019-05-06, probably because Japan's extended Golden Week closure exceeded the engine's gap fill), while the rules and `meta.instruments` require ^N225; the existing code already forward-fills as rule 2 says, so the fix is for the engine's data loader to carry the last ^N225 close over tha",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXA",
+    "FXC",
+    "FXF",
+    "^FCHI",
+    "^N225",
+    "^FTSE",
+    "^AXJO",
+    "^GSPTSE",
+    "^SSMI",
+    "^GSPC",
+    "USO"
+  ],
+  "instrument_description": "Six currency ETFs are traded (euro, yen, sterling, Australian dollar, Canadian dollar, Swiss franc). Local stock indices, the S&P 500 and an oil fund are used only as signals.",
+  "rebalance": "W",
+  "summary": "Each week, go long or short each of six currencies against the dollar according to a rolling regression forecast that uses how its stock market performed relative to the US market, plus the oil return.",
+  "rationale": "Uncovered equity parity says that international investors rebalance when one country's stock market outperforms another's. After a local market rallies, foreign holders have more exposure to that currency than they want and sell some of it, while other investors may instead chase the returns and buy it.\n\nBecause either force can dominate, the sign of the link may differ across countries. Estimating it separately for each currency from past data lets the rule follow whichever relationship has recently held. Oil is added as a shared global driver of currencies.",
+  "rules": [
+    "Traded currencies and their local stock index: FXE with ^FCHI, FXY with ^N225, FXB with ^FTSE, FXA with ^AXJO, FXC with ^GSPTSE, FXF with ^SSMI. The US market is ^GSPC and the oil series is USO. Indices and USO are signals only and always have zero weight.",
+    "Decide at the last session of each week. Forward-fill missing daily values, then take each series' close on the last session of every week and compute simple weekly returns.",
+    "For each currency, define in week s: x1(s) = local index weekly return minus ^GSPC weekly return; x2(s) = USO weekly return; y(s) = currency ETF weekly return (positive means the foreign currency rose against the dollar).",
+    "For each currency, estimate by ordinary least squares y(s+1) = a + b*x1(s) + c*x2(s), using the 104 most recent pairs whose y(s+1) is already known at the decision date t (s from t-104 to t-1). If fewer than 104 complete pairs exist, the weight for that currency is 0.",
+    "Forecast next week's currency return as a + b*x1(t) + c*x2(t).",
+    "If the forecast is positive, set the currency ETF's weight to +1/6; if negative, -1/6; if exactly zero or unavailable, 0. Gross exposure is therefore at most 1.",
+    "Hold the weights until the next weekly decision. Uninvested capital stays in cash."
+  ],
+  "paper": {
+    "title": "Stock markets and exchange rate behavior of the BRICS",
+    "authors": [
+      "Afees Adebare Salisu",
+      "Juncal Cuñado",
+      "Kazeem O. Isah",
+      "Rangan Gupta"
+    ],
+    "year": 2021,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.2795",
+    "url": "https://doi.org/10.1002/for.2795",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-05",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies the BRICS currencies (Brazil, Russia, India, China, South Africa). These are not available, so six developed-market currencies are used instead.",
+      "Currency ETFs are traded instead of spot pairs, because the stock index signals cannot be combined with a currency-pair universe.",
+      "The paper is a forecasting study, not a trading strategy: the long/short rule based on the sign of the forecast and the equal weights are our own.",
+      "Weekly data and a rolling 104-week estimation window are assumed; the paper's data frequency, window and estimator may differ, and no correction for persistence, endogeneity or heteroskedasticity is applied.",
+      "Only the symmetric model is used; the asymmetric (separate positive and negative differential) version is not tested.",
+      "Oil is proxied by the USO fund as the common global factor.",
+      "Local index closes are from different time zones than the New York currency ETF closes, and some indices are price-only while others may treat dividends differently."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for FXE, FXY, FXB, FXA, FXC, FXF, USO",
+      "Daily closes for ^FCHI, ^N225, ^FTSE, ^AXJO, ^GSPTSE, ^SSMI, ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "uncovered equity parity",
+    "exchange rate forecasting",
+    "currencies",
+    "predictive regression"
+  ]
+}

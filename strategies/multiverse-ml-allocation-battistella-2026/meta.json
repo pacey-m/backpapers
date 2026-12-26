@@ -1,0 +1,92 @@
+{
+  "id": "multiverse-ml-allocation-battistella-2026",
+  "name": "Machine-Learned Relative Allocation Across Nine Asset Classes",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "LQD",
+    "HYG",
+    "VNQ",
+    "DBC",
+    "GLD"
+  ],
+  "instrument_description": "Nine asset classes: US, developed ex-US and emerging equities, 7-10 year Treasuries, investment-grade and high-yield corporate bonds, US real estate, broad commodities and gold.",
+  "rebalance": "M",
+  "summary": "Each month a small regression trained on recent price behaviour ranks nine asset classes, buying those predicted to do best and shorting those predicted to do worst.",
+  "rationale": "Asset classes can differ in expected return over time because of slow-moving capital, investors who follow recent performance, and risk premia that change with market conditions. A regularised regression may pick up which combination of recent returns and volatility has been paying lately, without fixing that combination in advance.\n\nThe source study also warns that multi-asset backtest results depend heavily on design choices, above all the start date, so one specification like this one should be read with caution.",
+  "rules": [
+    "Universe: SPY, EFA, EEM, IEF, LQD, HYG, VNQ, DBC and GLD, using adjusted daily closes. Decide at the last session of each month.",
+    "For each ETF at any session s compute four features: the 21-session return P(s)/P(s-21)-1; the 63-session return P(s)/P(s-63)-1; the 12-month return skipping the latest month, P(s-21)/P(s-252)-1; and the standard deviation of the last 63 daily returns.",
+    "At each session s, standardise every feature across the nine ETFs: subtract the cross-sectional mean and divide by the cross-sectional standard deviation.",
+    "The training target at session s is each ETF's return over the following 21 sessions, P(s+21)/P(s)-1, minus the average of that return across the nine ETFs.",
+    "On decision date t, build the training set from sessions s = t-21, t-26, t-31 and so on (every 5 sessions going back) for as long as s has at least 252 sessions of earlier prices in the available history. Pool all nine ETFs, so no target uses prices after t.",
+    "Fit a ridge regression without intercept on the pooled observations: beta = (X'X + lambda I)^-1 X'y, with lambda equal to 0.1 times the number of observations. Refit at every rebalance.",
+    "Predict each ETF's relative return as beta applied to its standardised features at date t.",
+    "Rank the nine predictions from 1 (lowest) to 9 (highest) and set each weight to (rank - 5) / 20. The weights are +20%, +15%, +10%, +5%, 0, -5%, -10%, -15% and -20%, so the portfolio is 50% long, 50% short and dollar-neutral.",
+    "Hold these weights until the next month-end. If there are fewer than 20 training dates, or any of the nine ETFs lacks the required prices, hold no positions."
+  ],
+  "paper": {
+    "title": "Inside Schrödinger’s Box: The Multiverse of Multi-Asset Backtesting",
+    "authors": [
+      "Arnaud Battistella",
+      "Jean-Charles Bertrand",
+      "Guillaume Coqueret",
+      "Nicholas McLoughlin"
+    ],
+    "year": 2026,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2026.106",
+    "url": "https://doi.org/10.3905/jpm.2026.106",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The study compares many design choices and eight signal families; we test a single specification based on the machine learning family.",
+      "The nine asset classes are not named in the abstract; we chose nine liquid ETFs.",
+      "The predictors, model (ridge regression on four price features), training window and 21-session forecast horizon are our choices.",
+      "Training history is limited to about 700 sessions, likely much shorter than in the paper.",
+      "Utility-based optimisation with active weight constraints is replaced by fixed rank-based weights capped at 20% per asset.",
+      "We trade only the active long-short overlay, without the strategic benchmark portfolio underneath it.",
+      "Monthly rebalancing is assumed; the paper examines several frequencies."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, IEF, LQD, HYG, VNQ, DBC, GLD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "machine learning",
+    "ridge regression",
+    "tactical asset allocation",
+    "long-short",
+    "multi-asset"
+  ]
+}
