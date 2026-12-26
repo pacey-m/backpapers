@@ -45,9 +45,10 @@ def git(*args: str, root: Path = ROOT, env: dict | None = None, check: bool = Tr
 
 def inputs(vault: Path | None, root: Path = ROOT, code: str = "HEAD") -> str:
     """A fingerprint of everything results/ is made from: the code and strategies of commit ``code``, and
-    the data vault's commit (without a vault: today's date, since every run then downloads the data)."""
+    the data vault's folder data/ (without a vault: today's date, since every run then downloads the data).
+    Not the vault's commit: a change to its notes or code is no reason to run."""
     parts = [f"{name}={git('rev-parse', f'{code}:{name}', root=root)}" for name in CODE]
-    data = git("rev-parse", "HEAD", root=vault) if vault is not None and (vault / ".git").exists() else str(date.today())
+    data = git("rev-parse", "HEAD:data", root=vault) if vault is not None and (vault / ".git").exists() else str(date.today())
     return hashlib.sha256("\n".join([*parts, f"data={data}"]).encode()).hexdigest()
 
 

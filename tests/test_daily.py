@@ -125,7 +125,9 @@ def test_publishing_replaces_one_commit_and_nothing_new_means_no_run(tmp_path):
     (root / ".gitignore").write_text("results/\nnode_modules/\n")
     (root / "site" / "node_modules").mkdir()
     (root / "site" / "node_modules" / "big.js").write_text("x")
-    (vault / "a.txt").write_text("1")
+    (vault / "data").mkdir()
+    (vault / "data" / "a.txt").write_text("1")
+    (vault / "OWNER.md").write_text("1")
     for folder in (root, vault):
         sh("add", "-A", cwd=folder)
         sh("commit", "-m", "1", cwd=folder)
@@ -143,7 +145,10 @@ def test_publishing_replaces_one_commit_and_nothing_new_means_no_run(tmp_path):
     publish.push(vault, complete=True, root=root)
     assert sh("rev-list", "--count", "live", cwd=remote) == "1"
 
-    (vault / "a.txt").write_text("2")                                        # a new day of data
+    (vault / "OWNER.md").write_text("2")                                     # a note in the vault, not data
+    sh("commit", "-am", "note", cwd=vault)
+    assert publish.published(root)["inputs"] == publish.inputs(vault, root)
+    (vault / "data" / "a.txt").write_text("2")                               # a new day of data
     sh("commit", "-am", "2", cwd=vault)
     assert publish.published(root)["inputs"] != publish.inputs(vault, root)
     done = publish.published(root)["complete"]

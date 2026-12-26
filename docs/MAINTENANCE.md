@@ -15,15 +15,15 @@ The third layer exists because the worst problems so far were green: a paper tha
 ## Setting up the weekly check
 
 1. Go to [claude.ai/code/routines](https://claude.ai/code/routines) and choose **New task**.
-2. Name: `Backpapers weekly check`. Repositories: `backpapers` and `backpapers-data`. Schedule: weekly. Model: Sonnet.
-3. Prompt: `Do the weekly check in docs/MAINTENANCE.md of the backpapers repository. Read CLAUDE.md there and OWNER.md in backpapers-data first. Push finished fixes straight to main. End with a report of at most ten lines in plain words.`
+2. Name: `Backpapers weekly check`. Trigger: **Schedule**, and change **Daily** to **Weekly**. Repositories: `backpapers` and `backpapers-data`. Cloud environment: **Default**. Model: Sonnet. Connectors: none needed. "Auto-fix pull requests" makes no difference, because the check opens none.
+3. Prompt: `Do the weekly check in docs/MAINTENANCE.md of the backpapers repository. Read CLAUDE.md there and OWNER.md in backpapers-data first. Most weeks nothing needs changing: then change nothing, and say so. If something is really broken, push the finished fix straight to main. End with a report of at most ten lines in plain words.`
 4. Create it, press **Run now** once, and read the report to see that it can reach both repositories.
 
-Each run's report is in the task's history. Nothing emails it; what needs the owner arrives through the watchdog.
+Each run's report is in the task's history. What needs the owner arrives through the watchdog's email.
 
 ## The weekly check
 
-For the Claude session that does it. Read `CLAUDE.md` first, and `OWNER.md` in `backpapers-data`. Look before you dig: if the list below is clean, say so in two lines and stop. In a cloud session `gh` works for what GitHub's REST API offers (`gh api`, `gh run list`, `gh workflow run`), not for `gh pr` and `gh issue`.
+For the Claude session that does it. Read `CLAUDE.md` first, and `OWNER.md` in `backpapers-data`. **The normal result is no change at all.** The project is finished; this check looks for faults, not for improvements. If the list below is clean, say so in two lines and stop: no commits, no tidying, no tuning, no rewording, no new features, no new strategies. A fault is something that stopped, lost data or papers, gives a wrong result, or wastes hours. In a cloud session `gh` works for what GitHub's REST API offers (`gh api`, `gh run list`, `gh workflow run`), not for `gh pr` and `gh issue`.
 
 1. **Runs of the last 7 days** in both repositories: any failure or cancellation, anything still running after 6 hours, and for each workflow the longest run against the usual one. Usual: `daily` 5 to 15 minutes (about 45 after a change to the engine), `collect` 2 to 20, `pipeline` 20 to 110 for 100 papers, `ci` 15, `health` 1. When a daily run is slow, compare its ten machines and then the steps of the slowest one.
 2. **Is a new day cheap?** In the logs of a daily run after new prices, the lines `backtests: {...}` should show mostly `reused` and `extended`. Many reruns with the reason `engine` without a change to the engine, or `older data` for most strategies of one market, are a bug. S&P 500 strategies do rerun when a member's old price was corrected.
