@@ -1,0 +1,90 @@
+{
+  "id": "distribution-timing-futures-jondeau-2012",
+  "name": "Four-Moment Distribution Timing Across Bond, Metal, Energy, Grain and Currency Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "ZC=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures: 10-year US Treasury note, gold, WTI crude oil, corn and Japanese yen, each held long or short.",
+  "rebalance": "W",
+  "summary": "Each week, forecast the joint distribution of five futures from different asset classes and take the long or short positions that maximise a utility function that accounts for mean, variance, skewness and kurtosis.",
+  "rationale": "Investors dislike negative skew and fat tails as well as variance, and these features of returns tend to cluster and change over time. A forecast of the whole distribution may therefore size positions better than one that uses only expected returns and volatility, cutting exposure where large adverse moves have recently become more likely.\n\nThe original evidence concerns five large stock markets. Applying the method to Treasuries, gold, oil, corn and the yen tests whether it also adds value where the markets are driven by different forces and can be sold short.",
+  "rules": [
+    "Decide on the last session of each week. Take the last close of each week for ZN=F, GC=F, CL=F, ZC=F and 6J=F within the available price history (about 140 weeks) and compute simple weekly returns. Keep only weeks where all five have a return. With fewer than 104 weekly returns, hold no position.",
+    "Expected returns: for each future, fit an ordinary least squares regression over the window of its weekly return on a constant, its own previous-week return and the previous-week return of ZN=F. For ZN=F itself the regressors are only a constant and its own previous-week return. The forecast for next week uses the latest week's returns. Keep the regression residuals.",
+    "Volatility: for each future, run an exponentially weighted variance on its residuals, h(t+1) = 0.94 h(t) + 0.06 e(t)^2, starting from the sample variance of all its residuals in the window. Divide each residual e(t) by the square root of h(t), the variance known before that week, to get standardised residuals z(t).",
+    "Correlation: run Q(t+1) = 0.97 Q(t) + 0.03 z(t) z(t)', starting from the sample second-moment matrix of z. R(t) is Q(t) rescaled to have ones on the diagonal. For each past week compute u(t) = L(t)^-1 z(t), where L(t) is the Cholesky factor of R(t).",
+    "Scenarios for next week: give past week t a probability proportional to 0.5^(age/52), where age is the number of weeks before the latest one (latest = 0), and normalise the probabilities to sum to one. Subtract the probability-weighted mean from u. Each scenario return vector is x(t) = forecast mean + D L u(t), where D is the diagonal matrix of next-week volatility forecasts and L is the Cholesky factor of next week's correlation forecast R(T+1). Recency weighting lets skewness and kurtosis change over time.",
+    "Weights: with portfolio return p = w'x and risk aversion g = 10, choose w to maximise the probability-weighted average over scenarios of p - (g/2) p^2 + (g(g+1)/6) p^3 - (g(g+1)(g+2)/24) p^4, the fourth-order expansion of power (CRRA) utility.",
+    "Constraints: each weight lies between -1 and +1 (notional as a fraction of NAV) and the sum of absolute weights is at most 2. There is no requirement that weights sum to any value. Positions may be long or short.",
+    "Hold the weights until the next weekly decision."
+  ],
+  "paper": {
+    "title": "On the Importance of Time Variability in Higher Moments for Asset Allocation",
+    "authors": [
+      "Éric Jondeau",
+      "Michael Rockinger"
+    ],
+    "year": 2012,
+    "journal": "Journal of Financial Econometrics",
+    "volume": "10(1)",
+    "pages": "84-111",
+    "doi": "10.1093/jjfinec/nbr006",
+    "url": "https://doi.org/10.1093/jjfinec/nbr006",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper allocates among the five largest stock markets. We apply the method to Treasury, gold, crude oil, corn and yen futures, so this is an extension to other markets and not a replication of the paper's results.",
+      "The previous-week return of the 10-year note future is the common predictor, in place of a US stock market return.",
+      "The paper's parametric model of time-varying higher moments is replaced by filtered historical simulation: regression means, exponentially weighted volatilities and correlations, and recency-weighted past shocks.",
+      "The Bayesian treatment of parameter uncertainty is omitted.",
+      "Risk aversion of 10, a fourth-order Taylor expansion around zero return, a 104-to-140-week estimation window, decay factors of 0.94 and 0.97 and a 52-week half-life for scenarios are our choices.",
+      "Position limits of 100% per market and 200% gross, with short positions allowed, are our choices.",
+      "Only the four-moment strategy is traded. The paper's comparison with volatility timing, and its measure of economic gain, are not reproduced.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ZN=F, GC=F, CL=F, ZC=F and 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "higher moments",
+    "distribution timing",
+    "skewness",
+    "kurtosis",
+    "futures",
+    "asset allocation"
+  ]
+}

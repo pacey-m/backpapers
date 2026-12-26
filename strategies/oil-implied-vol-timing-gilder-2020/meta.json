@@ -1,0 +1,81 @@
+{
+  "id": "oil-implied-vol-timing-gilder-2020",
+  "name": "Crude Oil Volatility Timing with Option-Implied Volatility",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "USO",
+    "^OVX"
+  ],
+  "instrument_description": "USO (United States Oil Fund, holding crude-oil futures) is traded long only. ^OVX, the CBOE crude-oil volatility index computed from USO options, is used only as a signal.",
+  "rebalance": "W",
+  "summary": "Each week, hold more crude oil when a bias-corrected option-implied volatility forecast is low and less when it is high.",
+  "rationale": "Option prices reflect traders' expectations of future risk, so they can anticipate changes in crude-oil volatility sooner than past returns alone. If expected returns do not rise in step with risk, cutting exposure when forecast volatility is high should improve the return earned per unit of risk.\n\nImplied volatility usually contains a risk premium and other biases, so the raw index is rescaled by how it has compared with later realised volatility.",
+  "rules": [
+    "Decide on the last session of each week, using USO adjusted closes and ^OVX closes up to and including that day. If ^OVX is missing on a USO session, use its most recent earlier close.",
+    "Define the implied variance on session t as IV2(t) = (OVX(t) / 100)^2, an annualised figure.",
+    "Define the subsequent realised variance of session t as RV(t) = (252 / 21) times the sum of the squared daily log returns of USO over sessions t+1 to t+21.",
+    "Take the 504 most recent sessions t whose 21 following sessions have all been observed by the decision date (the last such t is 21 sessions before the decision date). Compute the bias factor k as the median of RV(t) / IV2(t) over them. If fewer than 252 such sessions are available, hold no position.",
+    "Forecast annualised volatility as sigma = sqrt(k * IV2(today)).",
+    "Set the USO weight to 0.20 / sigma (a 20% annual volatility target), capped at 1.5. The weight is never negative.",
+    "Any capital not in USO stays in cash. A weight above 1 is financed by borrowing. ^OVX always has weight 0.",
+    "The position is always long crude oil; only its size changes, so it is essentially never out of the market."
+  ],
+  "paper": {
+    "title": "Volatility Forecasts Embedded in the Prices of Crude-Oil Options",
+    "authors": [
+      "Dudley Gilder",
+      "Leonidas Tsiaras"
+    ],
+    "year": 2020,
+    "journal": "Journal of Futures Markets",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.3590281",
+    "url": "https://doi.org/10.2139/ssrn.3590281",
+    "ssrn_id": "3590281",
+    "arxiv_id": null,
+    "first_public": "2020-04",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's best forecast, a corridor implied volatility built from a narrow range of option strikes, needs option prices. We use ^OVX instead, which the paper finds to be the least accurate forecast in its raw form.",
+      "The rescaling of ^OVX by the median ratio of realised to implied variance over 504 sessions is our own bias correction.",
+      "USO and its options index are used instead of NYMEX crude-oil futures and their options. USO changed its futures holdings and had a reverse split in 2020.",
+      "The volatility-timing rule (inverse volatility, 20% target, cap of 1.5, weekly rebalancing, long only, cash otherwise) is our assumption; the paper's exercise may use a different utility-based weighting.",
+      "Squared daily close-to-close returns stand in for any intraday realised-volatility measure.",
+      "The strategy only resizes a long crude-oil position, so its returns are likely to resemble those of holding oil."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for USO",
+      "Daily closes for ^OVX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "implied volatility",
+    "crude oil",
+    "OVX"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "draw-spillover-schwill-2018",
+  "name": "Large-Draw Spillover between EUR/USD and GBP/USD",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD"
+  ],
+  "instrument_description": "Euro and British pound against the US dollar. Each pair is traded on the signal from the other.",
+  "rebalance": "D",
+  "summary": "After an unusually large unbroken run of daily moves in EUR/USD or GBP/USD, take a short-lived position in the same direction in the other pair.",
+  "rationale": "Closely linked currencies share dollar-driven news and investor flows, but a large sustained move may not be fully reflected in both at the same time. Herding, stop-losses and hedging during a large run in one pair could then spill into the other over the following days.\n\nThe thesis measures such information flow with transfer entropy between discretised large drawdowns and drawups. It finds the flow runs in both directions, but it is weak compared with the same-day link and no trading rule is tested. That the follower moves in the same direction as the leader is our assumption.",
+  "rules": [
+    "Decide every weekday on daily closes. There are two independent legs: EUR/USD is the leader for a position in GBP/USD, and GBP/USD is the leader for a position in EUR/USD.",
+    "For each leader, take its last 500 daily log returns up to and including today. If fewer than 500 are available, the leg that depends on it is flat.",
+    "Split those returns into draws: a draw is a maximal unbroken run of returns with the same sign, and its value is the sum of its log returns. A zero return neither ends a run nor changes its value.",
+    "Thresholds: take the signed values of all completed draws in the window, pooling drawdowns (negative) and drawups (positive). Leave out the first run in the window (it may be cut off) and the run still in progress today. The lower threshold is the 5% quantile of these values and the upper threshold is the 95% quantile.",
+    "For each day u, the running draw value is the sum of the log returns of the run in progress from its start up to u, using only returns up to u.",
+    "Day u gives a signal of +1 if the leader's running draw value on u is at or above the upper threshold, -1 if it is at or below the lower threshold, and no signal otherwise. The thresholds computed today are used for all days examined.",
+    "Look at the last 4 weekdays including today. The follower's position takes the sign of the most recent signal among them. If none of the 4 days has a signal, the follower's position is zero.",
+    "Each leg has a weight of +0.5, -0.5 or 0 of NAV, so gross exposure is at most 1. Unused capital stays in cash. Both legs are expected to be flat most of the time."
+  ],
+  "paper": {
+    "title": "Entropy Analysis of Financial Time Series",
+    "authors": [
+      "Stephan Schwill"
+    ],
+    "year": 2018,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1807.09423",
+    "ssrn_id": null,
+    "arxiv_id": "1807.09423",
+    "first_public": "2018-07",
+    "sample_start": 2001,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The thesis tests no trading strategy. It only measures dependence and information flow between large draws, so this rule is our own construction from that finding.",
+      "Trading the follower in the same direction as the leader's large draw is our assumption. Transfer entropy does not give a direction.",
+      "The 4-day holding window is our choice, loosely based on the thesis finding that up to four days of the other pair's history added information.",
+      "Draw quantiles are estimated on a rolling 500-weekday window using only past data, instead of on the full 2001-2012 sample.",
+      "The running, still unfinished draw is used as the signal, because a draw's final size is not known until it has ended.",
+      "Trades execute at the next day's close, so any spillover within the first day after the signal is missed.",
+      "Only the daily series are used. The stronger hourly results cannot be tested because there are no intraday currency prices.",
+      "ECB daily reference rates instead of the Bloomberg daily closes used in the thesis.",
+      "Weights of 0.5 per leg are our choice."
+    ],
+    "data_needed": [
+      "Daily EUR_USD and GBP_USD rates with their interest rates"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "lead-lag",
+    "spillover",
+    "drawdowns",
+    "transfer entropy",
+    "forex"
+  ]
+}

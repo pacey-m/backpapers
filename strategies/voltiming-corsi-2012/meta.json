@@ -1,0 +1,81 @@
+{
+  "id": "voltiming-corsi-2012",
+  "name": "Volatility Timing of Stock and Treasury Bond Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZB=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures and 30-year US Treasury bond futures.",
+  "rebalance": "D",
+  "summary": "Each day, re-weight S&P 500 and 30-year Treasury bond futures using a fresh forecast of their covariance, holding expected returns fixed and targeting constant portfolio volatility.",
+  "rationale": "Volatilities and the stock-bond correlation move persistently, so recent data help forecast next-day risk, while short-run changes in expected returns are much harder to predict. An investor who holds expected returns constant and adjusts only to the risk forecast can cut exposure in turbulent periods and shift towards the asset that diversifies better.\n\nThe paper argues that more accurate covariance estimates, built from high-frequency prices, make this kind of timing more valuable. Our test uses daily prices only, so it checks the timing idea rather than the estimators themselves.",
+  "rules": [
+    "Trade two markets: ES=F (E-mini S&P 500) and ZB=F (30-year Treasury bond). Decide at every daily close.",
+    "Compute daily simple returns of each future from its back-adjusted closes, using only sessions where both have a price.",
+    "Forecast the 2x2 covariance matrix as an exponentially weighted average of the outer products of the last 250 daily return pairs (no mean subtraction): the pair k sessions old gets weight 0.94^k (k = 0 for today), the weights are normalised to sum to 1, and the result is multiplied by 252 to annualise it.",
+    "Hold the expected annual excess returns constant at 6% for ES=F and 2% for ZB=F (vector mu).",
+    "Set the weights to w = 0.10 * inverse(S) * mu / sqrt(mu' * inverse(S) * mu), where S is the forecast covariance. This gives the highest expected return for a forecast portfolio volatility of 10% a year.",
+    "Weights may be negative. If the sum of absolute weights exceeds 2, scale both weights down proportionally so that it equals 2.",
+    "Weights are notional futures exposure as a fraction of NAV; uninvested capital earns nothing.",
+    "If fewer than 100 return pairs are available, hold no position."
+  ],
+  "paper": {
+    "title": "Realized Covariance Tick-by-Tick in Presence of Rounded Time Stamps and General Microstructure Effects",
+    "authors": [
+      "Fulvio Corsi",
+      "Francesco Audrino"
+    ],
+    "year": 2012,
+    "journal": "Journal of Financial Econometrics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/jjfinec/nbs007",
+    "url": "https://doi.org/10.1093/jjfinec/nbs007",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's tick-by-tick realized covariance estimators are replaced by an exponentially weighted covariance of daily returns (decay 0.94, 250 sessions), so the paper's main contribution is not tested.",
+      "The form of the volatility-timing rule (maximum expected return at a target volatility) follows the standard volatility-timing literature and is our assumption.",
+      "The 10% volatility target, the constant expected returns (6% stocks, 2% bonds) and the gross exposure limit of 2 are our own choices.",
+      "Daily rebalancing is assumed, and trades execute at the close of the session after the decision.",
+      "The E-mini S&P 500 and CME 30-year bond futures, rolled and back-adjusted, stand in for the paper's futures series.",
+      "Contracts are large (one E-mini S&P 500 is about $300k), so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F and ZB=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "volatility timing",
+    "realized covariance",
+    "stock-bond",
+    "futures"
+  ]
+}
