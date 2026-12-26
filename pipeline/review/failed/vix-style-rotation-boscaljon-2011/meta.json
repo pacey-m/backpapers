@@ -1,0 +1,82 @@
+{
+  "id": "vix-style-rotation-boscaljon-2011",
+  "name": "VIX-Timed Value versus Growth Rotation",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: 8    0.0\\nLength: 375, dtype: float64 = sum(axis=1)\n +        where sum =             IVE  IVW  ^VIX\\n2018-01-02  0.0  0.0   0.0\\n2018-01-03  0.0  0.0   0.0\\n2018-01-04  0.0  0.0   0.0\\n2018-01-05...0.0  0.0   0.0\\n2019-06-26  0.0  0.0   0.0\\n2019-06-27  0.0  0.0   0.0\\n2019-06-28  0.0  0.0   0.0\\n\\n[375 rows x 3 columns].sum\n +          where             IVE  IVW  ^VIX\\n2018-01-02  0.0  0.0   0.0\\n2018-01-03  0.0  0.0   0.0\\n2018-01-04  0.0  0.0   0.0\\n2018-01-05...0.0  0.0   0.0\\n2019-06-26  0.0  0.0   0.0\\n2019-06-27  0.0  0.0   0.0\\n2019-06-28  0.0  0.0   0.0\\n\\n[375 rows x 3 columns] = abs()\n +            where abs =             IVE  IVW  ^VIX\\n2018-01-02  0.0  0.0   0.0\\n2018-01-03  0.0  0.0   0.0\\n2018-01-04  0.0  0.0   0.0\\n2018-01-05...0.0  0.0   0.0\\n2019-06-26  0.0  0.0   0.0\\n2019-06-27  0.0  0.0   0.0\\n2019-06-28  0.0  0.0   0.0\\n\\n[375 rows x 3 columns].abs\n +              where             IVE  IVW  ^VIX\\n2018-01-02  0.0  0.0   0.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IVE",
+    "IVW",
+    "^VIX"
+  ],
+  "instrument_description": "S&P 500 Value (IVE) against S&P 500 Growth (IVW) as a long-short pair; the VIX index is used only as the signal.",
+  "rebalance": "D",
+  "summary": "After the VIX jumps well above its recent average, hold value stocks against growth stocks for 30 sessions, and after it falls well below that average, hold growth against value.",
+  "rationale": "A jump in expected volatility signals rising uncertainty and risk aversion. Investors may then favour firms whose worth rests on current assets and earnings over firms priced on distant growth, so value would tend to do better than growth over the following weeks, with the reverse when fear subsides.\n\nThe idea builds on earlier work linking VIX changes to the relative returns of equity styles. The authors report that the evidence is statistically meaningful only at holding periods of about 30 days or longer.",
+  "rules": [
+    "Decide every session using daily closes. On each session t, compute the VIX signal s_t = VIX close on t divided by the simple average of the VIX closes over the last 75 sessions (including t), minus 1.",
+    "A session is a 'value signal' if s_t >= +0.10, and a 'growth signal' if s_t <= -0.10. Otherwise it gives no signal.",
+    "The target direction on session t comes from the most recent signal among the last 30 sessions (t-29 through t, including t). A newer signal therefore restarts the 30-session holding period, and an opposite signal reverses the position at once.",
+    "If the most recent signal is a value signal: weight +1.0 in IVE and -1.0 in IVW.",
+    "If the most recent signal is a growth signal: weight +1.0 in IVW and -1.0 in IVE.",
+    "If there was no signal in the last 30 sessions: weight 0 in both ETFs (all cash).",
+    "Trade only when the target direction (value, growth or flat) differs from the direction of the previous session; otherwise return no change. ^VIX always has weight 0."
+  ],
+  "paper": {
+    "title": "Market timing using the VIX for style rotation",
+    "authors": [
+      "Brian Boscaljon",
+      "Greg Filbeck",
+      "Xin Jessica Zhao"
+    ],
+    "year": 2011,
+    "journal": "Financial Services Review",
+    "volume": "20(1)",
+    "pages": null,
+    "doi": "10.61190/fsr.v20i1.4689",
+    "url": "https://doi.org/10.61190/fsr.v20i1.4689",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1990,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The VIX signal is measured as the deviation of the VIX from its 75-session average, following the approach associated with the earlier Copeland and Copeland (1999) study that the paper revisits.",
+      "A signal threshold of plus or minus 10% was chosen by us.",
+      "The holding period is 30 trading sessions, taken from the abstract's '30 days or more' (which could also mean calendar days). Repeat signals restart the period.",
+      "The test is a long-short value-minus-growth spread at 100% per side, rather than a long-only switch between style portfolios.",
+      "S&P 500 Value and Growth ETFs (IVE, IVW) stand in for the style indices used in the paper."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IVE and IVW",
+      "Daily closes of ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "VIX",
+    "style rotation",
+    "value vs growth",
+    "market timing",
+    "long-short"
+  ]
+}

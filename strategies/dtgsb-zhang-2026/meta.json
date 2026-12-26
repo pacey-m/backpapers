@@ -1,0 +1,85 @@
+{
+  "id": "dtgsb-zhang-2026",
+  "name": "Drawdown-Scaled Trend-Gated Four-Asset Budget",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "GLD",
+    "DBC"
+  ],
+  "instrument_description": "US large-cap equities, 7-10 year US Treasuries, gold and a broad commodity futures fund, each with the same strategic budget.",
+  "rebalance": "M",
+  "summary": "Give four asset classes equal budgets, hold each only while it is in an uptrend, and cut total exposure further when the trend-filtered portfolio is in a drawdown.",
+  "rationale": "Large losses in an asset class often build over many months, so a slow trend filter can move money out before the worst of a decline. Scaling down again after the portfolio itself has fallen adds a second layer of protection for periods when several assets weaken together.\n\nThe protection has a price: exposure is cut after losses and restored late, which raises turnover, gives up some return and can slow the recovery. The strategy tests whether that trade-off holds up after costs.",
+  "rules": [
+    "Decide at the last session of each month. A month-end close is the last adjusted close of a calendar month, with the current decision date counting as the latest one.",
+    "Trend gate: for each of SPY, IEF, GLD and DBC, the gate is on if the month-end close is strictly above the simple average of the last 10 month-end closes (including the current one), and off otherwise.",
+    "Trend-gated budget: each ETF has a strategic budget of 25%. Its gated weight is 25% if its gate is on and 0% if it is off. Budgets of gated-off ETFs are not redistributed.",
+    "Reference portfolio, used only to measure drawdown: take the last 13 month-ends m0..m12, where m12 is the decision date. Start with value V = 1 at m0. For each k from 0 to 11, compute the gated weights w as of month-end mk (using only closes up to mk). For every session d after mk up to and including m(k+1), V(d) = V(mk) * (1 + sum over ETFs of w_i * (P_i(d) / P_i(mk) - 1)). The reference portfolio has no costs and no drawdown scaling.",
+    "Drawdown: DD = 1 - V(m12) / (maximum of V over all daily values from m0 to m12, including the starting value 1).",
+    "Exposure multiplier s: s = 1 if DD <= 5%; s = 0.5 if DD >= 10%; in between, s = 1 - 0.5 * (DD - 5%) / 5%.",
+    "Target weight of each ETF = s * its current gated weight. All remaining capital is held in cash earning nothing. There are no short positions and no leverage.",
+    "If fewer than 22 month-end closes are available for all four ETFs, hold only cash.",
+    "Each ETF is expected to be gated off for a substantial part of the time (roughly a quarter to a half of months, varying by asset), so the portfolio is often only partly invested."
+  ],
+  "paper": {
+    "title": "Systematic risk control under realistic frictions in multi-asset allocation",
+    "authors": [
+      "Xufeng Zhang",
+      "Han Li",
+      "Jiawei Liao"
+    ],
+    "year": 2026,
+    "journal": "Journal of Derivatives and Quantitative Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/jdqs-07-2026-0055",
+    "url": "https://doi.org/10.1108/jdqs-07-2026-0055",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's four assets are not named in the abstract. We use SPY, IEF, GLD and DBC.",
+      "The strategic budget is assumed to be equal (25% each), with no redistribution of gated-off budgets.",
+      "The trend gate is assumed to be the price above its 10-month moving average.",
+      "The drawdown scaling is assumed: full exposure up to a 5% drawdown, falling linearly to half exposure at 10% or more.",
+      "Drawdown is measured over the trailing 12 months on an unscaled, cost-free version of the trend-gated portfolio, not on the strategy's own live account value.",
+      "Monthly decisions and rebalancing are assumed. The paper's execution and friction conventions are replaced by the engine's next-close execution and cost model.",
+      "The ten comparison rules in the paper are not replicated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF, GLD, DBC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "trend following",
+    "drawdown control",
+    "tactical asset allocation",
+    "risk control"
+  ]
+}
