@@ -1,0 +1,91 @@
+{
+  "id": "ambiguity-home-bias-guidolin-2016",
+  "name": "Ambiguity-Averse International Allocation with a CAPM Prior",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "EWC",
+    "EWJ",
+    "EWU",
+    "EWG",
+    "EWQ",
+    "EWI",
+    "^IRX"
+  ],
+  "instrument_description": "US equities (SPY) and six other G7 country equity ETFs: Canada, Japan, United Kingdom, Germany, France and Italy. The 13-week T-bill yield index (^IRX) is used only to compute excess returns.",
+  "rebalance": "M",
+  "summary": "Each month, allocate across US and foreign G7 equity ETFs using a mean-variance rule that shrinks foreign alphas toward the US CAPM and penalises uncertainty about expected returns.",
+  "rationale": "Expected returns are estimated with much error, and an investor who dislikes not knowing the true return distribution should demand more evidence before taking positions that depend on it. Departures of foreign markets from what US market exposure explains are especially uncertain, so such an investor tilts toward the domestic market.\n\nThis offers an explanation for home bias. Whether the resulting portfolio earns more out of sample is an empirical question: it mainly gains if damping noisy estimates avoids costly extreme positions.",
+  "rules": [
+    "On the last session of each month, take the month-end adjusted closes of SPY, EWC, EWJ, EWU, EWG, EWQ and EWI and form the latest T = 30 monthly simple returns (31 month-end closes, including the current one).",
+    "Compute each monthly excess return by subtracting the risk-free return for that month: the ^IRX close at the previous month-end, divided by 100 and then by 12.",
+    "For SPY's excess returns, compute the sample mean m_us and the sample variance s2 (divisor T-1).",
+    "For each of the six foreign ETFs, regress its excess returns on SPY's excess returns with an intercept (ordinary least squares), giving alpha_i, beta_i and residuals. Compute the 6x6 residual covariance matrix S (divisor T-2).",
+    "Apply a CAPM prior worth T0 = 30 months of data, centred on zero alpha: posterior alpha a_i = alpha_i * T / (T + T0), which is half the estimated alpha.",
+    "Set risk aversion gamma = 5 and ambiguity aversion theta = 100. Uncertainty about the US mean is s2 / T, and uncertainty about the foreign alphas is S / (T + T0).",
+    "Foreign weights (vector of six): w_f = inverse(S) * a / (gamma + theta / (T + T0)).",
+    "Total US-market exposure: x = m_us / ((gamma + theta / T) * s2). The SPY weight is x minus the sum over the foreign ETFs of beta_i * w_i.",
+    "Weights may be positive or negative. If the sum of the absolute values of all seven weights exceeds 1, scale all of them proportionally so that it equals 1. Otherwise use them as they are.",
+    "The rest of the capital stays in cash. ^IRX is never traded (weight 0). Hold the weights until the next month-end."
+  ],
+  "paper": {
+    "title": "Ambiguity Aversion and Underdiversification",
+    "authors": [
+      "Massimo Guidolin",
+      "Hening Liu"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109016000466",
+    "url": "https://doi.org/10.1017/s0022109016000466",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Smooth ambiguity preferences are replaced by their quadratic mean-variance approximation, with a penalty on posterior uncertainty about expected returns.",
+      "The regime-switching version of the model is not implemented; returns are treated as having constant moments within the estimation window.",
+      "The CAPM prior is modelled as 30 months of pseudo-data centred on zero alpha; uncertainty about betas and variances is ignored.",
+      "Risk aversion 5, ambiguity aversion 100 and a 30-month estimation window are our choices. The short window is set by the history the engine supplies.",
+      "Foreign markets are represented by US-listed, unhedged iShares ETFs for the other G7 countries; the paper's set of foreign assets may differ.",
+      "Short positions are allowed and gross exposure is capped at 100% of capital; the paper's constraints are not known to us.",
+      "Uninvested cash earns nothing, although the model measures returns in excess of the T-bill rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EWC, EWJ, EWU, EWG, EWQ, EWI",
+      "Daily ^IRX yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "ambiguity aversion",
+    "home bias",
+    "CAPM prior",
+    "international diversification",
+    "Bayesian shrinkage"
+  ]
+}

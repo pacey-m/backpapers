@@ -1,0 +1,87 @@
+{
+  "id": "thermo-alloc-nayar-2026",
+  "name": "Thermodynamic Stock-Bond Allocation with Stress and Uncertainty Temperatures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "BSV",
+    "^VIX",
+    "^TNX"
+  ],
+  "instrument_description": "SPY (US equities) and BSV (short-term US bonds) are traded. The VIX and the 10-year Treasury yield index are used only as signals.",
+  "rebalance": "D",
+  "summary": "Split capital between US stocks and short-term bonds with a mean-variance objective that penalises fat tails more when market stress is high and diversifies more when rate uncertainty is high.",
+  "rationale": "Estimated means and covariances are noisy, so an optimiser that trusts them fully tends to take concentrated positions. Adding an entropy reward that grows with macro uncertainty pulls the weights toward an even split when the estimates are least reliable.\n\nDuring financial stress, large losses become more likely than variance alone suggests. Raising the penalty on skewness and excess kurtosis at those times moves capital toward the asset with the milder tails, which the authors argue reduces drawdowns.",
+  "rules": [
+    "Trade SPY and BSV only, long-only, with weights summing to 100%. ^VIX and ^TNX are signals and always have zero weight.",
+    "Decide at every session close. Take the daily simple returns of SPY and BSV over all history available on that date (an expanding window, limited by the engine to about 700 sessions). Require at least 60 returns, otherwise hold nothing.",
+    "Estimate annualised mean returns (daily sample mean times 252) and the annualised covariance matrix (daily sample covariance times 252).",
+    "Return temperature (stands in for financial stress): T_ret = max(0, (V - 20) / 8), where V is the latest ^VIX close.",
+    "Allocation temperature (stands in for policy uncertainty): take the daily changes of the ^TNX level and compute their rolling 63-session standard deviation. z is the latest value minus the mean of all available rolling values, divided by their standard deviation. T_all = max(0, z).",
+    "Reference volatility s_ref is the annualised volatility of the daily returns of a 50/50 SPY/BSV mix over the same window.",
+    "For each candidate SPY weight x from 0 to 1 in steps of 0.005 (BSV weight 1 - x), form the daily return series of the fixed mix x*SPY + (1-x)*BSV over the window. Compute its sample skewness g and excess kurtosis k, then convert them to a one-month horizon: g_m = g / sqrt(21) and k_m = k / 21.",
+    "Free energy for each candidate: F = -w'mu + 2.5 * w'Sigma w + T_all * s_ref * (sum of w_i ln w_i, with 0 ln 0 = 0) + T_ret * s_ref * (0.8 * g_m^2 + 1.06 * k_m^2).",
+    "Hold the candidate with the smallest F (on a tie, the smaller SPY weight). When both temperatures are zero this is the ordinary long-only mean-variance portfolio."
+  ],
+  "paper": {
+    "title": "Thermodynamics of Asset Allocation",
+    "authors": [
+      "Revant Nayar",
+      "Ravindra Koneru"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.41262",
+    "ssrn_id": null,
+    "arxiv_id": "2612.41262",
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper sets the return temperature from the St. Louis Fed Financial Stress Index; we use the VIX with a fixed centre of 20 and scale of 8, chosen by us.",
+      "The paper sets the allocation temperature from the Economic Policy Uncertainty index; we use the z-score of 63-session volatility in the 10-year Treasury yield, which is a loose proxy.",
+      "We use the paper's mean-variance form of the energy with coefficient 2.5 on annualised moments, not its mean-standard deviation form. The paper is ambiguous about which one its case studies use, and the mean-variance form matches its stated roughly 60/40 calibration.",
+      "The entropy term is taken with the sign that makes a higher temperature diversify more; the paper's signs are inconsistent.",
+      "The scale that multiplies the temperatures (50/50 portfolio volatility), the one-month rescaling of skewness and kurtosis, and the omission of the constant Gaussian entropy term are our choices.",
+      "The expanding window is limited to about 700 sessions and includes data from before 2018.",
+      "Daily rebalancing and long-only, fully invested weights are our assumptions.",
+      "Only the equity-bond case study is tested, not the geographical allocation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and BSV",
+      "Daily closes for ^VIX and ^TNX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "asset allocation",
+    "entropy",
+    "financial stress",
+    "tail risk",
+    "stock-bond"
+  ]
+}
