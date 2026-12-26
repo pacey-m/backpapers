@@ -1,0 +1,93 @@
+{
+  "id": "var-futures-demiguel-2014",
+  "name": "Cross-Asset Futures VAR Arbitrage (Daily Lead-Lag Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "ZC=F",
+    "6E=F"
+  ],
+  "instrument_description": "Front-contract futures on the S&P 500, the 10-year US Treasury note, WTI crude oil, gold, corn and the euro.",
+  "rebalance": "D",
+  "summary": "Each day, a first-order vector autoregression on six volatility-scaled futures returns forecasts the next day's moves, and the portfolio buys the markets with above-average forecasts and shorts those with below-average ones.",
+  "rationale": "Returns can depend on their own past and on the past of other assets, for example when information reaches some markets sooner than others or when flows push prices and are later reversed. A vector autoregression picks up both kinds of dependence and does not require knowing in advance whether momentum or reversal dominates.\n\nBecause the positions are relative (long the higher forecasts, short the lower ones), the strategy is not tied to the direction of any one market. The source paper studies stock portfolios, so applying the rule across asset classes is our extension, and the predictability may be weak or absent there. Daily turnover is high, so trading costs matter a great deal.",
+  "rules": [
+    "Markets: ES=F, ZN=F, CL=F, GC=F, ZC=F and 6E=F. The rule runs every session (daily rebalancing) on the back-adjusted daily closes. Only sessions on which all six markets have a price are used.",
+    "Daily return: r(i,t) = close(i,t) / close(i,t-1) - 1 for each market i.",
+    "Volatility scaling: sigma(i,t) is the sample standard deviation of market i's 60 daily returns from t-60 to t-1 (the return of day t is excluded). The scaled return is z(i,t) = r(i,t) / sigma(i,t).",
+    "Estimation: on each decision date T, fit by ordinary least squares the VAR(1) z(t+1) = a + B z(t) + e(t+1), with a full 6x6 matrix B and an intercept in each equation, using the latest 500 pairs (z(t), z(t+1)) whose second day is no later than T.",
+    "Forecast: f = a + B z(T), the predicted scaled return of each market for the next session.",
+    "Demean: d(i) = f(i) minus the equal-weighted average of the six forecasts.",
+    "Weighting: raw(i) = d(i) / s(i), where s(i) is the sample standard deviation of market i's latest 60 daily returns up to and including T.",
+    "Scaling: divide the positive raw values by their sum so the long positions total +100% of NAV, and divide the negative raw values by the absolute value of their sum so the short positions total -100% of NAV. Gross exposure is 200% and notional net exposure is zero.",
+    "If there is not enough history for 500 estimation pairs, or any volatility is zero or missing, or there is no positive or no negative raw value, hold no positions.",
+    "New target weights are set every session from a freshly estimated model, with no threshold or smoothing. Trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "Stock Return Serial Dependence and Out-of-Sample Portfolio Performance",
+    "authors": [
+      "Victor DeMiguel",
+      "Francisco J. Nogales",
+      "Raman Uppal"
+    ],
+    "year": 2014,
+    "journal": "Review of Financial Studies",
+    "volume": "27(4)",
+    "pages": "1031-1073",
+    "doi": "10.1093/rfs/hhu002",
+    "url": "https://doi.org/10.1093/rfs/hhu002",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies stock portfolios; applying the rule to six futures from different asset classes is our extension.",
+      "Returns are divided by 60-session volatility before fitting, and demeaned forecasts are divided by volatility again when weighting. Both steps are our choices for comparing markets with very different risk.",
+      "A 500-session rolling estimation window with a VAR of one lag, re-estimated daily, is our choice.",
+      "The long and short sides are each scaled to 100% of NAV, instead of sizing by a risk-aversion parameter. Positions are balanced in notional value, not in risk or market beta, and low-volatility markets such as Treasuries and the euro can take large notional weights.",
+      "Trades execute at the close of the session after the signal, so the position starts earning one day after the day the model forecasts. This is likely to weaken a one-day effect.",
+      "Only the arbitrage (long-short) VAR portfolio is tested, not the mean-variance version.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, CL=F, GC=F, ZC=F and 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "vector autoregression",
+    "lead-lag",
+    "serial dependence",
+    "long-short",
+    "futures",
+    "cross-asset"
+  ]
+}

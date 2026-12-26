@@ -1,0 +1,85 @@
+{
+  "id": "single-index-sadhana-2026",
+  "name": "Single Index Model Stock Selection, Market-Hedged",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "BIL"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members (long side), SPY as the market index and hedge, and BIL only to estimate the risk-free return (never traded).",
+  "rebalance": "M",
+  "summary": "Each month, buy the stocks that Sharpe's Single Index Model puts in the optimal portfolio, based on their past excess return per unit of beta, and short SPY to offset the market exposure.",
+  "rationale": "The Single Index Model splits each stock's risk into a market part and a stock-specific part, then favours stocks that have paid the most above the risk-free rate for the market risk they carry, giving less weight to those with noisy specific returns. If high past reward per unit of beta persists, through momentum or the tendency of low-beta stocks to earn more than their beta implies, the selection should beat the market on a risk-adjusted basis.\n\nHistorical mean returns are very noisy estimates, so such optimised portfolios often disappoint out of sample. Hedging out the market isolates whether the selection itself adds anything.",
+  "rules": [
+    "Decide on the last session of each month.",
+    "Take the last 24 month-end adjusted closes (the current one and the 23 before it) and compute 23 simple monthly returns for every current S&P 500 member, for SPY (the market) and for BIL (the risk-free proxy). Only members with a price at all 24 month-ends are eligible.",
+    "Let Rf be the mean monthly return of BIL over the window. For each eligible stock, regress its monthly returns on SPY's monthly returns by ordinary least squares to get beta, and take the residual variance (sum of squared residuals divided by the number of observations minus 2). Let Ri be the stock's arithmetic mean monthly return and Vm the sample variance of SPY's monthly returns.",
+    "Keep only stocks with beta > 0, residual variance > 0 and Ri > Rf. Compute each one's excess return to beta, ERB = (Ri - Rf) / beta, and sort from highest to lowest.",
+    "Going down the sorted list, compute for the first k stocks: Ck = Vm * sum((Ri - Rf) * beta / residual variance) / (1 + Vm * sum(beta^2 / residual variance)).",
+    "The cut-off C* is the Ck of the last stock in the sorted list whose ERB is greater than its own Ck. The selected stocks are that stock and all those ranked above it.",
+    "For each selected stock compute Z = (beta / residual variance) * (ERB - C*). Its long weight is Z divided by the sum of Z over the selected stocks, so the long side totals 100% of NAV. There is no short selling of stocks.",
+    "Hedge: compute the portfolio beta as the weighted sum of the selected stocks' betas and short SPY with a weight equal to that beta, capped at 100% of NAV. Gross exposure therefore never exceeds 2.",
+    "BIL always has weight 0. If no stock qualifies, hold no positions. Hold the weights until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Risk-Return Analysis for Investment Opportunities in the Automobile Sector",
+    "authors": [
+      "Sadhana S U",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25593837",
+    "url": "https://doi.org/10.5281/zenodo.25593837",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies ten purposively chosen Indian automobile companies on the NSE. We apply the same model to all point-in-time S&P 500 members, because NSE stocks are not supported and a hand-picked list of today's auto stocks would carry survivorship bias.",
+      "SPY replaces the Indian market index.",
+      "The estimation window is 23 monthly returns, not the paper's five years, because of the engine's history limit.",
+      "The paper appears to build one static portfolio; we re-estimate and rebalance monthly.",
+      "The mean BIL return is used as the risk-free rate, since the paper's choice is not stated.",
+      "Stocks with non-positive beta or a mean return at or below the risk-free rate are excluded, and no stock is sold short.",
+      "We added a short SPY hedge of the portfolio's beta (capped at 100%). The paper's portfolio is long-only and compared with an equally weighted portfolio and the index.",
+      "No per-stock weight cap is applied."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members, SPY and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "single index model",
+    "portfolio optimisation",
+    "excess return to beta",
+    "market neutral",
+    "stock selection"
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "id": "single-index-portfolio-lathashree-2026",
+  "name": "Single Index Model Optimal Stock Portfolio (Excess Return-to-Beta Cut-off)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "^IRX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 member stocks are traded. SPY is the market proxy and ^IRX (13-week T-bill yield) is the risk-free rate; both are signals only.",
+  "rebalance": "M",
+  "summary": "Each month, hold the stocks whose past-year excess return per unit of market beta clears the Single Index Model cut-off, weighted by the model's optimal long-only formula.",
+  "rationale": "Sharpe's Single Index Model treats each stock's co-movement with the market as the only source of correlation between stocks. This gives a simple ranking: a stock earns a place if its excess return per unit of beta is high enough relative to a hurdle set by the better-ranked names, and its weight is larger when its stock-specific risk is smaller.\n\nBecause expected returns are estimated from the past year, the rule in practice leans towards recent winners with modest beta, so any lasting edge would come from momentum and low-beta effects. The estimates are noisy and the portfolio can be very concentrated, which is a good reason to test it out of sample.",
+  "rules": [
+    "Decide at the last session of each month. Take the month-end adjusted closes of the last 13 month-ends (the current one included) and compute 12 simple monthly returns for SPY and for every current S&P 500 member.",
+    "Only members with all 13 month-end closes are candidates. SPY and ^IRX are never traded (weight 0).",
+    "The monthly risk-free rate Rf is the latest available ^IRX close on the decision date, divided by 100 and then by 12.",
+    "For each candidate, compute the mean monthly return R_i, the beta b_i = cov(stock, SPY) / var(SPY), the alpha a_i = R_i - b_i * mean(SPY return), and the residual variance s2_i = the sample variance (ddof=1) of stock return - a_i - b_i * SPY return. Covariance and variance also use ddof=1.",
+    "Keep only candidates with b_i > 0, R_i - Rf > 0 and s2_i > 0.",
+    "Rank the remaining stocks from highest to lowest excess return-to-beta ratio (R_i - Rf) / b_i.",
+    "Going down the ranking, compute for each position k: C_k = var_m * sum_{j<=k}((R_j - Rf) * b_j / s2_j) / (1 + var_m * sum_{j<=k}(b_j^2 / s2_j)), where var_m is the sample variance of SPY's 12 monthly returns.",
+    "The cut-off C* is the C_k of the last stock in the ranking whose ratio (R_k - Rf) / b_k is greater than C_k. The selected stocks are those ranked from the top down to that stock.",
+    "For each selected stock compute Z_i = (b_i / s2_i) * ((R_i - Rf) / b_i - C*). The weight is Z_i divided by the sum of all selected Z_i, so the portfolio is long-only and 100% invested, with no cap on any single stock.",
+    "If no stock qualifies, hold cash. Weights are reset at every month-end and stocks that are no longer selected are sold."
+  ],
+  "paper": {
+    "title": "Risk-Return Analysis of Selected Indian Banking Stocks and Optimal Portfolio Selection Using Sharpe's Single Index Model",
+    "authors": [
+      "Lathashree B C",
+      "Manoj Kumara N V."
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25597051",
+    "url": "https://doi.org/10.5281/zenodo.25597051",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The point-in-time S&P 500 members replace the paper's five NSE-listed Indian banks, so both the market and the sector differ.",
+      "SPY replaces the Nifty Bank index as the market proxy.",
+      "The risk-free rate is the US 13-week T-bill yield (^IRX); the abstract does not state the paper's rate.",
+      "The paper forms one portfolio in-sample on a single 12-month window. We re-estimate it every month on the trailing 12 months and hold it for the following month.",
+      "Short selling is not allowed, consistent with the single-stock long-only result in the abstract. Stocks with non-positive beta or non-positive excess return are excluded.",
+      "No position cap is applied, so the portfolio can be highly concentrated."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY",
+      "Daily ^IRX yield"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "single index model",
+    "portfolio selection",
+    "excess return to beta",
+    "cut-off rate",
+    "stock selection"
+  ]
+}

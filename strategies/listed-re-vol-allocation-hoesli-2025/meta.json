@@ -1,0 +1,86 @@
+{
+  "id": "listed-re-vol-allocation-hoesli-2025",
+  "name": "Volatility-Based Tactical Allocation across Listed Real Estate Sectors",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "real-estate"
+  ],
+  "instruments": [
+    "REZ",
+    "INDS",
+    "SRVR",
+    "VNQ"
+  ],
+  "instrument_description": "US-listed real estate ETFs standing in for property sectors: residential (REZ), industrial (INDS), data and communications infrastructure (SRVR) and a broad diversified REIT fund (VNQ).",
+  "rebalance": "M",
+  "summary": "Each month, split a fully invested real estate portfolio across sector ETFs in inverse proportion to each one's GARCH volatility forecast.",
+  "rationale": "Volatility in listed property tends to cluster: turbulent periods persist, so a current conditional volatility estimate says something about risk over the next month. Shifting weight from the sectors that are currently turbulent towards the calmer ones may improve the return earned per unit of risk.\n\nShocks often hit all property sectors at the same time, but with different strength, which leaves some room to tilt between sectors. Because every sector keeps a positive weight, the portfolio should still behave much like the real estate market as a whole.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes of REZ, INDS, SRVR and VNQ up to and including that day.",
+    "For each ETF, take its most recent daily simple returns, up to 500 of them. An ETF is eligible only if it has at least 252 daily returns.",
+    "For each eligible ETF, fit a GARCH(1,1) with variance targeting to the demeaned returns r: h(t+1) = (1 - a - b) * V + a * r(t)^2 + b * h(t), where V is the sample variance of the same returns and h(1) = V.",
+    "Choose a and b by Gaussian maximum likelihood over a fixed grid: a from 0.01 to 0.30 in steps of 0.01 and b from 0.50 to 0.98 in steps of 0.01, keeping only pairs with a + b <= 0.995.",
+    "The volatility forecast sigma of each ETF is the square root of the one-step-ahead variance h computed after the latest return.",
+    "Set each eligible ETF's weight to (1 / sigma) divided by the sum of 1 / sigma over all eligible ETFs, so the weights are positive and sum to 1. Ineligible ETFs get weight 0.",
+    "Take no action (no position) until all four ETFs are eligible. After that the portfolio is always fully invested, with no short positions and no leverage. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "The Volatility of Listed Real Estate in Europe and Portfolio Implications",
+    "authors": [
+      "Martin Edward Ralph Hoesli",
+      "Louis Johner",
+      "Jackline Kraiouchkina"
+    ],
+    "year": 2025,
+    "journal": "Journal of Real Estate Research",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/08965803.2024.2447214",
+    "url": "https://doi.org/10.1080/08965803.2024.2447214",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "US real estate sector ETFs replace the European listed real estate sector indices, so the market studied is different.",
+      "Only a few sectors are covered (residential, industrial, digital infrastructure and a diversified fund); retail, office and other sectors are missing, and the diversified fund overlaps the others.",
+      "The price-to-net-asset-value signal is omitted because it needs accounting data.",
+      "Inverse-volatility weighting is our choice of tactical allocation scheme; the paper's schemes are not described in the abstract.",
+      "GARCH(1,1) with variance targeting, a grid search and a window of up to 500 days is our choice of volatility model.",
+      "Monthly rebalancing is assumed.",
+      "The country allocation and the mixed-asset portfolio analyses are not replicated.",
+      "INDS and SRVR started trading in 2018, so the backtest begins later than 2018-01-01."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for REZ, INDS, SRVR, VNQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "real estate",
+    "REIT",
+    "GARCH",
+    "volatility",
+    "tactical asset allocation",
+    "sector allocation"
+  ]
+}

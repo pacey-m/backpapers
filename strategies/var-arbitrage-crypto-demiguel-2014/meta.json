@@ -1,0 +1,87 @@
+{
+  "id": "var-arbitrage-crypto-demiguel-2014",
+  "name": "VAR Lead-Lag Arbitrage Across Major Cryptocurrencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD",
+    "BCH-USD",
+    "ADA-USD"
+  ],
+  "instrument_description": "Six large cryptocurrencies quoted in US dollars, traded long and short against each other.",
+  "rebalance": "D",
+  "summary": "Each day, forecast the next day's return of six major coins from all six coins' latest returns, then buy those forecast above the group average and short those forecast below it.",
+  "rationale": "Prices may not absorb common news at the same speed in every asset, so one coin's move today can carry information about another's tomorrow, and a coin's own moves can partly continue or reverse. A vector autoregression estimates all of these own and cross effects together, without assuming in advance whether momentum or reversal dominates.\n\nThe long-short construction removes most of the common market move and leaves a bet on relative forecasts. The paper, which studies stocks, warns that the gains depend on very low trading costs, so a daily crypto version may well not survive costs.",
+  "rules": [
+    "Trade on the crypto calendar: decide at the close of every calendar day (24:00 UTC) using BTC-USD, ETH-USD, LTC-USD, XRP-USD, BCH-USD and ADA-USD.",
+    "Take the most recent 252 dates, up to and including the decision date, on which all six coins have a closing price. Compute 251 simple daily returns for each coin from consecutive dates in this set.",
+    "If fewer than 252 such dates exist, or any of the six coins has no close on the decision date, set all weights to zero.",
+    "Estimate a first-order vector autoregression by ordinary least squares on the 250 observation pairs: for each coin, regress its return on day s on an intercept and the returns of all six coins on day s-1.",
+    "Forecast each coin's next-day return as the estimated intercept plus the estimated coefficients applied to the six returns of the latest day (the decision date).",
+    "Subtract the equal-weighted average of the six forecasts from each forecast.",
+    "Set each coin's weight to its demeaned forecast divided by the sum of the absolute demeaned forecasts across the six coins. Gross exposure is therefore 100% of NAV, about 50% long and 50% short, with zero net exposure.",
+    "If the sum of absolute demeaned forecasts is zero or any forecast is not finite, set all weights to zero.",
+    "Re-estimate the model and reset the weights every day. No thresholds, shrinkage or position caps are applied, and unused capital stays in cash."
+  ],
+  "paper": {
+    "title": "Stock Return Serial Dependence and Out-of-Sample Portfolio Performance",
+    "authors": [
+      "Victor DeMiguel",
+      "Francisco J. Nogales",
+      "Raman Uppal"
+    ],
+    "year": 2014,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhu002",
+    "url": "https://doi.org/10.1093/rfs/hhu002",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies stock returns; we apply its VAR arbitrage idea to six cryptocurrencies.",
+      "A VAR of order one, estimated by ordinary least squares on a rolling window of 250 daily observations, is our choice.",
+      "Weights are proportional to the demeaned forecasts and rescaled every day to a gross exposure of 100% of NAV; the paper's scaling may differ.",
+      "Trades fill at the close one day after the signal, so the position earns the return after the one the model forecasts. This can remove much of the predictability.",
+      "The six coins were chosen from those that are still listed and large today, so the universe has survivorship bias.",
+      "Daily prices for most of these coins start in November 2017, so the backtest can only begin after the estimation window has filled, in the second half of 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XRP-USD, BCH-USD, ADA-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "vector autoregression",
+    "lead-lag",
+    "long-short",
+    "cryptocurrency",
+    "serial dependence"
+  ]
+}

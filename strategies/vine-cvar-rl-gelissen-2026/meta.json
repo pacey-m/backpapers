@@ -1,0 +1,97 @@
+{
+  "id": "vine-cvar-rl-gelissen-2026",
+  "name": "CRRA-CVaR Long-Short Allocation across US, China and Gold",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "DIA",
+    "ASHR",
+    "FXI",
+    "CNXT",
+    "GLD"
+  ],
+  "instrument_description": "Three US large-cap equity ETFs, three China equity ETFs (mainland A-shares, large-cap H-shares and ChiNext) and a gold ETF.",
+  "rebalance": "M",
+  "summary": "Each month, choose limited long-short weights on US equities, Chinese equities and gold that maximise a risk-averse utility with a tail-loss penalty over scenarios rescaled to current volatility.",
+  "rationale": "Volatility and co-movement change over time, so scenarios scaled to current conditions should describe next month's risk better than a fixed long-run covariance. US equities, Chinese equities and gold are only loosely linked, which gives an optimiser room to diversify and to cut joint tail losses.\n\nThe paper argues that learning a sequential policy on simulated paths adds further value and lowers turnover. That part is not tested here. Its evidence covers only 22 monthly periods, so a longer out-of-sample test is informative.",
+  "rules": [
+    "Decide on the last session of each month, using adjusted daily closes of SPY, QQQ, DIA, ASHR, FXI, CNXT and GLD up to and including that day.",
+    "Take the most recent 564 daily log returns (565 closes) on which all seven ETFs have prices. If fewer are available, hold no position.",
+    "For each ETF, estimate an EWMA variance with decay 0.94: v(t+1) = 0.94 v(t) + 0.06 r(t)^2. Initialise v for the 61st return as the mean squared value of the first 60 returns. The standardised return z(t) = r(t) / sqrt(v(t)) is computed for returns 61 to 564 (504 values), each using only earlier returns in v(t).",
+    "Subtract from each ETF's z series its own mean over the 504 values. The current volatility forecast s is the square root of the variance updated with the latest return.",
+    "Each ETF's expected daily log return m is 0.5 times the mean of its latest 504 daily log returns (shrunk halfway towards zero).",
+    "Build one-month scenarios from all 484 overlapping blocks of 21 consecutive rows of z, using the same rows for all ETFs so that their co-movement is kept. The scenario simple return of an ETF is exp(21 m + s * (sum of its z over the block)) - 1.",
+    "For weights w, the scenario gross portfolio return is X = 1 + sum(w_i R_i). The objective is the mean over scenarios of (1 - 1/X), which is CRRA utility with risk aversion 2, minus 0.05 times CVaR95. CVaR95 is the average of the 25 largest scenario losses (loss = 1 - X), where 25 = ceil(0.05 * 484).",
+    "Constraints: the weights sum to 1, each weight lies between -0.20 and 0.60, and the sum of absolute weights is at most 1.5.",
+    "Maximise with a deterministic pairwise-exchange search. Start from equal weights of 1/7. For step size d = 0.10, evaluate every feasible move that adds d to one ETF and subtracts d from another, and apply the best one if it raises the objective by more than 1e-10. Repeat until no move improves it, then halve d. Continue through d = 0.05, 0.025, 0.0125, 0.00625 and stop after d = 0.003125.",
+    "Hold the resulting weights until the next month-end. The portfolio is always fully invested (net exposure 100%, gross between 100% and 150%) and is never out of the market; there is no cash position."
+  ],
+  "paper": {
+    "title": "Data-Driven Dynamic Portfolio Selection with Vine Copula Simulation and Reinforcement Learning",
+    "authors": [
+      "Gabriël M. J. Gelissen",
+      "Fengyi Yuan"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2610.20037",
+    "ssrn_id": null,
+    "arxiv_id": "2610.20037",
+    "first_public": "2026-10",
+    "sample_start": 2013,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.682,
+      "annual_return": 0.2986,
+      "annual_vol": 0.1645,
+      "source_note": "Table 4, row 'NN-vine' (one-period optimiser on the neural-vine law, closest to our rules), 22 monthly periods between July 2024 and June 2026; annual return is CAGR. The headline reinforcement-learning ensemble (NN-vine-RL), which we do not replicate, reports Sharpe 2.309, CAGR 34.13% and volatility 13.22% in the same table."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The recurrent TD3 reinforcement-learning policy and its ten-seed ensemble are replaced by a one-period optimiser applied directly each month, closer to the paper's vine-optimiser benchmark.",
+      "The neural Student-t D-vine with GARCH-type margins is replaced by filtered historical simulation: EWMA volatility scaling and joint 21-day blocks of standardised returns.",
+      "The expected return is the trailing two-year mean shrunk by half, in place of the fitted AR or constant-mean marginal models.",
+      "The CVaR penalty of the paper's training reward is added to the one-period utility objective; the paper's vine benchmarks maximise utility with a cost deduction instead. No turnover penalty is used in the optimisation.",
+      "US-listed ETFs SPY, QQQ and DIA replace the S&P 500, NASDAQ Composite and Dow Jones price indices (QQQ tracks the Nasdaq-100, not the Composite).",
+      "ASHR (CSI 300) replaces the SSE 50 ETF, FXI (China large-cap H-shares) replaces the Chinese dividend ETF, CNXT replaces the Shenzhen ChiNext ETF and GLD replaces the Chinese gold ETF. All are priced in US dollars rather than local currency.",
+      "Adjusted prices include distributions, whereas the paper uses price levels only.",
+      "Decisions use a 564-session rolling window at calendar month-ends; the paper fits its model once on data from December 2013 and keeps it fixed during evaluation."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, DIA, ASHR, FXI, CNXT, GLD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-26",
+  "tags": [
+    "CVaR",
+    "CRRA utility",
+    "portfolio optimisation",
+    "vine copula",
+    "reinforcement learning",
+    "long-short"
+  ]
+}
