@@ -1,0 +1,91 @@
+{
+  "id": "robust-pairs-binkert-2026",
+  "name": "Factor-Conditioned Robust Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "EWA",
+    "EWC",
+    "GDX",
+    "GLD",
+    "XOP",
+    "XLE",
+    "EWG",
+    "EWQ",
+    "^VIX"
+  ],
+  "instrument_description": "Four related ETF pairs: Australia and Canada equities, gold miners and gold, oil and gas explorers and the energy sector, German and French equities. The VIX is used only as the factor in the signal.",
+  "rebalance": "D",
+  "summary": "Trade mean reversion in four ETF pair spreads, with each spread's fair level adjusted for the current level of a market factor (the VIX) and the position proportional to the gap from that level.",
+  "rationale": "Spreads between economically linked assets tend to revert, but how fast is very hard to estimate. A growth-optimal rule that is robust to this uncertainty relies on the long-run distribution of the spread instead: it leans against the spread more strongly the further it sits in the tail of that distribution.\n\nIf an observable factor shifts where the spread usually sits, conditioning on it gives a better measure of how stretched the spread is. This should improve on a rule that ignores the factor. Temporary demand pressure and slow arbitrage capital are the usual reasons such gaps appear and close.",
+  "rules": [
+    "Four pairs (A, B): (EWA, EWC), (GDX, GLD), (XOP, XLE), (EWG, EWQ). The factor is y = natural log of the ^VIX close. ^VIX is never traded (weight 0).",
+    "Every session, for each pair, take the last 252 sessions up to and including today on which A, B and ^VIX all have a close.",
+    "Hedge ratio: run an ordinary least squares regression with intercept of ln(A) on ln(B) over that window. Call the slope beta. The spread is x_t = ln(A_t) - intercept - beta * ln(B_t).",
+    "Factor conditioning: over the same window, run a second ordinary least squares regression with intercept of x_t on y_t = ln(VIX_t). The conditional mean of the spread today is m = c + d * y_today. The conditional standard deviation s is the standard deviation of the residuals of this second regression.",
+    "Signal: z = (x_today - m) / s. The pair position is f = -z / 2, limited to the range from -1 to +1. A positive f means long A and short B.",
+    "Each pair has a gross budget of 0.5 of NAV. Weight of A = 0.5 * f / (1 + beta). Weight of B = -0.5 * f * beta / (1 + beta). Total gross exposure is therefore at most 2.",
+    "A pair gets zero weight if it has fewer than 252 valid sessions, if beta is not positive, or if s is zero or not finite.",
+    "Weights are recomputed and reset every session. Capital not used is left in cash."
+  ],
+  "paper": {
+    "title": "Stochastic Factors can Matter: Improving Robust Growth Under Ergodicity",
+    "authors": [
+      "Balint Binkert",
+      "David Itkin",
+      "Paul Mangers Bastian",
+      "Josef Teichmann"
+    ],
+    "year": 2026,
+    "journal": "Mathematical Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/mafi.70072",
+    "url": "https://doi.org/10.1111/mafi.70072",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The four ETF pairs are our choice; the paper's pairs-trading data or simulated parameters are not known to us.",
+      "The stochastic factor is taken to be the log VIX; the paper's factor is not known to us.",
+      "The long-run joint density of spread and factor is assumed Gaussian and estimated on a rolling 252-session window.",
+      "The position follows the gradient of the log density only. Any correction from the paper's PDE for correlated spread and factor noise, or for non-constant volatility, is left out.",
+      "The position is scaled by the conditional standard deviation and capped, instead of the growth-optimal size (proportional to one over the variance), which would need far more leverage than allowed.",
+      "Hedge ratios are re-estimated daily by regression on log prices, and the four pairs get equal gross budgets."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWA, EWC, GDX, GLD, XOP, XLE, EWG, EWQ and ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "stochastic factor",
+    "robust growth optimization",
+    "statistical arbitrage"
+  ]
+}

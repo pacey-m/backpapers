@@ -1,0 +1,89 @@
+{
+  "id": "donchian-crypto-kalwar-2026",
+  "name": "4-Hour Donchian Breakout on Bitcoin and Ether",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether against the US dollar, long or flat, each with half of the capital.",
+  "rebalance": "I",
+  "summary": "Buy Bitcoin or Ether when a 4-hour close breaks above its recent high, leave on a break of the recent low or a volatility-based stop, and size each trade so that hitting the stop loses about 1% of that coin's capital.",
+  "rationale": "Crypto prices have often moved in long swings, plausibly because investors react to news slowly at first and then chase rising prices, while forced liquidations extend moves. A channel breakout joins such a swing once price leaves its recent range and gets out when the move gives way.\n\nStops and volatility-based sizing limit the damage from false breakouts. The source found this family held up after 2024 better than the other rules it tried, though on a short sample with few trades.",
+  "rules": [
+    "The function is called every hour, on the hour (UTC), from 01:00 to 23:00 and at the close (24:00), seven days a week. Orders fill one minute later. It uses 60-minute bars.",
+    "Build 4-hour bars from the 60-minute bars, aligned to 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00 UTC: high is the highest hourly high, low is the lowest hourly low, close is the last hourly close. Only completed bars are used.",
+    "Each coin is handled independently and has a capital slice of 50% of NAV. Positions are long or flat, never short.",
+    "Entry, evaluated only when a 4-hour bar has just completed (decision times 04:00, 08:00, 12:00, 16:00, 20:00 and 24:00): if the coin is flat and the completed bar's close is strictly above the highest high of the 20 completed 4-hour bars before it, buy.",
+    "At entry, compute ATR as the simple average of the true range of the last 14 completed 4-hour bars, including the signal bar. With C the signal bar's close, set the stop level to C - 2 x ATR. The stop stays fixed for the life of the trade.",
+    "Position size: the coin's weight is 0.5 x min(1, 0.01 / (2 x ATR / C)) of NAV, so that a fall to the stop loses about 1% of the slice, with no leverage. The weight is set at entry and not resized while the trade is open.",
+    "Stop exit, checked at every hourly decision: if the low of any completed 60-minute bar after the signal time is at or below the stop level, sell the whole position.",
+    "Channel exit, evaluated only when a 4-hour bar has just completed: if the completed bar's close is strictly below the lowest low of the 10 completed 4-hour bars before it, sell the whole position.",
+    "After any exit, a new entry needs a fresh entry condition at a later 4-hour bar completion; there is no re-entry at the same decision time as the exit.",
+    "If neither coin has an entry or exit at a decision time, return no change. Capital not in a position stays in cash. The strategy is expected to be out of each coin more than half of the time."
+  ],
+  "paper": {
+    "title": "Simple Rule-Based Trading Strategies on Bitcoin and Ether: A Reproducible Backtest with Out-of-Sample, Walk-Forward and Parameter-Stability Checks, and a Testnet-Only Paper-Trading Bot",
+    "authors": [
+      "Muhammad Afzal Kalwar"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24689182",
+    "url": "https://doi.org/10.5281/zenodo.24689182",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.5,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Abstract: out-of-sample (2024 to 29 November 2026) Sharpe of the 4-hour Donchian breakout on BTC alone. The same rule on ETH alone had a Sharpe of 0.96. No figure is given for a combined two-coin portfolio. The abstract's returns (BTC +13.7%, ETH +37.7%) are not stated as annualised, so they are not entered."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Channel lengths of 20 bars for entry and 10 bars for exit are the standard Turtle-style choice; the paper selected its parameters from small grids that the abstract does not list.",
+      "The stop of 2 x ATR(14), fixed at entry and measured from the signal bar's close, is our assumption; the abstract only says stops are checked inside each bar.",
+      "Stops are checked once an hour on hourly lows and filled one minute later, not at the stop price inside the bar.",
+      "Coinbase BTC-USD and ETH-USD data are used instead of Binance BTC/USDT and ETH/USDT.",
+      "The paper tests each coin as a separate account; we combine them in one portfolio with half of the capital each.",
+      "Positions are capped at the coin's slice (no leverage), as assumed for spot trading."
+    ],
+    "data_needed": [
+      "Intraday (60-minute) bars for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "Donchian channel",
+    "breakout",
+    "trend following",
+    "bitcoin",
+    "ether",
+    "intraday"
+  ]
+}

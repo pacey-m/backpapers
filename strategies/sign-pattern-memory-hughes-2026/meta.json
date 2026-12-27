@@ -1,0 +1,106 @@
+{
+  "id": "sign-pattern-memory-hughes-2026",
+  "name": "Trading Repeated Up/Down Patterns in Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZT=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F"
+  ],
+  "instrument_description": "Front-month CME futures on US equity indices, Treasuries, energy, metals, grains, livestock and major currencies.",
+  "rebalance": "D",
+  "summary": "For each futures market, go long or short according to whether past occurrences of the latest three-day up/down pattern were mostly followed by gains or by losses.",
+  "rationale": "The paper studies a stylised model in which each possible recent sequence of up and down moves carries its own small, hidden tilt towards the next move being up or down. If such tilts exist and persist, counting what followed earlier occurrences of the same sequence reveals them, even when the tilt is weak and its strength unknown.\n\nThe work is purely mathematical and offers no evidence that real markets behave this way, nor an economic reason why they should. It is an AI-assisted preprint that no human mathematician has refereed. Testing it on many markets shows whether short sign patterns have had any predictive value net of costs.",
+  "rules": [
+    "Run every day, separately for each of the futures markets.",
+    "Take the market's daily returns up to and including the decision date, drop days with a return of exactly zero or a missing value, and turn each remaining return into a sign: +1 if positive, -1 if negative. Call them S_1 to S_T, S_T being the latest.",
+    "The memory length is m = 3. The current pattern is the ordered triple (S_{T-2}, S_{T-1}, S_T), one of 8 possible patterns.",
+    "Because an order placed today fills at the next close, the rule predicts the sign two sessions ahead. The training observations are the indices t (at most the latest 500, t <= T) for which the pattern (S_{t-4}, S_{t-3}, S_{t-2}) exists, so there is a one-day gap between the pattern and the sign S_t it is paired with.",
+    "Let n be the number of training observations. The score U is the sum of S_t over the training observations whose pattern (S_{t-4}, S_{t-3}, S_{t-2}) equals the current pattern (S_{T-2}, S_{T-1}, S_T).",
+    "If n is below 250, the market gets zero weight. Otherwise standardise the score as z = U / sqrt(n / 8), where n / 8 is the average number of visits per pattern, and set the signal s = max(-2, min(2, z)) / 2, which lies between -1 and +1.",
+    "Estimate each market's annualised volatility as the standard deviation of its last 60 daily returns times sqrt(252).",
+    "Set the weight to s * (0.40 / volatility) / K, where K = 22 is the number of markets in the list. Cap each market's absolute weight at 0.30.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2. Positive weights are long and negative weights are short."
+  ],
+  "paper": {
+    "title": "A sharp memory threshold for adapting to unknown signal strength in predictable returns",
+    "authors": [
+      "Tyler B. Hughes"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25626928",
+    "url": "https://doi.org/10.5281/zenodo.25626928",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is theoretical, with no market data or empirical test. The choice of CME futures markets is ours.",
+      "The paper's optimality result lets the memory length grow with the sample. We fix it at 3 days.",
+      "The paper counts matches over its whole record. We use a rolling window of at most 500 observations and require at least 250.",
+      "The paper's stake is designed to maximise the chance of reaching a capital target by a fixed horizon, with a Gaussian-shaped position function and a final all-or-nothing conversion phase. We replace this with a position proportional to the clipped pattern score.",
+      "Volatility scaling, the per-market cap and the equal risk budget across markets are our own choices.",
+      "The paper bets on the return immediately after the pattern. Because our trades fill at the next close, we estimate and trade the sign one session later, which the paper's model does not cover.",
+      "The paper assumes return sizes drawn independently from a finite set. Real returns have continuous and clustered sizes.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "The preprint is AI-assisted and has not been refereed by a human mathematician."
+    ],
+    "data_needed": [
+      "Daily settlement prices for the listed CME futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "pattern recognition",
+    "return signs",
+    "sequence matching",
+    "futures"
+  ]
+}
