@@ -760,6 +760,22 @@ def test_a_failed_paper_is_retried_once_a_week_later(paths):
     assert metrics.compute(paths)["outcomes"] == {"failed": 1}                  # counted once
 
 
+def test_a_failed_paper_is_retried_although_its_variant_is_in_the_library(paths):
+    main = cand()
+    variant = dict(main, key=f"{main['key']}#sell-in-may", parent_key=main["key"], variant="Sell in May: hold SPY")
+    twin = dict(main, key="doi:10.1/the-same-paper")            # the same paper from another source
+    append_jsonl(paths.candidates, [main, variant, twin])
+    append_jsonl(paths.runs, [
+        {"key": main["key"], "id": "main-x-2026", "outcome": "failed", "date": "2026-11-21"},
+        {"key": variant["key"], "id": "variant-x-2026", "outcome": "published", "date": "2026-11-21"}])
+    paper = {k: main.get(k) for k in ("doi", "arxiv_id", "title")}
+    process.write_json(paths.strategies / "variant-x-2026" / "meta.json", {"paper": paper})
+    assert process.pending(paths, today=date(2026, 11, 27)) == []
+    assert [c["key"] for c in process.pending(paths, today=date(2026, 11, 28))] == [main["key"]]   # not the twin
+    process.write_json(paths.strategies / "other-x-2026" / "meta.json", {"paper": paper})
+    assert process.pending(paths, today=date(2026, 11, 28)) == []   # in the library from elsewhere: done
+
+
 def test_intraday_papers_wait_for_alpaca_keys(paths, market, monkeypatch):
     from engine import alpaca
     monkeypatch.setattr(alpaca, "api_keys", lambda: None)

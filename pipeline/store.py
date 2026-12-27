@@ -182,16 +182,21 @@ def record_identities(rec: dict) -> set[str]:
     return identities(rec.get("doi"), rec.get("arxiv_id"), rec.get("title"))
 
 
-def library_identities(strategies_dir: Path) -> set[str]:
-    """Identities of every paper already in strategies/*/meta.json."""
-    out: set[str] = set()
+def library_papers(strategies_dir: Path) -> dict[str, set[str]]:
+    """{strategy id: identities of its paper} for every strategies/*/meta.json."""
+    out: dict[str, set[str]] = {}
     for p in sorted(Path(strategies_dir).glob("*/meta.json")):
         try:
             paper = (json.loads(p.read_text(encoding="utf-8")).get("paper") or {})
         except (OSError, json.JSONDecodeError):
             continue
-        out |= identities(paper.get("doi"), paper.get("arxiv_id"), paper.get("title"))
+        out[p.parent.name] = identities(paper.get("doi"), paper.get("arxiv_id"), paper.get("title"))
     return out
+
+
+def library_identities(strategies_dir: Path) -> set[str]:
+    """Identities of every paper already in strategies/*/meta.json."""
+    return set().union(*library_papers(strategies_dir).values())
 
 
 def candidate_key(rec: dict) -> str:

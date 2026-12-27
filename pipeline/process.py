@@ -50,7 +50,7 @@ from pipeline import coder, discover, extract, screen, settings, tokens
 from pipeline.coder import safe_env
 from pipeline.fulltext import fetch_text
 from pipeline.llm import LLM, ClaudeCLI, LLMError
-from pipeline.store import (Paths, append_jsonl, library_identities, read_jsonl, record_identities,
+from pipeline.store import (Paths, append_jsonl, library_papers, read_jsonl, record_identities,
                             write_json, write_text)
 
 TERMINAL = {"published", "not_replicable", "rejected", "failed", "no_text"}
@@ -155,14 +155,30 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     if keys:
         by_key = {c["key"]: c for c in cands}
         return [by_key[k] for k in keys if k in by_key]
-    lib = library_identities(paths.strategies)
+    lib = library_papers(paths.strategies)
+    holders: dict[str, set[str]] = {}            # {identity: strategies whose paper has it}
+    for sid, ids in lib.items():
+        for i in ids:
+            holders.setdefault(i, set()).add(sid)
+    parent = {c["key"]: c.get("parent_key") for c in cands if c.get("variant")}
+    from_variants: dict[str, set[str]] = {}      # {paper: strategies that came from its variants}
+    for r in runs:
+        if parent.get(r["key"]) and r.get("id"):
+            from_variants.setdefault(parent[r["key"]], set()).add(r["id"])
+
+    def in_library(c: dict) -> bool:
+        """Is the paper's main strategy there? One from its own variants does not count: a paper
+        whose main strategy failed, or waits for data, would otherwise never be tried again."""
+        found = set().union(*(holders.get(i, set()) for i in record_identities(c)))
+        return bool(found - from_variants.get(c["key"], set()))
+
     out = [c for c in cands
            if c["key"] not in done
            and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
            and not discover.is_junk(c)
            # a variant shares its paper's identity with the parent entry already in the library
-           and (c.get("variant") or not (record_identities(c) & lib))
+           and (c.get("variant") or not in_library(c))
            # allocation and volatility-dial papers never count as new: they wait until everything else is done
            and (backlog or (is_new(c) and not _last(c)))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
