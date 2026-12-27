@@ -1,0 +1,80 @@
+{
+  "id": "convertible-discount-lyu-2026",
+  "name": "Index-Hedged Convertible Bond Discount Trade",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "bonds",
+    "equity"
+  ],
+  "instruments": [
+    "CWB",
+    "SPY",
+    "IEF"
+  ],
+  "instrument_description": "Long a US convertible bond ETF (CWB), with its equity exposure hedged by a short position in SPY. IEF is used only to estimate fair value and always has zero weight.",
+  "rebalance": "D",
+  "summary": "Buy a convertible bond ETF after it has fallen well behind what its stock and bond exposures would imply, hedge the equity risk by shorting an index ETF, and exit once the gap has closed.",
+  "rationale": "A convertible combines a bond with an option on shares, so its price should move in a fairly predictable way with both. When short-selling frictions, poor liquidity or widespread pessimism keep arbitrageurs away, the convertible can become cheaper than its parts and stay so for some time.\n\nThe paper argues that exact single-stock hedging is often impractical and suggests hedging with a broader index instead. A buyer of the discount then earns any recovery while bearing tracking error and the risk that the gap widens or takes a long time to close.",
+  "rules": [
+    "Use daily simple returns from adjusted closes of CWB, SPY and IEF. Decide every session.",
+    "Valuation regression: take the 60 most recent daily returns (ending today) as the measurement window. On the 252 daily returns immediately before that window, run an ordinary least squares regression of CWB returns on a constant, SPY returns and IEF returns.",
+    "Gap: over the 60-session measurement window, sum the CWB return minus the fitted value (constant plus both slopes times that day's SPY and IEF returns). Divide this sum by the regression's residual standard deviation (degrees of freedom 252 - 3) times the square root of 60. Call the result z.",
+    "Entry: if no position is held and z <= -1.0, go long CWB with a weight of +1.0 and short SPY with a weight of -h.",
+    "Hedge ratio h: the SPY slope from the same three-term regression run on the 252 most recent daily returns (ending today), limited to the range 0 to 1.",
+    "Exit: if a position is held and z >= 0, set all weights to zero.",
+    "While a position is held and there is no exit, on the last session of each week reset CWB to +1.0 and SPY to -h using the current h. On all other days make no change.",
+    "IEF always has weight 0. Capital not used stays in cash. The strategy is expected to be flat most of the time."
+  ],
+  "paper": {
+    "title": "The Impact of Institutional Constraints on Arbitrage Behavior: A Case Study of Guangda Convertible Bond",
+    "authors": [
+      "Qinzhou Lyu"
+    ],
+    "year": 2026,
+    "journal": "Advances in Economics and Management Research",
+    "volume": "18",
+    "pages": "116-122",
+    "doi": "10.56028/aemr.18.1.116-122.2026",
+    "url": "https://doi.org/10.56028/aemr.18.1.116-122.2026",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2017,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is a qualitative case study of a single Chinese bank convertible (113011.SH) and gives no precise trading rule or backtest. The rule here is our own construction from its limited-hedging idea.",
+      "A diversified US convertible bond ETF (CWB) replaces the individual Chinese convertible.",
+      "Theoretical value from an option pricing model is replaced by a rolling regression of the ETF on stock (SPY) and Treasury (IEF) returns.",
+      "The 252-session estimation window, 60-session gap window, entry at z <= -1, exit at z >= 0 and weekly hedge reset are our assumptions.",
+      "The equity risk is hedged with SPY instead of a bank ETF or CSI 300 futures. Interest-rate and credit risk are not hedged.",
+      "The hold-to-maturity and event-driven alternatives in the paper are not tested, as they need bond terms, block-trade disclosures and policy news."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for CWB, SPY, IEF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "convertible arbitrage",
+    "relative value",
+    "limits to arbitrage",
+    "hedged"
+  ]
+}

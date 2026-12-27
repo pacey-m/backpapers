@@ -1,0 +1,88 @@
+{
+  "id": "vixgap-mom-sun-2026",
+  "name": "Risk-Managed Stock Momentum with a VIX Volatility-Gap Cut",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "^VIX",
+    "^GSPC"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short. The VIX and the S&P 500 index are used only as signals and are never traded.",
+  "rebalance": "M",
+  "summary": "Buy the third of S&P 500 stocks with the strongest 12-1 month returns and short the weakest third, size the position to a volatility target, and halve it when the VIX sits unusually far above realised market volatility.",
+  "rationale": "Stocks that have outperformed others have tended to keep doing so for some months, plausibly because investors react slowly to news and then chase the move. The weakness of this premium is that it can reverse sharply, especially when beaten-down stocks rebound in turbulent periods.\n\nMomentum volatility tends to persist, so cutting size after it rises may avoid part of the large losses. An unusually wide gap between option-implied and realised volatility suggests the options market expects more turbulence than recent prices show, which is used here as a further warning to reduce exposure.",
+  "rules": [
+    "Decide on the last session of each month. The traded instruments are the S&P 500 members on that date; ^VIX and ^GSPC are signals only and always have weight 0.",
+    "For each member stock, take its month-end closes (last available close in each calendar month). The momentum score is the close at the previous month-end divided by the close 12 month-ends before the current one, minus 1. This is the 11-month return that skips the latest month (12-1 momentum).",
+    "A stock is eligible if it has a score and daily returns for each of the last 21 sessions. With N eligible stocks, let n = floor(N/3). The n highest scores are the long leg and the n lowest are the short leg. If n is 0, hold nothing.",
+    "Build the unit portfolio: each long stock has weight +1/n and each short stock -1/n (100% long and 100% short). All other stocks have weight 0.",
+    "Momentum volatility: apply these current unit weights to the daily simple returns of the last 21 sessions, then take the sample standard deviation of the 21 portfolio returns times the square root of 252.",
+    "Volatility-target scale: s = min(1.0, 0.10 / momentum volatility), a 10% annual target. The cap of 1.0 keeps gross exposure at or below 200% of NAV.",
+    "Volatility gap on each session: the VIX close minus 100 times the annualised (square root of 252) sample standard deviation of the last 21 daily simple returns of ^GSPC, in volatility points.",
+    "The gap is unusually high if its value on the decision date is strictly above the 80th percentile of the daily gap values of the previous sessions (up to 504 sessions before the decision date, excluding that date; at least 252 are required). If so, multiply s by 0.5. If fewer than 252 values exist, make no cut.",
+    "Target weights are s times the unit weights. They are held until the next month-end; the rest of the capital stays in cash. The cut is expected to apply in roughly one month in five."
+  ],
+  "paper": {
+    "title": "Predicting Momentum Crashes: Option-Implied Risk, Market States, and Explainable Machine Learning for Dynamic Risk Management",
+    "authors": [
+      "孫浩陽"
+    ],
+    "year": 2026,
+    "journal": "Advances in Economics and Management Research",
+    "volume": "18",
+    "pages": "886-897",
+    "doi": "10.56028/aemr.18.1.886-897.2026",
+    "url": "https://doi.org/10.56028/aemr.18.1.886-897.2026",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": 1995,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.712,
+      "annual_return": 0.0705,
+      "annual_vol": 0.1034,
+      "source_note": "Table 3, p. 894, strategy S3 (gap + volatility targeting): developed-market equity momentum, Oct 2005 to Jun 2026, net of 10 bp per unit of position change, 1.5x cap. It is not an S&P 500 portfolio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper manages a developed-market winners-minus-losers momentum factor. We build our own momentum portfolio from S&P 500 stocks only, so it covers US large caps and no other developed markets or small caps.",
+      "12-1 momentum, long the top third and short the bottom third with equal weights and monthly rebalancing, are our choices.",
+      "The paper's text does not state the volatility target; we use 10% a year.",
+      "The paper does not define an unusually high volatility gap or the size of the extra cut; we use a trailing 80th percentile (up to 504 sessions) and halve exposure.",
+      "The exposure scale is capped at 1.0 (200% gross) instead of the paper's 1.5 times, because of the engine's gross exposure limit.",
+      "Momentum volatility is computed from today's holdings over the past 21 sessions, not from the realised history of the strategy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily closes of ^VIX and ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "momentum",
+    "long-short",
+    "volatility targeting",
+    "VIX",
+    "momentum crashes"
+  ]
+}

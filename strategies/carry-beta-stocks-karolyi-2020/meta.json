@@ -1,0 +1,89 @@
+{
+  "id": "carry-beta-stocks-karolyi-2020",
+  "name": "Currency Carry Beta Long-Short in US Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXF",
+    "FXA",
+    "FXC"
+  ],
+  "instrument_description": "Trades S&P 500 members (point-in-time). SPY and six currency ETFs (euro, yen, pound, Swiss franc, Australian dollar, Canadian dollar) are used only to estimate betas.",
+  "rebalance": "M",
+  "summary": "Each month, buy the S&P 500 stocks whose returns are most exposed to a currency carry factor and short those least exposed, after controlling for the stock market and the dollar.",
+  "rationale": "Carry trades, which hold high-interest currencies funded in low-interest ones, tend to lose sharply when global risk appetite and funding liquidity dry up. Stocks that move together with the carry trade therefore do badly in the same bad states, and investors should require a higher expected return to hold them.\n\nThe paper finds that exposure to a carry factor is rewarded across global stocks, with the evidence depending heavily on emerging markets. Testing it within large US companies asks whether any of that premium shows up in the most liquid, developed stock market.",
+  "rules": [
+    "Decide at the last session of each month, using adjusted daily closes and simple daily returns.",
+    "Dollar factor on each day: the equal-weighted average return of FXE, FXY, FXB, FXF, FXA and FXC (positive when foreign currencies gain against the US dollar).",
+    "Carry factor on each day: the average return of FXA and FXC minus the average return of FXY and FXF.",
+    "Take the last 500 daily returns up to and including the decision date (all available ones if there are fewer, but never fewer than 250).",
+    "Eligible stocks are the S&P 500 members on the decision date that have a price on that date and at least 250 valid daily returns in the window.",
+    "For each eligible stock, run an ordinary least squares regression with an intercept of its daily return on the SPY return, the dollar factor and the carry factor, using only the days on which the stock and all factors have a return. The stock's carry beta is the coefficient on the carry factor.",
+    "Sort eligible stocks by carry beta. Let n be one fifth of the number of eligible stocks, rounded down.",
+    "Buy the n stocks with the highest carry beta, equal-weighted, with total weight +50% of NAV.",
+    "Short the n stocks with the lowest carry beta, equal-weighted, with total weight -50% of NAV.",
+    "All other stocks, SPY and the currency ETFs have zero weight. Hold the positions until the next month-end. If fewer than 100 stocks are eligible or the factor history is too short, hold nothing."
+  ],
+  "paper": {
+    "title": "Is Currency Risk Priced in Global Equity Markets?",
+    "authors": [
+      "George Andrew Karolyi",
+      "Ying Wu"
+    ],
+    "year": 2020,
+    "journal": "Review of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rof/rfaa026",
+    "url": "https://doi.org/10.1093/rof/rfaa026",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "Only S&P 500 stocks are used, instead of more than 37,000 stocks from 46 countries. The paper says its results depend critically on including emerging markets, which this test leaves out.",
+      "The carry factor is a fixed pair of long currencies (Australian and Canadian dollar) and short currencies (yen and Swiss franc) held through ETFs, not a portfolio re-sorted on interest rates across developed and emerging currencies. The Canadian dollar has not always been a high-interest currency.",
+      "The dollar factor is the equal-weighted average of six developed-market currency ETFs.",
+      "Returns are not taken in excess of the risk-free rate, and the US market (SPY) stands in for a global market factor.",
+      "Betas come from up to 500 daily returns, because the engine's stock history is too short for the multi-year monthly regressions usual in this literature.",
+      "The paper is an asset-pricing test. The monthly quintile long-short portfolio, equal weights and 50% per side are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for S&P 500 members (point-in-time), SPY, FXE, FXY, FXB, FXF, FXA, FXC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "currency risk",
+    "carry trade",
+    "beta sort",
+    "long-short",
+    "cross-sectional"
+  ]
+}
