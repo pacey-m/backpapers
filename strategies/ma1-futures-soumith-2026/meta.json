@@ -1,0 +1,92 @@
+{
+  "id": "ma1-futures-soumith-2026",
+  "name": "Daily MA(1) Return Forecast on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "HE=F"
+  ],
+  "instrument_description": "Twelve front-month CME futures: S&P 500 and Nasdaq-100 E-minis, 10-year and 30-year Treasuries, WTI crude, natural gas, gold, copper, corn, soybeans, live cattle and lean hogs.",
+  "rebalance": "D",
+  "summary": "Each day, fit a first-order moving-average model to each future's recent daily returns and go long or short, in equal notional size, according to the sign of its next-day forecast.",
+  "rationale": "A first-order moving-average term picks up short-lived dependence between one day's return and the next. A negative coefficient means part of yesterday's surprise tends to be undone, as with temporary price pressure, while a positive one means news is absorbed gradually.\n\nThe paper found such a term useful for forecasting one actively managed currency. Whether it survives trading costs on other, more liquid markets is an open question that this test addresses; any edge is likely to be small.",
+  "rules": [
+    "Trade 12 futures: ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, HE=F. Decide every session (daily rebalancing).",
+    "For each future, compute daily log returns r_t = ln(P_t / P_t-1) from adjusted closes up to and including the decision date, skipping any return where either price is missing or not positive.",
+    "Take the most recent 500 valid returns as the estimation window. If fewer than 250 are available, give that future a weight of 0.",
+    "Fit the model r_t = mu + e_t + theta * e_t-1 on the window. Set mu to the window's mean return and y_t = r_t - mu.",
+    "For each candidate theta on a grid from -0.95 to 0.95 in steps of 0.005, run the recursion e_t = y_t - theta * e_t-1 through the window in time order, starting with a previous residual of 0. Choose the theta with the smallest sum of squared residuals.",
+    "The next-day forecast is mu + theta * e_T, where e_T is the last residual in the window under the chosen theta. The model is re-estimated at every decision.",
+    "If the forecast is positive, set the future's weight to +1/12. If it is negative, set it to -1/12. If it is exactly zero, set it to 0.",
+    "Weights are notional exposure, so gross exposure is at most 100% of NAV. Slices of futures with no signal are not redistributed."
+  ],
+  "paper": {
+    "title": "Forecasting USD-INR Exchange Rate Volatility: A Comparative Study of ARIMA, EGARCH and ARIMA-EGARCH-ANN Hybrid Model",
+    "authors": [
+      "Dova Soumith and Dr. M. Sravani"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Economic Perspectives",
+    "volume": "20(12)",
+    "pages": "170-179",
+    "doi": null,
+    "url": "https://ijeponline.com/index.php/journal/article/view/1216",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2021,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper only compares forecast errors and tests no trading rule; taking long or short positions by the sign of the forecast is our assumption.",
+      "The paper studies the USD-INR exchange rate; we apply its preferred ARIMA(0,0,1) model to 12 futures across other asset classes.",
+      "The paper fits on a fixed 80:20 train-test split; we re-estimate every day on a rolling window of 500 returns.",
+      "The model is estimated by conditional least squares on a grid, with the constant set to the window mean, instead of by maximum likelihood.",
+      "Equal notional weights of 1/12 are our assumption, so volatile markets such as natural gas contribute more risk than Treasuries.",
+      "The EGARCH and neural-network parts are not used; the paper found the hybrid forecast less accurate than the plain MA(1).",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, HE=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "ARIMA",
+    "moving-average model",
+    "time-series forecasting",
+    "futures",
+    "short-horizon"
+  ]
+}

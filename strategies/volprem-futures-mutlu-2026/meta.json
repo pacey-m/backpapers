@@ -1,0 +1,94 @@
+{
+  "id": "volprem-futures-mutlu-2026",
+  "name": "Cross-Asset Futures Volatility-Premium Timing with EGARCH Forecasts",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month CME futures on the S&P 500, 10-year T-notes, gold, WTI crude oil, copper, corn, soybeans, live cattle, the euro and the Japanese yen, each with a fixed 10% notional slot.",
+  "rebalance": "W",
+  "summary": "Each week, hold a long position in each of ten futures markets only when its EGARCH forecast of next-day volatility is above its own two-year median, and otherwise stay flat in that market.",
+  "rationale": "If investors require more expected return for bearing more risk, periods of high forecast volatility should be followed by higher average returns than calm periods. The paper reports a positive volatility term in the return equation for several Turkish stock indices, although the strength of the evidence differs between them.\n\nWhether this premium exists in bonds, commodities and currencies is an open question that the paper does not examine. Testing each market separately against its own volatility history spreads the idea over sources of risk that do not move closely together.",
+  "rules": [
+    "Decide on the last session of each week, separately for each of the ten futures: ES=F, ZN=F, GC=F, CL=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F and 6J=F.",
+    "For a market, take its daily log returns ln(1 + simple return of the back-adjusted price) up to and including the decision date, after dropping missing prices. Keep the most recent 650 returns, or all of them if there are fewer. If there are fewer than 554, the market's weight is 0.",
+    "Let e_t be each return minus the mean of the window, s2 the variance of e_t over the window, and z_t = e_t / sigma_t.",
+    "Model the conditional variance as an EGARCH(1,1) with variance targeting: ln(sigma2_{t+1}) = (1 - beta) * ln(s2) + alpha * (|z_t| - sqrt(2/pi)) + gamma * z_t + beta * ln(sigma2_t). Start with sigma2_1 = s2, and after each step limit ln(sigma2) to the range ln(s2) - 10 to ln(s2) + 10.",
+    "At every weekly decision, re-estimate the parameters on the window by Gaussian quasi-likelihood over a fixed grid: alpha in {0.05, 0.10, 0.15, 0.20, 0.30}, gamma in {-0.20, -0.15, -0.10, -0.05, 0, 0.05, 0.10}, beta in {0.80, 0.85, 0.90, 0.95, 0.98}. Choose the combination with the largest sum of -0.5 * (ln(sigma2_t) + e_t^2 / sigma2_t) over observations 51 to the last one.",
+    "With the chosen parameters, compute the one-step-ahead volatility sigma (square root of the variance). The current forecast is sigma_{N+1}, where N is the number of returns in the window.",
+    "Take the median of the last 504 one-step-ahead volatility values ending with, and including, the current forecast, all from the same fitted model.",
+    "If the current forecast is strictly above that median, the market's target weight is +0.10 (long, notional 10% of NAV). Otherwise it is 0. There are no short positions.",
+    "The ten slots are fixed. The weight of an inactive market is not given to the others, so gross exposure ranges from 0% to 100% of NAV.",
+    "Each market is expected to be flat roughly half of the time."
+  ],
+  "paper": {
+    "title": "Borsa İstanbul geleneksel, sürdürülebilirlik, katılım ve kurumsal yönetim endekslerinde risk-getiri ilişkisi: EGARCH-M yaklaşımıyla karşılaştırmalı bir analiz",
+    "authors": [
+      "Salih Mutlu"
+    ],
+    "year": 2026,
+    "journal": "Business and Management Studies: An International Journal",
+    "volume": "14(5)",
+    "pages": "2242-2256",
+    "doi": "10.15295/bmij.v14i5.2886",
+    "url": "https://doi.org/10.15295/bmij.v14i5.2886",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper estimates a risk-return relationship and does not propose or test a trading strategy. The timing rule, the two-year median threshold and the weekly frequency are our assumptions.",
+      "The paper studies six Borsa Istanbul equity indices. We apply the idea to ten CME futures in other markets, for which the paper provides no evidence.",
+      "The risk premium is assumed to be positive in every market; the volatility-in-mean coefficient is not estimated.",
+      "The ARMA terms and the volatility term of the mean equation are omitted; returns are only demeaned within the estimation window.",
+      "Parameters are chosen by Gaussian quasi-likelihood on a coarse grid with variance targeting, instead of full maximum likelihood with GED or Student-t errors.",
+      "The shock-size term is centred on its normal expectation, so that variance targeting can set the constant.",
+      "Rolling re-estimation on at most 650 daily returns replaces a single full-sample fit.",
+      "Each market has an equal 10% notional slot without volatility scaling, so more volatile markets carry more of the risk.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement-based back-adjusted prices for ES=F, ZN=F, GC=F, CL=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "EGARCH",
+    "volatility timing",
+    "risk-return trade-off",
+    "futures"
+  ]
+}

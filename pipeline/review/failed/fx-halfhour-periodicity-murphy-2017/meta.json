@@ -1,0 +1,86 @@
+{
+  "added": "2026-12-27",
+  "asset_class": [
+    "currencies"
+  ],
+  "category": "seasonality",
+  "cost_bps": null,
+  "id": "fx-halfhour-periodicity-murphy-2017",
+  "instrument_description": "US-listed currency ETFs for the euro, British pound, Australian dollar, Japanese yen, Swiss franc and Canadian dollar, each measured against the US dollar.",
+  "instruments": [
+    "FXE",
+    "FXB",
+    "FXA",
+    "FXY",
+    "FXF",
+    "FXC"
+  ],
+  "is_benchmark": false,
+  "name": "Same-Half-Hour Continuation across Currency ETFs",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Dermot Murphy",
+      "Ramabhadran S. Thirumalai"
+    ],
+    "citation_verified": false,
+    "doi": "10.1111/jfir.12131",
+    "first_public": null,
+    "journal": "Journal of Financial Research",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": null,
+    "sample_start": null,
+    "ssrn_id": null,
+    "title": "SHORT‐TERM RETURN PREDICTABILITY AND REPETITIVE INSTITUTIONAL NET ORDER ACTIVITY",
+    "url": "https://doi.org/10.1111/jfir.12131",
+    "volume": null,
+    "year": 2017
+  },
+  "rationale": "Large institutions often split one big order over several days and trade it at similar times of day. That repeated order flow can push prices in the same direction in the same half hour on following days.\n\nThe idea was studied on equities. Applying it to currencies tests whether a similar intraday rhythm in order flow shows up in another market, with a dollar-neutral long-short position held for only half an hour a day.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "1-minute bars (aggregated to 30 minutes) for FXE, FXB, FXA, FXY, FXF, FXC"
+    ],
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper studies equities with trader-identified order data. We apply only its return pattern (same half hour predicting same half hour) to currencies, and do not observe institutional order flow.",
+      "Currency ETFs stand in for spot currency pairs because there are no intraday currency prices. ETF returns are measured only during US trading hours.",
+      "New Zealand dollar, Norwegian krone and Swedish krona are left out for lack of a suitable ETF, so six currencies are used instead of nine pairs.",
+      "Some of these ETFs trade thinly, so half-hour returns can be noisy or missing.",
+      "One fixed half hour (10:30-11:00 New York time) is used rather than every half hour of the day.",
+      "The 20-session averaging window, the long 2 / short 2 sort, the equal weights and the 15-observation minimum are our choices."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Universe: FXE, FXB, FXA, FXY, FXF and FXC. Use 30-minute bars of the regular US session (09:30-16:00 New York time).",
+    "For each ETF and each session, the target half-hour return is the price at the end of the 10:30-11:00 bar divided by the price at the end of the 10:00-10:30 bar of the same session, minus 1.",
+    "On each session, decide at 10:29 (the order fills one minute later, at about 10:30).",
+    "Signal: for each ETF, the simple average of its target half-hour returns over the previous 20 sessions, not including the current one. A session with either of the two bars missing is skipped in the average. An ETF is eligible only if at least 15 of the 20 sessions have a valid return.",
+    "If fewer than 5 ETFs are eligible, take no position that day.",
+    "Rank the eligible ETFs by the signal. Go long the 2 highest with a weight of +0.25 each and short the 2 lowest with a weight of -0.25 each (gross exposure 1.0, net zero). Break ties by the order of the universe list.",
+    "All other ETFs have zero weight.",
+    "At 10:59, set every weight to zero (the closing orders fill at about 11:00).",
+    "Outside this half hour the portfolio holds no positions, including overnight."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: no change to strategy.py can pass data_coverage, because FXA has no trades on at least one session (2024-06-26) and dropping or substituting FXA would change the strategy and break meta.instruments; the previous code already skips missing bars without filling them, as rule 4 requires, so keep it unchanged and either let the engine's coverage check accept this gap or restore the data if the feed lo",
+  "summary": "Each day, for the 10:30-11:00 New York half hour only, buy the currency ETFs that did best in that same half hour over the past 20 sessions and short those that did worst.",
+  "tags": [
+    "intraday periodicity",
+    "cross-sectional",
+    "currencies",
+    "long-short",
+    "order flow"
+  ],
+  "verified": false
+}
