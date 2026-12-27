@@ -1,0 +1,86 @@
+{
+  "id": "sign-pattern-crypto-hughes-2026",
+  "name": "Three-Day Sign-Pattern Matching on Large Cryptocurrencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD",
+    "BCH-USD"
+  ],
+  "instrument_description": "Five large, long-listed cryptocurrencies against the US dollar, each traded long or short on its own pattern history.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short each of five cryptocurrencies according to whether past occurrences of its latest three-day up/down pattern were mostly followed by rises or falls, with volatility-scaled position sizes.",
+  "rationale": "The paper studies an idealised market in which every short sequence of up and down moves carries its own hidden tilt towards the next direction. It shows that counting what followed earlier occurrences of the same sequence is a way to exploit such a tilt without knowing its strength.\n\nCryptocurrency markets trade continuously and are heavily retail-driven, so they are a plausible place to look for repeatable short-run sign patterns, from over-reaction, herding or forced liquidations. The paper itself is mathematical and offers no market evidence, so there may well be no effect.",
+  "rules": [
+    "The rule is run every calendar day (UTC close) and treats each of the five coins separately, using only that coin's own prices.",
+    "Daily return r(d) = close(d) / close(d-1) - 1. The daily sign s(d) is +1 if r(d) > 0 and -1 if r(d) < 0. It is undefined if r(d) is exactly zero or a price is missing.",
+    "The word ending on day j is the ordered triple (s(j-2), s(j-1), s(j)). There are eight possible words.",
+    "Because orders fill at the next day's close, the outcome paired with the word ending on day j is s(j+2), the sign of the return from the close of day j+1 to the close of day j+2.",
+    "On decision day t, build all pairs (word ending on j, s(j+2)) with j+2 <= t, using all history available to the function (at most the last 700 sessions). A pair counts only if all three signs of the word and the outcome sign are defined.",
+    "The score U is the sum of the outcome signs over the counted pairs whose word equals the word ending on day t.",
+    "The direction is +1 (long) if U > 0 and -1 (short) if U < 0. It is 0 if U = 0, if the word ending on day t has an undefined sign, or if the coin has fewer than 40 counted pairs across all words.",
+    "Volatility sigma is the sample standard deviation of the coin's last 30 daily returns ending on day t, multiplied by the square root of 365. The weight is 0 if 30 returns are not available or sigma is zero.",
+    "Target weight of each coin = direction x 0.20 x min(1, 0.50 / sigma). Gross exposure is therefore at most 100% of NAV. Unused capital stays in cash, and the weight of an inactive coin is not redistributed.",
+    "New target weights are set every day."
+  ],
+  "paper": {
+    "title": "A sharp memory threshold for adapting to unknown signal strength in predictable returns",
+    "authors": [
+      "Tyler B. Hughes"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25626928",
+    "url": "https://doi.org/10.5281/zenodo.25626928",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is a theoretical, AI-assisted preprint that has not been refereed. It has no market data, and applying its pattern score to cryptocurrencies is our choice.",
+      "The word length is fixed at 3 days. The paper's optimality result needs the word length to grow with the sample size.",
+      "The paper's goal-reaching stake (a smooth function of accumulated capital and score, with a final gambling phase to reach a target) is replaced by a long or short position given by the sign of the current word's score.",
+      "Positions are volatility-scaled (50% annual target per coin, scale capped at 1, one fifth of NAV per coin). This is not in the paper.",
+      "The score pairs each word with the sign one day after the next, not the immediately following sign, because orders execute one day after the signal.",
+      "The pattern history is limited to the last 700 days, and a minimum of 40 past observations is required before trading.",
+      "The model assumes return signs are independent of magnitudes and have no drift under the null. Real crypto returns need not satisfy this.",
+      "The five coins were chosen as large coins that still trade today, which introduces survivorship bias."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XRP-USD, BCH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "sign patterns",
+    "word matching",
+    "cryptocurrency",
+    "long-short",
+    "time series"
+  ]
+}

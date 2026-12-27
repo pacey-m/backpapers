@@ -1,0 +1,82 @@
+{
+  "id": "sign-pattern-stocks-hughes-2026",
+  "name": "Sign-Pattern Matching Long-Short in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Members of the S&P 500 as of each decision date, traded long and short.",
+  "rebalance": "W",
+  "summary": "Each week, buy the S&P 500 stocks whose latest 3-day up/down sequence has most often been followed by an up day in their own past, and short those where it has most often been followed by a down day.",
+  "rationale": "The paper studies a model in which the direction of the next return has a hidden bias that depends on the preceding sequence of ups and downs. In that setting, adding up the signs that followed earlier occurrences of the same sequence gives a way to detect and trade the bias without knowing its strength.\n\nThe paper offers no economic mechanism and no market evidence. In real stocks, any such dependence would most plausibly come from short-term reversal or continuation caused by liquidity pressure or slow reaction to news. It may well be too weak to cover the cost of weekly turnover.",
+  "rules": [
+    "Decide on the last session of each week. Let t be the decision date. The candidates are the S&P 500 members on that date that have a close on t.",
+    "For each stock, take daily close-to-close returns for the last 500 sessions ending at t (at most 501 closes; use fewer if less history is available). A return exists only if the closes on both that session and the one before it are present; do not forward-fill gaps.",
+    "Turn each existing return into a sign: +1 if the return is strictly positive, -1 if it is zero or negative. Missing returns have no sign.",
+    "A stock is eligible only if it has at least 250 signs in the window and the signs for sessions t-2, t-1 and t all exist. Those three signs, in order, form its current pattern (one of 8 possible).",
+    "Find the past matches: every session i in the window, with i no later than t-2, whose signs at i-2, i-1 and i exist, lie inside the window and equal the current pattern, and whose sign at i+2 also exists. The sign at i+1 is skipped (one-day gap), so only information known at t is used.",
+    "Let n be the number of matches and U the sum of the signs at i+2 over those matches. The stock's score is z = U / sqrt(n). A stock with n < 10 is not eligible.",
+    "Rank the eligible stocks by z, breaking ties by ticker in alphabetical order. Let k be one tenth of the number of eligible stocks, rounded down.",
+    "Go long the k stocks with the highest z at +1/k each (+100% of NAV in total) and short the k stocks with the lowest z at -1/k each (-100% of NAV in total). All other stocks get zero weight.",
+    "If fewer than 100 stocks are eligible, hold no positions. Positions are kept until the next weekly decision, when the whole portfolio is re-formed."
+  ],
+  "paper": {
+    "title": "A sharp memory threshold for adapting to unknown signal strength in predictable returns",
+    "authors": [
+      "Tyler B. Hughes"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25626928",
+    "url": "https://doi.org/10.5281/zenodo.25626928",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper is a theoretical, AI-assisted preprint that has not been refereed. It contains no empirical test and says its model gives no evidence about markets.",
+      "Applying the score to individual S&P 500 stocks and ranking them into long and short deciles is our own construction. The paper studies a single return series.",
+      "The paper's capital-target trading rule (a Gaussian-based stake with a final conversion step, aiming to reach a wealth of one) is replaced by equal-weight decile portfolios based on the sum of following signs.",
+      "The score is divided by the square root of the number of matches so that stocks can be compared. The paper scales by the expected number of matching pairs and past return magnitudes.",
+      "The pattern length is fixed at 3 days, the history at 500 sessions, and the minimum counts at 250 signs and 10 matches. These are our choices; the paper's result concerns a length that grows with the sample.",
+      "A one-day gap is added between the pattern and the following sign to match execution at the next close. The paper uses the immediately following return.",
+      "The signal predicts a single day, but positions are held for a week to limit turnover.",
+      "Zero returns are counted as down days. The paper's model has only up and down moves.",
+      "Return magnitudes in real data are not independent of signs or of each other, as the model assumes."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "sign patterns",
+    "cross-sectional",
+    "long-short",
+    "short-horizon predictability",
+    "S&P 500"
+  ]
+}

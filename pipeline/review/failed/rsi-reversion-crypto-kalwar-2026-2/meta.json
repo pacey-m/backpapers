@@ -1,0 +1,84 @@
+{
+  "id": "rsi-reversion-crypto-kalwar-2026-2",
+  "name": "4-Hour RSI Oversold Bounce on Bitcoin and Ether",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 4 needs at least 200 completed 4-hour bars (800 hourly bars) before any trade, but intraday data starts 2017-12-01, so `lookback` can be at most 744 hourly bars (about 186 4-hour bars); that would never trade with the 200-bar minimum, and a coarser \"1Day\" bar cannot rebuild 4-hour bars. To make it work, rule 4 in `meta.json` would have to change to, for example, \"computed over the most recent",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether against the US dollar, long or flat, traded on 4-hour signals.",
+  "rebalance": "I",
+  "summary": "Buy Bitcoin or Ether when its 14-bar RSI on 4-hour bars drops below 30, and sell when the RSI climbs back above 50 or a volatility-based stop is hit.",
+  "rationale": "Sharp short-term sell-offs in crypto are often amplified by forced liquidations and panic selling, so prices may overshoot and then partly bounce once that pressure fades. A low RSI is a simple way to spot such stretches.\n\nThe risk is that crypto also trends strongly, so buying weakness can mean buying into a continuing decline. The source study reports that this rule family did not work in its own out-of-sample period.",
+  "rules": [
+    "Each coin (BTC-USD, ETH-USD) is handled independently and is either long or flat; there are no short positions.",
+    "Decisions are made every hour, at 01:00, 02:00, ..., 23:00 UTC and at the close (24:00 UTC), using 60-minute bars. Orders fill one minute after the decision.",
+    "4-hour bars are built from the 60-minute bars in blocks aligned to 00:00 UTC (00-04, 04-08, 08-12, 12-16, 16-20, 20-24): high is the highest high, low the lowest low, close the last close. Only completed blocks are used.",
+    "RSI is the 14-bar Wilder RSI of 4-hour closes (average gain and average loss smoothed with factor 1/14). ATR is the 14-bar Wilder average of the true range of the 4-hour bars. Both are computed over the most recent 500 completed 4-hour bars; no trade is made with fewer than 200.",
+    "Entry, checked only at 4-hour boundaries (04:00, 08:00, 12:00, 16:00, 20:00 and the close): if the coin is flat and the RSI of the just-completed 4-hour bar is below 30, buy it.",
+    "Position size at entry: the stop distance is 2 x ATR at the signal bar. The weight is 0.01 x (signal bar close) / (2 x ATR), a risk of 1% of NAV to the stop, capped at 0.50 of NAV per coin. The weight is fixed at entry and not resized while the position is open.",
+    "Stop-loss, checked at every hourly decision: the stop level is the entry price minus 2 x ATR, with ATR taken from the signal bar of that trade. If the low of any completed 60-minute bar since entry is at or below the stop level, sell the whole position.",
+    "Signal exit, checked only at 4-hour boundaries: if the coin is held and the RSI of the just-completed 4-hour bar is above 50, sell the whole position.",
+    "After any exit the coin can be bought again at a later 4-hour boundary if the entry condition holds, but not at the same decision as the exit.",
+    "On decisions where neither coin has an entry or exit, make no change. Capital not invested stays in cash. Oversold readings are infrequent, so each coin is expected to be flat most of the time."
+  ],
+  "paper": {
+    "title": "Simple Rule-Based Trading Strategies on Bitcoin and Ether: A Reproducible Backtest with Out-of-Sample, Walk-Forward and Parameter-Stability Checks, and a Testnet-Only Paper-Trading Bot",
+    "authors": [
+      "Muhammad Afzal Kalwar"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24689182",
+    "url": "https://doi.org/10.5281/zenodo.24689182",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The RSI thresholds (buy below 30, sell above 50) and length (14) are standard values; the paper picked parameters from a small grid that the abstract does not give.",
+      "The stop distance of 2 x 14-bar ATR is our assumption; the abstract only says stops are checked inside the bar and positions risk 1% of equity.",
+      "Coinbase BTC-USD and ETH-USD prices instead of Binance spot BTC/USDT and ETH/USDT.",
+      "Stops are checked once an hour and filled at the market after the check, not inside the bar at the stop price.",
+      "Orders fill one minute after the decision, close to but not the same as the next bar's open.",
+      "Both coins are combined in one portfolio, each risking 1% of total NAV and capped at 50% of NAV; the paper appears to test each coin separately.",
+      "Only the 4-hour version is tested, not the 1-hour one."
+    ],
+    "data_needed": [
+      "1-minute (aggregated to 60-minute) bars for BTC-USD and ETH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "RSI",
+    "mean reversion",
+    "bitcoin",
+    "ether",
+    "intraday",
+    "stop-loss"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "round-number-break-macharia-2026",
+  "name": "Crypto Round-Number Break Continuation (Hourly)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ether and Litecoin against the US dollar, each traded long or short on hourly bars.",
+  "rebalance": "I",
+  "summary": "Go long a coin for four hours after it freshly breaks up through a round dollar price, and short it for four hours after it freshly breaks down through one.",
+  "rationale": "Traders tend to place orders at prices that look round. Profit-taking orders gather on the number and stop-loss orders just beyond it, so once price gets through, triggered stops and attention can push it further in the same direction.\n\nThe effect described in the paper is very small compared with a typical day's move and, by the author's own account, smaller than trading costs. This test shows whether a simple tradable version of it survives those costs.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD and LTC-USD, using 60-minute bars (open, high, low, close) of the actual, unadjusted dollar price. The strategy decides at the end of every UTC hour (01:00, 02:00, ..., 23:00 and the 24:00 close), every day including weekends, using only completed bars.",
+    "For each coin and each completed hourly bar t, the round-level spacing is S = 10^(floor(log10(C[t-1])) - 1), where C[t-1] is the previous bar's close. Round levels are the multiples of S, that is, prices with two significant digits (for example every 1,000 dollars when the price is between 10,000 and 100,000, and every 100 dollars between 1,000 and 10,000).",
+    "Up break at bar t: let L = floor(C[t] / S) * S, the highest round level at or below the close. There is an up break if the highest high of the 24 bars before bar t (t-24 to t-1) is strictly below L. Since C[t] is at or above L, the price has then closed at or through a level it had not reached in the previous 24 hours.",
+    "Down break at bar t: let L = ceil(C[t] / S) * S, the lowest round level at or above the close. There is a down break if the lowest low of the 24 bars before bar t is strictly above L.",
+    "Position of each coin at a decision: look at the four most recent completed bars (the one just ended and the three before it). If none of them has a break, the coin is flat. Otherwise the position follows the most recent of those breaks: long after an up break, short after a down break. A signal is therefore held for four hours, and a newer break restarts or reverses it.",
+    "Weights: each coin has a fixed slot of one third of NAV: +1/3 when long, -1/3 when short, 0 when flat. Unused slots stay in cash, so gross exposure is at most 1.",
+    "Orders are sent only when at least one coin's position (long, short or flat) differs from the one currently held; otherwise nothing is changed. No stop-loss or profit target is used."
+  ],
+  "paper": {
+    "title": "The Merchant's Ledger of the Market: What One Caravan, Two Machines and Four Million Tests Learned About Price, Crowds and Time",
+    "authors": [
+      "Derrick Macharia"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper, not peer reviewed)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25613656",
+    "url": "https://doi.org/10.5281/zenodo.25613656",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper measures a statistical push (which of two very small price steps is reached first, compared with nearby non-round prices) and gives no trading strategy for it. The entry, exit and sizing rules here are our assumptions.",
+      "Hourly closes detect the break instead of one-minute arrivals at a level, so entries come later than the paper's measurement point.",
+      "The paper's steps are about 4% of a day's range and its race lasts at most 240 minutes; we hold for a fixed four hours.",
+      "Round levels are defined as two-significant-digit dollar prices. This definition of 'prominent' is our choice.",
+      "A level counts only if not reached in the previous 24 hours, our version of the paper's finding that rested levels push harder and its first-visit-of-the-day measure.",
+      "Only three large coins on Coinbase prices, instead of the paper's wider set of coins on Binance data. These three were picked from today's surviving coins.",
+      "The paper itself says the effect is smaller than the cost of trading it.",
+      "The paper's data run to late 2026, so the backtest from 2018 overlaps the period in which the effect was found."
+    ],
+    "data_needed": [
+      "1-minute Coinbase bars for BTC-USD, ETH-USD and LTC-USD, aggregated to 60 minutes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "round numbers",
+    "breakout",
+    "intraday",
+    "crypto",
+    "price clustering"
+  ]
+}

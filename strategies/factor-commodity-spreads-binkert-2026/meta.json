@@ -1,0 +1,90 @@
+{
+  "id": "factor-commodity-spreads-binkert-2026",
+  "name": "Volatility-Conditioned Reversion in Commodity Futures Spreads",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "ZC=F",
+    "ZW=F",
+    "ZS=F",
+    "ZM=F",
+    "LE=F",
+    "HE=F",
+    "ES=F"
+  ],
+  "instrument_description": "Four commodity futures pairs (WTI/Brent crude, corn/wheat, soybeans/soybean meal, live cattle/lean hogs). E-mini S&P 500 futures are used only to measure market volatility and are never traded.",
+  "rebalance": "D",
+  "summary": "Each day, bet that four commodity futures spreads will move back towards the level that is usual for the current state of stock-market volatility.",
+  "rationale": "Related commodities share supply, demand and processing links, so their relative performance tends to be pulled back after it drifts apart. The level it is pulled towards need not be constant: it can shift with the market environment, which volatility summarises in part.\n\nThe paper argues that when expected returns are very uncertain, an investor can still rely on the long-run joint distribution of a spread and an observable factor. A growth-oriented position then leans against the spread's distance from where that distribution centres it, given the factor's current value. Any profit is a reward for providing liquidity to temporary dislocations, and it is lost if the relationship breaks permanently.",
+  "rules": [
+    "The four pairs, written as (first leg, second leg), are (CL=F, BZ=F), (ZC=F, ZW=F), (ZS=F, ZM=F) and (LE=F, HE=F). ES=F is used only for the volatility factor and always has weight 0.",
+    "Decide at every daily close. Orders are filled by the engine at the next session's close.",
+    "Factor: on each session t, y_t is the natural log of the annualised standard deviation (sample standard deviation times the square root of 252) of the last 21 daily simple returns of ES=F up to and including t.",
+    "Spread: for each pair, take the last 252 sessions up to and including the decision date. Each leg's cumulative log-return series is the running sum of log(1 + daily simple return) of its back-adjusted futures price. The spread S_t is the first leg's series minus the second leg's (hedge ratio fixed at 1).",
+    "Conditional mean: over those 252 sessions, fit by ordinary least squares S_t = a + b * y_t, separately for each pair. The fit is redone at every decision.",
+    "Signal: z is the residual on the decision date divided by the sample standard deviation of the 252 residuals.",
+    "Position: g = -z / 2, clipped to the range -1 to +1. The pair's first leg gets weight 0.25 * g and its second leg gets weight -0.25 * g. A positive g is long the first leg and short the second.",
+    "Positions are reset to these targets every day. Gross exposure is at most 2 (four pairs, two legs each, at most 0.25 per leg). A pair without enough data, or with a zero residual standard deviation, has weight 0."
+  ],
+  "paper": {
+    "title": "Stochastic Factors can Matter: Improving Robust Growth Under Ergodicity",
+    "authors": [
+      "Balint Binkert",
+      "David Itkin",
+      "Paul Mangers Bastian",
+      "Josef Teichmann"
+    ],
+    "year": 2026,
+    "journal": "Mathematical Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/mafi.70072",
+    "url": "https://doi.org/10.1111/mafi.70072",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The commodity futures pairs are our own application of the paper's pairs-trading idea; the abstract does not mention these markets.",
+      "The VIX cannot be part of an all-futures universe, so the factor is the log of 21-session realised volatility of E-mini S&P 500 futures.",
+      "The joint long-run density of spread and factor is approximated by a rolling 252-session linear (Gaussian-style) regression of the spread on the factor, not by the paper's model or its PDE solution.",
+      "The position is proportional to the standardised conditional deviation, capped and given equal notional per pair. It omits any extra hedging term from correlation between spread and factor, and it is not scaled by spread variance as a growth-optimal weight would be.",
+      "Hedge ratio fixed at 1 in cumulative log-return terms; no cointegration estimate or test.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for CL, BZ, ZC, ZW, ZS, ZM, LE, HE and ES"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "commodity spreads",
+    "stochastic factor",
+    "futures"
+  ]
+}
