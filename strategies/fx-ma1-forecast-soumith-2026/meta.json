@@ -1,0 +1,88 @@
+{
+  "id": "fx-ma1-forecast-soumith-2026",
+  "name": "Daily MA(1) Forecast Trading in Currencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "The nine G10 currency pairs against the US dollar, used in place of the paper's USD-INR.",
+  "rebalance": "D",
+  "summary": "Each day, forecast every dollar pair's next return with a rolling first-order moving-average model and go long or short according to the sign of the forecast.",
+  "rationale": "The paper finds that daily USD-INR returns tend to give back part of the previous day's surprise, and that this simple linear pattern forecasts better than a hybrid model with a neural network. Such short-lived reversal could come from temporary order-flow pressure or from a central bank leaning against large moves.\n\nThe case for it in freely floating G10 currencies is weaker, since these markets are very liquid and the pattern was found in a managed currency. The paper itself reports forecast errors only, not trading profits.",
+  "rules": [
+    "Universe: EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. Decide every session (daily).",
+    "For each pair, take the last 650 daily log returns of the pair as quoted, r_t = ln(P_t / P_t-1), ending on the decision date. This needs 651 closes.",
+    "Set the constant mu to the mean of those 650 returns.",
+    "Fit r_t = mu + e_t + theta * e_t-1 by conditional least squares. For each theta on the grid from -0.95 to 0.95 in steps of 0.005, compute e_t = (r_t - mu) - theta * e_t-1 over the window in time order, starting from a previous error of 0. Keep the theta with the smallest sum of squared errors.",
+    "The forecast for the next session is mu + theta * e_T, where e_T is the last error in the window under the chosen theta.",
+    "Weight each pair +1/9 (long the pair) if its forecast is positive, -1/9 (short) if negative, and 0 if exactly zero. Gross exposure is therefore at most 1.",
+    "A pair with fewer than 651 valid closes gets weight 0; the other pairs keep their 1/9 weights.",
+    "Positions are re-set each session from the new forecasts. The model is re-estimated on every decision date."
+  ],
+  "paper": {
+    "title": "Forecasting USD-INR Exchange Rate Volatility: A Comparative Study of ARIMA, EGARCH and ARIMA-EGARCH-ANN Hybrid Model",
+    "authors": [
+      "Dova Soumith and Dr. M. Sravani"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Economic Perspectives",
+    "volume": "20(12)",
+    "pages": "170-179",
+    "doi": null,
+    "url": "https://ijeponline.com/index.php/journal/article/view/1216",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2021,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "USD-INR is not available, so the model is applied to nine G10 dollar pairs, which float more freely than the RBI-managed rupee.",
+      "The paper only compares forecast errors and states no trading rule. Trading the sign of the forecast with equal weights is our assumption.",
+      "Orders fill at the next session's close, one session after the forecast is made. A first-order moving-average model only predicts the first session ahead, so the test measures a delayed version of the signal and may miss most of the effect.",
+      "The model is re-estimated daily on a rolling 650-return window, instead of once on an 80% training split of 2021-2025.",
+      "Estimated by conditional least squares on a grid with the constant fixed at the sample mean, not by maximum likelihood.",
+      "The model order (0,0,1) is taken from the paper's USD-INR selection and is not re-selected for each pair.",
+      "The EGARCH and neural-network parts are left out: the paper finds the hybrid forecasts worse than the plain model.",
+      "ECB reference rates are used as daily prices."
+    ],
+    "data_needed": [
+      "Daily reference rates and interest rates for the nine G10 dollar pairs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "ARIMA",
+    "moving average model",
+    "short-term reversal",
+    "forex",
+    "time-series forecasting"
+  ]
+}

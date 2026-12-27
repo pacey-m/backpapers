@@ -1,0 +1,82 @@
+{
+  "id": "noise-area-momentum-badr-2026",
+  "name": "Intraday Noise-Area Momentum on the Nasdaq 100 and S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "SPY"
+  ],
+  "instrument_description": "QQQ and SPY as stand-ins for the Micro E-mini Nasdaq-100 and S&P 500 futures, half of the portfolio each.",
+  "rebalance": "I",
+  "summary": "Go long or short QQQ and SPY during the day when the price moves further from the open than is usual for that time of day, and be flat by the close.",
+  "rationale": "Most intraday moves are small back-and-forth fluctuations. A move well beyond the typical distance for that time of day suggests a real imbalance between buyers and sellers, which may keep pushing the price for the rest of the session through trend chasing, stop orders and hedging flows.\n\nThe source paper is a wide test of day-trading rules and warns that most profitable backtests did not hold up in other years. This rule is one of the few on the stock indices that passed its historical checks, although the author had already seen those years when choosing it.",
+  "rules": [
+    "Each of QQQ and SPY is handled separately, with a position of +50% of NAV (long), -50% (short) or 0. Data are 30-minute regular-hours bars.",
+    "Decision times (US Eastern) are 10:00, 10:30, 11:00, 11:30, 12:00, 12:30, 13:00, 13:30, 14:00, 14:30, 15:00, 15:30 and one minute before the close.",
+    "At a decision time k from 10:00 to 15:30, let O be today's opening price (open of the 09:30 bar), C_prev the last close of the previous session, and P the close of the 30-minute bar that has just finished at k.",
+    "Noise width sigma_k: for each of the 14 most recent earlier sessions that have a bar ending at time k, take the absolute value of (close of that bar / that session's open - 1). sigma_k is the simple average of these 14 values. If fewer than 14 such sessions are available, hold no position in that ETF.",
+    "Upper boundary UB = max(O, C_prev) x (1 + sigma_k). Lower boundary LB = min(O, C_prev) x (1 - sigma_k).",
+    "VWAP is today's volume-weighted average price from the 09:30 bar up to time k, using (high + low + close) / 3 of each 30-minute bar weighted by its volume.",
+    "Target at time k: long (+50%) if P > max(UB, VWAP); short (-50%) if P < min(LB, VWAP); otherwise flat (0). This one test gives the entries, the trailing exit and direct reversals.",
+    "If the target direction is the same as the position already held, make no trade in that ETF (do not rebalance back to 50%).",
+    "At one minute before the close, close all positions. Nothing is held overnight.",
+    "Capital not in a position stays in cash."
+  ],
+  "paper": {
+    "title": "Do Profitable Backtests Survive? Evidence from 325 Futures Strategy Variants Across Ten Markets",
+    "authors": [
+      "Khaled Badr"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25633414",
+    "url": "https://doi.org/10.5281/zenodo.25633414",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2021,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not disclose entry conditions, execution logic or parameters. The rules here are our assumption, based on the standard published noise-area momentum method (14-day noise width, gap-adjusted boundaries, half-hourly checks, VWAP and boundary trailing exit).",
+      "QQQ and SPY in regular US hours instead of Micro E-mini futures.",
+      "Half of NAV in each index instead of one contract per variant. The paper's two variants are combined into one portfolio.",
+      "No volatility-based position sizing.",
+      "VWAP is approximated from 30-minute bars.",
+      "Stops are checked only at the half-hourly decision times.",
+      "The variant was picked from 325 after its historical results were known, and the paper says the earlier years had been in view. Results before 2027 are therefore subject to selection bias."
+    ],
+    "data_needed": [
+      "Intraday 30-minute bars with volume for QQQ and SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "intraday momentum",
+    "noise area",
+    "day trading",
+    "VWAP",
+    "backtest overfitting"
+  ]
+}

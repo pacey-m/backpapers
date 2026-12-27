@@ -1,0 +1,79 @@
+{
+  "id": "egarchm-timing-mutlu-2026",
+  "name": "Turkish Equity Timing on the Volatility Risk Premium (EGARCH-in-Mean)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "TUR"
+  ],
+  "instrument_description": "iShares MSCI Turkey ETF, a US-listed, dollar-denominated proxy for the Borsa Istanbul indices.",
+  "rebalance": "W",
+  "summary": "Hold Turkish equities only when an asymmetric (EGARCH) volatility forecast is above its own two-year median, on the idea that investors are paid more when risk is high; otherwise stay in cash.",
+  "rationale": "If investors demand compensation for bearing risk that changes over time, expected returns should be higher when conditional volatility is high. The paper estimates such a positive volatility-in-mean coefficient for several Turkish equity indices, clearer for some than for others.\n\nThe evidence in the wider literature is mixed: volatility often jumps during falling markets, and buying then can mean buying into further losses. The estimates also come from a short sample of a few years with very high inflation in Turkey, so the effect may not carry over to other periods or to dollar returns.",
+  "rules": [
+    "Decide on the last session of each week. Take the last 601 daily adjusted closes of TUR up to and including that date and compute 600 daily log returns. If fewer are available, hold cash.",
+    "Subtract the mean of those 600 returns from each one to get residuals e, and let s2 be the sample variance of the 600 returns.",
+    "Run an EGARCH(1,1) variance filter over the residuals: ln(h[t+1]) = omega + alpha*|z[t]| + gamma*z[t] + beta*ln(h[t]), with z[t] = e[t]/sqrt(h[t]). Use alpha = 0.21553, gamma = -0.18983, beta = 0.85725 and omega = (1 - beta)*ln(s2) - alpha*sqrt(2/pi). Start with h[1] = s2.",
+    "The filter gives one-step-ahead volatility forecasts sqrt(h). The current signal is the forecast for the session after the decision date, sqrt(h[601]).",
+    "Compare the current forecast with the median of the most recent 504 forecasts, including the current one.",
+    "If the current forecast is strictly above that median, hold 100% of NAV long in TUR. Otherwise hold cash.",
+    "The strategy is expected to be out of the market about half of the time."
+  ],
+  "paper": {
+    "title": "Borsa İstanbul geleneksel, sürdürülebilirlik, katılım ve kurumsal yönetim endekslerinde risk-getiri ilişkisi: EGARCH-M yaklaşımıyla karşılaştırmalı bir analiz",
+    "authors": [
+      "Salih Mutlu"
+    ],
+    "year": 2026,
+    "journal": "Business and Management Studies: An International Journal",
+    "volume": "14(5)",
+    "pages": "2242-2256",
+    "doi": "10.15295/bmij.v14i5.2886",
+    "url": "https://doi.org/10.15295/bmij.v14i5.2886",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper estimates a model and proposes no trading rule. The timing rule (long when forecast volatility is above its median) is our own derivation from the positive risk premium coefficient.",
+      "TUR, a dollar-denominated MSCI Turkey ETF, replaces the lira-denominated BIST indices, so returns include the lira exchange rate and a different set of stocks.",
+      "The variance-equation parameters are fixed at the paper's BIST 100 estimates instead of being re-estimated. The paper estimated them on 2022-2026 data, which overlaps the backtest period.",
+      "The constant of the variance equation is set by variance targeting on a rolling 600-session window.",
+      "The ARMA terms and the error distribution of the paper's model are omitted.",
+      "The estimated mean-equation constant and risk coefficient are not used. A two-year median of forecast volatility serves as the threshold.",
+      "The risk premium coefficient was not statistically significant for the BIST 100, the index whose variance parameters we use.",
+      "Weekly rebalancing, chosen to limit turnover, although the model is daily."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for TUR"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-27",
+  "tags": [
+    "EGARCH-M",
+    "risk-return trade-off",
+    "volatility timing",
+    "Turkey",
+    "Borsa Istanbul"
+  ]
+}

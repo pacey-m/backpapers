@@ -1,0 +1,80 @@
+{
+  "added": "2026-12-27",
+  "asset_class": [
+    "currencies"
+  ],
+  "category": "reversal",
+  "cost_bps": null,
+  "id": "london-fix-reversal-macharia-2026",
+  "instrument_description": "US-listed currency ETFs for the euro, British pound, Australian dollar and Japanese yen, each priced in US dollars.",
+  "instruments": [
+    "FXE",
+    "FXB",
+    "FXA",
+    "FXY"
+  ],
+  "is_benchmark": false,
+  "name": "Reversal After the London 4pm Currency Fix",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Derrick Macharia"
+    ],
+    "citation_verified": false,
+    "doi": "10.5281/zenodo.25613656",
+    "first_public": "2026-12",
+    "journal": "Zenodo (working paper)",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2026,
+    "sample_start": 2015,
+    "ssrn_id": null,
+    "title": "The Merchant's Ledger of the Market: What One Caravan, Two Machines and Four Million Tests Learned About Price, Crowds and Time",
+    "url": "https://doi.org/10.5281/zenodo.25613656",
+    "volume": null,
+    "year": 2026
+  },
+  "rationale": "Large funds and index trackers need to exchange currency at the London 16:00 benchmark rate, so their orders cluster in the minutes leading up to it. This one-sided demand can push prices further than new information justifies, and part of the push may unwind once the orders are filled, rewarding whoever takes the other side.\n\nThe paper finds the reversal is frequent but very small, well below its estimate of trading costs, so a negative result after costs would not be surprising.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "1-minute bars for FXE, FXB, FXA and FXY from 2016"
+    ],
+    "deviations": [
+      "US-listed currency ETFs instead of spot currency prices. They are much thinner than the spot market, especially around the fix, so last-trade prices can be stale or bounce between bid and ask.",
+      "Only four currencies (EUR, GBP, AUD, JPY against USD); the paper studied a wider set of markets including metals, oils and indices.",
+      "The paper does not give a full trading rule. Trading every day on the sign of the ten-minute move, with equal 25% weights and no size threshold, is our assumption.",
+      "Entry fills one minute after the benchmark time, so any reversal in the first minute is missed. The exit about four minutes after entry follows the paper's remark that part of the move is given back within four minutes.",
+      "The handling of the weeks when US and UK clocks differ is our own choice.",
+      "Days on which the London market is closed but the NYSE is open are traded like any other day."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Use 1-minute bars in regular US hours. All times are US Eastern.",
+    "The London 16:00 benchmark time F is 11:00 on most days. It is 12:00 on dates from the second Sunday of March up to (not including) the last Sunday of March, and from the last Sunday of October up to (not including) the first Sunday of November, when US and UK daylight saving time are out of step.",
+    "The function is called at 11:00, 11:04, 12:00 and 12:04. Only the calls at F and F+4 minutes act; the other two calls change nothing.",
+    "At F, for each of FXE, FXB, FXA and FXY, compute the return from the last price available at F-10 minutes to the last price available at F, both on the same day.",
+    "At F, set each ETF's target weight to -25% if its return is positive, +25% if negative, and 0 if it is exactly zero or a price from that day is missing. Gross exposure is therefore at most 100% of NAV. The order fills one minute later.",
+    "At F+4 minutes, set all four weights to 0. The order fills one minute later, about four minutes after entry.",
+    "Trade every NYSE session on which these times exist, with no threshold on the size of the move. No position is held overnight, and the rest of the capital stays in cash."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: data_coverage fails because FXA has no trades on 2024-06-26, which no faithful edit to strategy.py can fix (the previous code already gives FXA zero weight on such a day, as rule 5 requires), so the engine needs to fill that data gap from a valid source or allow the no-trade session, then re-validate the previous strategy.py unchanged.",
+  "summary": "Each day, bet against the move that four currency ETFs made in the ten minutes before the 16:00 London benchmark, and close the position a few minutes after it.",
+  "tags": [
+    "London fix",
+    "WM/Reuters benchmark",
+    "intraday reversal",
+    "foreign exchange",
+    "currency ETFs"
+  ],
+  "verified": false
+}

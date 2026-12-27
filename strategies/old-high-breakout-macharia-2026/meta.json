@@ -1,0 +1,91 @@
+{
+  "added": "2026-12-27",
+  "asset_class": [
+    "equity",
+    "commodities",
+    "currencies"
+  ],
+  "category": "momentum",
+  "cost_bps": null,
+  "id": "old-high-breakout-macharia-2026",
+  "instrument_description": "Liquid US-listed ETFs on three US equity indices, gold, silver, oil, the euro and the yen.",
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "GLD",
+    "SLV",
+    "USO",
+    "FXE",
+    "FXY"
+  ],
+  "is_benchmark": false,
+  "name": "Intraday Continuation after the First Break of an Isolated Old High or Low",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Derrick Macharia"
+    ],
+    "citation_verified": false,
+    "doi": "10.5281/zenodo.25613656",
+    "first_public": "2026-12",
+    "journal": "Zenodo (working paper, not peer reviewed)",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2025,
+    "sample_start": 2010,
+    "ssrn_id": null,
+    "title": "The Merchant's Ledger of the Market: What One Caravan, Two Machines and Four Million Tests Learned About Price, Crowds and Time",
+    "url": "https://doi.org/10.5281/zenodo.25613656",
+    "volume": null,
+    "year": 2026
+  },
+  "rationale": "Stop orders tend to collect just beyond well-known extremes, so the first break of a high or low that stood out for a long time can set off a burst of forced buying or selling that carries price a little further. Once the level has been crossed those orders are used up, which is why only the first break counts.\n\nThe paper itself says this push is small, mostly smaller than the cost of trading it, so the test asks whether anything is left after costs.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "Intraday (15-minute) bars for SPY, QQQ, IWM, GLD, SLV, USO, FXE, FXY"
+    ],
+    "deviations": [
+      "The paper measures a statistical effect (which of two small price steps is reached first) and does not give a trading rule for old highs; the entries, exits and position sizes here are our construction.",
+      "US-listed ETFs in regular hours instead of the paper's one-minute prices of 27 currencies, metals, oils and indices (and coins), many of which trade nearly around the clock.",
+      "15-minute bars instead of one-minute prices: entry comes after the bar that crosses the level, and the 0.04 R exit is checked only every 15 minutes, so moves usually overshoot it.",
+      "'Stood alone for 12 hours either side' is replaced by 13 bars (half a regular session) either side.",
+      "We require the crossing bar to close beyond the level before entering.",
+      "Positions are closed before the end of the session, so the 240-minute limit is often cut short.",
+      "Intraday adjusted prices are used to find old highs and lows."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Use 15-minute regular-hours bars (26 per full session) for each of the eight ETFs: SPY, QQQ, IWM, GLD, SLV, USO, FXE, FXY. Each ETF is treated on its own.",
+    "Decide at every quarter hour from 09:45 to 15:45 US Eastern, using only bars completed at that time. Orders fill one minute later.",
+    "R is the median, over the previous 40 sessions (today excluded), of each session's high minus low.",
+    "A candidate old high is the high H of a bar from one of the previous 20 sessions (today excluded) such that none of the 13 bars before it and none of the 13 bars after it has a higher high. The 13 bars may cross session boundaries, and all 13 later bars must already be completed. If equal highs fall within the same window, keep only the earliest.",
+    "The candidate is unbroken while no later bar has had a high strictly above H.",
+    "Long signal: the latest completed bar is the first bar since the candidate with a high above H, and that bar also closes above H.",
+    "Candidate old lows are defined the same way with bar lows (none lower within 13 bars either side). Short signal: the latest completed bar is the first to trade strictly below the old low L, and it closes below L.",
+    "If an ETF gives a signal while it has no position, and the decision time is 15:00 or earlier, enter at weight +0.125 (long) or -0.125 (short). Remember the signal bar's close P, the R of that day, and the entry time. If long and short signals occur on the same bar, do nothing.",
+    "A level that is crossed is used up, whether or not a trade was taken.",
+    "Exit (weight 0) at the first later decision time at which the latest bar close is at least 0.04 x R above or below P, or 240 minutes have passed since entry. Ignore new signals in an ETF while it holds a position.",
+    "At 15:45 close every position, so nothing is held overnight (on early-close days, close at the last available decision).",
+    "Each ETF has a fixed slot of 12.5% of NAV, so gross exposure is at most 100%. Unused capital stays in cash."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "Buy when an ETF first breaks above a prominent high of the past 20 sessions that has not yet been exceeded, short the mirror-image break of a low, and leave within four hours and before the close.",
+  "tags": [
+    "breakout",
+    "intraday",
+    "support and resistance",
+    "stop-loss orders"
+  ],
+  "verified": false
+}
