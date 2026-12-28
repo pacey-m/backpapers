@@ -7,6 +7,7 @@ From the repo root::
     python -m pipeline classics                            # queue the pre-2010 classics (processed last)
     python -m pipeline process [--limit N] [--key KEY] [--commit] [--model M]
     python -m pipeline cycle [--backlog N] [--limit N] [--max-minutes M]   # the scheduled run: pull, discover, all new papers, push
+    python -m pipeline texts                               # look for free full texts (no AI)
     python -m pipeline status                              # funnel metrics and queue size
     python -m pipeline doctor [--live]                     # check the setup (--live: one tiny Claude call)
     python -m pipeline setup-token                         # make the CLAUDE_CODE_OAUTH_TOKEN for GitHub
@@ -187,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("target", nargs="?", choices=["github", "pc"])
     dl = sub.add_parser("daily", help="the PC's daily run (track.py, commit, publish); used when the host is pc")
     dl.add_argument("--force", action="store_true", help="run even if the host is github")
+    tx = sub.add_parser("texts", help="look for free full texts of the papers that lack one (no AI)")
+    tx.add_argument("--max-minutes", type=float, default=None)
+    tx.add_argument("--limit", type=int, default=None, help="at most this many papers")
     sub.add_parser("status", help="funnel metrics")
     tk = sub.add_parser("tokens", help="Claude tokens used, per step and model")
     tk.add_argument("--since", default="", help="only calls on or after this day (YYYY-MM-DD)")
@@ -235,6 +239,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "daily":
         from pipeline import host
         return host.daily(force=args.force)
+    if args.cmd == "texts":
+        from pipeline import texts
+        texts.look(paths, process.without_text(paths)[:args.limit], max_minutes=args.max_minutes)
+        print(texts.report(paths))
+        return 0
     if args.cmd == "tokens":
         from pipeline import tokens
         print(tokens.report(Paths.default(), args.since))

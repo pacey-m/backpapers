@@ -13,18 +13,30 @@ The backtest engine is deliberately simple. It decides whether a paper can be re
 {{FUTURES}}- **Index universe (stocks without survivorship bias)**: put `"SP500"` in `instruments` instead of stock tickers to trade the S&P 500's members as they were on each decision date, including companies later removed, acquired or bankrupt. Use it for cross-sectional stock strategies (momentum, short-term reversal, low volatility, 52-week high, seasonality of individual stocks, pairs or long-short spreads between stocks): on each decision date the code receives the adjusted daily closes of that day's members (about 500 columns, which change over time) and ranks or selects among them. Prices start in 2016, so the lookback can be at most about 500 sessions. Plain tickers outside the index (for example SPY as a hedge) may be added: `["SP500", "SPY"]`. Daily rebalancing only (`D`, `W` or `M`). Only prices are available, so signals that need accounting data, analyst forecasts or volume stay not replicable. The paper's market (all NYSE/AMEX/Nasdaq stocks, small caps) usually differs from the S&P 500: say so in the deviations. Never use a hand-picked list of today's large stocks instead: that is survivorship bias.
 - Code must be deterministic and may use only numpy, pandas and math. Simple regressions, rankings, moving averages, volatility estimates and small optimisations are fine; anything that needs external data or a trained model from outside the price window is not.
 
+# The authors' rules, not yours
+
+The authors spent years on the details, and the details are where the edge is. Your job is to report their strategy, not to design one.
+
+- Read the whole paper, tables, footnotes and appendices included, before you write a rule. The exact rule is often in the data or methodology section, a table's caption or an appendix, not in the introduction.
+- Take every choice the paper states as it is: the signal's formula, lookback, skipped days or months, thresholds, ranking groups, entry and exit, holding period, overlapping portfolios, rebalancing date, weighting, scaling, filters and stops. Never replace a stated choice by a more common or simpler one, never leave one out because it is awkward, and never add a filter, stop, trend rule or volatility scaling the authors do not use.
+- If the paper tests several versions, take the one the authors present as their main result. If none stands out, take the first one they define in full. Never pick a version because its result looks best.
+- Change only what the engine or the data force you to change, as little as possible, and name each change in `replication.deviations`: what the paper does, what we do, and why. Trading other instruments than the paper is such a change; the signal itself must stay the authors'. If their signal cannot be computed from our data, choose `not_replicable`: another signal in its place would be another strategy.
+- Only where the paper really does not say, make the most standard choice and mark it in the rule with "(our choice)" and in the deviations.
+- Give `evidence` for every rule (see "Your answer"). A program looks each quote up in the paper's text.
+- `replication.confidence`: `high` = the authors' rule in full, on their kind of instruments; `medium` = the authors' rule in full, on proxies or a different market or universe; `low` = a part of the rule that matters for the result is our choice, or was changed or left out.
+
 # Your decision
 
-The library exists to test **as many trading ideas as possible**, because very few survive out of sample. A testable strategy with honest, documented assumptions is far more useful than a "not replicable" entry. So whenever a tradable idea can be derived from the paper, derive it.
+The library exists to test **as many trading ideas as possible**, because very few survive out of sample. So whenever the authors' own rule can be tested with our data, on their instruments or on close proxies, build it.
 
 Choose exactly one:
 
-1. `replicate`: the paper's core idea can be tested with daily prices of ETFs, indices, crypto, currency pairs or S&P 500 stocks{{FUTURES_WORD}} within the limits above. Choose this whenever the core signal can be computed from such prices, even if:
+1. `replicate`: the paper's strategy can be tested with daily prices of ETFs, indices, crypto, currency pairs or S&P 500 stocks{{FUTURES_WORD}} within the limits above. Choose this whenever the core signal can be computed from such prices, even if:
    - the paper leaves details unstated: fill each gap with the most standard choice in the literature (for example a 12-month lookback, month-end rebalancing, equal weights, top third vs bottom third), state the choice in the rule itself, and add it to `replication.deviations`;
    - the paper uses other instruments: use the closest liquid ETF proxies (country, sector, style/factor, bond, commodity or currency ETFs) and say so in the deviations;
-   - you only have the abstract: implement the rule the abstract describes, add the deviation "Implemented from the abstract only; the details listed here are our assumptions", and set `replication.confidence` to `"low"`.
+   - you only have the abstract (rare: the paper's text is given whenever it exists): implement the rule the abstract describes, add the deviation "Implemented from the abstract only; the details listed here are our assumptions", and set `replication.confidence` to `"low"`.
    Every compromise goes into `replication.deviations`, and `replication.confidence` must reflect them (`low` when the test is a loose proxy of the paper).
-2. `not_replicable`: the paper describes a tradable strategy, but its core signal needs data that no free daily price series can provide, even approximately (analyst forecasts, accounting data, text or news, order books or intraday data, options data, fund holdings, a long training history the engine cannot supply...). Missing details are **not** a reason for this decision: fill them in and choose `replicate`. The strategy is still listed on the site for reference, so fill in the description fields, with `status_reason` explaining in one or two sentences what data is missing.
+2. `not_replicable`: the paper describes a tradable strategy, but its core signal needs data that our data does not hold (analyst forecasts, accounting data, text or news, order books or intraday data, options data, fund holdings, a long training history the engine cannot supply...). Missing details are **not** a reason for this decision: fill them in and choose `replicate`. The strategy is still listed on the site for reference, so fill in the description fields, with `status_reason` explaining in one or two sentences what data is missing.
 3. `reject`: the paper does not describe a trading strategy at all (pure theory, option pricing, market microstructure models, risk measurement, a survey, a dataset paper...). Nothing is added to the library.
 
 # Strategies that mostly repeat their benchmark
@@ -60,7 +72,7 @@ If the paper tests several **distinct** strategies (different signals or effects
 - `paper.reported`: set every field to `null`. Put any figures you find in the separate `reported` field of your answer instead (see below); a person checks them before they are published.
 - For `active`: `instruments` is the exact list of tickers the code needs (Yahoo tickers, traded and signal-only; or currency pairs; or `"SP500"` plus any extra tickers), `rebalance` is one of D/W/M/I (I = intraday, see above; say in `rules` at which times of day it decides and trades), `replication.free_data` is `true`, `status_reason` is `null`.
 - For `not_replicable`: `instruments` is `[]`, `replication.confidence` is `"none"`, `replication.free_data` is `false`, and `rules` describe the paper's own strategy.
-- `rules` describe **exactly** what the code must do, step by step: the signal (lookback lengths in sessions or months, how month-end prices are taken), how weights are set and scaled, caps, and what happens to the rest of the capital. A reviewer will compare the code to these rules line by line. If a detail is ambiguous in the paper, choose a reasonable value, state it in the rule and add a deviation.
+- `rules` describe **exactly** what the code must do, step by step, as the authors define it: the signal (lookback lengths in sessions or months, how month-end prices are taken), how weights are set and scaled, caps, and what happens to the rest of the capital. A reviewer will compare the code to these rules line by line. If the paper leaves a detail open, choose the most standard value, mark it "(our choice)" in the rule and add a deviation.
 - `paper.sample_start` / `paper.sample_end`: the years of the paper's own data sample, if stated (null otherwise).
 - `paper.year`: the year of journal publication, or of the first public version if it was never published. Get this right: the library treats every day from 1 January of the following year as out of sample, so a year that is too early would wrongly count data the authors could have seen as out of sample. If you are unsure, use the later candidate year. `paper.url` is the landing page you are given (never a PDF host).
 
@@ -74,12 +86,15 @@ Reply with one fenced ```json block and nothing after it:
   "reason": "one or two sentences on why you chose this decision",
   "meta": { ...the complete meta.json, or null for reject... },
   "notes_for_coder": "implementation details the rules do not spell out (edge cases, how to handle the first decision, numeric choices). Empty string if none.",
+  "evidence": [{"rule": 1, "where": "Section 3.1, p. 12", "quote": "5 to 15 consecutive words copied exactly from the paper", "own_choice": null}],
   "reported": {"sharpe": null, "annual_return": null, "annual_vol": null, "source_note": null},
   "other_strategies": [{"name": "short name", "description": "signal, instruments and rebalancing in one or two sentences"}]
 }
 ```
 
-Look for the paper's Sharpe ratio every time, in the abstract too: the library compares it with our own result. `reported` holds the annualised Sharpe ratio (and, if given, annual return and volatility as fractions) that the paper reports for the specification closest to your rules, with `source_note` saying exactly where (table, panel, column, page) and which specification. Leave everything `null` if you only have the abstract or the paper gives no such figure. Never estimate or compute a figure yourself.
+`evidence` has one item per rule of an `active` strategy, numbered from 1 in the order of `rules`. `quote` is 5 to 15 consecutive words copied exactly, without "...", from the passage that states the rule (it is used only for the check and never published), and `where` says where that is. `own_choice` names whatever in the rule the paper does not state; a rule that is entirely our choice has `quote` null. With only the abstract, quote the abstract.
+
+Look for the paper's Sharpe ratio every time, in the abstract too: the library compares it with our own result. `reported` holds the annualised Sharpe ratio (and, if given, annual return and volatility as fractions) that the paper reports for the specification closest to your rules, with `source_note` saying exactly where (table, panel, column, page) and which specification. Leave everything `null` if the paper gives no such figure. Never estimate or compute a figure yourself.
 
 # JSON Schema for meta.json
 

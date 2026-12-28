@@ -6,14 +6,16 @@ because a job ends after 6 hours). It also runs on a computer or server in its o
 
 1. tidies up after an interrupted run (commits finished work, drops a strategy folder that never
    passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
-2. discovers new papers (no AI);
+2. discovers new papers and looks for a free full text of every paper that lacks one (no AI,
+   pipeline/texts.py, at most TEXTS_MINUTES);
 3. processes every new paper (process.is_new: published at most settings.NEW_PAPERS_DAYS
    days before it was found), in batches of settings.DAILY_LIMIT; after each batch it commits
    (strategies/ and the queue, nothing else) and pushes, so an interruption loses at most one
    batch. When strategies were pushed, it starts the daily run on GitHub (start_tracking) at the
    end, and every TRACK_EVERY_MINUTES of a long run: that backtests them, starts their live
    record and puts them on the website;
-4. with ``--backlog N``, then up to N older papers, still taking newly found papers first
+4. with ``--backlog N``, then up to N older papers, first the library entries that were written from
+   an abstract and are now rewritten from the whole paper, still taking newly found papers first
    (discovery runs again every DISCOVER_EVERY_HOURS during a long run).
 
 It stops cleanly at the Claude usage limit; whatever is left waits for the next cycle. Only one
@@ -34,7 +36,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator, TextIO
 
-from pipeline import discover, metrics, process, settings
+from pipeline import discover, metrics, process, settings, texts
 from pipeline.store import Paths, read_jsonl
 
 Log = Callable[[str], None]
@@ -42,6 +44,7 @@ Git = Callable[..., subprocess.CompletedProcess]
 Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
+TEXTS_MINUTES = 60            # looking for free full texts, per look
 TRACK_EVERY_MINUTES = 90      # a long run puts its new strategies on the website this often
 PUSH_TRIES = 3
 TRACKING_WORKFLOW = "daily.yml"   # .github/workflows/daily.yml: track.py, the only writer of ledger/
@@ -101,7 +104,8 @@ def finish_interrupted(paths: Paths, log: Log, run_git: Git = git) -> None:
 
     A strategy folder that is not committed and has no published / not_replicable record in
     runs.jsonl never passed the gate: it is deleted (its paper is not marked done, so it is
-    processed again). Then the finished work is committed.
+    processed again). A library entry whose rewrite did not get that far goes back to the committed
+    version. Then the finished work is committed.
     """
     root = paths.root
     if (root / ".git" / "rebase-merge").exists() or (root / ".git" / "rebase-apply").exists():
@@ -110,11 +114,16 @@ def finish_interrupted(paths: Paths, log: Log, run_git: Git = git) -> None:
     shutil.rmtree(paths.staging, ignore_errors=True)
     if not run_git(root, "status", "--porcelain").stdout.strip():
         return
-    passed = {r.get("id") for r in read_jsonl(paths.runs) if r.get("outcome") in ("published", "not_replicable")}
+    latest = {r["id"]: r for r in read_jsonl(paths.runs) if r.get("id")}
+    passed = {i for i, r in latest.items() if r.get("outcome") in ("published", "not_replicable", "retired")}
+    rewritten = {r["entry"] for r in latest.values() if r.get("entry") and r["id"] in passed}
     recovered = []
     status = run_git(root, "status", "--porcelain", "--untracked-files=normal", "--", "strategies").stdout
     for line in status.splitlines():
         rel = Path(line[3:].strip().strip('"').rstrip("/"))
+        if not line.startswith("??") and len(rel.parts) == 3 and rel.parts[1] not in rewritten:
+            run_git(root, "checkout", "HEAD", "--", rel.as_posix())
+            log(f"put {rel.as_posix()} back: an interrupted run was rewriting it")
         if not line.startswith("??") or len(rel.parts) != 2:
             continue
         if rel.parts[1] in passed:
@@ -286,6 +295,14 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
     return done, False
 
 
+def find_papers(paths: Paths, log: Log) -> None:
+    """Discover new papers, then look for the full texts still missing (no AI)."""
+    try:
+        discover.run(paths)
+    finally:
+        texts.look(paths, process.without_text(paths), max_minutes=TEXTS_MINUTES, log=log)
+
+
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
@@ -301,7 +318,7 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
     (papers are waiting): start_next_run.
     """
     paths = paths or Paths.default()
-    find = find or (lambda p: discover.run(p))
+    find = find or (lambda p: find_papers(p, log))
     t_start = clock()
     answered, refusals = [0], []        # papers Claude answered; why Claude refused
     untracked, last_track = [False], [t_start]      # strategies pushed since the daily run was last started

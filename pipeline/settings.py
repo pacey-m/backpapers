@@ -86,12 +86,13 @@ QUEUE_NOT_FREE = True
 # up to this many extra queue entries, one per strategy, each turned into its own library entry.
 MAX_VARIANTS_PER_PAPER = 3
 
-# Papers without open full text are processed from the abstract (the prompt asks Claude to derive
-# the most faithful implementable rule and record every assumption). Set True to skip them before
-# any Claude call instead (outcome "no_text", not counted toward DAILY_LIMIT, at most
-# MAX_SKIPS_PER_RUN per run; `process --allow-abstract` overrides it for one run).
-REQUIRE_FULL_TEXT = False
-MAX_SKIPS_PER_RUN = 40
+# A strategy is written from the whole paper, never from its abstract alone (owner, 2026-12-28: "the
+# edge is in the details and we need to trust real researchers as opposed to AI"). Free copies are
+# looked for in pipeline/texts.py; a paper without one waits, at no cost in Claude usage, and is looked
+# up again after this many days. `process --key K --allow-abstract` overrides it for one paper.
+TEXT_RETRY_DAYS = 30
+MIN_TEXT_CHARS = 10_000         # less than this is a preview or a cover page, not a paper
+TEXT_TIMEOUT_S = 40
 
 # Paper text sent to Claude. Longer texts are cut at this many characters and the
 # review note says so (references and appendices are usually what gets cut).

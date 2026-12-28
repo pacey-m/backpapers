@@ -5,6 +5,7 @@ Queue files in pipeline/queue/ (all append-only JSON Lines, committed):
 * ``seen.jsonl``        every paper discover looked at, kept or not (dedupe memory)
 * ``candidates.jsonl``  papers that passed the cheap filter (the work queue)
 * ``runs.jsonl``        one record per processing attempt (outcome, stage, repairs)
+* ``texts.jsonl``       where each paper's free full text is, or that none was found (pipeline/texts.py)
 * ``human_reviews.jsonl`` a person's verdict on an AI-generated strategy
 * ``papers.csv``        readable register of every paper processed or in the library (title,
   authors, outcome, strategy id). Rebuilt from the files above after each run; never edit it.
@@ -60,6 +61,10 @@ class Paths:
     @property
     def runs(self) -> Path:
         return self.queue / "runs.jsonl"
+
+    @property
+    def texts(self) -> Path:
+        return self.queue / "texts.jsonl"
 
     @property
     def human_reviews(self) -> Path:
@@ -218,8 +223,8 @@ class HttpError(RuntimeError):
 
 
 def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 3,
-             accept: str | None = None) -> bytes:
-    """GET ``url`` and return the body. Retries 429/5xx and network errors with backoff.
+             accept: str | None = None, data: bytes | None = None) -> bytes:
+    """GET ``url`` (POST with JSON ``data``) and return the body. Retries 429/5xx and network errors with backoff.
 
     A 404 raises immediately. Nothing identifying the user is sent (generic User-Agent). Some
     publishers' links hold spaces or accents, which are encoded here (what is encoded already stays).
@@ -228,10 +233,12 @@ def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 
     headers = {"User-Agent": settings.USER_AGENT}
     if accept:
         headers["Accept"] = accept
+    if data is not None:
+        headers["Content-Type"] = "application/json"
     last: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            req = urllib.request.Request(url, headers=headers)
+            req = urllib.request.Request(url, data=data, headers=headers)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:

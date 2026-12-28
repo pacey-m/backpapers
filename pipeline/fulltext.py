@@ -1,8 +1,6 @@
-"""Open full text of a paper, read in memory and never stored in the repo.
+"""From a downloaded page or PDF to the text Claude reads: read in memory, never stored in the repo.
 
-Order: arXiv HTML (most papers since late 2023), arXiv PDF, then the open-access
-PDF that OpenAlex lists. If none is available, the extract stage works from the
-abstract alone and says so in the review note. SSRN is never fetched.
+Where the paper's free copy is found: pipeline/texts.py.
 """
 from __future__ import annotations
 
@@ -10,8 +8,6 @@ import io
 import re
 from html.parser import HTMLParser
 from typing import Callable
-
-from pipeline.store import HttpError, http_get, norm_arxiv
 
 Fetch = Callable[[str], bytes]
 SKIP_TAGS = {"script", "style", "nav", "header", "footer", "noscript", "svg", "button", "form"}
@@ -155,43 +151,9 @@ def strip_proof_appendices(text: str) -> str:
     return "\n\n".join(p.strip() for p in out if p.strip())
 
 
-def fetch_text(cand: dict, fetch: Fetch = http_get, min_chars: int = 5000) -> tuple[str | None, str]:
-    """(full text without references and proof appendices, or None; description of where it came from)."""
-    text, source = _open_text(cand, fetch, min_chars)
-    if text is None:
-        return None, source
+def shorten(text: str, source: str) -> tuple[str, str]:
+    """(the text without references and proof appendices, ``source`` with what was removed)."""
     short = strip_proof_appendices(strip_references(text))
     if len(short) < len(text):
         source += f", references and proofs removed ({len(text) - len(short):,} characters)"
     return short, source
-
-
-def _open_text(cand: dict, fetch: Fetch, min_chars: int) -> tuple[str | None, str]:
-    """(full text or None, description of where it came from)."""
-    tried = []
-    aid = norm_arxiv(cand.get("arxiv_id"))
-    if aid:
-        try:
-            text = html_to_text(fetch(f"https://arxiv.org/html/{aid}").decode("utf-8", "replace"))
-            if len(text) >= min_chars:
-                return text, f"arXiv HTML (https://arxiv.org/html/{aid})"
-            tried.append("arXiv HTML too short")
-        except HttpError as exc:
-            tried.append(f"arXiv HTML: {exc}")
-        try:
-            text = pdf_to_text(fetch(f"https://arxiv.org/pdf/{aid}"))
-            if text and len(text) >= min_chars:
-                return text, f"arXiv PDF (https://arxiv.org/pdf/{aid}), read in memory"
-            tried.append("arXiv PDF unreadable" if text is None else "arXiv PDF too short")
-        except HttpError as exc:
-            tried.append(f"arXiv PDF: {exc}")
-    pdf = cand.get("pdf_url")
-    if pdf and "ssrn.com" not in pdf.lower():
-        try:
-            text = pdf_to_text(fetch(pdf))
-            if text and len(text) >= min_chars:
-                return text, f"open-access PDF ({pdf}), read in memory"
-            tried.append("open-access PDF unreadable or too short")
-        except HttpError as exc:
-            tried.append(f"open-access PDF: {exc}")
-    return None, "abstract only (" + ("; ".join(tried) if tried else "no open full text") + ")"

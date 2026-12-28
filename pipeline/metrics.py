@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 
 from pipeline import settings
-from pipeline.process import TERMINAL, pending
+from pipeline.process import TERMINAL, from_abstract, pending
 from pipeline.store import Paths, read_jsonl
 
 
@@ -24,8 +24,7 @@ def compute(paths: Paths) -> dict:
     runs = read_jsonl(paths.runs)
     reviews = read_jsonl(paths.human_reviews)
 
-    if not settings.REQUIRE_FULL_TEXT:  # "no_text" skips are back in the queue, not an outcome
-        runs = [r for r in runs if r.get("outcome") != "no_text"]
+    runs = [r for r in runs if r.get("outcome") != "no_text"]     # still waiting, not an outcome
     final: dict[str, dict] = {}
     for r in runs:  # the last terminal record per candidate wins; errors only if nothing else
         if r.get("outcome") in TERMINAL or r["key"] not in final:
@@ -37,6 +36,7 @@ def compute(paths: Paths) -> dict:
     passed = sum(1 for r in reached_code if r.get("stage") in ("gate", "done") or r.get("outcome") == "published")
     latest_review = {r["id"]: r for r in reviews}
     queue = pending(paths)
+    guessed = from_abstract(runs)
     return {
         "seen": len(seen),
         "kept": len(cands),
@@ -51,6 +51,7 @@ def compute(paths: Paths) -> dict:
         "human_reviews": len(latest_review),
         "human_match": sum(1 for r in latest_review.values() if r.get("matches_paper")),
         "human_mismatch": sum(1 for r in latest_review.values() if not r.get("matches_paper")),
+        "library_from_abstract": sum(r["outcome"] == "published" for r in guessed.values()),
         "queue_eligible": len(queue),
         "queue_new": len(pending(paths, backlog=False)),
     }
@@ -61,22 +62,23 @@ def report(paths: Paths | None = None) -> str:
     m = compute(paths or Paths.default())
     o = m["outcomes"]
     k, c = m["kept"] - m["variants"], m["reached_code"]
-    p = m["processed"] - o.get("no_text", 0)   # sent to Claude
+    p = m["processed"]   # sent to Claude
     lines = [
         "Backpapers pipeline funnel",
         f"  papers looked at (seen)          {m['seen']}",
         f"  kept by the cheap filter         {_pct(k, m['seen'])}   "
         + ", ".join(f"{a} {b}" for a, b in sorted(m["kept_by_replicability"].items(), key=lambda x: str(x[0]))),
         f"  extra strategies queued from multi-strategy papers   {m['variants']}",
-        f"  skipped: no open full text       {o.get('no_text', 0)}   (no Claude calls)",
         f"  processed by Claude              {_pct(p, k)}",
         f"    published (active)             {_pct(o.get('published', 0), p)}",
         f"    listed as not replicable       {_pct(o.get('not_replicable', 0), p)}",
         f"    rejected (not a strategy)      {_pct(o.get('rejected', 0), p)}",
+        f"    retired after a full reading   {_pct(o.get('retired', 0), p)}",
         f"    failed                         {_pct(o.get('failed', 0), p)}   "
         + ", ".join(f"at {a} {b}" for a, b in sorted(m["failed_at_stage"].items())),
         f"    errors (will be retried)       {o.get('error', 0)}",
         f"    waiting for data               {o.get('deferred', 0)}   (minute history the vault is collecting)",
+        f"  library entries written from an abstract only: {m['library_from_abstract']}   (rewritten once the text is found)",
         f"  reached the code stage           {c}",
         f"    validation passed first try    {_pct(m['first_try_pass'], c)}",
         f"    passed after repairs (<= {settings.CODE_REPAIR_ROUNDS})    {_pct(m['pass_after_repairs'], c)}",

@@ -5,7 +5,8 @@ reported}``. The draft is then normalised (fields the AI must not decide are
 forced: origin, verified, citation_verified, added, identifiers taken from the
 discovery record) and checked against schemas/meta.schema.json. For an active
 strategy, every instrument is also checked for enough Yahoo history before any
-code is written. Problems are sent back for up to META_REPAIR_ROUNDS repairs.
+code is written. Every rule must come with the words of the paper that state it, which
+are looked up in its text (:func:`evidence_of`). Problems are sent back for up to META_REPAIR_ROUNDS repairs.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from engine import calendar as cal
 from engine import config
 from engine.loader import StrategyEntry
 from engine.validate import check_meta_schema
-from pipeline import settings
+from pipeline import settings, texts
 from pipeline.llm import LLM, ParseError, extract_json
 
 TickerCheck = Callable[[list[str]], list[str]]
@@ -40,6 +41,7 @@ class ExtractResult:
     attempts: int = 0
     problems: list[str] = field(default_factory=list)   # last problems if it failed
     variants: list[dict] = field(default_factory=list)  # other distinct strategies in the paper: {name, description}
+    evidence: list[str] = field(default_factory=list)   # where each rule comes from (evidence_of)
 
 
 # --------------------------------------------------------------------------- #
@@ -122,7 +124,7 @@ def paper_header(cand: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in rows if v)
 
 
-def user_prompt(cand: dict, text: str | None, text_source: str) -> str:
+def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[str] = ()) -> str:
     """The paper itself: metadata, abstract and (if available) the full text."""
     parts = ["# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", ""]
     if text:
@@ -133,7 +135,14 @@ def user_prompt(cand: dict, text: str | None, text_source: str) -> str:
         parts += ["# Full text", f"Not available ({text_source}). Work from the abstract and the metadata: derive "
                   "the most faithful implementable version of the rule it describes, fill every unstated detail "
                   "with the most standard choice, and record each assumption (see 'Your decision').", ""]
-    if cand.get("variant"):
+    if cand.get("variant") and cand.get("entry"):
+        parts += ["# Which strategy to implement",
+                  "Another entry covers this paper's main strategy. This one was described from the abstract alone, "
+                  f"before the paper could be read: {cand['variant']}", "Now find it in the paper and describe the "
+                  "authors' own version of it, whatever the sentence above says about the details. Applying the "
+                  "authors' rule unchanged to another market also counts as theirs. If the paper has no such "
+                  "strategy, choose reject and say so in the reason. Leave other_strategies empty.", ""]
+    elif cand.get("variant"):
         parts += ["# Which strategy to implement",
                   "This paper contains several strategies; another entry covers its main one. Implement only this "
                   f"one: {cand['variant']}", "Give it its own descriptive name and id, and leave other_strategies "
@@ -141,7 +150,10 @@ def user_prompt(cand: dict, text: str | None, text_source: str) -> str:
                   "entry (its own signal, instruments or horizon). If it can only be built as a near-copy of the "
                   "main entry (the same signal on the same instrument with other parameters), choose reject and "
                   "say so in the reason.", ""]
-    if cand.get("classic"):
+    if siblings:
+        parts += ["# Already in the library from this paper", "Do not describe these again, here or in "
+                  "other_strategies:", *[f"- {x}" for x in siblings], ""]
+    if cand.get("classic") and not text:
         parts += ["# A classic paper",
                   "This is a well-known paper published before 2010 (it may come with little or no text). Use what "
                   "is widely documented about its main strategy to fill gaps, record every assumption, and prefer "
@@ -152,10 +164,11 @@ def user_prompt(cand: dict, text: str | None, text_source: str) -> str:
     return "\n".join(parts)
 
 
-def repair_prompt(cand: dict, previous: str, problems: list[str]) -> str:
-    """Ask for a corrected answer. Stateless: the abstract and previous answer are repeated."""
+def repair_prompt(cand: dict, previous: str, problems: list[str], paper: str | None = None) -> str:
+    """Ask for a corrected answer. Stateless: the previous answer is repeated, with the abstract or, when
+    the problem is what the paper says, with the whole ``paper`` (the first prompt)."""
     return "\n".join([
-        "# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", "",
+        *([paper] if paper else ["# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)"]), "",
         "# Your previous answer", previous.strip(), "",
         "# Problems found by the checks",
         *[f"- {p}" for p in problems], "",
@@ -389,6 +402,31 @@ def check_tickers(tickers: list[str]) -> list[str]:
     return problems
 
 
+def evidence_of(env: dict, text: str | None) -> tuple[list[str], list[str]]:
+    """(for each rule, where it comes from; what is wrong). With the paper's text at hand every rule needs a
+    passage that is really in it, or must be called our own choice. The passages themselves are not kept."""
+    if not text:
+        return [], []
+    given = {e.get("rule"): e for e in env.get("evidence") or [] if isinstance(e, dict)}
+    notes, problems = [], []
+    for i in range(1, len((env.get("meta") or {}).get("rules") or []) + 1):
+        e = given.get(i, {})
+        quote, where, own = (str(e.get(k) or "").strip() for k in ("quote", "where", "own_choice"))
+        if quote and len(quote.split()) >= 4 and texts.contains(text, quote):
+            notes.append(f"found in the paper ({where or 'place not given'})" + (f"; our own choice: {own}" if own else ""))
+        elif quote:
+            notes.append("NOT found in the paper")
+            problems.append(f"evidence for rule {i}: these words are not in the paper: {quote[:160]!r}. Copy 5 to 15 "
+                            "consecutive words exactly from the passage that states the rule, or correct the rule to "
+                            "what the paper says, or give own_choice if the paper does not state it")
+        elif own:
+            notes.append(f"our own choice: {own}")
+        else:
+            notes.append("no source given")
+            problems.append(f"evidence for rule {i} is missing: give a quote from the paper, or own_choice")
+    return notes, problems
+
+
 def variants_of(env: dict) -> list[dict]:
     """Well-formed ``other_strategies`` entries ({name, description}), at most MAX_VARIANTS_PER_PAPER."""
     out = []
@@ -402,13 +440,16 @@ def variants_of(env: dict) -> list[dict]:
 # the stage
 # --------------------------------------------------------------------------- #
 def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, taken: set[str],
-        tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS) -> ExtractResult:
+        tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS,
+        siblings: list[str] = ()) -> ExtractResult:
     """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times."""
     system = system_prompt(today)
-    prompt = user_prompt(cand, text, text_source)
-    answer, problems = "", []
+    prompt = user_prompt(cand, text, text_source, siblings)
+    text = text[:settings.MAX_PAPER_CHARS] if text else None
+    answer, problems, reread = "", [], False
     for attempt in range(1, rounds + 2):
-        answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems))
+        answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems, prompt if reread else None))
+        reread = False
         try:
             env = extract_json(answer)
         except ParseError as exc:
@@ -428,9 +469,15 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
         problems = schema_problems(meta) + semantic_problems(meta)
         if not problems and meta["status"] == "active":
             problems = tickers(meta["instruments"])
+        evidence, unfounded = evidence_of(env, text) if meta["status"] == "active" else ([], [])
+        if unfounded and attempt == 1:      # one more look at the paper (it is long, so only one)
+            problems, reread = problems + unfounded, True
         if not problems:
+            if unfounded:           # still not in the paper: say so where the reader looks
+                meta["replication"]["confidence"] = "low"
+                meta["replication"]["deviations"].append("Not every rule could be traced to a passage of the paper")
             return ExtractResult(decision, meta, reason, str(env.get("notes_for_coder") or "").strip(),
                                  env.get("reported") if isinstance(env.get("reported"), dict) else None,
-                                 attempt, variants=[] if cand.get("variant") else variants_of(env))
+                                 attempt, variants=[] if cand.get("variant") else variants_of(env), evidence=evidence)
     return ExtractResult(None, None, "meta.json draft still invalid after repairs", attempts=rounds + 1,
                          problems=problems)

@@ -46,14 +46,14 @@ from typing import Callable
 from engine import alpaca, data
 from engine import calendar as cal
 from engine import universe as uni
-from pipeline import coder, discover, extract, screen, settings, tokens
+from pipeline import coder, discover, extract, screen, settings, texts, tokens
 from pipeline.coder import safe_env
-from pipeline.fulltext import fetch_text
 from pipeline.llm import LLM, ClaudeCLI, LLMError
 from pipeline.store import (Paths, append_jsonl, library_papers, read_jsonl, record_identities,
                             write_json, write_text)
 
-TERMINAL = {"published", "not_replicable", "rejected", "failed", "no_text"}
+#: A decision on the paper. "retired": the whole paper does not hold the strategy its abstract suggested.
+TERMINAL = {"published", "not_replicable", "rejected", "failed", "retired"}
 Gate = Callable[[Paths, str, bool], tuple[bool, str]]
 Log = Callable[[str], None]
 
@@ -80,14 +80,12 @@ def is_new(cand: dict) -> bool:
 def finished_keys(runs: list[dict], today: date) -> set[str]:
     """Keys that are done: a final outcome, except a failure that is due its one retry
     (settings.FAILED_RETRY_DAYS after it, at most settings.MAX_FAILED_ATTEMPTS failures)."""
-    # "no_text" only counts as done while papers without open full text are being skipped.
-    final = TERMINAL if settings.REQUIRE_FULL_TEXT else TERMINAL - {"no_text"}
     done, failures, last_fail = set(), {}, {}
     for r in runs:
         if r.get("outcome") == "failed":
             failures[r["key"]] = failures.get(r["key"], 0) + 1
             last_fail[r["key"]] = str(r.get("date") or "")
-        elif r.get("outcome") in final:
+        elif r.get("outcome") in TERMINAL:
             done.add(r["key"])
     retry_before = (today - timedelta(days=settings.FAILED_RETRY_DAYS)).isoformat()
     for k, n in failures.items():
@@ -133,6 +131,44 @@ def counts_as_error(rec: dict) -> bool:
     return rec.get("stage") != "llm" or "did not answer within" in str(rec.get("reason") or "")
 
 
+def from_abstract(runs: list[dict]) -> dict[str, dict]:
+    """{key: record} of the papers whose latest decision was made from the abstract alone (every one
+    before 2026-12-28 without a free copy at hand). They are read again once their text is found."""
+    latest = {r["key"]: r for r in runs if r.get("outcome") in TERMINAL}
+    return {k: r for k, r in latest.items() if str(r.get("text_source") or "").startswith("abstract only")}
+
+
+def to_reread(runs: list[dict], known: dict[str, dict], today: date) -> dict[str, str | None]:
+    """{key: the library entry to rewrite, if there is one} of the papers judged from their abstract whose
+    whole text has been found since (``known``: texts.known). A rewrite that failed is tried once more
+    after settings.FAILED_RETRY_DAYS; until one succeeds, the entry stays as it is."""
+    out = {k: r.get("id") if r["outcome"] in ("published", "not_replicable") else None
+           for k, r in from_abstract(runs).items() if texts.has_text(known.get(k.split("#")[0]))}
+    failures: dict[str, list[dict]] = {}
+    for r in runs:
+        if r.get("entry") and r.get("outcome") == "failed":
+            failures.setdefault(r["key"], []).append(r)
+        elif r.get("entry") and r.get("outcome") in TERMINAL:
+            failures.pop(r["key"], None)
+    retry_before = (today - timedelta(days=settings.FAILED_RETRY_DAYS)).isoformat()
+    return out | {k: rs[-1]["entry"] for k, rs in failures.items()
+                  if len(rs) < settings.MAX_FAILED_ATTEMPTS and str(rs[-1].get("date")) <= retry_before}
+
+
+def _with_entry(cand: dict, again: dict[str, str | None]) -> dict:
+    """The candidate, with the library entry it is to rewrite (``entry``)."""
+    return dict(cand, entry=again[cand["key"]]) if again.get(cand["key"]) else cand
+
+
+def without_text(paths: Paths, today: date | None = None) -> list[dict]:
+    """The papers whose full text is to be looked for (texts.look): those behind a published strategy
+    first, then the others judged from their abstract, then those still to be read."""
+    runs, cands = read_jsonl(paths.runs), read_jsonl(paths.candidates)
+    guessed = from_abstract(runs)
+    first = [c for c in cands if guessed.get(c["key"], {}).get("outcome") == "published"]
+    return first + [c for c in cands if c["key"] in guessed] + pending(paths, today=today)
+
+
 def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
             today: date | None = None) -> list[dict]:
     """Candidates still to process, best first (or exactly ``keys``, in that order).
@@ -142,7 +178,9 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     """
     runs = read_jsonl(paths.runs)
     today = today or date.today()
-    done = finished_keys(runs, today)
+    known = texts.known(paths)
+    again = to_reread(runs, known, today)
+    done = finished_keys(runs, today) - set(again)
     # Papers waiting for data: minute history the vault is to collect, or the Alpaca keys.
     for k, r in waiting(runs).items():
         if (data.missing_minutes(r["needs"]) and not gave_up(r, today)) if r.get("needs") else alpaca.api_keys() is None:
@@ -154,7 +192,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     cands = read_jsonl(paths.candidates)
     if keys:
         by_key = {c["key"]: c for c in cands}
-        return [by_key[k] for k in keys if k in by_key]
+        return [_with_entry(by_key[k], again) for k in keys if k in by_key]
     lib = library_papers(paths.strategies)
     holders: dict[str, set[str]] = {}            # {identity: strategies whose paper has it}
     for sid, ids in lib.items():
@@ -172,19 +210,21 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
         found = set().union(*(holders.get(i, set()) for i in record_identities(c)))
         return bool(found - from_variants.get(c["key"], set()))
 
-    out = [c for c in cands
+    out = [_with_entry(c, again) for c in cands
            if c["key"] not in done
+           and not texts.is_missing(known.get(texts.paper_key(c)), today)     # no free full text: it waits
            and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
            and c.get("replicability") in settings.PROCESS_REPLICABILITY
            and not discover.is_junk(c)
            # a variant shares its paper's identity with the parent entry already in the library
-           and (c.get("variant") or not in_library(c))
+           and (c.get("variant") or c["key"] in again or not in_library(c))
            # allocation and volatility-dial papers never count as new: they wait until everything else is done
            and (backlog or (is_new(c) and not _last(c)))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
+    # Library strategies written from an abstract come first: they are rewritten from the whole paper.
     # Classic pre-2010 papers (pipeline/classics.py) come after the whole backlog, and
     # allocation papers, then volatility-dial papers, after everything, classics included (_last).
-    return sorted(out, key=lambda c: (_last(c), bool(c.get("classic")), -discover.priority(c),
+    return sorted(out, key=lambda c: (not c.get("entry"), _last(c), bool(c.get("classic")), -discover.priority(c),
                                       c.get("discovered") or ""))
 
 
@@ -213,6 +253,35 @@ def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) 
                         variant=f"{v['name']}: {v['description']}"))
     append_jsonl(paths.candidates, new)
     return len(new)
+
+
+def siblings(paths: Paths, cand: dict) -> list[str]:
+    """The other library entries from the same paper ("name: summary"), so a rewrite repeats none of them."""
+    ids = {r["id"] for r in read_jsonl(paths.runs) if r.get("id") and r["key"] != cand["key"]
+           and r["key"].split("#")[0] == texts.paper_key(cand)}
+    out = []
+    for sid in sorted(ids - {cand.get("entry")}):
+        path = paths.strategies / sid / "meta.json"
+        if path.exists():
+            meta = json.loads(path.read_text(encoding="utf-8"))
+            if meta.get("status") == "active":
+                out.append(f"{meta['name']}: {meta['summary']}")
+    return out
+
+
+def same_market(old: dict, new: dict) -> bool:
+    """Can the live record go on with the new rules? Only on the same calendar and kind of data (daily or
+    intraday, index universe or not): what the old version holds must have a price in the new one's market."""
+    def kind(meta: dict) -> tuple:
+        ins = meta.get("instruments") or []
+        return cal.calendar_of(ins), meta.get("rebalance") == "I", {t for t in ins if uni.is_universe(t)}
+    return kind(old) == kind(new)
+
+
+def retire(paths: Paths, sid: str, reason: str) -> None:
+    """Stop tracking a library entry. It stays listed with its code, results and live record."""
+    path = paths.strategies / sid / "meta.json"
+    write_json(path, dict(json.loads(path.read_text(encoding="utf-8")), status="retired", status_reason=reason[:1000]))
 
 
 def taken_ids(paths: Paths) -> set[str]:
@@ -269,6 +338,9 @@ def review_note(meta: dict, cand: dict, rec: dict, ex: extract.ExtractResult, cr
         f"- Sharpe: {rep.get('sharpe')}, annual return: {rep.get('annual_return')}, annual vol: {rep.get('annual_vol')}",
         f"- Where: {rep.get('source_note') or 'not given'}", "",
     ]
+    if ex.evidence:
+        lines += ["## Where each rule comes from", "Checked: a rule marked as found has a passage in the paper's text.", ""]
+        lines += [f"- Rule {i}: {e}" for i, e in enumerate(ex.evidence, 1)] + [""]
     if ex.notes_for_coder:
         lines += ["## Notes from extraction to coding", ex.notes_for_coder, ""]
     if cr is not None:
@@ -308,7 +380,7 @@ def keep_failed(paths: Paths, work: Path, meta: dict, reason: str, report: dict 
 # one candidate
 # --------------------------------------------------------------------------- #
 def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str | None = None,
-                fetch: Callable[[dict], tuple[str | None, str]] = fetch_text,
+                fetch: Callable[[dict], tuple[str | None, str]] | None = None,
                 tickers: extract.TickerCheck = extract.check_tickers,
                 validator: coder.Validator = coder.validate_subprocess,
                 gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False,
@@ -317,14 +389,22 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 
     ``llm`` reads the paper (extract); ``code_llm`` (default: the same) writes strategy.py;
     ``screen_llm`` (default: no screen) may reject the paper from its abstract first.
-    Without open full text the candidate is recorded as ``no_text`` before any Claude call,
-    unless ``allow_abstract`` or settings.REQUIRE_FULL_TEXT is off.
+    Without a free full text the candidate is recorded as ``no_text`` before any Claude call,
+    unless ``allow_abstract``. ``fetch`` (default: texts.read) gives the text and where it came from.
+
+    With ``cand["entry"]`` (:func:`pending`) the paper is read again to rewrite that library entry,
+    which stays untouched until the new version has passed the gate. If the whole paper does not hold
+    the strategy, or it needs data we lack, the entry is retired: listed, but no longer tracked.
     """
+    fetch = fetch or (lambda c: texts.read(c, paths, today))
+    entry = cand.get("entry")
     rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
            "outcome": "error", "stage": "fetch", "id": None, "reason": "", "text_source": None,
            "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
+    if entry:
+        rec["entry"] = entry
     waited = waiting(read_jsonl(paths.runs)).get(cand["key"], {})
-    if screen_llm and screen.applies(cand) and not waited:
+    if screen_llm and screen.applies(cand) and not waited and not entry:
         rec["stage"] = "screen"
         if reason := screen.run(cand, screen_llm):
             rec.update(outcome="rejected", reason=reason)
@@ -332,7 +412,7 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         rec["stage"] = "fetch"
     if waited.get("draft"):               # read already; it was waiting for its minute data
         ex = extract.ExtractResult(**waited["draft"])
-        ex.meta["id"] = extract.unique_id(ex.meta["id"], taken_ids(paths))
+        ex.meta["id"] = extract.unique_id(ex.meta["id"], taken_ids(paths) - {entry})
         rec["text_source"] = waited.get("text_source")
         log("  goes on from the draft made before its minute data was collected")
     else:
@@ -340,22 +420,30 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         if text and len(text) > settings.MAX_PAPER_CHARS:
             rec["text_source"] += f", cut to the first {settings.MAX_PAPER_CHARS:,} of {len(text):,} characters"
         log(f"  text: {rec['text_source']}")
-        if text is None and settings.REQUIRE_FULL_TEXT and not allow_abstract:
-            rec.update(outcome="no_text", reason="no open full text; skipped before any Claude call "
-                                                  "(process --key <key> --allow-abstract to try from the abstract)")
+        if text is None and not allow_abstract:
+            rec.update(outcome="no_text", reason=f"no free full text: looked up again after {settings.TEXT_RETRY_DAYS} days")
             return rec
         rec["stage"] = "extract"
-        ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers)
+        ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers,
+                         siblings=siblings(paths, cand))
     rec["extract_attempts"] = ex.attempts
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
+        return rec
+    old = json.loads((paths.strategies / entry / "meta.json").read_text(encoding="utf-8")) if entry else {}
+    if old.get("status") == "active" and ex.decision != "replicate":
+        retire(paths, entry, f"Read in full, the paper does not support this strategy, which was written from "
+                             f"its abstract. {ex.reason}")
+        rec.update(outcome="retired", stage="done", id=entry, reason=ex.reason)
         return rec
     if ex.decision == "reject":
         rec.update(outcome="rejected", reason=ex.reason)
         return rec
 
-    meta, sid = ex.meta, ex.meta["id"]
-    rec["id"] = sid
+    meta = ex.meta
+    if old.get("status") == "not_replicable" or old and same_market(old, meta):
+        meta.update(id=entry, added=old["added"])     # the same entry, rewritten
+    sid = rec["id"] = meta["id"]
     if ex.variants:
         rec["variants_queued"] = queue_variants(paths, cand, ex.variants, today)
         log(f"  queued {rec['variants_queued']} other strateg{'y' if rec['variants_queued'] == 1 else 'ies'} "
@@ -401,20 +489,32 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
             return rec
 
     rec["stage"] = "gate"
-    dest = paths.strategies / sid
-    if dest.exists():  # taken_ids() prevents this; never overwrite a library folder
-        rec.update(outcome="failed", reason=f"strategies/{sid} already exists")
-        shutil.rmtree(work, ignore_errors=True)
-        return rec
+    dest, before = paths.strategies / sid, paths.staging / f"{sid}.before"
+    if dest.exists():
+        if sid != entry:  # taken_ids() prevents this; never overwrite another entry
+            rec.update(outcome="failed", reason=f"strategies/{sid} already exists")
+            shutil.rmtree(work, ignore_errors=True)
+            return rec
+        shutil.move(str(dest), str(before))
     shutil.copytree(work, dest)
-    ok, detail = gate(paths, sid, ex.decision == "replicate")
+    ok = False
+    try:
+        ok, detail = gate(paths, sid, ex.decision == "replicate")
+    finally:                          # an entry being rewritten comes back unless its new version passed
+        if before.exists() and not ok:
+            shutil.rmtree(dest, ignore_errors=True)
+            shutil.move(str(before), str(dest))
     if not ok:
-        shutil.rmtree(dest, ignore_errors=True)
+        if sid != entry:
+            shutil.rmtree(dest, ignore_errors=True)
         reason = f"publish gate failed: {detail}"
         rec.update(outcome="failed", reason=reason[:1000])
         keep_failed(paths, work, meta, reason, cr.report if cr else None, review_note(meta, cand, rec, ex, cr))
         return rec
     shutil.rmtree(work, ignore_errors=True)
+    shutil.rmtree(before, ignore_errors=True)
+    if entry and sid != entry:
+        retire(paths, entry, f"Replaced by {sid}, written from the whole paper, which trades another market.")
     rec.update(stage="done", outcome="published" if ex.decision == "replicate" else "not_replicable",
                reason=ex.reason)
     write_text(paths.review / f"{sid}.md", review_note(meta, cand, rec, ex, cr))
@@ -457,7 +557,8 @@ def write_register(paths: Paths) -> int:
     for key, r in latest.items():
         c = cands.get(key, {})
         outcome = {"error": "error (retried later)",
-                   "deferred": "waiting for data"}.get(r.get("outcome"), r.get("outcome"))
+                   "deferred": "waiting for data",
+                   "retired": "retired (not in the full paper)"}.get(r.get("outcome"), r.get("outcome"))
         ids.add(r.get("id"))
         rows.append({"processed": r.get("date"), "outcome": outcome, "strategy_id": r.get("id") or "",
                      "title": c.get("title") or r.get("title") or "", "authors": "; ".join(c.get("authors") or []),
@@ -497,9 +598,8 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
 
     Only new papers (:func:`is_new`) unless ``backlog`` is True or ``keys`` are given; the run
     never reaches back for older papers to fill ``limit``. ``limit=None`` takes every pending
-    paper. No new paper is started after ``max_minutes``. Candidates skipped for lack of open
-    full text (``no_text``) do not count toward ``limit``; at most settings.MAX_SKIPS_PER_RUN are
-    skipped per run. Each record carries ``seconds``, the time the paper took.
+    paper. No new paper is started after ``max_minutes``. Candidates skipped for lack of a free
+    full text (``no_text``) do not count toward ``limit``. Each record carries ``seconds``, the time the paper took.
     """
     paths = paths or Paths.default()
     today = today or date.today()
@@ -524,7 +624,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
     used = skipped = 0
     started = time.monotonic()
     for cand in queue:
-        if (limit is not None and used >= limit) or skipped >= settings.MAX_SKIPS_PER_RUN:
+        if limit is not None and used >= limit:
             break
         if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
             log(f"time budget of {max_minutes:g} minutes used: stopping; the rest stays queued")
@@ -559,9 +659,9 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
             used += 1
         log(f"  -> {rec['outcome']}{' ' + rec['id'] if rec.get('id') else ''}: {str(rec.get('reason', ''))[:200]}")
     if skipped:
-        log(f"skipped {skipped} paper(s) without open full text (no Claude calls)")
+        log(f"skipped {skipped} paper(s) without a free full text (no Claude calls)")
     write_register(paths)
-    added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable")]
+    added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable", "retired")]
     if commit:
         git_commit(paths, added, log)
     return records
