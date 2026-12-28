@@ -27,7 +27,6 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from difflib import SequenceMatcher
-from functools import partial
 from typing import Callable, Iterable
 
 from pipeline import discover, settings
@@ -42,11 +41,14 @@ BATCH = 50                 # papers looked up at a time (OpenAlex takes 50 ids i
 WORKERS = 16               # downloads at the same time, never two from one site
 MAX_DOWNLOADS = 14         # per paper and round
 PAUSE_S = 1.0              # between two requests to one site
+ARXIV_API_PAUSE_S = 3.0    # what arXiv asks for
 HOST_REFUSALS = 6          # a site that refuses this often in a row is left alone for the rest of the run
 DEAD = ("HTTP 404", "HTTP 410", "failed", "timed out", "CERTIFICATE")    # the link no longer works
 MIN_HTML_CHARS = 20_000    # a web page shorter than this is a landing page, not the paper
 #: Never opened: SSRN (rule 5), sites that forbid automatic downloads, and pirate copies.
 SKIP_HOSTS = ("ssrn.com", "researchgate.net", "academia.edu", "sci-hub", "libgen", "scribd.com", "jstor.org")
+#: Asked in this order. "own link": the arXiv id and PDF link discovery stored.
+SOURCES = ("own link", "openalex", "semantic scholar", "arxiv", "openalex titles", "internet archive")
 S2_BATCH = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=title,openAccessPdf,externalIds"
 FATCAT = "https://api.fatcat.wiki/v0/release/lookup"
 WAYBACK = "https://web.archive.org/web/2id_/"
@@ -67,9 +69,10 @@ def has_text(rec: dict | None) -> bool:
 
 
 def is_missing(rec: dict | None, today: date) -> bool:
-    """Was the paper looked up lately without finding a copy? (Later it is worth another look.)"""
-    return bool(rec and not rec.get("url")
-                and str(rec.get("date")) > (today - timedelta(days=settings.TEXT_RETRY_DAYS)).isoformat())
+    """Was the paper looked up lately without finding a copy? It is worth another look later, or the next
+    day if a source did not answer (``unasked``)."""
+    days = 1 if rec and rec.get("unasked") else settings.TEXT_RETRY_DAYS
+    return bool(rec and not rec.get("url") and str(rec.get("date")) > (today - timedelta(days=days)).isoformat())
 
 
 # --------------------------------------------------------------------------- #
@@ -155,7 +158,12 @@ def from_semantic_scholar(papers: list[dict], post: Callable[[str, bytes], bytes
     ids = {paper_key(c): f"DOI:{norm_doi(c['doi'])}" for c in papers if c.get("doi")}
     if not ids:
         return {}
-    found = json.loads(post(S2_BATCH, json.dumps({"ids": list(ids.values())}).encode()))
+    try:
+        found = json.loads(post(S2_BATCH, json.dumps({"ids": list(ids.values())}).encode()))
+    except HttpError as exc:
+        if "HTTP 400" in str(exc):      # its answer when it knows none of them
+            return {}
+        raise
     out: Links = {}
     for key, p in zip(ids, found):
         if p:
@@ -226,7 +234,7 @@ class Downloader:
                     self.refused[host] += 1
                 raise
             finally:
-                time.sleep(PAUSE_S)
+                time.sleep(ARXIV_API_PAUSE_S if host == "export.arxiv.org" else PAUSE_S)
             self.refused[host] = 0
             return data
 
@@ -302,49 +310,73 @@ def _polite(url: str) -> bytes:
 
 
 def search(papers: list[dict], today: date, fetch: Fetch = _polite,
-           post: Callable[[str, bytes], bytes] | None = None, log: Log = print) -> dict[str, tuple[dict, str | None]]:
-    """{paper key: (its texts.jsonl record, its text or None)} for ``papers`` (one candidate per paper)."""
+           post: Callable[[str, bytes], bytes] | None = None, log: Log = print,
+           have: dict[str, dict] | None = None, places: Links | None = None,
+           closed: set[str] | None = None) -> dict[str, tuple[dict, str | None]]:
+    """{paper key: (its texts.jsonl record, its text or None)} for ``papers`` (one candidate per paper).
+
+    A source that does not answer (OpenAlex has a small free allowance a day) goes into the record's
+    ``unasked``, and the next look asks only that (``have``: the records so far). ``places``: what
+    OpenAlex said about these papers, if it was asked before. ``closed``: sources whose allowance is
+    used up; this adds to it.
+    """
     post = post or (lambda url, data: http_get(url, data=data))
     get = fetch if isinstance(fetch, Downloader) else Downloader(fetch)
+    closed = set() if closed is None else closed
     by_key = {paper_key(c): c for c in papers}
+    wanted = {k: set((have or {}).get(k, {}).get("unasked") or SOURCES) for k in by_key}
+    unasked: dict[str, set[str]] = {k: set() for k in by_key}
     tried: dict[str, dict[str, str]] = {k: {} for k in by_key}
     found: dict[str, tuple[str, str]] = {}
-    clock = [time.monotonic()]
 
-    def lap(step: str) -> None:
-        now = time.monotonic()
-        log(f"  {step}: {len(found)} of {len(by_key)} found, {now - clock[0]:.0f} s")
-        clock[0] = now
+    def left(source: str) -> list[dict]:
+        return [c for k, c in by_key.items() if k not in found and source in wanted[k]]
 
-    def ask(name: str, source: Callable[[], Links | list[str]], empty):
+    def ask(source: str, some: list[dict], question: Callable[[], Links]) -> Links:
+        """The source's links; if it does not answer, ``some`` papers still have to be asked there."""
+        if not some:
+            return {}
         try:
-            return source()
+            if source in closed:
+                raise HttpError("allowance used up")
+            return question()
         except Exception as exc:        # one source down must not stop the others
-            log(f"  {name}: {type(exc).__name__}: {str(exc)[:160]}")
-            return empty
+            if source not in closed:
+                log(f"  {source}: no answer ({type(exc).__name__}: ...{str(exc)[-80:]})")
+            if source.startswith("openalex") and re.search("429|refuses", str(exc)):
+                closed.update(x for x in SOURCES if x.startswith("openalex"))
+            for c in some:
+                unasked[paper_key(c)].add(source)
+            return {}
 
-    def attempt(links: Links) -> None:
-        todo = [k for k in by_key if k not in found and links.get(k)]
+    def attempt(*links: Links) -> None:
+        todo = {k: [u for one in links for u in one.get(k, [])] for k in by_key if k not in found}
+        todo = {k: v for k, v in todo.items() if v}
         with ThreadPoolExecutor(WORKERS) as pool:
-            for k, hit in zip(todo, pool.map(lambda k: try_links(by_key[k], links[k], get, tried[k]), todo)):
+            for k, hit in zip(todo, pool.map(lambda k: try_links(by_key[k], todo[k], get, tried[k]), todo)):
                 if hit:
                     found[k] = hit
 
-    alex = ask("openalex", lambda: from_openalex(papers, get), {})
-    s2 = ask("semantic scholar", lambda: from_semantic_scholar(papers, post), {})
-    attempt({k: _arxiv_links(c.get("arxiv_id")) + [u for u in [c.get("pdf_url")] if u] + alex.get(k, []) + s2.get(k, [])
-             for k, c in by_key.items()})
-    lap("known places")
-    left = [c for k, c in by_key.items() if k not in found]
-    axv = ask("arxiv titles", lambda: from_arxiv_titles(left, get), {})
-    attempt({paper_key(c): axv.get(paper_key(c), [])
-             + ask("openalex titles", partial(from_openalex_titles, c, get), []) for c in left})
-    lap("titles")
-    left = [c for c in left if paper_key(c) not in found]
+    own = {paper_key(c): _arxiv_links(c.get("arxiv_id")) + [u for u in [c.get("pdf_url")] if u] for c in left("own link")}
+    some = left("openalex")
+    if places is None:
+        places = ask("openalex", some, lambda: from_openalex(some, get))
+    else:
+        for c in some:
+            if paper_key(c) not in places:
+                unasked[paper_key(c)].add("openalex")
+    s2 = left("semantic scholar")
+    attempt(own, places, ask("semantic scholar", s2, lambda: from_semantic_scholar(s2, post)))
+    axv = left("arxiv")
+    attempt(ask("arxiv", axv, lambda: from_arxiv_titles(axv, get)))
+    titles: Links = {}
+    for c in left("openalex titles"):
+        titles |= ask("openalex titles", [c], lambda: {paper_key(c): from_openalex_titles(c, get)})
+    attempt(titles)
+    archive = left("internet archive")
     with ThreadPoolExecutor(4) as pool:
-        ia = list(pool.map(lambda c: _quiet(lambda: from_internet_archive(c, get)), left))
-    attempt({paper_key(c): links + _archived(tried[paper_key(c)]) for c, links in zip(left, ia)})
-    lap("Internet Archive")
+        ia = dict(zip(map(paper_key, archive), pool.map(lambda c: _quiet(lambda: from_internet_archive(c, get)), archive)))
+    attempt(ia, {k: _archived(tried[k]) for k in by_key})
 
     out = {}
     for k in by_key:
@@ -353,8 +385,11 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
         if k in found:
             rec["url"], text = found[k]
             rec["chars"] = len(text)
-        elif tried[k]:
-            rec["tried"] = dict(list(tried[k].items())[:MAX_DOWNLOADS])
+        else:
+            if tried[k]:
+                rec["tried"] = dict(list(tried[k].items())[:MAX_DOWNLOADS])
+            if unasked[k]:
+                rec["unasked"] = sorted(unasked[k])
         out[k] = (rec, text)
     return out
 
@@ -374,20 +409,47 @@ def look(paths: Paths, papers: list[dict], today: date | None = None, max_minute
     have = known(paths)
     todo = list({paper_key(c): c for c in reversed(papers)
                  if not has_text(have.get(paper_key(c))) and not is_missing(have.get(paper_key(c)), today)}.values())[::-1]
+    # papers never looked up before those with only a silent source left to ask
+    todo.sort(key=lambda c: paper_key(c) in have and bool(have[paper_key(c)].get("unasked")))
     if not todo:
         return 0
     log(f"looking for free copies of {len(todo)} papers")
-    get, n, done, started = Downloader(fetch), 0, 0, time.monotonic()
+    get, closed, n, done, started = Downloader(fetch), set(), 0, 0, time.monotonic()
+    places = _all_places([c for c in todo if "openalex" in (have.get(paper_key(c), {}).get("unasked") or SOURCES)],
+                         get, closed, log)
     for i in range(0, len(todo), BATCH):
         if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
             log("  out of time; the rest is looked up in the next run")
             break
-        got = search(todo[i:i + BATCH], today, get, post, log)
+        # nothing to ask but a source whose allowance is used up: it keeps its record for tomorrow
+        some = [c for c in todo[i:i + BATCH] if paper_key(c) in places
+                or not set(have.get(paper_key(c), {}).get("unasked") or SOURCES) <= closed]
+        if not some:
+            continue
+        got = search(some, today, get, post, log, have, places, closed)
         append_jsonl(paths.texts, [rec for rec, _ in got.values()])
         n += sum(has_text(rec) for rec, _ in got.values())
         done += len(got)
-        log(f"  {done} looked up, {n} found")
+        log(f"  {done} looked up, {n} found, {(time.monotonic() - started) / 60:.0f} min")
     return n
+
+
+def _all_places(papers: list[dict], fetch: Fetch, closed: set[str], log: Log) -> Links:
+    """OpenAlex's free locations of all ``papers``, asked before anything else: 50 papers cost as much of
+    its daily allowance as looking for one title, and find far more."""
+    out: Links = {}
+    for i in range(0, len(papers), BATCH):
+        some = papers[i:i + BATCH]
+        try:
+            links = from_openalex(some, fetch)
+        except Exception as exc:
+            log(f"  openalex: no answer ({type(exc).__name__}: ...{str(exc)[-80:]})")
+            if "429" in str(exc):
+                closed.update(x for x in SOURCES if x.startswith("openalex"))
+                break
+            continue
+        out |= {paper_key(c): links.get(paper_key(c), []) for c in some}
+    return out
 
 
 def read(cand: dict, paths: Paths, today: date | None = None, fetch: Fetch = _polite,
@@ -415,6 +477,8 @@ def report(paths: Paths) -> str:
     recs = known(paths).values()
     hosts = Counter(urllib.parse.urlsplit(r["url"]).netloc for r in recs if has_text(r))
     why = Counter(w for r in recs if not has_text(r) for w in set((r.get("tried") or {"": "no link"}).values()))
+    waiting = Counter(u for r in recs for u in r.get("unasked") or [])
     return "\n".join([f"full texts: {sum(hosts.values())} of {len(recs)} papers looked up",
                       "  found at: " + ", ".join(f"{h} {n}" for h, n in hosts.most_common(25)),
-                      "  not found: " + ", ".join(f"{w} {n}" for w, n in why.most_common())])
+                      "  not found: " + ", ".join(f"{w} {n}" for w, n in why.most_common()),
+                      "  still to ask: " + ", ".join(f"{w} {n}" for w, n in waiting.most_common())])

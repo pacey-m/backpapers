@@ -18,11 +18,16 @@ BODY = "We buy the winners and sell the losers. " * 500
 PAPER = f"{TITLE}\nAda Lovelace\nIntroduction\n{BODY}\nConclusion\nIt works."
 
 
+EMPTY_FEED = '<feed xmlns="http://www.w3.org/2005/Atom"></feed>'
+NOTHING = '{"results": []}'
+
+
 class Web:
     """URL -> page; everything else is a 404. Counts what was asked."""
 
     def __init__(self, pages: dict[str, str | int]):
-        self.pages, self.asked = pages, []
+        self.pages = pages | {"https://export.arxiv.org": EMPTY_FEED, "https://api.openalex.org": NOTHING}
+        self.asked: list[str] = []
 
     def __call__(self, url: str) -> bytes:
         self.asked.append(unquote_plus(url))
@@ -37,6 +42,7 @@ class Web:
 @pytest.fixture(autouse=True)
 def _fast(monkeypatch):
     monkeypatch.setattr(texts, "PAUSE_S", 0)
+    monkeypatch.setattr(texts, "ARXIV_API_PAUSE_S", 0)
     monkeypatch.setattr(texts, "pdf_to_text", lambda data: data.decode()[5:])      # "%PDF-" + the text
 
 
@@ -157,3 +163,24 @@ def test_a_paper_already_found_is_not_looked_up_again(paths):
     texts.look(paths, [CAND], TODAY, fetch=web, log=lambda m: None)
     assert web.asked == [] and len(read_jsonl(paths.texts)) == 1
     assert "1 of 1" in texts.report(paths)
+
+
+def test_a_source_that_does_not_answer_is_asked_again_the_next_day(paths):
+    """OpenAlex's free allowance ran out after 150 of 2,561 papers, and the rest counted as "no copy" (2026-12-28)."""
+    other = dict(CAND, key="doi:10.1/xyz", doi="10.1/xyz", openalex_id="W2", title="Carry Trades in Emerging Market Bonds")
+    both = [CAND, other]
+    ask = lambda web, day: texts.look(paths, both, day, fetch=web, post=lambda u, d: b"[null, null]",  # noqa: E731
+                                      log=lambda m: None)
+    used_up = Web({"https://api.openalex.org/works?filter=title.search": 429})
+    ask(used_up, TODAY)
+    assert sum("openalex.org" in u for u in used_up.asked) == 2                 # all locations first, then one title
+    recs = texts.known(paths)
+    assert all(r["unasked"] == ["openalex titles"] for r in recs.values())
+    assert texts.is_missing(recs[CAND["key"]], TODAY)                           # not twice a day
+    web = Web({"https://api.openalex.org/works?filter=title.search:overnight": work(TITLE, place("https://fed.gov/1.pdf")),
+               "https://fed.gov/1.pdf": "%PDF-" + PAPER})
+    ask(web, TODAY + timedelta(days=1))
+    assert not any("arxiv" in u or "fatcat" in u for u in web.asked)            # only what was not answered
+    recs = texts.known(paths)
+    assert recs[CAND["key"]]["url"] == "https://fed.gov/1.pdf" and "unasked" not in recs[other["key"]]
+    assert texts.is_missing(recs[other["key"]], TODAY + timedelta(days=20))     # everyone answered: a month's rest
