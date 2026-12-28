@@ -277,3 +277,28 @@ def test_finish_interrupted_keeps_finished_work_and_drops_the_rest(tmp_path):
     assert not (paths.strategies / "half-y-2026").exists()        # never passed the gate: processed again later
     assert g("status", "--porcelain") == ""
     assert g("log", "-1", "--format=%s").strip() == "pipeline: done-x-2026"
+
+
+def test_an_interrupted_rewrite_goes_back_to_the_committed_version(paths):
+    root = paths.root
+    for d in ("strategies/kept-2020", "strategies/half-2021", "pipeline/queue", "pipeline/review"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+        (root / d / "meta.json").write_text("old")
+    append_jsonl(paths.runs, [{"key": k, "id": k, "outcome": "published"} for k in ("kept-2020", "half-2021")])
+
+    def g(*args):
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+    g("init", "-q")
+    g("config", "user.email", "test@example.com")
+    g("config", "user.name", "test")
+    g("config", "core.autocrlf", "false")
+    g("add", "-A")
+    g("commit", "-qm", "init")
+    for sid in ("kept-2020", "half-2021"):
+        (paths.strategies / sid / "meta.json").write_text("new")
+    append_jsonl(paths.runs, [{"key": "kept-2020", "id": "kept-2020", "entry": "kept-2020", "outcome": "published"}])
+    cycle.finish_interrupted(paths, lambda m: None)
+    assert (paths.strategies / "kept-2020" / "meta.json").read_text() == "new"     # it had passed the gate
+    assert (paths.strategies / "half-2021" / "meta.json").read_text() == "old"
+    assert g("status", "--porcelain") == ""

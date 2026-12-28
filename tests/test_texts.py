@@ -1,0 +1,148 @@
+"""Finding a free copy of a paper (pipeline/texts.py), with a made-up web."""
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from urllib.parse import unquote_plus
+
+import pytest
+
+from pipeline import settings, texts
+from pipeline.store import HttpError, Paths, append_jsonl, read_jsonl
+
+TODAY = date(2026, 12, 28)
+TITLE = "Overnight Momentum in Commodity Futures"
+CAND = {"key": "doi:10.1/abc", "doi": "10.1/abc", "openalex_id": "W1", "title": TITLE,
+        "authors": ["Ada Lovelace"], "pdf_url": None}
+BODY = "We buy the winners and sell the losers. " * 500
+PAPER = f"{TITLE}\nAda Lovelace\nIntroduction\n{BODY}\nConclusion\nIt works."
+
+
+class Web:
+    """URL -> page; everything else is a 404. Counts what was asked."""
+
+    def __init__(self, pages: dict[str, str | int]):
+        self.pages, self.asked = pages, []
+
+    def __call__(self, url: str) -> bytes:
+        self.asked.append(unquote_plus(url))
+        for start, page in self.pages.items():
+            if unquote_plus(url).startswith(start):
+                if isinstance(page, int):
+                    raise HttpError(f"HTTP {page} for {url}")
+                return page.encode()
+        raise HttpError(f"HTTP 404 for {url}")
+
+
+@pytest.fixture(autouse=True)
+def _fast(monkeypatch):
+    monkeypatch.setattr(texts, "PAUSE_S", 0)
+    monkeypatch.setattr(texts, "pdf_to_text", lambda data: data.decode()[5:])      # "%PDF-" + the text
+
+
+@pytest.fixture
+def paths(tmp_path):
+    p = Paths.under(tmp_path)
+    p.queue.mkdir(parents=True)
+    return p
+
+
+def work(title=TITLE, *locations) -> str:
+    return json.dumps({"results": [{"id": "https://openalex.org/W1", "display_name": title,
+                                    "authorships": [{"author": {"display_name": "Ada Lovelace"}}],
+                                    "locations": list(locations)}]})
+
+
+def place(pdf=None, page=None, free=True) -> dict:
+    return {"pdf_url": pdf, "landing_page_url": page, "is_oa": free}
+
+
+def look(paths, web, cand=CAND, post=lambda url, data: b"[null]"):
+    texts.look(paths, [cand], TODAY, fetch=web, post=post, log=lambda m: None)
+    return texts.known(paths)[texts.paper_key(cand)]
+
+
+def test_every_free_location_is_tried_and_only_the_link_is_kept(paths):
+    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(
+                   TITLE, place("https://journal.com/x.pdf"), place(None, "https://uni.edu/record/7"),
+                   place(None, "https://journal.com/paywall", free=False)),
+               "https://journal.com/x.pdf": 403,
+               "https://uni.edu/record/7": '<meta name="citation_pdf_url" content="https://uni.edu/7/paper.pdf">',
+               "https://uni.edu/7/paper.pdf": "%PDF-" + PAPER})
+    rec = look(paths, web)
+    assert rec["url"] == "https://uni.edu/7/paper.pdf" and rec["chars"] == len(PAPER)
+    assert "https://journal.com/paywall" not in web.asked
+    assert "winners" not in paths.texts.read_text(encoding="utf-8")            # never the text itself
+    text, source = texts.read(CAND, paths, TODAY, web)
+    assert text.startswith(TITLE) and "uni.edu" in source
+    variant = dict(CAND, key="doi:10.1/abc#second", parent_key=CAND["key"])
+    assert texts.read(variant, paths, TODAY, web)[0] == text                   # one paper, one text
+
+
+def test_another_paper_or_a_preview_is_not_taken(paths):
+    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(
+                   TITLE, place("https://a.org/other.pdf"), place("https://a.org/preview.pdf")),
+               "https://a.org/other.pdf": "%PDF-A Survey of Bond Pricing\nAda Lovelace\n" + BODY,
+               "https://a.org/preview.pdf": "%PDF-" + PAPER[:3000]})
+    rec = look(paths, web)
+    assert rec["url"] is None
+    assert rec["tried"]["https://a.org/other.pdf"] == "another paper"
+    assert rec["tried"]["https://a.org/preview.pdf"] == "too short or unreadable"
+    n = len(web.asked)
+    look(paths, web)
+    assert len(web.asked) == n and texts.read(CAND, paths, TODAY, web)[0] is None      # not asked again so soon
+    texts.look(paths, [CAND], TODAY + timedelta(days=settings.TEXT_RETRY_DAYS), fetch=web,
+               post=lambda u, d: b"[null]", log=lambda m: None)
+    assert len(web.asked) > n
+
+
+def test_working_papers_are_found_by_title(paths):
+    found = work("Overnight momentum in commodity futures.", place("https://fed.gov/wp12.pdf"))
+    web = Web({"https://api.openalex.org/works?filter=title.search": found, "https://fed.gov/wp12.pdf": "%PDF-" + PAPER})
+    assert look(paths, web)["url"] == "https://fed.gov/wp12.pdf"
+    assert not texts.same_paper("Overnight Momentum in Commodity Futures", ["Someone Else"], CAND)
+    assert not texts.same_paper("Momentum in Bond Futures", ["Ada Lovelace"], CAND)
+
+
+def test_the_internet_archive_stands_in_for_a_free_pdf_whose_site_refuses(paths):
+    pdf = "https://journal.com/open.pdf"
+    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(TITLE, place(pdf)), pdf: 403,
+               texts.WAYBACK + pdf: "%PDF-" + PAPER})
+    assert look(paths, web)["url"] == texts.WAYBACK + pdf
+
+
+def test_semantic_scholar_names_the_arxiv_version(paths):
+    answer = [{"openAccessPdf": {"url": ""}, "externalIds": {"ArXiv": "1234.56789"}}]
+    web = Web({"https://arxiv.org/html/1234.56789": f"<p>{PAPER}</p>"})
+    assert look(paths, web, post=lambda u, d: json.dumps(answer).encode())["url"].endswith("html/1234.56789")
+
+
+def test_ssrn_is_never_opened_and_nothing_personal_is_sent(paths):
+    cand = dict(CAND, pdf_url="https://papers.ssrn.com/sol3/Delivery.cfm/1.pdf")
+    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(
+        TITLE, place("https://papers.ssrn.com/2.pdf"), place("https://sci-hub.se/3.pdf"))})
+    assert look(paths, web, cand)["url"] is None
+    assert not any("ssrn.com" in u or "sci-hub" in u for u in web.asked)
+    assert not any("mailto" in u or "email" in u for u in web.asked)
+
+
+def test_a_site_that_keeps_refusing_is_left_alone():
+    web = Web({"https://journal.com": 403})
+    get = texts.Downloader(web)
+    for i in range(20):
+        with pytest.raises(HttpError):
+            get(f"https://journal.com/{i}.pdf")
+    assert len(web.asked) == texts.HOST_REFUSALS
+
+
+def test_a_quote_is_found_across_line_breaks_and_hyphens():
+    assert texts.contains("we rank stocks on their pre-\nvious month's ﬁrst return", "on their previous month's first return")
+    assert not texts.contains("we rank stocks", "we rank bonds") and not texts.contains("abc", " .. ")
+
+
+def test_a_paper_already_found_is_not_looked_up_again(paths):
+    append_jsonl(paths.texts, [{"key": CAND["key"], "date": "2020-01-01", "url": "https://uni.edu/a.pdf"}])
+    web = Web({})
+    texts.look(paths, [CAND], TODAY, fetch=web, log=lambda m: None)
+    assert web.asked == [] and len(read_jsonl(paths.texts)) == 1
+    assert "1 of 1" in texts.report(paths)

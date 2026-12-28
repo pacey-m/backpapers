@@ -69,6 +69,10 @@ def paths(tmp_path):
     return p
 
 
+QUOTE = "hold the index when its close is above its 50-session average"
+PAPER = "Each month we hold the index when its close is above its 50-ses-\nsion average, and bonds otherwise. " * 100
+
+
 def cand(key="arxiv:2611.00001", title="Trend Following With ETFs Across Asset Classes", **kw):
     rec = {"key": key, "source": "arxiv", "title": title, "authors": ["Ada Lovelace", "Alan Turing"],
            "year": 2026, "published": "2026-11-01", "abstract": "We test a trend strategy on ETF portfolios.",
@@ -91,6 +95,7 @@ def envelope(decision="replicate", other=None, **meta_changes) -> str:
     env = {"decision": decision, "reason": "Uses ETFs only.", "meta": meta if decision != "reject" else None,
            "notes_for_coder": "Use 50 sessions.",
            "reported": {"sharpe": 1.1, "annual_return": None, "annual_vol": None, "source_note": "Table 2"},
+           "evidence": [{"rule": 1, "where": "Section 2", "quote": QUOTE, "own_choice": None}],
            "other_strategies": other or []}
     return "Here is the answer.\n```json\n" + json.dumps(env) + "\n```\n"
 
@@ -122,7 +127,7 @@ def no_tickers(_):
 
 
 def fake_text(_c):
-    return "full text " * 1000, "test text"
+    return PAPER, "test text"
 
 
 # --------------------------------------------------------------------------- #
@@ -381,16 +386,6 @@ def test_pdf_to_text_rejects_html_pretending_to_be_pdf():
     assert fulltext.pdf_to_text(b"<!DOCTYPE html><html>paywall</html>") is None
 
 
-def test_fetch_text_falls_back_to_abstract():
-    def fetch(url):
-        raise HttpError("HTTP 404")
-
-    text, src = fulltext.fetch_text(cand(pdf_url="https://papers.ssrn.com/x.pdf"), fetch)
-    assert text is None and src.startswith("abstract only")
-    text, src = fulltext.fetch_text(cand(), lambda url: b"<p>" + b"word " * 2000 + b"</p>")
-    assert src.startswith("arXiv HTML") and text.startswith("word")
-
-
 # --------------------------------------------------------------------------- #
 # Claude CLI wrapper and answer parsing
 # --------------------------------------------------------------------------- #
@@ -474,7 +469,7 @@ def test_prompts_have_no_unfilled_placeholders():
 
 def test_extract_forces_fields_the_ai_must_not_decide():
     llm = FakeLLM([envelope()])
-    ex = extract.run(cand(), llm, "text", "test", TODAY, set(), tickers=no_tickers)
+    ex = extract.run(cand(), llm, PAPER, "test", TODAY, set(), tickers=no_tickers)
     m = ex.meta
     assert ex.decision == "replicate" and ex.attempts == 1
     assert m["origin"] == "ai-generated" and m["verified"] is False and m["added"] == "2026-11-21"
@@ -490,7 +485,7 @@ def test_extract_never_moves_publication_earlier():
     def year_after(ai_year, cand_year):
         meta = json.loads(envelope().split("```json\n")[1].split("\n```")[0])
         meta["meta"]["paper"]["year"] = ai_year
-        ex = extract.run(cand(year=cand_year), FakeLLM(["```json\n" + json.dumps(meta) + "\n```"]), "t", "t",
+        ex = extract.run(cand(year=cand_year), FakeLLM(["```json\n" + json.dumps(meta) + "\n```"]), PAPER, "t",
                          TODAY, set(), tickers=no_tickers)
         return ex.meta["paper"]["year"]
 
@@ -501,7 +496,7 @@ def test_extract_never_moves_publication_earlier():
 
 def test_extract_ai_reported_stats_are_labelled_when_allowed(monkeypatch):
     monkeypatch.setattr(settings, "ALLOW_AI_REPORTED_STATS", True)
-    ex = extract.run(cand(), FakeLLM([envelope()]), "text", "test", TODAY, set(), tickers=no_tickers)
+    ex = extract.run(cand(), FakeLLM([envelope()]), PAPER, "test", TODAY, set(), tickers=no_tickers)
     rep = ex.meta["paper"]["reported"]
     assert rep["sharpe"] == 1.1 and rep["source_note"].startswith(extract.AI_NOTE)
 
@@ -514,7 +509,7 @@ def test_extract_repairs_schema_and_ticker_problems():
         return ["XLC: prices start 2018-06-19"] if "XLC" in t else []
 
     llm = FakeLLM([envelope(category="astrology"), envelope(instruments=["SPY", "XLC"]), envelope()])
-    ex = extract.run(cand(), llm, "text", "test", TODAY, {"trend-lovelace-2026"}, tickers=tickers)
+    ex = extract.run(cand(), llm, PAPER, "test", TODAY, {"trend-lovelace-2026"}, tickers=tickers)
     assert ex.decision == "replicate" and ex.attempts == 3
     assert ex.meta["id"] == "trend-lovelace-2026-2"          # id already taken
     assert "category" in llm.calls[1][1] and "XLC" in llm.calls[2][1]   # problems were fed back
@@ -539,7 +534,7 @@ def test_extract_reject_and_not_replicable():
 # code
 # --------------------------------------------------------------------------- #
 def _meta():
-    return extract.run(cand(), FakeLLM([envelope()]), "t", "t", TODAY, set(), tickers=no_tickers).meta
+    return extract.run(cand(), FakeLLM([envelope()]), PAPER, "t", TODAY, set(), tickers=no_tickers).meta
 
 
 def _work(tmp_path, meta):
@@ -685,33 +680,133 @@ def test_process_not_replicable_and_rejected(paths, market):
     assert (folder / "meta.json").exists() and not (folder / "strategy.py").exists()
 
 
-def test_abstract_only_papers_go_to_claude_by_default(paths, market):
-    append_jsonl(paths.candidates, [cand()])
-    append_jsonl(paths.runs, [{"key": cand()["key"], "outcome": "no_text"}])   # skipped under the old rule
-    assert [c["key"] for c in process.pending(paths)] == [cand()["key"]]        # ...so it is pending again
-    assert metrics.compute(paths)["processed"] == 0                             # and not counted as an outcome
-    llm = FakeLLM([envelope()], [py(GOOD_CODE)])
-    recs = run_batch(paths, market, llm, fetch=lambda c: (None, "abstract only (no open full text)"))
-    assert recs[0]["outcome"] == "published"
-    prompt = llm.calls[0][1]
-    assert "Not available" in prompt and "most standard choice" in prompt and "<paper>" not in prompt
-
-
-def test_process_skips_papers_without_full_text_when_required(paths, market, monkeypatch):
-    monkeypatch.setattr(settings, "REQUIRE_FULL_TEXT", True)
+def test_a_paper_without_a_free_text_waits_and_costs_nothing(paths, market):
     append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
     llm = FakeLLM([envelope("reject")])
-    recs = process.run_batch(paths, llm, limit=1, today=TODAY, log=lambda m: None, backlog=True,
-                             fetch=lambda c: (None, "abstract only") if c["key"].endswith("1") else fake_text(c),
-                             tickers=no_tickers, validator=lambda f: validate_folder(f, market),
-                             gate=lambda p, sid, has_code: (True, "ok"))
+    recs = run_batch(paths, market, llm, limit=1,
+                     fetch=lambda c: (None, "abstract only") if c["key"].endswith("1") else fake_text(c))
     assert [r["outcome"] for r in recs] == ["no_text", "rejected"]      # the skip did not use the limit
-    assert len(llm.calls) == 1 and process.pending(paths) == []
-    assert "skipped: no open full text       1" in metrics.report(paths)
-    recs = process.run_batch(paths, FakeLLM([envelope("reject")]), keys=["arxiv:2611.00001"],
-                             today=TODAY, log=lambda m: None, allow_abstract=True,
-                             fetch=lambda c: (None, "abstract only"), tickers=no_tickers)
-    assert recs[0]["outcome"] == "rejected"                              # --allow-abstract sends it to Claude
+    assert len(llm.calls) == 1 and metrics.compute(paths)["processed"] == 1
+    append_jsonl(paths.texts, [{"key": "arxiv:2611.00001", "date": TODAY.isoformat(), "url": None}])
+    assert process.pending(paths, today=TODAY) == []                    # looked up without success: it waits
+    later = TODAY + timedelta(days=settings.TEXT_RETRY_DAYS)
+    assert [c["key"] for c in process.pending(paths, today=later)] == ["arxiv:2611.00001"]
+    llm = FakeLLM([envelope("reject")])
+    recs = run_batch(paths, market, llm, keys=["arxiv:2611.00001"], allow_abstract=True,
+                     fetch=lambda c: (None, "abstract only (no free copy found)"))
+    assert recs[0]["outcome"] == "rejected" and "Not available" in llm.calls[0][1]      # sent by hand
+
+
+# --------------------------------------------------------------------------- #
+# strategies written from an abstract are rewritten from the whole paper
+# --------------------------------------------------------------------------- #
+FOUND = {"date": "2026-11-20", "url": "https://example.org/a.pdf", "chars": 50_000}
+
+
+def from_abstract(paths, market, **meta) -> str:
+    """Publish cand() from its abstract, as every paper without a free copy was until 2026-12-28."""
+    append_jsonl(paths.candidates, [cand()])
+    recs = run_batch(paths, market, FakeLLM([envelope(**meta)], [py(GOOD_CODE)]), allow_abstract=True,
+                     fetch=lambda c: (None, "abstract only (no open full text)"))
+    assert recs[0]["outcome"] == "published"
+    return recs[0]["id"]
+
+
+def test_a_strategy_from_an_abstract_is_rewritten_once_its_text_is_found(paths, market):
+    sid = from_abstract(paths, market, name="Guessed From Abstract")
+    append_jsonl(paths.candidates, [cand("arxiv:9", title="An unread paper title", priority=99.0)])
+    assert [c["key"] for c in process.pending(paths)] == ["arxiv:9"]            # no text: nothing to rewrite
+    assert process.without_text(paths)[0]["key"] == cand()["key"]               # but its text is looked for first
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    queue = process.pending(paths)
+    assert [(c["key"], c.get("entry")) for c in queue] == [(cand()["key"], sid), ("arxiv:9", None)]
+    llm = FakeLLM([envelope(name="Written From The Paper")], [py(GOOD_CODE)])
+    recs = run_batch(paths, market, llm, limit=1)
+    assert recs[0]["outcome"] == "published" and recs[0]["id"] == recs[0]["entry"] == sid
+    meta = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
+    assert meta["name"] == "Written From The Paper" and meta["id"] == sid
+    assert "found in the paper (Section 2)" in (paths.review / f"{sid}.md").read_text(encoding="utf-8")
+    assert [c["key"] for c in process.pending(paths)] == ["arxiv:9"]            # done, once
+
+
+def test_a_failed_rewrite_leaves_the_entry_and_is_tried_once_more(paths, market):
+    sid = from_abstract(paths, market, name="Guessed From Abstract")
+    before = (paths.strategies / sid / "meta.json").read_bytes()
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    refuse = lambda p, s, has_code: (False, "pytest exited 1")  # noqa: E731
+    recs = run_batch(paths, market, FakeLLM([envelope()], [py(GOOD_CODE)]), gate=refuse)
+    assert recs[0]["outcome"] == "failed"
+    assert (paths.strategies / sid / "meta.json").read_bytes() == before        # the old version is back
+    assert (paths.strategies / sid / "strategy.py").exists()
+    assert process.pending(paths, today=TODAY) == []
+    week = TODAY + timedelta(days=settings.FAILED_RETRY_DAYS)
+    assert [c["entry"] for c in process.pending(paths, today=week)] == [sid]
+    append_jsonl(paths.runs, [dict(recs[0], date=week.isoformat())])
+    assert process.pending(paths, today=week + timedelta(days=90)) == []
+
+    def crash(*_):
+        raise RuntimeError("out of memory")
+
+    with pytest.raises(RuntimeError):
+        process.process_one(cand(entry=sid), FakeLLM([envelope()], [py(GOOD_CODE)]), paths, TODAY, fetch=fake_text,
+                            tickers=no_tickers, validator=lambda f: validate_folder(f, market), gate=crash,
+                            log=lambda m: None)
+    assert (paths.strategies / sid / "meta.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("decision", ["reject", "not_replicable"])
+def test_an_entry_the_whole_paper_does_not_support_is_retired(paths, market, decision):
+    sid = from_abstract(paths, market)
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    recs = run_batch(paths, market, FakeLLM([envelope(decision)]))
+    assert recs[0]["outcome"] == "retired" and recs[0]["id"] == sid
+    meta = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "retired" and meta["status_reason"] and extract.schema_problems(meta) == []
+    assert (paths.strategies / sid / "strategy.py").exists() and process.pending(paths) == []
+
+
+def test_a_rewrite_for_another_market_is_a_new_entry(paths, market, monkeypatch):
+    """The live record cannot go on from stocks to currencies, so the old entry ends and a new one starts."""
+    sid = from_abstract(paths, market)
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    monkeypatch.setattr(process.coder, "run", lambda meta, *a: coder.CodeResult(True, GOOD_CODE, {}, 1, True))
+    recs = run_batch(paths, market, FakeLLM([envelope(instruments=["EUR_USD", "GBP_USD"])]))
+    assert recs[0]["outcome"] == "published" and recs[0]["id"] == f"{sid}-2"
+    old = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
+    assert old["status"] == "retired" and f"{sid}-2" in old["status_reason"]
+    assert process.pending(paths) == []
+
+
+def test_other_entries_of_the_paper_are_named_when_it_is_read_again(paths, market):
+    others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
+    append_jsonl(paths.candidates, [cand()])
+    run_batch(paths, market, FakeLLM([envelope(other=others)], [py(GOOD_CODE)]), allow_abstract=True, limit=1,
+              fetch=lambda c: (None, "abstract only"))
+    run_batch(paths, market, FakeLLM([envelope(name="Sell In May Rule")], [py(GOOD_CODE)]), allow_abstract=True,
+              fetch=lambda c: (None, "abstract only"))
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    main, variant = process.pending(paths)
+    assert variant["variant"].startswith("Sell in May") and variant["entry"]    # both share the paper's text
+    llm = FakeLLM([envelope(), envelope()], [py(GOOD_CODE)] * 2)
+    run_batch(paths, market, llm)
+    prompts = [p for s, p in llm.calls if "extraction step" in s]
+    assert "Do not describe these again" in prompts[0] and "Sell In May Rule" in prompts[0]
+    assert "describe the authors' own version" in prompts[1]
+
+
+def test_every_rule_needs_a_passage_that_is_in_the_paper():
+    invented = envelope().replace(QUOTE, "buy after three down days and sell after five")
+    llm = FakeLLM([invented, envelope()])
+    ex = extract.run(cand(), llm, PAPER, "test", TODAY, set(), tickers=no_tickers)
+    assert ex.attempts == 2 and ex.evidence == ["found in the paper (Section 2)"]
+    assert "not in the paper" in llm.calls[1][1] and "<paper>" in llm.calls[1][1]       # it may look again
+    ex = extract.run(cand(), FakeLLM([invented] * 2), PAPER, "test", TODAY, set(), tickers=no_tickers)
+    assert ex.decision == "replicate" and ex.evidence == ["NOT found in the paper"]
+    assert ex.meta["replication"]["confidence"] == "low"                                # and it says so
+    own = json.dumps({"rule": 1, "where": None, "quote": None, "own_choice": "month-end rebalancing"})
+    ours = re.sub(r'"evidence": \[.*?\]', f'"evidence": [{own}]', envelope())
+    ex = extract.run(cand(), FakeLLM([ours]), PAPER, "test", TODAY, set(), tickers=no_tickers)
+    assert ex.attempts == 1 and ex.evidence == ["our own choice: month-end rebalancing"]
 
 
 def test_process_stops_on_claude_error_and_retries_later(paths, market):

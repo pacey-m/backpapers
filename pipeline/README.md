@@ -1,6 +1,6 @@
 # Milestone 2: AI paper ingestion
 
-The pipeline finds new papers, has Claude turn each one into a `strategies/<id>/` folder (`meta.json` + `strategy.py`, or a `not_replicable` `meta.json` on its own), checks the result with the same validation gate `run.py` uses, and publishes it. It only ever **adds strategies**. Backtesting the library, the live records and the website's data are the daily run's job (`daily.yml`), so a slow or failed one never holds up the other.
+The pipeline finds new papers, has Claude turn each one into a `strategies/<id>/` folder (`meta.json` + `strategy.py`, or a `not_replicable` `meta.json` on its own), checks the result with the same validation gate `run.py` uses, and publishes it. It adds strategies, and rewrites the ones that were once written from an abstract alone when the paper's full text turns up. Backtesting the library, the live records and the website's data are the daily run's job (`daily.yml`), so a slow or failed one never holds up the other.
 
 ## Quick start (Windows PowerShell, from the repo root)
 
@@ -20,6 +20,7 @@ python -m pipeline discover --dry-run     # fetch and filter, write nothing
 python -m pipeline classics               # once: queue the pre-2010 classics in pipeline/classics.csv (processed LAST)
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
+python -m pipeline texts                  # look for free full texts of the papers that lack one (no AI)
 python -m pipeline process [--limit N] [--key KEY] [--commit] [--model M] [--allow-abstract]
 python -m pipeline process --backlog --limit 30   # bulk scan: older papers too
 python -m pipeline cycle [--backlog N] [--max-minutes M]   # the scheduled run: pull, discover, every new paper (+ N backlog), push
@@ -35,9 +36,9 @@ The repo is public, so GitHub Actions minutes are unlimited and the scheduled pi
 
 Each cycle (`pipeline/cycle.py`):
 1. `git pull` (on a computer it first tidies up after an interrupted run);
-2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day);
+2. discovers new papers (arXiv every run, paging back `settings.DISCOVER_DAYS` = 35 days; OpenAlex and SSRN (titles and abstracts from Crossref, never scraped) once a day), then looks for a free full text of every paper that lacks one (at most an hour per look);
 3. processes every new paper (see point 5 below) in batches of 10 (`settings.DAILY_LIMIT`), committing and pushing after each batch, so an interrupted run loses at most the papers in hand; the daily run is started for the new strategies at most every 90 minutes;
-4. then up to `--backlog N` older papers, still taking newly found papers first.
+4. then up to `--backlog N` older papers, beginning with the library's strategies that were written from an abstract and whose full text has been found, still taking newly found papers first.
 
 - **Backlog per run:** repository variable `BACKLOG_PER_RUN` (Settings → Secrets and variables → Actions → Variables), default 100, which means as many as fit. `0` = new papers only.
 - **Run now:** Actions → pipeline → Run workflow (the boxes override the backlog and limit for that run).
@@ -125,7 +126,8 @@ The next daily run backtests each new strategy, registers it in `ledger/registry
 | `pipeline/__main__.py` | the command line above |
 | `pipeline/settings.py` | every pipeline setting (model, limits, sources, timeouts). Engine settings stay in `engine/config.py`. |
 | `pipeline/discover.py` | stage 1: arXiv + OpenAlex, dedupe, keyword filter, replicability guess, ranking |
-| `pipeline/fulltext.py` | open full text, read in memory: arXiv HTML, arXiv PDF, then the open-access PDF OpenAlex lists |
+| `pipeline/texts.py` | finds a free, legal copy of each paper: arXiv, every free location in OpenAlex, Semantic Scholar, working papers under the same title, Internet Archive; `queue/texts.jsonl` keeps the link, never the text |
+| `pipeline/fulltext.py` | a downloaded page or PDF -> the text Claude reads, without references and proofs |
 | `pipeline/llm.py` | calls `claude -p` (no tools, empty working folder, prompt on stdin) and reads its answers |
 | `pipeline/extract.py` | stage 2: paper -> `meta.json` draft, forced fields, schema and ticker checks, repairs |
 | `pipeline/coder.py` | stage 3: `meta.json` -> `strategy.py`, validation in a child process, repairs |
@@ -154,7 +156,9 @@ All queue files are append-only JSON Lines. To retry a paper, run `process --key
    - Ranking (`priority`): likely_free first, then unknown, then likely_not_free; within those, trading-rule words in the title, keyword and free-data hits, open full text and citations; papers built on ML training pipelines (deep learning, LLMs, reinforcement learning...) are ranked down because the engine only allows deterministic numpy/pandas code.
 2. **Extract** (Claude, `prompts/extract.md`)
    - **Volume first**: few strategies survive out of sample, so the prompt asks Claude to derive a testable strategy whenever one can be derived. Unstated details get the most standard choice from the literature, other instruments get the closest ETF proxies, and every assumption goes into the rules and `replication.deviations` with an honest `replication.confidence`. `not_replicable` is only for ideas whose core signal needs data no free daily price series can provide.
-   - Input: the abstract plus the full text when it is openly available (arXiv HTML or PDF, or an open-access PDF), read in memory and never stored. Papers without open full text are processed from the abstract (confidence `low`, with the deviation "Implemented from the abstract only"). `settings.REQUIRE_FULL_TEXT = True` skips them instead (outcome `no_text`, no Claude call).
+   - Input: the abstract and the full text, read in memory and never stored. A paper without a free full text waits (no Claude call) and is looked up again every `settings.TEXT_RETRY_DAYS` days; `process --key K --allow-abstract` sends one anyway.
+   - Fidelity: the rules must be the authors' own. Claude gives a short quote for every rule, and a program checks that the words are in the paper (`extract.evidence_of`); what the paper leaves open is marked as our choice. The review note lists where each rule comes from.
+   - Papers judged from their abstract before 2026-12-28 are read again once their text is found: a strategy is rewritten in place (new live version), kept if the rewrite fails, and retired if the whole paper does not hold it.
    - Claude answers `{decision, reason, meta, notes_for_coder, reported, other_strategies}` with decision `replicate`, `not_replicable` or `reject` (not a trading strategy: nothing is added).
    - **Several strategies in one paper**: `other_strategies` lists the paper's other distinct strategies (different signals, not parameter tweaks). Each is queued as its own candidate (`<key>#<name>`, up to `MAX_VARIANTS_PER_PAPER` = 3) and becomes its own library entry. Extra entries exist to add **uncorrelated** returns, so Claude lists only variants with a different signal, asset class or horizon, and rejects a variant that would be a near-copy of the main entry.
    - The code then forces what the AI must not decide: `origin: "ai-generated"`, `verified: false`, `paper.citation_verified: false`, `added`, and title, authors, DOI, arXiv id and URL from the discovery record. Ids that are taken get a `-2` suffix.
@@ -184,7 +188,7 @@ The gate is `engine.validate.validate_folder(path)`. It takes a candidate folder
 - **Failed attempts stay out of `strategies/`.** The test suite (and so the daily job) imports every `strategy.py` in `strategies/`, so a failed attempt goes to `pipeline/review/failed/<id>/` with `status: "failed"` and the reason instead.
 - **The publish gate also runs the tests** that the daily job runs, so a new strategy cannot break it.
 - **Ticker history is checked before any code is written**, which saves a coding call when an ETF launched too late.
-- **Volume over caution**: abstract-only and `likely_not_free` papers are processed, and a paper with several distinct strategies yields several entries (see Extract). Low-confidence tests are labelled as such on the site.
+- **Volume over caution**: `likely_not_free` papers are processed, and a paper with several distinct strategies yields several entries (see Extract). Low-confidence tests are labelled as such on the site.
 - **In sample vs out of sample is split at the paper's publication** (`paper.year`), so the extract step may move `paper.year` later than the discovery record (journal after preprint) but never earlier.
 
 ## Running Claude for free (personal use)
