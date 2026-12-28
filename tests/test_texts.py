@@ -104,11 +104,13 @@ def test_working_papers_are_found_by_title(paths):
     assert not texts.same_paper("Momentum in Bond Futures", ["Ada Lovelace"], CAND)
 
 
-def test_the_internet_archive_stands_in_for_a_free_pdf_whose_site_refuses(paths):
+@pytest.mark.parametrize("answer, found", [(404, True), (403, False)])
+def test_the_internet_archive_stands_in_for_a_dead_link_never_for_a_refusal(paths, answer, found):
     pdf = "https://journal.com/open.pdf"
-    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(TITLE, place(pdf)), pdf: 403,
+    web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(TITLE, place(pdf)), pdf: answer,
                texts.WAYBACK + pdf: "%PDF-" + PAPER})
-    assert look(paths, web)["url"] == texts.WAYBACK + pdf
+    assert look(paths, web)["url"] == (texts.WAYBACK + pdf if found else None)
+    assert found or not any(texts.WAYBACK in u for u in web.asked)
 
 
 def test_semantic_scholar_names_the_arxiv_version(paths):
@@ -120,10 +122,19 @@ def test_semantic_scholar_names_the_arxiv_version(paths):
 def test_ssrn_is_never_opened_and_nothing_personal_is_sent(paths):
     cand = dict(CAND, pdf_url="https://papers.ssrn.com/sol3/Delivery.cfm/1.pdf")
     web = Web({"https://api.openalex.org/works?filter=openalex:W1": work(
-        TITLE, place("https://papers.ssrn.com/2.pdf"), place("https://sci-hub.se/3.pdf"))})
+        TITLE, place("https://papers.ssrn.com/2.pdf"), place("https://sci-hub.se/3.pdf"),
+        place(None, "https://doi.org/10.2139/ssrn.123"))})
     assert look(paths, web, cand)["url"] is None
-    assert not any("ssrn.com" in u or "sci-hub" in u for u in web.asked)
+    assert not any("ssrn" in u or "sci-hub" in u for u in web.asked)
     assert not any("mailto" in u or "email" in u for u in web.asked)
+
+
+def test_a_redirect_to_ssrn_is_not_followed():
+    from pipeline.store import _Redirects
+
+    ask = _Redirects(texts.allowed)
+    with pytest.raises(HttpError, match="not opened"):
+        ask.redirect_request(None, None, 302, "", {}, "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1")
 
 
 def test_a_site_that_keeps_refusing_is_left_alone():

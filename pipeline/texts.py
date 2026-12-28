@@ -6,13 +6,14 @@ arXiv, at a university, a central bank or a working-paper series. For each paper
 
 1. arXiv and the PDF link discovery stored;
 2. every free location OpenAlex knows, and the open copy Semantic Scholar knows;
-3. other versions under the same title (arXiv, OpenAlex) and the Internet Archive's scholarly copies,
-   also of a free PDF whose own site refuses the download.
+3. other versions under the same title (arXiv, OpenAlex) and the Internet Archive's scholarly
+   catalogue, also for a free PDF whose own link is dead.
 
 A copy counts only if it is this paper (:func:`is_paper`: its title and an author at the top). The
 result, found or not, is one line in ``pipeline/queue/texts.jsonl``: where the copy is, never the text
 itself (CLAUDE.md rule 5). A paper without a copy is looked up again after settings.TEXT_RETRY_DAYS.
-SSRN is never opened, no paywall is worked around, and nothing personal is sent to any site.
+SSRN is never opened, a site that refuses a download is left at that (its files are not fetched from an
+archive instead), and nothing personal is sent to any site.
 """
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ WORKERS = 16               # downloads at the same time, never two from one site
 MAX_DOWNLOADS = 14         # per paper and round
 PAUSE_S = 1.0              # between two requests to one site
 HOST_REFUSALS = 6          # a site that refuses this often in a row is left alone for the rest of the run
+DEAD = ("HTTP 404", "HTTP 410", "failed", "timed out", "CERTIFICATE")    # the link no longer works
 MIN_HTML_CHARS = 20_000    # a web page shorter than this is a landing page, not the paper
 #: Never opened: SSRN (rule 5), sites that forbid automatic downloads, and pirate copies.
 SKIP_HOSTS = ("ssrn.com", "researchgate.net", "academia.edu", "sci-hub", "libgen", "scribd.com", "jstor.org")
@@ -119,7 +121,7 @@ def _work_links(work: dict) -> list[str]:
     places = [p for p in work.get("locations") or [] if p]
     pages = [p.get("landing_page_url") or "" for p in places if p.get("is_oa")]
     arxiv = [x for p in places if "arxiv.org/" in (u := p.get("landing_page_url") or "") for x in _arxiv_links(u)]
-    return arxiv + [p["pdf_url"] for p in places if p.get("pdf_url")] + [u for u in pages if u]
+    return arxiv + [p["pdf_url"] for p in places if p.get("is_oa") and p.get("pdf_url")] + [u for u in pages if u]
 
 
 def _openalex(params: dict, fetch: Fetch) -> list[dict]:
@@ -220,7 +222,7 @@ class Downloader:
             try:
                 data = self.fetch(url)
             except HttpError as exc:
-                if "HTTP 404" not in str(exc):
+                if "HTTP 404" not in str(exc) and host != "doi.org":     # doi.org only passes on
                     self.refused[host] += 1
                 raise
             finally:
@@ -243,8 +245,10 @@ def pdf_links(html: str, url: str) -> list[str]:
 
 
 def allowed(url: str) -> bool:
+    """May ``url`` be opened? Also asked for every redirect: SSRN papers hide behind doi.org/10.2139/..."""
     host = urllib.parse.urlsplit(url).netloc.lower()
-    return url.lower().startswith(("http://", "https://")) and not any(s in host for s in SKIP_HOSTS)
+    return (url.lower().startswith(("http://", "https://")) and "10.2139/ssrn" not in url.lower()
+            and not any(s in host for s in SKIP_HOSTS))
 
 
 def open_link(url: str, fetch: Fetch) -> tuple[str | None, list[str]]:
@@ -268,7 +272,7 @@ def try_links(cand: dict, links: list[str], fetch: Fetch, tried: dict[str, str])
         try:
             text, more = open_link(url, fetch)
         except HttpError as exc:
-            m = re.search(r"HTTP \d+|refuses|timed out|CERTIFICATE", str(exc))
+            m = re.search(r"HTTP (?:Error )?\d+|refuses|not opened|timed out|CERTIFICATE", str(exc))
             tried[url] = m.group(0) if m else "failed"
             continue
         except Exception as exc:         # a broken page must not stop the others
@@ -285,16 +289,16 @@ def try_links(cand: dict, links: list[str], fetch: Fetch, tried: dict[str, str])
 
 
 def _archived(tried: dict[str, str]) -> list[str]:
-    """The Internet Archive's copies of the free PDFs whose own site did not hand them over."""
+    """The Internet Archive's copies of free PDFs whose link is dead. Never of one its site refused."""
     return [WAYBACK + u for u, why in tried.items()
-            if why not in ("another paper", "page") and WAYBACK not in u and ("pdf" in u.lower() or "bitstream" in u)]
+            if why in DEAD and WAYBACK not in u and ("pdf" in u.lower() or "bitstream" in u)]
 
 
 # --------------------------------------------------------------------------- #
 # the search
 # --------------------------------------------------------------------------- #
 def _polite(url: str) -> bytes:
-    return http_get(url, timeout=settings.TEXT_TIMEOUT_S, retries=1)
+    return http_get(url, timeout=settings.TEXT_TIMEOUT_S, retries=0, allowed=allowed)
 
 
 def search(papers: list[dict], today: date, fetch: Fetch = _polite,
@@ -305,6 +309,12 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
     by_key = {paper_key(c): c for c in papers}
     tried: dict[str, dict[str, str]] = {k: {} for k in by_key}
     found: dict[str, tuple[str, str]] = {}
+    clock = [time.monotonic()]
+
+    def lap(step: str) -> None:
+        now = time.monotonic()
+        log(f"  {step}: {len(found)} of {len(by_key)} found, {now - clock[0]:.0f} s")
+        clock[0] = now
 
     def ask(name: str, source: Callable[[], Links | list[str]], empty):
         try:
@@ -324,14 +334,17 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
     s2 = ask("semantic scholar", lambda: from_semantic_scholar(papers, post), {})
     attempt({k: _arxiv_links(c.get("arxiv_id")) + [u for u in [c.get("pdf_url")] if u] + alex.get(k, []) + s2.get(k, [])
              for k, c in by_key.items()})
+    lap("known places")
     left = [c for k, c in by_key.items() if k not in found]
     axv = ask("arxiv titles", lambda: from_arxiv_titles(left, get), {})
     attempt({paper_key(c): axv.get(paper_key(c), [])
              + ask("openalex titles", partial(from_openalex_titles, c, get), []) for c in left})
+    lap("titles")
     left = [c for c in left if paper_key(c) not in found]
     with ThreadPoolExecutor(4) as pool:
         ia = list(pool.map(lambda c: _quiet(lambda: from_internet_archive(c, get)), left))
     attempt({paper_key(c): links + _archived(tried[paper_key(c)]) for c, links in zip(left, ia)})
+    lap("Internet Archive")
 
     out = {}
     for k in by_key:

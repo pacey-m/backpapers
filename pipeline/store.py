@@ -21,6 +21,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from pipeline import settings
 
@@ -222,12 +223,26 @@ class HttpError(RuntimeError):
     """A download failed after retries."""
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to an allowed address."""
+
+    def __init__(self, allowed: Callable[[str], bool]) -> None:
+        self.allowed = allowed
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.allowed(newurl):
+            raise HttpError(f"leads to a site that is not opened: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 3,
-             accept: str | None = None, data: bytes | None = None) -> bytes:
+             accept: str | None = None, data: bytes | None = None,
+             allowed: Callable[[str], bool] | None = None) -> bytes:
     """GET ``url`` (POST with JSON ``data``) and return the body. Retries 429/5xx and network errors with backoff.
 
     A 404 raises immediately. Nothing identifying the user is sent (generic User-Agent). Some
     publishers' links hold spaces or accents, which are encoded here (what is encoded already stays).
+    A redirect to an address that is not ``allowed`` is not followed.
     """
     url = urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]")
     headers = {"User-Agent": settings.USER_AGENT}
@@ -235,11 +250,12 @@ def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 
         headers["Accept"] = accept
     if data is not None:
         headers["Content-Type"] = "application/json"
+    open_url = urllib.request.build_opener(_Redirects(allowed)).open if allowed else urllib.request.urlopen
     last: Exception | None = None
     for attempt in range(retries + 1):
         try:
             req = urllib.request.Request(url, data=data, headers=headers)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with open_url(req, timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
             last = exc

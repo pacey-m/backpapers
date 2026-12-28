@@ -92,7 +92,7 @@ MAX_VARIANTS_PER_PAPER = 3
 # up again after this many days. `process --key K --allow-abstract` overrides it for one paper.
 TEXT_RETRY_DAYS = 30
 MIN_TEXT_CHARS = 10_000         # less than this is a preview or a cover page, not a paper
-TEXT_TIMEOUT_S = 40
+TEXT_TIMEOUT_S = 30
 
 # Paper text sent to Claude. Longer texts are cut at this many characters and the
 # review note says so (references and appendices are usually what gets cut).
