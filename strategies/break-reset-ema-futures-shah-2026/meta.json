@@ -1,0 +1,98 @@
+{
+  "id": "break-reset-ema-futures-shah-2026",
+  "name": "Break-Reset 20/50 EMA Trend on Bond, Commodity and Currency Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "ZB=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "CL=F",
+    "NG=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Twelve front-month futures: 10-year and 30-year US Treasuries, gold, silver, copper, WTI crude oil, natural gas, corn, soybeans, and the euro, yen and Australian dollar.",
+  "rebalance": "D",
+  "summary": "Each of twelve non-equity futures is held long while its 20-day EMA is above its 50-day EMA, with both averages restarted at the latest statistically detected break in that market's price trend.",
+  "rationale": "Trend following may work because investors absorb news gradually and because hedgers and other slow-moving participants keep trading in one direction for some time. A moving average carries memory of old prices, so after an abrupt change of regime it can react late.\n\nThe paper's idea is to find the points where the price trend changed statistically and to discard everything before the latest one. It tested this on an Indian equity index and suggested commodities as an extension. Here the same mechanism is applied to bond, commodity and currency futures.",
+  "rules": [
+    "Each day, for each of the twelve futures separately, take the natural log of the back-adjusted daily closes over the trailing window of up to 700 sessions ending on the decision date (window length is our choice). Model it as a piecewise linear trend in time, each segment having its own intercept and slope. A market with fewer than 252 closes gets zero weight (our choice).",
+    "For each number of breaks K = 1, 2, 3 and 4, use dynamic programming to find the break dates that minimise the total sum of squared residuals over all K+1 segments. Every segment must have at least 63 sessions (our choice). A break date is the first session of a new segment.",
+    "Choose the K with the lowest BIC = n ln(SSR/n) + [(K+1)*2 + K] ln(n), where n is the number of sessions in the window and SSR is the total sum of squared residuals.",
+    "Test each selected break with a local Chow F-test on the log-linear trend. Use up to 126 sessions before the break and up to 126 sessions from the break onward, truncated at the window's ends. F = ((SSR_pooled - SSR_split)/2) / (SSR_split/(m-4)), with m the number of sessions used. Keep the break only if its p-value, (1 + 2F/(m-4))^(-(m-4)/2), is below 0.0001 (using this level as the cut-off is our choice).",
+    "Compute the 20-day and 50-day EMAs of the closing price recursively, EMA_t = a*P_t + (1-a)*EMA_(t-1), with a = 2/(N+1). Restart both at the latest kept break date, setting each equal to that day's close, so no earlier price enters. If no break is kept, start both at the first close of the window (our choice).",
+    "A market is long when its 20-day EMA is strictly above its 50-day EMA on the decision date. Otherwise it is flat, with no short position.",
+    "Give each long market a notional weight of 1/12 of NAV and each flat market zero; unused slices are not redistributed (equal weighting is our choice). Decide daily at the close; the order executes at the next session's close."
+  ],
+  "paper": {
+    "title": "Structural Break-Adjusted Moving Averages: Evaluating Exponential Trend-Following Rules Across Pre- and Post-Pandemic NIFTY 50 Regimes",
+    "authors": [
+      "Nirav Shah"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Creative and Open Research in Engineering and Management",
+    "volume": "2(12)",
+    "pages": "1-9",
+    "doi": "10.55041/ijcope.v2i12.073",
+    "url": "https://doi.org/10.55041/ijcope.v2i12.073",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.991,
+      "annual_return": 0.1245,
+      "annual_vol": 0.1184,
+      "source_note": "Table 3, p. 4, SB-Adjusted EMA (20/50), net of 10 bps, 2020 to November 2026. This is for the NIFTY 50 index with full-sample breakpoints, not for the futures portfolio tested here."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper tests only the NIFTY 50 index; we apply its rule to twelve bond, commodity and currency futures, an extension the paper mentions only loosely as future work (precious metals).",
+      "The paper finds breakpoints once on its whole sample, which uses future data. We re-estimate them every day from past prices only, so breaks are recognised later and may move or disappear.",
+      "Break detection uses a trailing window of up to 700 sessions rather than the paper's fixed sample of 1,708 days.",
+      "The paper does not state the minimum segment length; we use 63 sessions.",
+      "The Chow test window is cut short when a break is less than 126 sessions from either end of the data.",
+      "The paper reports p-values below 0.0001 but states no rejection rule; we require p < 0.0001 to reset the averages.",
+      "Equal weights of 1/12 across markets are our choice, as the paper trades a single index.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ZN=F, ZB=F, GC=F, SI=F, HG=F, CL=F, NG=F, ZC=F, ZS=F, 6E=F, 6J=F, 6A=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "trend following",
+    "exponential moving average",
+    "structural breaks",
+    "Chow test",
+    "futures"
+  ]
+}
