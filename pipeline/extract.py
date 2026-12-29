@@ -124,8 +124,10 @@ def paper_header(cand: dict) -> str:
     return "\n".join(f"- {k}: {v}" for k, v in rows if v)
 
 
-def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[str] = ()) -> str:
-    """The paper itself: metadata, abstract and (if available) the full text."""
+def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[str] = (),
+                current: str | None = None) -> str:
+    """The paper itself: metadata, abstract and (if available) the full text. ``current``: the library entry
+    that is being rewritten ("name: summary"); ``siblings``: the paper's other entries."""
     parts = ["# Paper", paper_header(cand), "", "# Abstract", cand.get("abstract") or "(none)", ""]
     if text:
         cut = text[:settings.MAX_PAPER_CHARS]
@@ -150,9 +152,18 @@ def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[s
                   "entry (its own signal, instruments or horizon). If it can only be built as a near-copy of the "
                   "main entry (the same signal on the same instrument with other parameters), choose reject and "
                   "say so in the reason.", ""]
+    elif current:
+        parts += ["# Which strategy to implement",
+                  "The library's entry for this paper's main strategy was written from the abstract alone, before "
+                  f"the paper could be read: {current}", "Write that entry again from the whole paper: the authors' "
+                  "own main strategy, on every market they trade it on that our data covers. Correct whatever the "
+                  "sentence above has wrong.", ""]
     if siblings:
-        parts += ["# Already in the library from this paper", "Do not describe these again, here or in "
-                  "other_strategies:", *[f"- {x}" for x in siblings], ""]
+        main = bool(current) and not cand.get("variant")
+        parts += ["# Already in the library from this paper",
+                  ("These side strategies have their own entries. Leave them out of other_strategies, but never leave "
+                   "a part of the main strategy out because one of them covers it too:") if main else
+                  "Do not describe these again, here or in other_strategies:", *[f"- {x}" for x in siblings], ""]
     if cand.get("classic") and not text:
         parts += ["# A classic paper",
                   "This is a well-known paper published before 2010 (it may come with little or no text). Use what "
@@ -441,10 +452,10 @@ def variants_of(env: dict) -> list[dict]:
 # --------------------------------------------------------------------------- #
 def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, taken: set[str],
         tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS,
-        siblings: list[str] = ()) -> ExtractResult:
+        siblings: list[str] = (), current: str | None = None) -> ExtractResult:
     """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times."""
     system = system_prompt(today)
-    prompt = user_prompt(cand, text, text_source, siblings)
+    prompt = user_prompt(cand, text, text_source, siblings, current)
     text = text[:settings.MAX_PAPER_CHARS] if text else None
     answer, problems, reread = "", [], False
     for attempt in range(1, rounds + 2):

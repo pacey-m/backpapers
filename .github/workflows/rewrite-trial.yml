@@ -1,4 +1,4 @@
-# One-off on the working branch: rewrite eight library strategies from their whole papers, to be read
+# One-off on the working branch: rewrite library strategies (second round) from their whole papers, to be read
 # against the papers before the pipeline does it in bulk. Publishes nothing: main, the live records and
 # the website are not touched. Shares the pipeline's concurrency group, so the two never run together.
 name: rewrite-trial
@@ -47,7 +47,7 @@ jobs:
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
           BACKPAPERS_VAULT_DIR: ${{ github.workspace }}/backpapers-data
         run: |
-          python -m pipeline process --limit 8 --max-minutes 80 --key "title:fx strategies in periods of distress#g10-fx-3-month-momentum" --key "doi:10.1111/jofi.12021" --key "title:monthly seasonality in currency returns 1972 2010" --key "doi:10.21511/bbs.13(3).2018.06" --key "doi:10.1111/j.1467-629x.2011.00460.x" --key "doi:10.1080/1351847x.2014.953698" --key "doi:10.1080/07350015.2016.1216852" --key "doi:10.61173/fe11342"
+          python -m pipeline process --limit 7 --max-minutes 60 --key "doi:10.3390/commodities5040026" --key "doi:10.1108/jefas-09-2018-0088" --key "doi:10.1093/rfs/hhad049" --key "doi:10.1111/jofi.12021" --key "title:momentum and seasonality in chinese stock markets" --key "doi:10.1093/ectj/utad006" --key "doi:10.1287/mnsc.2017.2829"
       - name: Keep on the working branch
         if: ${{ !cancelled() }}
         run: |
@@ -55,5 +55,45 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add strategies pipeline/queue pipeline/review
           git diff --cached --quiet && exit 0
-          git commit -m "trial: eight strategies rewritten from their whole papers"
+          git commit -m "trial: more strategies rewritten from their whole papers"
           git pull --rebase && git push
+      # A second, separate reading: does each rewrite do what its paper says? Only printed, in our own words.
+      - name: Check against the papers
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          cat > "$RUNNER_TEMP/check.py" <<'PY'
+          import json, os, sys
+          sys.path.insert(0, os.getcwd())
+          from pipeline import settings, texts
+          from pipeline.llm import ClaudeCLI
+          from pipeline.store import Paths, read_jsonl
+          p = Paths.default()
+          llm = ClaudeCLI(model=settings.EXTRACT_MODEL, effort="medium")
+          cands = {c["key"]: c for c in read_jsonl(p.candidates)}
+          runs = {r["key"]: r for r in read_jsonl(p.runs) if r["date"] >= "2026-12-29" and r.get("entry")}
+          SYSTEM = """You check whether a trading strategy written by someone else follows its paper. You did not write it;
+          look for mistakes. Compare every rule with the paper's text, and the code with the rules. Answer in plain text,
+          in your own words, at most 350 words: first one line "VERDICT: faithful | faithful on other instruments |
+          partly | not the paper's strategy"; then each rule or parameter that contradicts the paper or leaves out
+          something the paper states (say what the paper says, where, with a quote of at most 12 words); then choices
+          called ours that the paper does state; then any place where the code differs from the rules. Changes that
+          the entry already lists as forced deviations are not mistakes unless they were avoidable."""
+          for key, r in runs.items():
+              print("=" * 20, r["entry"], "|", r["outcome"], "|", (r.get("reason") or "")[:600], flush=True)
+              if r["outcome"] != "published":
+                  continue
+              text, _ = texts.read(cands[key], p)
+              if not text:
+                  print("no text"); continue
+              d = p.strategies / r["id"]
+              m = json.loads((d / "meta.json").read_text())
+              entry = {k: m[k] for k in ("name", "summary", "rules", "instruments", "rebalance", "replication")}
+              which = cands[key].get("variant")
+              print(llm(SYSTEM, "\n".join([
+                  "# The paper", "<paper>", text[:settings.MAX_PAPER_CHARS], "</paper>",
+                  "# The strategy", json.dumps(entry, indent=1),
+                  f"It covers a side strategy of the paper: {which}" if which else "It should be the paper's main strategy.",
+                  "# Its code", (d / "strategy.py").read_text()])), flush=True)
+          PY
+          python "$RUNNER_TEMP/check.py"

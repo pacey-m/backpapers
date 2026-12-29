@@ -403,6 +403,7 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
            "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
     if entry:
         rec["entry"] = entry
+    old = json.loads((paths.strategies / entry / "meta.json").read_text(encoding="utf-8")) if entry else {}
     waited = waiting(read_jsonl(paths.runs)).get(cand["key"], {})
     if screen_llm and screen.applies(cand) and not waited and not entry:
         rec["stage"] = "screen"
@@ -425,12 +426,12 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
             return rec
         rec["stage"] = "extract"
         ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers,
-                         siblings=siblings(paths, cand))
+                         siblings=siblings(paths, cand),
+                         current=f"{old['name']}: {old['summary']}" if old else None)
     rec["extract_attempts"] = ex.attempts
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
         return rec
-    old = json.loads((paths.strategies / entry / "meta.json").read_text(encoding="utf-8")) if entry else {}
     if old.get("status") == "active" and ex.decision != "replicate":
         retire(paths, entry, f"Read in full, the paper does not support this strategy, which was written from "
                              f"its abstract. {ex.reason}")

@@ -726,7 +726,16 @@ def test_a_strategy_from_an_abstract_is_rewritten_once_its_text_is_found(paths, 
     meta = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
     assert meta["name"] == "Written From The Paper" and meta["id"] == sid
     assert "found in the paper (Section 2)" in (paths.review / f"{sid}.md").read_text(encoding="utf-8")
+    assert "Guessed From Abstract: " in llm.calls[0][1]                         # it was told what it rewrites
     assert [c["key"] for c in process.pending(paths)] == ["arxiv:9"]            # done, once
+
+
+def test_side_strategies_never_shrink_the_main_one():
+    """"Value and Momentum Everywhere" came back as commodities only: stocks and currencies had entries (2026-12-29)."""
+    main = extract.user_prompt(cand(), "text", "a copy", ["FX blend: x"], "Everywhere: y")
+    assert "Everywhere: y" in main and "never leave a part of the main strategy out" in main
+    side = extract.user_prompt(cand(variant="FX: x", entry="fx"), "text", "a copy", ["Everywhere: y"], "FX: x")
+    assert "Do not describe these again" in side and "main strategy was written from" not in side
 
 
 def test_a_failed_rewrite_leaves_the_entry_and_is_tried_once_more(paths, market):
@@ -790,7 +799,7 @@ def test_other_entries_of_the_paper_are_named_when_it_is_read_again(paths, marke
     llm = FakeLLM([envelope(), envelope()], [py(GOOD_CODE)] * 2)
     run_batch(paths, market, llm)
     prompts = [p for s, p in llm.calls if "extraction step" in s]
-    assert "Do not describe these again" in prompts[0] and "Sell In May Rule" in prompts[0]
+    assert "Leave them out of other_strategies" in prompts[0] and "Sell In May Rule" in prompts[0]
     assert "describe the authors' own version" in prompts[1]
 
 
