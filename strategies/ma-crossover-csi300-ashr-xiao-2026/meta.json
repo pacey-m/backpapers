@@ -1,6 +1,6 @@
 {
   "id": "ma-crossover-csi300-ashr-xiao-2026",
-  "name": "CSI 300 Moving-Average Crossover Trend (ASHR)",
+  "name": "CSI 300 Moving-Average Crossover Trend Following (ASHR)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,15 @@
   "instruments": [
     "ASHR"
   ],
-  "instrument_description": "Xtrackers Harvest CSI 300 China A-Shares ETF, used as a tradable proxy for the CSI 300 index.",
+  "instrument_description": "Xtrackers Harvest CSI 300 China A-Shares ETF, a US-listed fund tracking the CSI 300 Index in US dollars.",
   "rebalance": "D",
-  "summary": "Hold the CSI 300 ETF when its 20-day moving average is above its 60-day moving average, otherwise stay in cash.",
-  "rationale": "Trends in Chinese A-shares, which are heavily retail-driven, tend to persist for weeks to months because of slow information diffusion and herding. A fast/slow moving-average crossover participates in sustained advances and steps aside during downtrends. The paper contrasts this with mean reversion across bullish, bearish and sideways regimes. The crossover is expected to do worse in sideways markets, where it whipsaws.",
+  "summary": "Hold a CSI 300 ETF while its short moving average is above its long moving average, and stay in cash otherwise.",
+  "rationale": "Trend following assumes that investors absorb new information slowly and tend to chase or herd, so price moves persist for some time. Comparing a fast average with a slow one is a simple way to be invested during sustained advances and out during sustained declines.\n\nThe weakness is a market without clear direction, where the averages cross back and forth and produce repeated small losses. The paper itself finds this rule lost money on the CSI 300 over 2020-2026, so it is tested here as the trend-following counterpart to the paper's mean-reversion rule.",
   "rules": [
-    "Each session close, compute the 20-day and 60-day simple moving averages of ASHR's adjusted close, both including the current close.",
-    "If SMA20 > SMA60, the target weight in ASHR is +1.0. Otherwise the target weight is 0 and the capital stays in cash. There is no shorting and no leverage.",
-    "Decisions are made daily on the close, and the engine executes at the next session's close.",
-    "No stop-losses or other filters. Fewer than 60 sessions of history means weight 0.",
-    "The strategy is expected to be out of the market roughly 35-45% of the time."
+    "Trade a single instrument, ASHR, as the investable stand-in for the CSI 300 Index. Evaluate the signal at every daily close.",
+    "On each decision date, compute two simple (equally weighted) moving averages of ASHR's daily closes, both including the current close: a fast one over the last 20 sessions and a slow one over the last 60 sessions (both lengths are our choice).",
+    "If the fast average is strictly above the slow average, set the ASHR target weight to 1.0 (100% of NAV, long).",
+    "Otherwise, including when the two averages are equal or fewer than 60 closes are available, set the ASHR weight to 0 and hold cash. There are no short positions, stops or other filters. The rule is expected to be out of the market roughly half of the time."
   ],
   "paper": {
     "title": "Qualitative Comparison of Trend Following and Mean Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return in Different Market State",
@@ -46,16 +45,22 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.071,
+      "annual_return": -0.0065,
+      "annual_vol": 0.0909,
+      "source_note": "Table 1 (full-sample performance), row 'Trend': moving-average crossover on the CSI 300 Index, January 2020 to June 2026, without transaction costs; window lengths not stated."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The 20/60-day windows, long/flat treatment and daily evaluation are our assumptions.",
-      "ASHR (a US-listed ETF holding China A-shares) replaces the CSI 300 index itself, so there is USD and tracking noise.",
-      "Costs of 5 bps per unit traded apply, and execution is at the next close.",
-      "The paper's regime analysis (250-day MA) and its combined strategy are not implemented."
+      "The paper does not state the lengths of the fast and slow moving averages. We use 20 and 60 sessions, which is our choice and matters for the results.",
+      "The paper's results by market regime show the trend strategy holding no position at all in bear markets (price below a falling 250-day average), but its definition of the strategy contains only the moving-average crossover and uses the regimes to split the results. We follow the stated rule without a regime filter, so our version can be long in bear markets and may differ from the paper's backtest.",
+      "We trade the US-listed ETF ASHR instead of the CSI 300 Index. Its price is in US dollars, so it includes CNY/USD moves, fund fees and a US closing time that differs from the Shanghai and Shenzhen close. The signal is computed on the ETF's own adjusted closes.",
+      "The paper does not say when trades are executed. We trade at the close of the session after the signal.",
+      "The paper's backtest ignores transaction costs. Ours includes them."
     ],
     "data_needed": [
       "Daily adjusted closes for ASHR"
@@ -68,6 +73,6 @@
     "moving average crossover",
     "trend following",
     "CSI 300",
-    "China A-shares"
+    "China"
   ]
 }

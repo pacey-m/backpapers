@@ -1,29 +1,28 @@
-"""CSI 300 moving-average crossover trend (ASHR).
+"""CSI 300 moving-average crossover trend following (ASHR).
 
-Paper: Xiao, L. (2026), "Qualitative Comparison of Trend Following and Mean
+Paper: 肖丽恒 (2026), "Qualitative Comparison of Trend Following and Mean
 Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return in
 Different Market State", Finance & Economics. doi:10.61173/fe11342
 
 Rules (meta.json "rules"):
-1. Each session close, compute the 20-day and 60-day simple moving averages of
-   ASHR's adjusted close, both including the current close.
-2. If SMA20 > SMA60, the target weight in ASHR is +1.0. Otherwise the target
-   weight is 0 and the capital stays in cash. There is no shorting and no
-   leverage.
-3. Decisions are made daily on the close, and the engine executes at the next
-   session's close.
-4. No stop-losses or other filters. Fewer than 60 sessions of history means
-   weight 0.
-5. The strategy is expected to be out of the market roughly 35-45% of the time.
+1. Trade a single instrument, ASHR, as the investable stand-in for the CSI 300
+   Index. Evaluate the signal at every daily close.
+2. On each decision date, compute two simple (equally weighted) moving averages
+   of ASHR's daily closes, both including the current close: a fast one over
+   the last 20 sessions and a slow one over the last 60 sessions (both lengths
+   are our choice).
+3. If the fast average is strictly above the slow average, set the ASHR target
+   weight to 1.0 (100% of NAV, long).
+4. Otherwise, including when the two averages are equal or fewer than 60 closes
+   are available, set the ASHR weight to 0 and hold cash. There are no short
+   positions, stops or other filters. The rule is expected to be out of the
+   market roughly half of the time.
 
 Implementation notes
-* The target weight (1.0 or 0.0) is returned on every session. A 100% position
-  in a single ETF does not drift away from 100%, so re-sending the same target
-  causes no trading; only a crossover changes the position.
-* "Fewer than 60 sessions of history" counts non-missing closes in the window
-  passed in; with fewer than 60 the weight is 0.
-* Rule 5 is a descriptive expectation, not a trading rule, so it is not coded.
-* lookback = 70 sessions, enough for the 60-day average.
+* The full target (1.0 or 0.0) is returned on every session.
+* Missing closes are dropped before averaging. With fewer than 60 valid closes
+  in the window, the weight is 0.
+* lookback = 60 sessions, exactly the length of the slow average.
 """
 from __future__ import annotations
 
@@ -32,19 +31,19 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "ASHR"
-FAST = 20
-SLOW = 60
+FAST_WINDOW = 20
+SLOW_WINDOW = 60
 
 
 class Strategy(BaseStrategy):
-    universe = [TICKER]
+    universe = ["ASHR"]
     rebalance = "D"
-    lookback = 70
+    lookback = SLOW_WINDOW
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        close = prices[TICKER].dropna()
-        if len(close) < SLOW:
+        closes = prices[TICKER].dropna()
+        if len(closes) < SLOW_WINDOW:
             return {TICKER: 0.0}
-        sma_fast = float(close.iloc[-FAST:].mean())
-        sma_slow = float(close.iloc[-SLOW:].mean())
-        return {TICKER: 1.0 if sma_fast > sma_slow else 0.0}
+        fast = float(closes.iloc[-FAST_WINDOW:].mean())
+        slow = float(closes.iloc[-SLOW_WINDOW:].mean())
+        return {TICKER: 1.0 if fast > slow else 0.0}

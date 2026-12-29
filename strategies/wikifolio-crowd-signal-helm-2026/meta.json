@@ -2,7 +2,7 @@
   "id": "wikifolio-crowd-signal-helm-2026",
   "name": "Wikifolio Crowd Signal (Maximale Crowd)",
   "status": "not_replicable",
-  "status_reason": "The signal needs the individual trades of social-trading portfolios on wikifolio.com, aggregated across traders. That trade-level data is not in any free daily price series and cannot be approximated from prices.",
+  "status_reason": "It needs the trade histories and holdings snapshots of individual social-trading portfolios on wikifolio.com, to qualify and weight traders and to count holders of each stock. Daily prices cannot stand in for these data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,20 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "German and US stocks traded by 82 top-ranked wikifolio.com social-trading portfolios, with the DAX and S&P 500 used as market-timing targets.",
+  "instrument_description": "Exchange-listed stocks and other assets held by top-ranked wikifolio traders, traded long only in a euro paper portfolio.",
   "rebalance": "D",
-  "summary": "Combine the trades of top-ranked retail social-trading portfolios into a weighted crowd consensus, and buy stocks the crowd agrees on, protected by a stop-loss.",
-  "rationale": "If some private investors who publish every trade have stock-picking skill, combining their trades and weighting each trader by past contribution could pick out stocks that later beat the market. The paper finds that net crowd buying does not predict index returns, because it mostly reacts to past market weakness. Buys earn a small selection alpha beyond the 52-week-high effect before costs, and since 2020 the stocks the crowd sells have tended to underperform. The author claims no tradable edge: the crowd overlap is sparse, the effective crowd is concentrated in about 10 traders, the parameters were tuned on a short sample, and a look-ahead bug invalidated the backtests.",
+  "summary": "A daily, long-only paper-trading system that buys assets held by unusually many positively weighted wikifolio traders and exits on crowd selling or ATR-based stops; the author claims no tradable edge.",
+  "rationale": "The idea is that some publicly visible private traders have skill, and that agreement among fairly independent ones carries more information than any single trade. Traders are weighted by how much each one improves the group's result, and a statistical threshold is meant to filter out overlap that could arise by chance.\n\nThe author's own evidence is weak. Traders overlap little, a few of them carry most of the weight, and public portfolios undermine independence. A look-ahead bug invalidated every backtest, which were not re-run. The separate event study finds only a modest, gross-of-cost edge for crowd buys after controlling for nearness to the 52-week high.",
   "rules": [
-    "Collect every published trade of the qualified top-ranked wikifolio portfolios each day (the paper used 71 qualified traders out of 82 portfolios).",
-    "Weight each trader by a contribution score in the style of Budescu and Chen, which measures how much that trader's past trades improved the accuracy of the crowd.",
-    "For each stock, add up the weighted buy and sell votes. Apply a binomial consensus test and generate a buy signal only when the share of buyers is significantly above chance.",
-    "Enter the stock at the close of the day after the signal and manage the position with a stop-loss. Avoid very short holdings, since positions held 1 to 5 days earned nothing; selection effects were measured over horizons of about 60 trading days.",
-    "Exact thresholds, position sizes and stop levels are not given in the abstract."
+    "Each day after the close, using only data up to that date, keep the traders with at least 20 completed sells with a recorded return, a per-trade Sharpe ratio (mean over standard deviation of those returns) of at least zero and at least six months of history.",
+    "Weight the qualified traders by leave-one-out contribution. The holdings layer measures how the holder-weighted 90-day price return of assets held by at least two of them changes without each trader. The secondary trade layer does the same with sell returns. Merit is tanh(10 × return). Average the two layers per trader, set negative contributions to zero and normalise to one; use equal weights if none is positive.",
+    "Using each trader's latest holdings snapshot, count for every asset the holders with positive weight. The asset passes the consensus gate if this count reaches a threshold k: the smallest number of at least 7 whose binomial tail probability is below 5%, given the number of positive-weight traders, their average number of holdings and the number of distinct assets held.",
+    "Separately, record buys and sells of each asset over the last 30 days, counting a side only if at least two traders are on it.",
+    "Buy an asset not yet held if it passes the gate, unless the trade channel shows sells without buys. Sell a held asset if it passes the gate and the trade channel shows sells without buys. Otherwise keep open positions.",
+    "Execute sells before buys, at the next open, long only. Rank buys by the average weight of their positive-weight holders.",
+    "Size each position as the smallest of: 0.25 × κ, where κ is the summed holder weight divided by 0.20, limited to between 0.10 and 1; 10% of portfolio value; and 2% divided by the stop distance in percent. Positions are also limited to available cash, with a minimum of 100 EUR.",
+    "Set a stop 3 × ATR(14) below entry and a take-profit at twice the stop distance above it. When the close reaches a new high, raise the stop to that close minus 3 × ATR if higher; never lower it. Gaps through a level fill at the open, and the stop is checked before the target.",
+    "Also close a position when at least half of the traders who contributed to its original signal have sold the asset within seven days (used only in the live cycle, never backtested)."
   ],
   "paper": {
     "title": "How Wise Is the Crowd? Timing and Selection Skill of Retail Social-Trading Portfolios",
@@ -28,7 +32,7 @@
       "Christopher Helm"
     ],
     "year": 2026,
-    "journal": "Figshare (preprint)",
+    "journal": "Figshare",
     "volume": null,
     "pages": null,
     "doi": "10.6084/m9.figshare.34781523",
@@ -48,14 +52,11 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Not replicated: the trade-level data of the social-trading portfolios is not available."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Trade-level history of wikifolio.com portfolios (trader, stock, side, date)",
-      "Trader rankings and the qualification criteria",
-      "Daily prices of the traded German and US stocks"
+      "Full trade histories of the top-ranked wikifolio.com portfolios (side, asset, time, price, weight, sell return)",
+      "Dated holdings snapshots of those portfolios",
+      "Daily open, high, low and close prices of the assets they hold"
     ],
     "free_data": false
   },
@@ -64,9 +65,8 @@
   "tags": [
     "social trading",
     "wisdom of crowds",
-    "retail investors",
     "wikifolio",
-    "stock selection",
-    "negative result"
+    "retail investors",
+    "consensus signal"
   ]
 }

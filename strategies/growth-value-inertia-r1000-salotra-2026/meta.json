@@ -1,6 +1,6 @@
 {
   "id": "growth-value-inertia-r1000-salotra-2026",
-  "name": "Monthly Growth-Value Inertia Rotation (Russell 1000 ETFs)",
+  "name": "Monthly Growth-Value Inertia, Benchmark-Hedged across Seven Equity Markets",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,18 +11,39 @@
     "equity"
   ],
   "instruments": [
+    "IWB",
     "IWF",
-    "IWD"
+    "IWD",
+    "IWR",
+    "IWP",
+    "IWS",
+    "IWM",
+    "IWO",
+    "IWN",
+    "IVV",
+    "IVW",
+    "IVE",
+    "IJH",
+    "IJK",
+    "IJJ",
+    "IJR",
+    "IJT",
+    "IJS",
+    "EFA",
+    "EFG",
+    "EFV"
   ],
-  "instrument_description": "iShares Russell 1000 Growth (IWF) and iShares Russell 1000 Value (IWD) ETFs. The paper benchmarks against the Russell 1000 blend (IWB), which is not traded here.",
+  "instrument_description": "Seven triplets of benchmark, growth and value ETFs: Russell 1000, Russell Midcap, Russell 2000, S&P 500, S&P MidCap 400, S&P SmallCap 600 and MSCI EAFE. Each sleeve is long one style ETF and short its benchmark ETF.",
   "rebalance": "M",
-  "summary": "Each month, hold whichever of US large-cap growth or value beat the other over the month just completed.",
-  "rationale": "Relative performance between growth and value stocks shows some short-horizon persistence, driven by slow-moving style flows, sector leadership and macro regimes that unfold over months. A slow rotation that follows last month's winning style captures part of this persistence. Because it trades rarely, costs stay low.\n\nThe authors' autoregressive model shows that the value of switching depends on the sign and size of persistence in the style spread relative to costs. Their evidence for slow, monthly inertia is strongest in the Russell 1000 and Russell 2000. They present it as a conditional historical timing benefit rather than factor alpha.",
+  "summary": "In each of seven equity markets, buy whichever of the growth or value ETF did better last month and short the market's benchmark ETF against it.",
+  "rationale": "The gap between value and growth returns has tended to carry over weakly from one month to the next, possibly because money moves into styles gradually and factor returns show momentum. The paper does not claim to identify the cause.\n\nA monthly rule changes sides only a few times a year, so a small persistence can survive trading costs where daily or weekly versions may not. Shorting the benchmark removes most of the market exposure and leaves the style-timing return. The authors find this return modest, strongest in the Russell 1000 and Russell 2000, and statistically fragile.",
   "rules": [
-    "On the last session of each month, compute the total return of IWF and of IWD over the month just completed: the month-end adjusted close divided by the previous month-end adjusted close, minus 1.",
-    "If IWF's return is greater than IWD's, set a target weight of 100% IWF and 0% IWD.",
-    "Otherwise, set a target weight of 100% IWD and 0% IWF.",
-    "Hold the position until the next month-end decision. Trading happens only when the winning style changes. The portfolio is always fully invested, with no cash and no leverage."
+    "The portfolio has seven equal sleeves of 1/7 each, one per triplet (benchmark, growth, value): (IWB, IWF, IWD), (IWR, IWP, IWS), (IWM, IWO, IWN), (IVV, IVW, IVE), (IJH, IJK, IJJ), (IJR, IJT, IJS), (EFA, EFG, EFV).",
+    "On the last session of each month, compute for each triplet the total return of the value ETF and of the growth ETF over the month just completed (adjusted close at this month-end divided by adjusted close at the previous month-end, minus 1). The spread is the value return minus the growth return.",
+    "Inertia: if the spread is positive, the sleeve selects the value ETF; if it is negative, the sleeve selects the growth ETF. There is no threshold, band or filter.",
+    "If the spread is exactly zero, the sleeve keeps its previous selection, that is the one given by the most recent earlier month with a non-zero spread.",
+    "Each sleeve holds +1/7 of NAV in its selected style ETF and -1/7 of NAV in its benchmark ETF (the active overlay: strategy minus benchmark). Gross exposure is 2 and net exposure is zero.",
+    "Weights are set from month-end closes, traded at the next session's close, and reset to these targets once a month."
   ],
   "paper": {
     "title": "Inertia or Reversal? Cost-Aware Optimization of Growth–Value Rotation with Exchange-Traded Funds",
@@ -32,45 +53,49 @@
     ],
     "year": 2026,
     "journal": "Risks",
-    "volume": null,
-    "pages": null,
+    "volume": "14",
+    "pages": "262",
     "doi": "10.3390/risks14110262",
     "url": "https://doi.org/10.3390/risks14110262",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2001,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0104,
+      "annual_vol": null,
+      "source_note": "Table 12, Panel A, 'All seven triplets': mean active return 1.04% a year (arithmetic, HAC t = 1.68) of equal-weighted monthly inertia minus benchmark at 2 bps with next-open execution, from 3 October 2005 to 25 September 2026. No Sharpe ratio is reported for this pooled overlay. The Sharpe ratios in Table 6 are for long-only single-market rotations and are not comparable."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Assumed that 'monthly inertia' means holding the ETF of the style (growth or value) with the higher return over the previous calendar month, fully invested in one leg.",
-      "The paper executes at the next open. Here trades execute at the next session's close.",
-      "Engine cost of 5 bps per unit traded instead of the paper's 2 bps one-way.",
-      "The paper's model-based no-trade band and cost-aware Bellman optimisation are not implemented; this is the plain monthly inertia rule.",
-      "Only the Russell 1000 triplet is tested here; the paper covers seven triplets."
+      "The paper's main strategy is a fully invested, long-only rotation in each triplet, compared with its benchmark. We trade the benchmark-hedged active overlay (rotation minus benchmark), which the paper also tests, so that the returns do not mostly repeat the stock market. This adds a short position in each benchmark ETF.",
+      "The seven overlays are combined with equal weights, as in the paper's pooled test. The paper averages their daily active returns, while we reset the weights to target once a month and let them drift in between.",
+      "Trades execute at the next session's close instead of the next session's open. The paper reports this next-close timing as a sensitivity check."
     ],
     "data_needed": [
-      "Daily adjusted closes for IWF and IWD"
+      "Daily adjusted closes for the 21 benchmark, growth and value ETFs"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
-    "growth vs value",
     "style rotation",
+    "growth-value",
+    "factor momentum",
     "inertia",
-    "style momentum",
-    "Russell 1000"
+    "market-hedged",
+    "ETF"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "donchian-futures-kalwar-2026",
-  "name": "Donchian 20/10 Channel Breakout on Multi-Asset Futures",
+  "name": "Long-Short Donchian Breakout on Multi-Asset Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -25,19 +25,18 @@
     "6E=F",
     "6J=F"
   ],
-  "instrument_description": "Thirteen CME futures: two US equity indices, two Treasuries, crude oil and natural gas, gold and copper, corn and soybeans, live cattle, the euro and the yen.",
+  "instrument_description": "Thirteen CME futures: two equity indices, two Treasuries, crude oil, natural gas, gold, copper, corn, soybeans, live cattle, euro and yen.",
   "rebalance": "D",
-  "summary": "Go long a futures market when it closes above its 20-day closing range and short when it closes below it, leave on a break of the opposite 10-day extreme, and size each position inversely to its volatility.",
-  "rationale": "A price leaving its recent range may signal that information or hedging and investment flows are still being absorbed, so the move tends to continue. Slow reaction to news, herding and risk-management trading are the usual explanations for such trends.\n\nThe shorter exit channel cuts losing breakouts quickly while letting long moves run. Spreading the rule over unrelated markets, with both long and short positions, should give returns that depend little on the direction of any single market.",
+  "summary": "Go long a future when its daily close breaks above its 100-day range and short when it breaks below, leave on a 20-day opposite extreme or a fixed volatility stop, and size each trade to risk about 1% of that market's capital.",
+  "rationale": "A break out of a long price range can mark the start of a sustained move, which may arise because investors react slowly to news, follow one another, or hedge and rebalance in the direction of the trend. A shorter exit channel and a fixed stop cut losing trades quickly while letting winners run.\n\nThe paper studied this rule on Bitcoin and Ether. Applying it to futures on unrelated markets tests whether the rule works beyond crypto.",
   "rules": [
-    "Trade thirteen futures: ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F, 6J=F. Decide after every session's close, using daily closes only.",
-    "For each market and each session t, the entry channel is the highest and lowest close of the 20 sessions before t (t excluded). The exit channel is the highest and lowest close of the 10 sessions before t (t excluded).",
-    "Each market has a state of long (+1), short (-1) or flat (0), updated in date order. A long position is closed if the close at t is strictly below the 10-session low. A short position is closed if the close at t is strictly above the 10-session high.",
-    "After any exit at t, or if already flat, open a long if the close at t is strictly above the 20-session high, or a short if it is strictly below the 20-session low. A position can therefore reverse on the same day. Otherwise the state is unchanged.",
-    "Volatility of each market is the standard deviation of its last 60 daily returns, multiplied by the square root of 252.",
-    "Target weight (notional as a fraction of NAV) of each market = state × (0.20 / volatility) / 13. Flat markets get 0, and their share is not redistributed to other markets.",
-    "Cap the absolute weight of any one market at 0.50. Then, if the sum of absolute weights exceeds 2.0, scale all weights down proportionally so that it equals 2.0.",
-    "Recompute and return the target weights every session. There is no separate price stop: the 10-session opposite channel is the only exit."
+    "Each day, evaluate each of the 13 futures separately on its own daily closes (back-adjusted, so use ratios and returns). Each market owns an equal slice of 1/13 of capital (our choice of markets and slices).",
+    "Volatility measure a: the Wilder-smoothed average (smoothing factor 1/14) of the absolute daily close-to-close return, standing in for the average true range as a fraction of price (14 days and close-only range are our choice).",
+    "Entry when a market is flat: go long if today's close is above the highest close of the previous 100 days (today excluded). Go short if today's close is below the lowest close of the previous 100 days.",
+    "Channel exit: close a long if today's close is below the lowest close of the previous 20 days (today excluded). Close a short if today's close is above the highest close of the previous 20 days. If the opposite 100-day entry is also triggered that day, reverse the position at once (our choice).",
+    "Fixed initial stop, set at entry and never moved: close a long if today's close is at or below entry price times (1 - 2a), and a short if at or above entry price times (1 + 2a), with a taken on the entry signal day. Stops are checked on daily closes only.",
+    "Size at entry: the position's notional as a fraction of the market's slice is min(1, 0.01 / (2a)), so hitting the stop loses about 1% of the slice. The portfolio weight is that fraction divided by 13, positive for long and negative for short. No leverage within a slice.",
+    "An open position keeps its entry weight until it is exited or reversed, with no resizing. A flat market has weight zero. If no market changes state on a day, make no trades. Orders fill at the next session's close."
   ],
   "paper": {
     "title": "Simple Rule-Based Trading Strategies on Bitcoin and Ether: A Reproducible Backtest with Out-of-Sample, Walk-Forward and Parameter-Stability Checks, and a Testnet-Only Paper-Trading Bot",
@@ -61,24 +60,28 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.3,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section V, 'Long/short' paragraph: out-of-sample (2024 to November 2026) Sharpe of the long/short 4-hour Donchian rule on BTC. This is a different market and bar size from our futures test, and funding costs are not modelled."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests only Bitcoin and Ether spot; we apply its channel-breakout family to thirteen CME futures across asset classes, which the paper does not study.",
-      "Daily closes instead of 1-hour and 4-hour bars.",
-      "The channel lengths of 20 sessions for entry and 10 for exit are our choice of the textbook values; the paper picks parameters from a grid on 2020-2023 crypto data.",
-      "Channels are built from closing prices, not intraday highs and lows.",
-      "Positions are taken both long and short; the abstract does not say the paper shorts.",
-      "Volatility scaling (20% annual volatility per market divided by 13, 60-session estimate, resized daily, per-market and gross caps) replaces the paper's sizing of 1% of equity at risk per position.",
-      "No intrabar stop-loss; positions exit only on the opposite 10-session channel.",
-      "Orders fill at the next session's close instead of the next bar's open, and the engine's futures costs replace the paper's 0.1% fee and 0.05% slippage.",
-      "Futures contracts are large, so a small account cannot hold these exact weights."
+      "The paper trades Bitcoin and Ether spot; we apply its rule to 13 CME futures, with equal capital slices per market.",
+      "Daily bars replace the paper's 4-hour and 1-hour bars. The channel lengths are kept as bar counts, so they span much more calendar time.",
+      "The channels use closes instead of intrabar highs and lows.",
+      "The average true range is approximated by the average absolute close-to-close return. The paper does not state its period, so we use 14 days with Wilder smoothing.",
+      "Parameters are fixed at 100/20 with a 2 ATR stop, the set chosen on Bitcoin 4-hour data and listed first among the paper's 4-hour Donchian results. We do not re-select parameters per market.",
+      "Stops are checked on closes and all orders fill at the next session's close, not intrabar or at the next open.",
+      "The paper reports the long/short mode as a secondary variant that it does not adopt; we use it here.",
+      "Contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily settlement prices for ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F, 6E=F, 6J=F"
+      "Daily settlement prices for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS, LE, 6E and 6J futures"
     ],
     "free_data": true
   },
@@ -89,6 +92,6 @@
     "breakout",
     "trend following",
     "futures",
-    "volatility scaling"
+    "long-short"
   ]
 }

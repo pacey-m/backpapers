@@ -1,6 +1,6 @@
 {
   "id": "growth-value-inertia-r2000-salotra-2026",
-  "name": "Small-Cap Growth-Value Inertia Rotation (Russell 2000)",
+  "name": "Monthly Growth-Value Inertia (Russell 2000 Style ETFs)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -14,17 +14,16 @@
     "IWO",
     "IWN"
   ],
-  "instrument_description": "iShares Russell 2000 Growth ETF (IWO) and iShares Russell 2000 Value ETF (IWN). The paper's benchmark for this pair is the Russell 2000 ETF (IWM), which is not traded.",
+  "instrument_description": "iShares Russell 2000 Growth (IWO) and Russell 2000 Value (IWN). The paper compares the rotation with the broad Russell 2000 fund (IWM), which is not traded.",
   "rebalance": "M",
-  "summary": "Each month, hold all capital in whichever small-cap style ETF (Russell 2000 Growth or Russell 2000 Value) had the higher return over the month just completed.",
-  "rationale": "Relative returns between growth and value tend to persist slightly from month to month, because style flows, sector leadership and macro regimes change slowly. A slow rotation that follows last month's winning style can capture part of this inertia while trading little, so costs stay low.\n\nThe paper's autoregressive model links the gain from timing to the sign and strength of persistence in the growth-minus-value spread, net of costs. In its tests the benefit was concentrated in the Russell 1000 and Russell 2000 triplets. The authors present this as a conditional historical timing effect rather than factor-unexplained alpha.",
+  "summary": "Each month, put all capital in whichever of the small-cap growth and small-cap value ETFs returned more over the month just ended.",
+  "rationale": "The difference between value and growth returns has shown mild positive persistence from one month to the next, so the style that led recently has tended to keep leading a little. Possible sources include slow category-level money flows and slowly changing economic conditions that favour one style, although the paper does not identify a cause.\n\nTrading only once a month keeps turnover low, so a weak signal can survive costs. The portfolio is always fully invested in small caps, so most of its risk is that of the small-cap market. Only the difference from the benchmark reflects the timing signal, and the authors describe its statistical support as modest.",
   "rules": [
-    "At each month-end (the last session of the month), take the month-end adjusted closes of IWO and IWN for the current month and for the previous month-end.",
-    "Compute each ETF's return over the month just completed: close at the current month-end divided by close at the previous month-end, minus 1.",
-    "If IWO's monthly return is higher than IWN's, set the target weights to 100% IWO and 0% IWN. If IWN's return is higher, set them to 100% IWN and 0% IWO.",
-    "If the two returns are exactly equal, keep the current holding. If nothing is held yet, hold IWO.",
-    "Always stay fully invested in exactly one of the two ETFs: no cash, no leverage, no short positions.",
-    "Hold the position until the next month-end decision."
+    "Trade two ETFs: IWO (Russell 2000 Growth) and IWN (Russell 2000 Value). The portfolio is long only and always fully invested, with no leverage, filter or stop.",
+    "At the last session of each month, compute each ETF's total return over the month just completed (this month-end adjusted close divided by the previous month-end adjusted close, minus 1). The spread is the IWN return minus the IWO return.",
+    "Inertia: if the spread is positive, set the target to 100% IWN and 0% IWO. If it is negative, set the target to 100% IWO and 0% IWN.",
+    "If the spread is exactly zero, keep the preceding target. Before any target exists, the portfolio is the initial mix of 50% IWO and 50% IWN.",
+    "The new target is traded at the next session's close and held until the next month's trade. There are no decisions within the month."
   ],
   "paper": {
     "title": "Inertia or Reversal? Cost-Aware Optimization of Growth–Value Rotation with Exchange-Traded Funds",
@@ -34,38 +33,34 @@
     ],
     "year": 2026,
     "journal": "Risks",
-    "volume": null,
-    "pages": null,
+    "volume": "14",
+    "pages": "262",
     "doi": "10.3390/risks14110262",
     "url": "https://doi.org/10.3390/risks14110262",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2001,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
+    "citation_verified": false,
     "noted": {
       "sharpe": 0.51,
-      "annual_return": 0.1174,
+      "annual_return": 0.1163,
       "annual_vol": null,
-      "source_note": "Abstract: monthly inertia on the Russell 2000 triplet at a 2 bp one-way cost earns 11.74% a year with a Sharpe of 0.51, against 9.56% and 0.43 for the Russell 2000 benchmark."
-    },
-    "citation_verified": false
+      "source_note": "Table 9, R2000 row, next-close columns: monthly inertia at 2 bps one-way cost, October 2001 to September 2026. The next-open main specification (Table 6) reports the same Sharpe of 0.51 and a CAGR of 11.74%."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The signal is assumed to be the calendar-month return measured from month-end close to month-end close, and the rule holds the winner (inertia).",
-      "The engine executes at the next session's close; the paper executes at the next open.",
-      "Trading cost is 5 bps per unit traded instead of the paper's 2 bps one-way.",
-      "The paper's no-trade band and its cost-aware Bellman refinement are not implemented; this is the plain monthly inertia rule.",
-      "Tie-breaking (keep the current holding, or hold IWO at the start) is our choice."
+      "The paper's main implementation trades at the next session's open; we trade at the next session's close, which the paper also tests as a timing sensitivity.",
+      "The paper charges assumed one-way costs (2 bps in the base case); the engine applies its own measured trading costs."
     ],
     "data_needed": [
       "Daily adjusted closes for IWO and IWN"
@@ -75,11 +70,10 @@
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
-    "growth vs value",
     "style rotation",
-    "small caps",
-    "Russell 2000",
+    "growth value",
+    "small cap",
     "inertia",
-    "monthly"
+    "ETF"
   ]
 }

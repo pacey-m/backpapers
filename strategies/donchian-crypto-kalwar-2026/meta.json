@@ -14,21 +14,19 @@
     "BTC-USD",
     "ETH-USD"
   ],
-  "instrument_description": "Bitcoin and Ether against the US dollar, long or flat, each with half of the capital.",
+  "instrument_description": "Bitcoin and Ether against the US dollar, each run as its own half of the capital.",
   "rebalance": "I",
-  "summary": "Buy Bitcoin or Ether when a 4-hour close breaks above its recent high, leave on a break of the recent low or a volatility-based stop, and size each trade so that hitting the stop loses about 1% of that coin's capital.",
-  "rationale": "Crypto prices have often moved in long swings, plausibly because investors react to news slowly at first and then chase rising prices, while forced liquidations extend moves. A channel breakout joins such a swing once price leaves its recent range and gets out when the move gives way.\n\nStops and volatility-based sizing limit the damage from false breakouts. The source found this family held up after 2024 better than the other rules it tried, though on a short sample with few trades.",
+  "summary": "Buy Bitcoin or Ether when a 4-hour close breaks above its recent high, leave on a close below the recent low or at a fixed volatility-based stop, and size each trade so that hitting the stop loses about 1% of that coin's capital.",
+  "rationale": "A channel breakout is a plain trend-following rule: a new high over many bars suggests that buying pressure is persisting, which can happen when investors react slowly to news or chase past gains, as is often argued for crypto markets. The exit channel and the fixed stop cut losing trades early and let the occasional long trend run, so most trades are expected to lose a little and a few to gain a lot.\n\nThe paper's own evidence is limited: the out-of-sample window is under three years, with about 40 trades per coin, and the rule family and parameter grids were chosen with knowledge of earlier research.",
   "rules": [
-    "The function is called every hour, on the hour (UTC), from 01:00 to 23:00 and at the close (24:00), seven days a week. Orders fill one minute later. It uses 60-minute bars.",
-    "Build 4-hour bars from the 60-minute bars, aligned to 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00 UTC: high is the highest hourly high, low is the lowest hourly low, close is the last hourly close. Only completed bars are used.",
-    "Each coin is handled independently and has a capital slice of 50% of NAV. Positions are long or flat, never short.",
-    "Entry, evaluated only when a 4-hour bar has just completed (decision times 04:00, 08:00, 12:00, 16:00, 20:00 and 24:00): if the coin is flat and the completed bar's close is strictly above the highest high of the 20 completed 4-hour bars before it, buy.",
-    "At entry, compute ATR as the simple average of the true range of the last 14 completed 4-hour bars, including the signal bar. With C the signal bar's close, set the stop level to C - 2 x ATR. The stop stays fixed for the life of the trade.",
-    "Position size: the coin's weight is 0.5 x min(1, 0.01 / (2 x ATR / C)) of NAV, so that a fall to the stop loses about 1% of the slice, with no leverage. The weight is set at entry and not resized while the trade is open.",
-    "Stop exit, checked at every hourly decision: if the low of any completed 60-minute bar after the signal time is at or below the stop level, sell the whole position.",
-    "Channel exit, evaluated only when a 4-hour bar has just completed: if the completed bar's close is strictly below the lowest low of the 10 completed 4-hour bars before it, sell the whole position.",
-    "After any exit, a new entry needs a fresh entry condition at a later 4-hour bar completion; there is no re-entry at the same decision time as the exit.",
-    "If neither coin has an entry or exit at a decision time, return no change. Capital not in a position stays in cash. The strategy is expected to be out of each coin more than half of the time."
+    "Trade BTC-USD and ETH-USD independently, long or flat only. Build 4-hour bars aligned to UTC (starting at 00:00, 04:00, 08:00, 12:00, 16:00 and 20:00) from 60-minute bars. Entry and channel-exit signals use completed 4-hour bars and are decided at 04:00, 08:00, 12:00, 16:00, 20:00 and the 24:00 close, with the order filled one minute later.",
+    "Channel lengths are fixed per coin, in 4-hour bars: Bitcoin uses an entry length N = 100 and an exit length M = 20; Ether uses N = 55 and M = 50. The stop multiple is 2 ATR for both.",
+    "ATR is Wilder's average true range over 14 four-hour bars (our choice), computed up to and including the signal bar.",
+    "Entry, when flat in a coin: buy if the close of the just-completed 4-hour bar is strictly above the highest high of the N four-hour bars before it (the current bar is excluded).",
+    "Size at entry: the fraction of the coin's own capital is min(1, 0.01 × C / (2 × ATR)), where C is the signal bar's close (our proxy for the entry price), so that a fall to the stop loses about 1%. Each coin has half of the portfolio (our choice), so the portfolio weight is 0.5 times that fraction. The size is not changed while the trade is open.",
+    "Fixed stop: the stop level is the entry fill price minus 2 × the ATR of the signal bar, and it never moves. At every full hour, including the 24:00 close, sell the whole position if the low of any 60-minute bar completed since entry is at or below the stop (hourly checking is our choice).",
+    "Channel exit, at 4-hour closes only: sell the whole position if the close of the just-completed 4-hour bar is strictly below the lowest low of the M four-hour bars before it.",
+    "Hold at most one position per coin, with no adding to it. After an exit, a new entry can be made at a later 4-hour close that meets the entry condition. Capital not in a position stays in cash. Each coin is expected to be flat well over a third of the time (our estimate; the paper does not report time in the market)."
   ],
   "paper": {
     "title": "Simple Rule-Based Trading Strategies on Bitcoin and Ether: A Reproducible Backtest with Out-of-Sample, Walk-Forward and Parameter-Stability Checks, and a Testnet-Only Paper-Trading Bot",
@@ -57,19 +55,19 @@
       "sharpe": 0.5,
       "annual_return": null,
       "annual_vol": null,
-      "source_note": "Abstract: out-of-sample (2024 to 29 November 2026) Sharpe of the 4-hour Donchian breakout on BTC alone. The same rule on ETH alone had a Sharpe of 0.96. No figure is given for a combined two-coin portfolio. The abstract's returns (BTC +13.7%, ETH +37.7%) are not stated as annualised, so they are not entered."
+      "source_note": "Table I: out-of-sample (1 Jan 2024 to late Nov 2026), long-only 4h Donchian on BTC (100/20, 2 ATR). The same table gives 0.96 for ETH (55/50, 2 ATR). The paper reports no figure for the two coins combined."
     }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Channel lengths of 20 bars for entry and 10 bars for exit are the standard Turtle-style choice; the paper selected its parameters from small grids that the abstract does not list.",
-      "The stop of 2 x ATR(14), fixed at entry and measured from the signal bar's close, is our assumption; the abstract only says stops are checked inside each bar.",
-      "Stops are checked once an hour on hourly lows and filled one minute later, not at the stop price inside the bar.",
-      "Coinbase BTC-USD and ETH-USD data are used instead of Binance BTC/USDT and ETH/USDT.",
-      "The paper tests each coin as a separate account; we combine them in one portfolio with half of the capital each.",
-      "Positions are capped at the coin's slice (no leverage), as assumed for spot trading."
+      "Coinbase BTC-USD and ETH-USD prices instead of Binance spot BTC/USDT and ETH/USDT.",
+      "The paper checks stops inside each bar and fills at the stop level, or at the open if the price gaps past it. We check hourly using 60-minute lows and sell one minute after the check, so stop fills can differ, mostly when the price moves fast.",
+      "The paper does not state the ATR length or smoothing; we use a 14-bar Wilder ATR.",
+      "The paper reports each coin as a separate account; we combine them with half of the capital in each.",
+      "Position size and stop distance use the signal bar's close and ATR; the paper does not say exactly which values it uses at the fill.",
+      "The channel lengths were selected by the author on 2020-2023 data, so results over that window and earlier are not an independent test.",
+      "The daily loss cap and the pause and kill controls of the paper-trading bot are not part of the backtest and are left out."
     ],
     "data_needed": [
       "Intraday (60-minute) bars for BTC-USD and ETH-USD"
@@ -82,6 +80,7 @@
     "Donchian channel",
     "breakout",
     "trend following",
+    "turtle",
     "bitcoin",
     "ether",
     "intraday"

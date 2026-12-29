@@ -1,6 +1,6 @@
 {
   "id": "bollinger-meanrev-us-index-futures-xiao-2026",
-  "name": "Bollinger Band Mean Reversion on US Equity Index Futures",
+  "name": "Bollinger Band and RSI Mean Reversion on US Equity Index Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -16,16 +16,16 @@
     "RTY=F",
     "YM=F"
   ],
-  "instrument_description": "Front-month CME E-mini futures on the S&P 500, Nasdaq-100, Russell 2000 and Dow, traded in equal weight.",
+  "instrument_description": "Front E-mini futures on the S&P 500, Nasdaq-100, Russell 2000 and Dow, each with a quarter of the portfolio.",
   "rebalance": "D",
-  "summary": "Go long when an index future closes below its lower 20-day Bollinger band and short when it closes above the upper band, and exit when it crosses back through its 20-day average.",
-  "rationale": "Short-lived stretches of price far from its recent average tend to partly revert, because liquidity-driven and sentiment-driven moves fade. A Bollinger band marks such stretches in units of recent volatility, and the 20-day mean gives a natural exit. The paper found this rule did best in sideways markets, where trends are weak.",
+  "summary": "Buy a US equity index future after it closes below its lower Bollinger Band with an oversold RSI, hold until it recovers to its moving average, and stay in cash otherwise.",
+  "rationale": "A sharp fall that pushes an index well below its recent range may partly reflect forced selling or overreaction, so whoever buys at that point is paid for supplying liquidity when the price bounces back. Requiring an oversold RSI as a second signal is meant to filter out weaker dips.\n\nThe main risk is a sustained sell-off, where the price keeps falling after the entry. The paper studied this idea on the Chinese CSI 300 index; applying it to US index futures tests whether it carries over to another equity market.",
   "rules": [
-    "Each day, for each of the four futures, compute the 20-day simple moving average (SMA20) and the sample standard deviation of the last 20 daily closes, using back-adjusted prices. Upper band = SMA20 + 2*std; lower band = SMA20 - 2*std.",
-    "Entry long: if flat and the close is below the lower band, go long that future. Entry short: if flat and the close is above the upper band, go short.",
-    "Exit: a long position is closed when the close is at or above SMA20. A short position is closed when the close is at or below SMA20. Otherwise return no change and hold.",
-    "Each instrument has a slot of 25% of NAV. A position in an instrument has weight +0.25 (long) or -0.25 (short). A flat instrument has weight 0. Total gross exposure is therefore at most 100%, and the rest is cash.",
-    "Decisions use the close of day t, and trades fill at the next session's close. Daily rebalancing. The strategy is expected to be flat much of the time."
+    "The portfolio has four equal slices of 25% notional, one for each of ES=F, NQ=F, RTY=F and YM=F (our choice of markets and weighting; the paper trades only the CSI 300 Index). Each market is evaluated on its own, every session, using daily settlement prices.",
+    "For each market compute Bollinger Bands on the daily close: the middle band is the 20-session simple moving average including the current close, and the lower band is the middle band minus 2 standard deviations of the same 20 closes (population standard deviation). The 20 sessions and the multiplier of 2 are our choice.",
+    "For each market compute a 14-session RSI as 100 - 100/(1 + RS), where RS is the average gain divided by the average loss of daily price changes, using Wilder's smoothing (period and smoothing are our choice). If the average loss is zero, RSI is 100.",
+    "Entry: if a market's slice is flat and today's close is below its lower band and its RSI is below 30 (threshold is our choice), go long that market with weight +0.25. No short positions are ever taken.",
+    "Exit: if a market's slice is long and today's close is at or above its 20-session moving average, close it (our choice; the paper states no exit). Otherwise keep holding. A flat slice stays in cash and is not reallocated to other markets, so each market is expected to be out well over two thirds of the time."
   ],
   "paper": {
     "title": "Qualitative Comparison of Trend Following and Mean Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return in Different Market State",
@@ -49,15 +49,24 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.816,
+      "annual_return": 0.0655,
+      "annual_vol": 0.0802,
+      "source_note": "Table 1 (full-sample performance), Mean Reversion row: Bollinger Band and RSI strategy on the CSI 300 Index, January 2020 to June 2026, without transaction costs. It is not a result for US index futures."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests the CSI 300 index; we apply the rule to US equity index futures (ES, NQ, RTY, YM).",
-      "The 20-day window, 2-sigma bands, SMA20 exit and long-short use are standard Bollinger choices, not stated in the abstract.",
-      "Equal 25% slots per future are our choice.",
+      "The paper tests the rule on the CSI 300 Index; we apply it to four US equity index futures (ES, NQ, RTY, YM).",
+      "The paper does not state the Bollinger window or multiplier; we use 20 sessions and 2 standard deviations.",
+      "The paper does not state the RSI period, smoothing or oversold level; we use 14 sessions, Wilder's smoothing and 30.",
+      "The paper states no exit rule; we exit when the close returns to the 20-session moving average.",
+      "The paper describes only a buy signal for this strategy, so we take no short positions.",
+      "Equal 25% slices across the four markets are our choice; idle slices stay in cash.",
+      "The paper ignores transaction costs; our test includes spreads, commissions and contract rolls.",
       "Contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
@@ -68,8 +77,9 @@
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
-    "bollinger bands",
     "mean reversion",
-    "equity index futures"
+    "Bollinger Bands",
+    "RSI",
+    "index futures"
   ]
 }
