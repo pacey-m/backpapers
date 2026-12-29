@@ -1,8 +1,8 @@
 {
   "id": "trust-conditioned-max-bradrania-2026",
-  "name": "Trust-Conditioned MAX Lottery Anomaly",
+  "name": "Trust-Conditioned MAX Lottery Spread on Nasdaq Stocks",
   "status": "not_replicable",
-  "status_reason": "The strategy needs state-level social trust measures (survey data) and firm headquarters locations to split stocks into high-trust and low-trust regions. Neither is available from free daily price data, and the unconditional MAX effect is already covered by another library entry.",
+  "status_reason": "Selecting the stocks requires each firm's headquarters state (Compustat) and a regional social trust index built from World Values Survey responses, neither of which is in our price data. Dropping the trust condition would leave the ordinary MAX effect, which is a different strategy.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,19 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "US stocks, grouped by the social trust level of the state where each firm is headquartered.",
+  "instrument_description": "Nasdaq-listed US common stocks, limited to firms headquartered in regions whose social trust is currently high by that region's own standard.",
   "rebalance": "M",
-  "summary": "Short stocks with extreme maximum daily returns over the past month and buy those with low maximum returns, but only among firms headquartered in high-trust US states.",
-  "rationale": "Where social trust is high, investors are less skeptical of optimistic news about extreme future payoffs. That raises demand for lottery-like stocks, overprices them and lowers their later returns. In low-trust regions the skepticism limits this overpricing, so the MAX effect should be weak or absent there. The effect should be stronger where education or income is low and investors have less access to private information.",
+  "summary": "Among Nasdaq firms based in US regions with relatively high social trust, buy the stocks with the smallest best day of the past month and short those with the largest.",
+  "rationale": "Stocks that recently had a very large one-day gain look like lottery tickets, and demand from investors hoping for another such gain can push their prices too high, so they later do worse than calm stocks.\n\nThe authors argue that where people are more inclined to trust others, investors doubt optimistic stories about huge future payoffs less. This would strengthen the overpricing for firms headquartered there, on the view that local investors matter for Nasdaq stock prices. In their sample the spread is larger and statistically significant in the high-trust group and weaker and insignificant in the low-trust group.",
   "rules": [
-    "Each month, compute MAX for every stock as the highest daily return in the previous month.",
-    "Assign each firm the social trust level of its headquarters state and split firms into high-trust and low-trust regions.",
-    "Within the high-trust group, sort stocks into MAX quantiles. Buy the lowest-MAX quantile and short the highest-MAX quantile, holding for one month.",
-    "The paper reports that the same long-short spread is weak or absent in the low-trust group."
+    "Universe: all common stocks (CRSP share codes 10 and 11) traded on Nasdaq and headquartered in the US, with no price or size filter.",
+    "Assign each firm, through its headquarters state, to one of ten US regions: New England, Middle Atlantic, South Atlantic, East South Central, West South Central, East North Central, West North Central, Rocky Mountain, Northwest and California.",
+    "For each region and World Values Survey wave (1995, 1999, 2006, 2011, 2017), set trust to the share of respondents who say most people can be trusted. Interpolate linearly for the years between waves.",
+    "A firm-month belongs to the high-trust group if its region's trust in the previous month is above the median of that same region's trust over time. The comparison is with the region's own history, not with other regions.",
+    "At each month-end, compute each stock's MAX: its largest single daily return during the month just ended.",
+    "Within the high-trust group, sort stocks into ten portfolios by MAX.",
+    "Buy the lowest-MAX decile and short the highest-MAX decile, weighting stocks by market value, and hold for one month. The paper reports the opposite difference (high minus low), which is negative.",
+    "Re-form the portfolios every month."
   ],
   "paper": {
     "title": "Trust and lottery-related anomalies",
@@ -34,7 +38,7 @@
     "doi": "10.1016/j.iref.2026.106078",
     "url": "https://doi.org/10.1016/j.iref.2026.106078",
     "ssrn_id": null,
-    "arxiv_id": null,
+    "arxiv_id": "2611.27020",
     "first_public": null,
     "sample_start": 1996,
     "sample_end": 2018,
@@ -50,18 +54,19 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "State-level social trust measures",
-      "Firm headquarters state history",
-      "CRSP-style daily stock returns"
+      "Point-in-time headquarters state of each Nasdaq-listed firm (Compustat)",
+      "World Values Survey responses on whether most people can be trusted, by US region and survey wave",
+      "Survivorship-free daily returns and market values for all Nasdaq common stocks (CRSP)"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-17",
   "tags": [
-    "MAX",
+    "MAX effect",
     "lottery stocks",
     "social trust",
-    "cross-section"
+    "cross-section",
+    "long-short"
   ]
 }

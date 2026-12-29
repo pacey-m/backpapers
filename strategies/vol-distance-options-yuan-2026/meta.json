@@ -2,7 +2,7 @@
   "id": "vol-distance-options-yuan-2026",
   "name": "Implied-Volatility Distance and Delta-Neutral Call-Writing Returns",
   "status": "not_replicable",
-  "status_reason": "The signal is each stock's 30-day at-the-money implied volatility relative to its monthly average, and the positions are delta-hedged short calls on individual stocks. Both require individual equity option data (implied volatilities and option prices), which the engine's free daily price data does not include.",
+  "status_reason": "Needs daily 30-day at-the-money implied volatility for individual US stocks and quotes, deltas and expiry outcomes for their listed calls. Our data holds only prices of stocks, ETFs, futures, currencies and crypto, with no options data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,17 +11,20 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Delta-neutral written call positions on US individual stocks, built from near-the-money equity options.",
+  "instrument_description": "Listed calls on US common stocks, each hedged at entry with shares of the underlying stock.",
   "rebalance": "M",
-  "summary": "Each month, sort optionable US stocks by how far their month-end 30-day at-the-money implied volatility sits above its average over the month, then sell delta-hedged calls on the high-distance names and buy them back on the low-distance names.",
-  "rationale": "When a stock's implied volatility ends the month well above its recent average, the jump often reflects a temporary spike in demand for options or an overreaction to news, and implied volatility tends to drift back toward its recent level. Writing delta-hedged calls on these names collects that inflated volatility premium as it fades, while names whose implied volatility has just fallen below its recent path offer little premium to sell.\n\nThe authors also estimate the probability that implied volatility moves back toward its formation-month benchmark. They find that this forecast of convergence does not by itself explain the returns among comparably displaced stocks. This suggests the recent relative position of implied volatility carries return information beyond predictable mean reversion, consistent with a mispricing or risk-premium channel in option prices.",
+  "summary": "Each month, write delta-hedged calls on stocks whose month-end implied volatility is far above its average for that month, and take the opposite position on stocks where it is far below.",
+  "rationale": "The month-end level of implied volatility does not show how it got there. A stock whose implied volatility ends the month above its own recent average may have its elevated volatility priced as more persistent than it turns out to be, which would pay the option writer for carrying volatility risk. The authors present this as a possible explanation and do not claim to have identified it.\n\nThe paper's evidence comes with limits. Returns are gross and assume midpoint fills at the same close that produces the signal, and the spread is smaller when entry waits until the next day. It is also not significant after adjustment with an external three-factor option model. The authors' estimated probability of volatility mean reversion adds no clear return difference among stocks with comparable positive distance.",
   "rules": [
-    "Universe: US individual stocks with listed options and a valid 30-day at-the-money implied volatility on the formation month's trading days, following the paper's option data filters.",
-    "At each month-end, compute Volatility Distance (VD) for each stock: the month-end 30-day at-the-money implied volatility relative to the average of that implied volatility over the trading days of the formation month. The abstract does not say whether this is a difference or a ratio; assume the difference (month-end IV minus monthly average IV).",
-    "Sort stocks into quintiles by VD.",
-    "For each stock, open a delta-neutral call-writing position at month-end: sell a near-the-money call with about one month to expiry and buy the option's delta in shares of the underlying.",
-    "Hold the position over the following month and measure its return as the gain on the written, delta-hedged call scaled by the initial position value, following the paper's definition.",
-    "The long-short spread is the equal-weighted call-writing return of the highest-VD quintile minus that of the lowest-VD quintile. Rebalance monthly."
+    "Universe: US ordinary common stocks (CRSP share codes 10 and 11) with a lagged price of at least 5 dollars and listed options.",
+    "At each month-end, compute for each stock the Volatility Distance: the month-end implied volatility of the 30-day, 50-delta call minus the simple average of the daily values of that same series over the month, the last trading day included.",
+    "For each stock, pick the month-end call and put pair with a common strike closest to at-the-money, with stock price over strike between 0.8 and 1.2, using the shortest maturity longer than 30 days within the dominant maturity.",
+    "Keep only contracts with a positive bid below the ask, a midpoint of at least 0.125 dollars, positive call volume and no breach of standard no-arbitrage bounds, including put-call parity.",
+    "Exclude stocks that go ex a cash dividend between formation and expiry. The paper applies this with hindsight, so it could not be followed exactly in live trading.",
+    "Sort the eligible stocks into five equal-weighted groups by Volatility Distance, lowest to highest.",
+    "The writing position in one stock sells one call at its quoted midpoint and buys a number of shares equal to the call's delta at formation. The capital invested is the cost of the shares minus the call premium.",
+    "Leave the share hedge unchanged and hold the position to the option's expiry. The return is the final value of the shares less the call payoff, divided by the initial capital, minus one.",
+    "The strategy is the spread: hold the writing position on the highest-distance group and the reverse position (long call, short delta shares) on the lowest-distance group. A new cohort is formed every month."
   ],
   "paper": {
     "title": "Volatility Adjustment and Equity Option Return Predictability",
@@ -53,14 +56,11 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Not replicable with free data: needs individual equity option implied volatilities and option prices."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Daily 30-day at-the-money implied volatility for each optionable US stock (e.g. OptionMetrics volatility surface)",
-      "Daily option prices and deltas for near-the-money one-month calls on individual stocks",
-      "Daily stock prices for delta hedging"
+      "Daily 30-day, 50-delta call implied volatility for individual US stocks (OptionMetrics volatility surface)",
+      "Month-end option quotes, strikes, expiries, volume and deltas for individual stocks",
+      "Stock prices, dividends and corporate-action adjustments through each option's expiry, including delisted stocks (CRSP)"
     ],
     "free_data": false
   },
@@ -68,10 +68,9 @@
   "added": "2026-12-06",
   "tags": [
     "implied volatility",
-    "equity options",
-    "delta-hedged returns",
-    "volatility mean reversion",
+    "option returns",
+    "delta-neutral call writing",
     "cross-section",
-    "call writing"
+    "mean reversion"
   ]
 }

@@ -1,0 +1,84 @@
+{
+  "id": "beta-matched-momentum-spread-alonso-2026",
+  "name": "Low-Variance Spread Minus Low-Beta Spread",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the rules hold each June beta (at least 16 monthly returns) until the next June, so late-spring decisions need about 570 sessions of history, but index universes allow at most 502; setting lookback = 502 would pass that limit but change the strategy, leaving too few returns in about February–May (so it would hold nothing) and letting the \"fixed\" betas change as older months leave the window; to ma",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, held long and short. SPY is used only as the market series for estimating beta and is never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the low-variance and sell the high-variance stock decile, and run the opposite of the same low-versus-high trade sorted on market beta.",
+  "rationale": "Low-beta and low-variance sorts are often treated as one low-risk effect, and both spreads carry a similar negative exposure to the market. In the paper's long US sample the variance version earned clearly more than the beta version, so subtracting one from the other removes most of the market exposure and isolates the gap between the two rankings.\n\nPossible explanations include preferences for lottery-like and highly idiosyncratic stocks, which a total-variance ranking picks up, while borrowing limits and benchmarked mandates act mainly through beta. The paper does not claim to separate these channels, and it finds the gap much larger among small firms.",
+  "rules": [
+    "At the last session of each month, take the S&P 500 members on that date. Sort them twice, independently: once on variance and once on beta. SPY is only the market series for beta and always has weight 0.",
+    "Variance sort, updated every month: for each member compute the sample variance of its daily simple returns over the last 60 sessions up to and including the decision date. A stock needs at least 20 valid daily returns.",
+    "Beta sort, based on June rankings: take the most recent June month-end up to and including the decision date. For each current member, regress its monthly simple returns (month-end close to month-end close) on SPY's monthly returns, with an intercept. Use up to 60 monthly returns ending at that June month-end, as many as the price history holds, and require at least 16 (our choice, forced by the data; the paper requires 24). The slope is the stock's beta, held unchanged until the next June month-end.",
+    "In each sort, rank the eligible members and form the bottom and top deciles, each with floor(N/10) stocks, where N is the number of eligible stocks in that sort. Stocks are equally weighted within a decile (our choice; the paper value-weights). Each spread is long the bottom (lowest-risk) decile and short the top (highest-risk) decile.",
+    "Hold the variance spread minus the beta spread, at half scale. The low-variance decile gets a total weight of +0.5, the high-variance decile -0.5, the low-beta decile -0.5 and the high-beta decile +0.5. Add the weights of a stock that appears in several deciles. No beta neutralisation, volatility scaling or other filter is applied. If either sort has fewer than 10 eligible stocks, hold nothing."
+  ],
+  "paper": {
+    "title": "Low Risk, Momentum and the Choice of Benchmark",
+    "authors": [
+      "Miquel Noguer Alonso"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25396173",
+    "url": "https://doi.org/10.5281/zenodo.25396173",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1963,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0738,
+      "annual_vol": null,
+      "source_note": "Table 1, row 'Difference 1963–2025' (750 months): annualised arithmetic mean of 7.38 points for the variance spread minus the beta spread. Value-weighted French deciles, gross of costs, each spread at full size (our rules hold half that size). No Sharpe ratio or volatility is reported."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The universe is the point-in-time S&P 500 instead of the whole US market behind the Kenneth French deciles. The paper finds the effect much stronger among small firms and weak among the largest.",
+      "Stocks are equally weighted within each decile; the paper uses value-weighted portfolios, and we have no market capitalisations.",
+      "Decile breakpoints come from current S&P 500 members and are recomputed each month, not from NYSE breakpoints. This also applies to the June betas.",
+      "Beta uses far fewer than 60 monthly returns (about 17 to 33), because stock prices start in 2016 and the engine shows about 700 sessions. The minimum is lowered from 24 to 16 months so that the June 2017 ranking can be formed.",
+      "Beta is estimated against SPY with total returns, not an excess market return, because no T-bill series is used.",
+      "Both spreads are held at half the paper's size to keep gross exposure within 2, so returns and volatility are about half of the paper's scale.",
+      "The paper reports gross arithmetic spreads with no trading or financing costs; our results are net of costs."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "low volatility",
+    "betting against beta",
+    "low risk anomaly",
+    "long-short",
+    "cross-sectional"
+  ]
+}
