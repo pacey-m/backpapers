@@ -1,8 +1,8 @@
 {
   "id": "friday-effect-spy-bouteska-2017",
-  "name": "Friday Effect from the Tunisian Stock Market (Africa Equity Proxy)",
-  "status": "active",
-  "status_reason": null,
+  "name": "Week-of-the-Year Long-Short Calendar (Tunisian Weeks on African Equities)",
+  "status": "retired",
+  "status_reason": "Replaced by friday-futures-bouteska-2017, written from the whole paper, which trades another market.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -13,15 +13,17 @@
   "instruments": [
     "AFK"
   ],
-  "instrument_description": "VanEck Africa Index ETF, a regional stand-in for the Tunisian stock index (TUNINDEX), which is not available. The fund does not track Tunisia itself.",
+  "instrument_description": "VanEck Africa Index ETF, used as a proxy for the Tunisian stock index (TUNINDEX).",
   "rebalance": "D",
-  "summary": "Hold an African equity ETF for the Friday session only and stay in cash for the rest of the week.",
-  "rationale": "The authors find that on the Tunisian market Friday has the largest and most reliable average daily return in a GARCH model with day-of-week dummies for 2003-2015. They link weekday patterns to investor behaviour around the weekend: traders tend to adjust uncertain positions before the market closes for two days and take new ones on Monday, which would push prices up on Friday relative to the start of the week. Mood and psychology are also offered as explanations for calendar effects in general.\n\nThe pattern is a statistical regularity rather than a risk premium with a clear source, and a weekly round trip makes it sensitive to trading costs.",
+  "summary": "Be long an African equity ETF in the calendar weeks that had significantly positive returns on the Tunisian index, short in the significantly negative ones, and in cash otherwise.",
+  "rationale": "The authors find that average returns on the Tunisian index differ across the weeks of the year, which they see as a departure from market efficiency. They suggest that investor mood and psychology at particular times of year may be the cause, and that holiday periods may also matter.\n\nWith 53 weeks tested on about 13 years of data, some weeks are likely to look significant by chance. The out-of-sample test shows whether the pattern persists, here on a different market from the one studied.",
   "rules": [
-    "Trade a single instrument, AFK, as a proxy for the Tunisian stock index. The position is either 100% of NAV long or entirely cash, never short.",
-    "Hold AFK only for the Friday session's return, measured from the close of the previous session to Friday's close. Stay in cash for all other sessions, so the strategy is out of the market about 80% of the time (long-only, one day a week: our choice of how to trade the Friday result).",
-    "Decide every day (D). On decision date t, find the second NYSE session after t using the exchange's holiday calendar known in advance. Set the target weight to 1.0 if that session is a Friday and to 0.0 otherwise. Because orders fill at the next session's close, this buys at the close before Friday and sells at Friday's close (our choice of implementation).",
-    "In a week where Friday is an exchange holiday, take no position. Where Thursday is a holiday, the purchase is made at Wednesday's close and the position is still sold at Friday's close (our choice)."
+    "Trade one instrument, AFK, as a proxy for the Tunisian TUNINDEX (our choice).",
+    "Divide each calendar year into 53 weeks by day of year: week k covers days 7(k-1)+1 to 7k, so week 1 is 1-7 January and week 53 is the short remainder at the end of the year (day 365, and day 366 in leap years). A trading session belongs to the week that contains its date.",
+    "Long weeks, those with a positive coefficient marked significant in the paper's GARCH(1,1) table (any number of stars): 19, 22, 27, 29, 30, 31, 37, 38, 39 and 53. During these weeks hold AFK at +100% of NAV.",
+    "Short weeks, those with a negative coefficient marked significant in the same table: 15, 23, 36 and 43. During these weeks hold AFK at -100% of NAV.",
+    "In all other weeks hold no position (weight 0, our choice). The strategy is expected to be out of the market about three quarters of the time.",
+    "A week's position earns the returns from the last close before the week to the last close within it. Decide daily: on each session t, take the date two weekdays after t (our choice), find its week number and return that week's target weight. The order then fills at the close of the session before the first return it is meant to earn."
   ],
   "paper": {
     "title": "Financial market anomalies: evidence from Tunisia stock market",
@@ -51,11 +53,12 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper studies Tunisia's TUNINDEX. We use AFK, an Africa equity ETF that does not track Tunisia, so this is a loose proxy.",
-      "AFK trades in New York in US dollars, so its Friday return includes currency moves and follows US trading hours, not the Tunis session.",
-      "The paper reports calendar regressions and suggests the Friday result could be exploited, but defines no trading rule. Holding only on Fridays, long-only, with cash otherwise is our construction.",
-      "Weeks and holidays follow the NYSE calendar, not the Tunis exchange calendar.",
-      "Cash earns nothing."
+      "The paper studies the Tunisian index TUNINDEX, which is not in our data. The weeks estimated there are applied unchanged to AFK, a pan-African equity ETF with little or no Tunisian exposure.",
+      "The paper reports which weeks have significant returns but defines no explicit trading rule. Going long the significantly positive weeks, short the significantly negative ones and staying in cash otherwise is our construction.",
+      "All weeks starred in the GARCH table are used, including those significant only at about the 10% level. The table's note appears to list the star levels in reverse order.",
+      "The paper's description of the week boundaries is garbled. We start week 1 on 1 January, which matches its statements that week 31 is the first week of August and week 44 runs from 29 October to 4 November.",
+      "The week of an upcoming session is found by counting weekdays ahead, ignoring exchange holidays, so a switch can occasionally be off by one session.",
+      "The weeks are selected from the paper's 2003-2015 regression and are not re-estimated."
     ],
     "data_needed": [
       "Daily adjusted closes for AFK"
@@ -66,9 +69,10 @@
   "added": "2026-12-18",
   "tags": [
     "calendar anomaly",
-    "day of the week",
-    "Friday effect",
+    "week of the year",
+    "seasonality",
     "Tunisia",
-    "frontier markets"
+    "Africa",
+    "long-short"
   ]
 }

@@ -13,15 +13,15 @@
   "instruments": [
     "BTC-USD"
   ],
-  "instrument_description": "Bitcoin against the US dollar, daily UTC closes.",
+  "instrument_description": "Bitcoin against the US dollar, on a 24/7 calendar with each day closing at 24:00 UTC.",
   "rebalance": "D",
-  "summary": "Hold Bitcoin only for the Monday return (Sunday close to Monday close) and stay in cash the rest of the week.",
-  "rationale": "The paper finds that Bitcoin's Monday returns are significantly higher than those of other weekdays. Possible causes are weekend news and flows and behavioural patterns in how retail investors trade. A rule that holds only on Mondays tests whether this calendar effect can be exploited out of sample.",
+  "summary": "Buy Bitcoin as Monday begins, sell it when Monday ends, and stay in cash for the other six days of the week.",
+  "rationale": "The authors compared daily returns by weekday for four large cryptocurrencies and found that only Bitcoin had a weekday that stood out, with Monday returns well above those of other days. They treat it as a possible sign that a young market was not yet efficient, and they do not offer a firm economic cause.\n\nTheir own simulation made money over the full sample, but in most individual years the profit could not be told apart from chance, so they do not regard it as conclusive evidence of an exploitable inefficiency.",
   "rules": [
-    "Decide on every UTC calendar day using the BTC-USD daily close.",
-    "On each Sunday (UTC), target weight +1.0 in BTC-USD. The trade fills at the next session's close, which is Monday's close, so the position captures Monday-close to Tuesday-close only if it is held through Monday. To hold the Monday return, the target on Sunday must therefore already be set one day earlier: set weight +1.0 on Saturday's decision (filled at Sunday's close) and set weight 0 on Monday's decision (filled at Tuesday's close... see notes).",
-    "Implemented as: on Saturday and Sunday decisions hold weight +1.0 (so the position is in place from Sunday close and Monday's return is earned by Monday's close). On Monday's decision set weight 0 (filled at Tuesday's close) unless the exit should be earlier; on Tuesday through Friday decisions hold weight 0.",
-    "Concretely: weight = 1.0 if the decision day is Sunday, otherwise 0.0, accepting the one-session execution lag. This means the position is held from the Monday close to the Tuesday close, which is a deviation. Never short, never lever."
+    "Trade only Bitcoin (BTC-USD), long only. Each week, open a long position at the start of Monday (UTC), which is the Sunday daily close. Because orders execute at the next session's close, the decision dated Saturday sets the target weight to 1.0.",
+    "Close the position at the end of the same Monday, at the Monday daily close: the decision dated Sunday sets the target weight to 0.",
+    "On the decisions dated Monday through Friday the target weight is 0, so the capital is in cash from the Monday close to the Sunday close. The strategy is out of the market about six days in seven.",
+    "While long, hold 100% of NAV in Bitcoin (our choice). There is no signal filter, stop-loss, profit target or volatility scaling."
   ],
   "paper": {
     "title": "The Day of the Week Effect in the Crypto Currency Market",
@@ -29,7 +29,7 @@
       "Guglielmo Maria Caporale",
       "Alex Plastun"
     ],
-    "year": 2018,
+    "year": 2019,
     "journal": "Finance Research Letters",
     "volume": null,
     "pages": null,
@@ -38,8 +38,8 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2017",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2013,
+    "sample_end": 2017,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -49,25 +49,22 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's exact trading simulation rules are unknown; a simple hold-on-Monday rule is used.",
-      "Because orders fill at the next session's close, a decision on Sunday gives exposure to the Monday close to Tuesday close return. To capture Monday's return (Sunday close to Monday close) the code should instead decide on Saturday: this is the intended implementation (see notes).",
-      "Only BTC-USD is traded because the paper finds the effect only there.",
-      "Publication year set to 2018 (journal publication), later than the 2017 working paper."
+      "The paper simulates a fixed size of one lot (10 BTC) on a 10,000 starting deposit in MetaTrader; we invest 100% of NAV on each Monday.",
+      "Yahoo BTC-USD daily closes (UTC days) replace the paper's CoinMarketCap data and MetaTrader BTCUSD quotes, so the day boundaries may differ slightly."
     ],
     "data_needed": [
-      "Daily BTC-USD closes"
+      "Daily closes for BTC-USD"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "day of week",
+    "day of the week",
     "Monday effect",
-    "bitcoin",
-    "calendar anomaly"
+    "calendar anomaly",
+    "bitcoin"
   ]
 }

@@ -1,42 +1,29 @@
-"""Bitcoin Monday effect: hold BTC-USD for the Monday return only.
+"""Bitcoin Monday effect.
 
-Paper: Caporale, G. M. and Plastun, A. (2018), "The Day of the Week Effect in
+Paper: Caporale, G. M. and Plastun, A. (2019), "The Day of the Week Effect in
 the Crypto Currency Market", Finance Research Letters.
 doi:10.1016/j.frl.2018.11.012
 
 Rules (meta.json "rules"):
-1. Decide on every UTC calendar day using the BTC-USD daily close.
-2. On each Sunday (UTC), target weight +1.0 in BTC-USD. The trade fills at the
-   next session's close, which is Monday's close, so the position captures
-   Monday-close to Tuesday-close only if it is held through Monday. To hold the
-   Monday return, the target on Sunday must therefore already be set one day
-   earlier: set weight +1.0 on Saturday's decision (filled at Sunday's close)
-   and set weight 0 on Monday's decision (filled at Tuesday's close... see notes).
-3. Implemented as: on Saturday and Sunday decisions hold weight +1.0 (so the
-   position is in place from Sunday close and Monday's return is earned by
-   Monday's close). On Monday's decision set weight 0 (filled at Tuesday's
-   close) unless the exit should be earlier; on Tuesday through Friday
-   decisions hold weight 0.
-4. Concretely: weight = 1.0 if the decision day is Sunday, otherwise 0.0,
-   accepting the one-session execution lag. This means the position is held
-   from the Monday close to the Tuesday close, which is a deviation. Never
-   short, never lever.
+1. Trade only Bitcoin (BTC-USD), long only. Each week, open a long position at
+   the start of Monday (UTC), which is the Sunday daily close. Because orders
+   execute at the next session's close, the decision dated Saturday sets the
+   target weight to 1.0.
+2. Close the position at the end of the same Monday, at the Monday daily close:
+   the decision dated Sunday sets the target weight to 0.
+3. On the decisions dated Monday through Friday the target weight is 0, so the
+   capital is in cash from the Monday close to the Sunday close. The strategy is
+   out of the market about six days in seven.
+4. While long, hold 100% of NAV in Bitcoin (our choice). There is no signal
+   filter, stop-loss, profit target or volatility scaling.
 
 Implementation notes
-* The rules contradict each other about which decision day carries the +1.0
-  target (Saturday only, Saturday and Sunday, or Sunday only). Rules 2-3, the
-  summary ("hold Bitcoin only for the Monday return, Sunday close to Monday
-  close"), the replication deviations ("this is the intended implementation")
-  and the extraction notes all state the intent: be long exactly from Sunday's
-  close to Monday's close. With the one-session execution lag that is achieved
-  only by the Saturday-in, Sunday-out reading, which is implemented here:
-    - Saturday (UTC) decision: weight +1.0 (fills at Sunday's close);
-    - every other decision, Sunday included: weight 0.0 (the Sunday decision
-      exits at Monday's close).
-* Day of week comes from ctx.date on the 24/7 UTC crypto calendar
-  (day_of_week: Monday = 0, ..., Saturday = 5, Sunday = 6).
-* Long only, never above 100% of NAV. Expect about 52 round trips a year at
-  25 bps per unit traded.
+* The only input is the calendar weekday of the decision date (Monday = 0,
+  ..., Sunday = 6). Saturday (5) targets 1.0 and every other day targets 0.
+  With the one-session execution lag, the position is held from the Sunday
+  close to the Monday close.
+* No price history is used, so lookback = 1. The engine's forced initial
+  decision follows the same weekday rule.
 """
 from __future__ import annotations
 
@@ -45,16 +32,15 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "BTC-USD"
-ENTRY_DAY = 5  # Saturday decision -> filled at Sunday's close
-WEIGHT = 1.0
+SIGNAL_WEEKDAY = 5  # Saturday: the order fills at the Sunday close
+LONG_WEIGHT = 1.0
 
 
 class Strategy(BaseStrategy):
     universe = ["BTC-USD"]
     rebalance = "D"
-    lookback = 5
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if ctx.date.day_of_week == ENTRY_DAY:
-            return {TICKER: WEIGHT}
-        return {TICKER: 0.0}
+        is_signal_day = ctx.date.day_of_week == SIGNAL_WEEKDAY
+        return {TICKER: LONG_WEIGHT if is_signal_day else 0.0}

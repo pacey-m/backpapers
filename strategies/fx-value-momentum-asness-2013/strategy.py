@@ -1,100 +1,121 @@
-"""G10 currency value and momentum blend.
+"""Value and momentum everywhere: G10 currency blend.
 
 Paper: Asness, C. S., Moskowitz, T. J. and Pedersen, L. H. (2013), "Value and
-Momentum Everywhere", The Journal of Finance. doi:10.1111/jofi.12021
+Momentum Everywhere", The Journal of Finance 68(3), 929-985.
+doi:10.1111/jofi.12021
 
 Rules (meta.json "rules"):
-1. Universe: ten currencies (USD, EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK).
-   Each currency's price is its value in US dollars: the pair's close for
-   EUR_USD, GBP_USD, AUD_USD and NZD_USD; 1 divided by the pair's close for
-   USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK; and a constant 1 for USD.
-2. Decide on the last session of each month. Month-end prices are the last
-   available close in each calendar month, with month t being the decision
-   date's month.
-3. Momentum signal for each currency: price at month-end t-1 divided by price at
-   month-end t-12, minus 1 (the past 12 months, skipping the most recent one).
-   USD has a signal of 0.
-4. Value signal for each currency: the natural log of (the simple average of the
-   seven month-end prices from t-30 to t-24 inclusive, divided by the price at
-   month-end t). A higher value means the currency is cheaper than it was about
-   two to two and a half years ago. USD has a signal of 0.
-5. For each signal separately, rank the ten currencies in ascending order (rank
-   1 = lowest signal, rank 10 = highest; ties get the average rank). Each
-   currency's weight is (rank - 5.5) / 12.5, so the longs sum to +1 and the
-   shorts to -1 when there are no ties.
-6. The combined currency weight is 0.5 times the value weight plus 0.5 times the
-   momentum weight.
-7. Trade the nine pairs. For XXX_USD pairs the pair weight equals the weight of
-   currency XXX. For USD_XXX pairs the pair weight is minus the weight of
-   currency XXX. The USD weight is not traded, as it is the other side of the
-   nine pair positions.
-8. No further volatility scaling or leverage. Hold until the next month-end. If
-   any of the nine pairs lacks the 31 month-ends needed (t-30 to t), hold no
-   positions.
+1. Universe: ten currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK).
+   Nine are traded as pairs against the dollar, and the dollar takes part in the
+   ranking with signal values of zero.
+2. For each non-dollar currency, take its price in US dollars (invert the
+   USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK closes) at month-end closes,
+   and its annual interest rate minus the US rate on the decision date (reverse
+   the sign of the pair's difference for the USD-base pairs). Returns are dollar
+   returns including interest.
+3. Momentum signal: the return over the past 12 months skipping the most recent
+   one, that is P(month-end t-1) / P(month-end t-12) - 1, plus the current rate
+   difference times 11/12 as the interest earned. The dollar's signal is 0.
+4. Value signal: the negative of the long-run return including interest,
+   -(P(month-end t) / P(month-end t-30) - 1 + current rate difference times
+   30/12). The dollar's signal is 0.
+5. For each signal separately, rank the ten currencies (ascending, ties given
+   the average rank). Set each weight proportional to its rank minus the average
+   rank, and scale so the positive weights sum to +1 and the negative weights
+   to -1.
+6. Combine: each currency's weight is 0.5 times its value weight plus 0.5 times
+   its momentum weight. No further volatility scaling or rescaling.
+7. Trade the nine non-dollar weights: the pair weight equals the currency weight
+   for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and minus the currency weight for
+   USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. The dollar's weight is
+   implied by these positions and is not traded.
+8. Rebalance on the last session of every month.
 
 Implementation notes
-* The decision date's close is the last row, so it is month t. (The engine's one
-  forced initial decision is not a month-end; there the latest close stands in
-  for it.)
-* Both signals use spot rates only; ctx.carry is not used in the signals.
-* lookback = 700 weekdays (about 32 months) covers the 31 month-ends needed.
+* Month-end closes are the last close of each calendar month in the window. The
+  decision date's close is month-end t. (On the engine's forced initial
+  decision, which is not a month-end, the latest close stands in for it.)
+* 31 month-end points (t-30 to t) are needed; lookback = 700 weekdays covers
+  about 32 months.
+* ctx.carry[pair] is r(base) - r(quote), a yearly fraction, so its sign is
+  reversed for the USD-base pairs.
+* If there is too little history, or any pair lacks a price or a rate
+  difference, all weights are zero.
 """
 from __future__ import annotations
 
-import numpy as np
+import math
+
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-MONTHS_NEEDED = 31            # month-ends t-30 to t
-MOMENTUM_LONG = 12            # momentum runs from month-end t-12 ...
-MOMENTUM_SKIP = 1             # ... to month-end t-1
-VALUE_FAR = 30                # value averages month-ends t-30 ...
-VALUE_NEAR = 24               # ... to t-24 inclusive
-RANK_CENTRE = 5.5
-RANK_SCALE = 12.5
-VALUE_SHARE = 0.5
-MOMENTUM_SHARE = 0.5
+MOMENTUM_MONTHS = 12
+SKIP_MONTHS = 1
+VALUE_MONTHS = 30
+VALUE_BLEND = 0.5
+MOMENTUM_BLEND = 0.5
+DOLLAR = "USD"
 
 
-def rank_weights(signal: pd.Series) -> pd.Series:
-    return (signal.rank(method="average") - RANK_CENTRE) / RANK_SCALE
+def _factor_weights(signal: pd.Series) -> pd.Series:
+    """Rank weights with the long side summing to +1 and the short side to -1."""
+    ranks = signal.rank(method="average", ascending=True)
+    centred = ranks - ranks.mean()
+    long_side = float(centred[centred > 0.0].sum())
+    if long_side <= 0.0:
+        return centred * 0.0
+    return centred / long_side
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD",
-        "USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK",
+        "EUR_USD",
+        "GBP_USD",
+        "AUD_USD",
+        "NZD_USD",
+        "USD_JPY",
+        "USD_CHF",
+        "USD_CAD",
+        "USD_NOK",
+        "USD_SEK",
     ]
     rebalance = "M"
     lookback = 700
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        month_end = prices[self.universe].groupby(prices.index.to_period("M")).last()
-        if len(month_end) < MONTHS_NEEDED:
-            return {}
-        window = month_end.iloc[-MONTHS_NEEDED:]
-        if window.isna().any().any():
-            return {}
+        flat = {pair: 0.0 for pair in self.universe}
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+        if len(month_end) < VALUE_MONTHS + 1:
+            return flat
 
-        # Value of each currency in US dollars, keyed by pair; USD is constant.
-        in_usd = pd.DataFrame({
-            pair: 1.0 / window[pair] if pair.startswith("USD_") else window[pair]
-            for pair in self.universe
-        })
-        in_usd["USD"] = 1.0
+        momentum = {DOLLAR: 0.0}
+        value = {DOLLAR: 0.0}
+        positions: dict[str, tuple[str, float]] = {}  # pair: (currency, sign)
+        for pair in self.universe:
+            if pair not in ctx.carry:
+                return flat
+            base, quote = pair.split("_")
+            dollar_base = base == DOLLAR
+            currency = quote if dollar_base else base
+            sign = -1.0 if dollar_base else 1.0
 
-        momentum = (
-            in_usd.iloc[-1 - MOMENTUM_SKIP] / in_usd.iloc[-1 - MOMENTUM_LONG] - 1.0
-        )
-        past = in_usd.iloc[-1 - VALUE_FAR:-VALUE_NEAR].mean()
-        value = np.log(past / in_usd.iloc[-1])
+            price = 1.0 / month_end[pair] if dollar_base else month_end[pair]
+            rate_diff = sign * float(ctx.carry[pair])
+            now = float(price.iloc[-1])
+            recent = float(price.iloc[-1 - SKIP_MONTHS])
+            year_ago = float(price.iloc[-1 - MOMENTUM_MONTHS])
+            long_ago = float(price.iloc[-1 - VALUE_MONTHS])
+            if not all(math.isfinite(x) for x in (now, recent, year_ago, long_ago, rate_diff)):
+                return flat
+
+            momentum_months = MOMENTUM_MONTHS - SKIP_MONTHS
+            momentum[currency] = recent / year_ago - 1.0 + rate_diff * momentum_months / 12.0
+            value[currency] = -(now / long_ago - 1.0 + rate_diff * VALUE_MONTHS / 12.0)
+            positions[pair] = (currency, sign)
 
         combined = (
-            VALUE_SHARE * rank_weights(value)
-            + MOMENTUM_SHARE * rank_weights(momentum)
+            VALUE_BLEND * _factor_weights(pd.Series(value))
+            + MOMENTUM_BLEND * _factor_weights(pd.Series(momentum))
         )
-        return {
-            pair: float(-combined[pair] if pair.startswith("USD_") else combined[pair])
-            for pair in self.universe
-        }
+        return {pair: float(sign * combined[currency]) for pair, (currency, sign) in positions.items()}
