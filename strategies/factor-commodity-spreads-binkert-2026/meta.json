@@ -1,6 +1,6 @@
 {
   "id": "factor-commodity-spreads-binkert-2026",
-  "name": "Volatility-Conditioned Reversion in Commodity Futures Spreads",
+  "name": "Volatility-Conditioned Robust Pairs Trading on Commodity Futures Spreads",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -18,22 +18,21 @@
     "ZS=F",
     "ZM=F",
     "LE=F",
-    "HE=F",
-    "ES=F"
+    "HE=F"
   ],
-  "instrument_description": "Four commodity futures pairs (WTI/Brent crude, corn/wheat, soybeans/soybean meal, live cattle/lean hogs). E-mini S&P 500 futures are used only to measure market volatility and are never traded.",
+  "instrument_description": "Four related commodity futures pairs: WTI and Brent crude, corn and wheat, soybeans and soybean meal, live cattle and lean hogs.",
   "rebalance": "D",
-  "summary": "Each day, bet that four commodity futures spreads will move back towards the level that is usual for the current state of stock-market volatility.",
-  "rationale": "Related commodities share supply, demand and processing links, so their relative performance tends to be pulled back after it drifts apart. The level it is pulled towards need not be constant: it can shift with the market environment, which volatility summarises in part.\n\nThe paper argues that when expected returns are very uncertain, an investor can still rely on the long-run joint distribution of a spread and an observable factor. A growth-oriented position then leans against the spread's distance from where that distribution centres it, given the factor's current value. Any profit is a reward for providing liquidity to temporary dislocations, and it is lost if the relationship breaks permanently.",
+  "summary": "Trade four commodity futures spreads with a position that depends on both the spread's gap from its mean and its current variance, following the paper's robust growth-optimal formula for stochastic volatility.",
+  "rationale": "Related commodities share supply and demand drivers, so the gap between them tends to be pulled back over time. How hard to bet on that depends on how noisy the spread currently is, and volatility is easier to estimate than expected returns.\n\nThe paper therefore fixes the behaviour of the variance and the long-run distribution of the spread, and chooses the position that grows wealth fastest under the least favourable drift consistent with them. The resulting position is a cubic function of the gap. For small gaps it can lean with the gap (expecting it to widen further), and for large gaps it bets on reversal.",
   "rules": [
-    "The four pairs, written as (first leg, second leg), are (CL=F, BZ=F), (ZC=F, ZW=F), (ZS=F, ZM=F) and (LE=F, HE=F). ES=F is used only for the volatility factor and always has weight 0.",
-    "Decide at every daily close. Orders are filled by the engine at the next session's close.",
-    "Factor: on each session t, y_t is the natural log of the annualised standard deviation (sample standard deviation times the square root of 252) of the last 21 daily simple returns of ES=F up to and including t.",
-    "Spread: for each pair, take the last 252 sessions up to and including the decision date. Each leg's cumulative log-return series is the running sum of log(1 + daily simple return) of its back-adjusted futures price. The spread S_t is the first leg's series minus the second leg's (hedge ratio fixed at 1).",
-    "Conditional mean: over those 252 sessions, fit by ordinary least squares S_t = a + b * y_t, separately for each pair. The fit is redone at every decision.",
-    "Signal: z is the residual on the decision date divided by the sample standard deviation of the 252 residuals.",
-    "Position: g = -z / 2, clipped to the range -1 to +1. The pair's first leg gets weight 0.25 * g and its second leg gets weight -0.25 * g. A positive g is long the first leg and short the second.",
-    "Positions are reset to these targets every day. Gross exposure is at most 2 (four pairs, two legs each, at most 0.25 per leg). A pair without enough data, or with a zero residual standard deviation, has weight 0."
+    "Trade four pairs, each as (first leg, second leg): (CL=F, BZ=F), (ZC=F, ZW=F), (ZS=F, ZM=F), (LE=F, HE=F) (our choice of pairs). Each pair is computed independently and gets one quarter of the capital.",
+    "On each session, for each pair, use the last 631 sessions on which both legs have prices (our choice). Build each leg's cumulative log-return series from daily returns of the back-adjusted prices. Regress the first series on the second with an intercept by ordinary least squares. The slope h is the hedge ratio and the residual is the spread X. If h <= 0 or there is too little history, the pair is flat (our choice).",
+    "The stochastic factor is the spread's variance. Define the 630 daily spread changes as d_t = r1_t - h*r2_t, where r1 and r2 are the legs' daily log returns. Let vbar be the mean of d_t^2 over the 630 changes, and y = (mean of the last 21 values of d_t^2) / vbar (our choice of estimator).",
+    "Scale the spread to the paper's model, where the long-run variance of the spread given the factor equals the factor: let s be the standard deviation of the residual over the 631 sessions, z = (today's residual) / s, and the model's time unit tau = s^2 / vbar sessions (our choice). In these units the long-run mean of the factor is nu = 1, and the correlation between spread and factor shocks is rho = 0, as in the paper's numerical example.",
+    "Calibrate the square-root (CIR) variance process. Split the 630 changes into 30 consecutive non-overlapping blocks of 21 ending today, and let each block's y_k = mean of d^2 in the block / vbar. Let V be the sample variance of the y_k, capped at 0.99 so that the Feller condition holds. Let phi be the OLS slope of y_k on y_(k-1), clipped to [0.05, 0.95]. Set kappa = -ln(phi) * tau / 21 and sigma^2 = 2*kappa*V (all our choice of calibration).",
+    "Compute the paper's optimal holding for rho = 0 and nu = 1: theta = -sigma^2 * z^3 / (8*y^3) + (3*sigma^2 - 4*kappa) * z / (8*y^2) + (kappa - 1) * z / (2*y). Keep its sign as it comes out. It may have the same sign as z for small gaps and the opposite sign for large ones.",
+    "Convert to notional weights: first leg w1 = 0.25 * theta / s, second leg w2 = -h * w1. A positive theta means long the first leg and short the second.",
+    "Cap each pair's gross exposure: if |w1| + |w2| > 0.5, scale both legs down proportionally to 0.5, so total gross exposure never exceeds 2 (our choice). Rebalance every session to the new weights."
   ],
   "paper": {
     "title": "Stochastic Factors can Matter: Improving Robust Growth Under Ergodicity",
@@ -50,8 +49,8 @@
     "doi": "10.1111/mafi.70072",
     "url": "https://doi.org/10.1111/mafi.70072",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": null,
+    "arxiv_id": "2512.24906",
+    "first_public": "2025-12",
     "sample_start": null,
     "sample_end": null,
     "reported": {
@@ -65,16 +64,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The commodity futures pairs are our own application of the paper's pairs-trading idea; the abstract does not mention these markets.",
-      "The VIX cannot be part of an all-futures universe, so the factor is the log of 21-session realised volatility of E-mini S&P 500 futures.",
-      "The joint long-run density of spread and factor is approximated by a rolling 252-session linear (Gaussian-style) regression of the spread on the factor, not by the paper's model or its PDE solution.",
-      "The position is proportional to the standardised conditional deviation, capped and given equal notional per pair. It omits any extra hedging term from correlation between spread and factor, and it is not scaled by spread variance as a growth-optimal weight would be.",
-      "Hedge ratio fixed at 1 in cumulative log-return terms; no cointegration estimate or test.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "The paper is theoretical and tests no real data. It names no instruments, so the four commodity futures pairs are our choice.",
+      "The paper builds the spread from asset price levels with a constant hedge ratio. Back-adjusted futures levels are not meaningful, so we use cumulative log returns and a rolling regression hedge ratio.",
+      "The factor, the spread's instantaneous variance, is not observed. We estimate it from the last 21 daily spread changes.",
+      "The paper uses illustrative parameters. We calibrate the variance process from a rolling window using block variances, with bounds on persistence and dispersion.",
+      "We rescale the spread and the time unit so that real data match the model's assumption about the spread's long-run variance. The long-run mean of the spread is taken as its rolling-window mean.",
+      "The correlation between spread and variance shocks is set to 0, as in the paper's numerical example, and is not estimated.",
+      "The paper's growth-optimal holding has no leverage limit. We split capital equally over four pairs and cap each pair's gross exposure at 0.5.",
+      "Futures contracts are large, so a small account cannot hold these exact weights."
     ],
     "data_needed": [
-      "Daily futures settlement prices for CL, BZ, ZC, ZW, ZS, ZM, LE, HE and ES"
+      "Daily futures settlement prices for CL=F, BZ=F, ZC=F, ZW=F, ZS=F, ZM=F, LE=F, HE=F"
     ],
     "free_data": true
   },
@@ -82,9 +82,9 @@
   "added": "2026-12-27",
   "tags": [
     "pairs trading",
-    "mean reversion",
+    "stochastic volatility",
+    "robust growth",
     "commodity spreads",
-    "stochastic factor",
-    "futures"
+    "statistical arbitrage"
   ]
 }

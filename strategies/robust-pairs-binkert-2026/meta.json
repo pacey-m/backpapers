@@ -1,6 +1,6 @@
 {
   "id": "robust-pairs-binkert-2026",
-  "name": "Factor-Conditioned Robust Pairs Trading",
+  "name": "Central-Tendency Pairs Trading with a Moving Mean-Reversion Level",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -14,27 +14,25 @@
   "instruments": [
     "EWA",
     "EWC",
-    "GDX",
-    "GLD",
-    "XOP",
-    "XLE",
     "EWG",
     "EWQ",
-    "^VIX"
+    "XLE",
+    "XOP",
+    "GLD",
+    "GDX"
   ],
-  "instrument_description": "Four related ETF pairs: Australia and Canada equities, gold miners and gold, oil and gas explorers and the energy sector, German and French equities. The VIX is used only as the factor in the signal.",
+  "instrument_description": "Four ETF pairs chosen by us: Australia vs Canada, Germany vs France, the energy sector vs oil and gas producers, and gold vs gold miners.",
   "rebalance": "D",
-  "summary": "Trade mean reversion in four ETF pair spreads, with each spread's fair level adjusted for the current level of a market factor (the VIX) and the position proportional to the gap from that level.",
-  "rationale": "Spreads between economically linked assets tend to revert, but how fast is very hard to estimate. A growth-optimal rule that is robust to this uncertainty relies on the long-run distribution of the spread instead: it leans against the spread more strongly the further it sits in the tail of that distribution.\n\nIf an observable factor shifts where the spread usually sits, conditioning on it gives a better measure of how stretched the spread is. This should improve on a rule that ignores the factor. Temporary demand pressure and slow arbitrage capital are the usual reasons such gaps appear and close.",
+  "summary": "Trade four ETF price spreads back towards a slowly moving central level, with each position proportional to the gap and inversely proportional to the spread's variance.",
+  "rationale": "Two closely linked securities share most of their price drivers, so a gap between them tends to close as relative-value traders act on it and temporary flows fade. The level the gap closes towards can itself drift, and treating it as a second factor that changes more slowly than the spread avoids betting on a return to a fixed value that is out of date.\n\nThe paper shows in continuous time that when the factor's own behaviour, the volatilities and the long-run distribution are taken as known, the growth-optimal position against the worst admissible drift in the Gaussian case is the familiar linear rule: proportional to the distance from the moving level. It also warns that the rule can lose money if the factor does not behave as assumed. The paper offers only simulations, not market evidence.",
   "rules": [
-    "Four pairs (A, B): (EWA, EWC), (GDX, GLD), (XOP, XLE), (EWG, EWQ). The factor is y = natural log of the ^VIX close. ^VIX is never traded (weight 0).",
-    "Every session, for each pair, take the last 252 sessions up to and including today on which A, B and ^VIX all have a close.",
-    "Hedge ratio: run an ordinary least squares regression with intercept of ln(A) on ln(B) over that window. Call the slope beta. The spread is x_t = ln(A_t) - intercept - beta * ln(B_t).",
-    "Factor conditioning: over the same window, run a second ordinary least squares regression with intercept of x_t on y_t = ln(VIX_t). The conditional mean of the spread today is m = c + d * y_today. The conditional standard deviation s is the standard deviation of the residuals of this second regression.",
-    "Signal: z = (x_today - m) / s. The pair position is f = -z / 2, limited to the range from -1 to +1. A positive f means long A and short B.",
-    "Each pair has a gross budget of 0.5 of NAV. Weight of A = 0.5 * f / (1 + beta). Weight of B = -0.5 * f * beta / (1 + beta). Total gross exposure is therefore at most 2.",
-    "A pair gets zero weight if it has fewer than 252 valid sessions, if beta is not positive, or if s is zero or not finite.",
-    "Weights are recomputed and reset every session. Capital not used is left in cash."
+    "Trade four pairs (first leg S1, second leg S2): (EWA, EWC), (EWG, EWQ), (XLE, XOP) and (GLD, GDX). Each pair gets one quarter of NAV as its own capital base (our choice of pairs and of equal capital).",
+    "Spread: on the last session of the previous calendar month, regress the adjusted close of S1 on that of S2 with an intercept, using the 252 sessions ending there (our choice). This gives the hedge ratio h and intercept m, held fixed during the current month. The spread on any session is X = S1 - h*S2 - m, in price levels, not logs. If h is zero or negative, the pair is flat.",
+    "Central level Y: an exponentially weighted average of X that decays at the paper's factor mean-reversion speed of 0.5 per year, that is a = 0.5/252 per session (half-life about 350 sessions). Take the last 700 sessions ending on the decision date, or all available sessions if there are fewer (our choice of warm-up). Start at Y = 0 before the first of them, then update Y = (1 - a)*Y + a*X on each session in order through the decision date, using the current month's h and m. Applying the average to the spread itself is our choice.",
+    "Spread variance: c = 252 times the mean of the squared daily changes of X over the 252-session estimation window of rule 2 (no demeaning), using that month's h (window length is our choice).",
+    "Position in units of spread per unit of pair capital: theta = -(kappa / c) * (X - Y), with X and Y taken at the decision date and kappa = 1 per year, the spread's mean-reversion speed in the paper's pairs-trading example. The position is short the spread when it is above the central level and long when below, with no entry threshold, exit rule or stop.",
+    "Portfolio weights for each pair: weight of S1 = 0.25 * theta * S1 close; weight of S2 = -0.25 * theta * h * S2 close. The rest of the capital is cash.",
+    "Recompute and trade every session. If the sum of absolute weights over all pairs exceeds 2, scale all weights by the same factor so that it equals 2 (our choice, from the engine's limit)."
   ],
   "paper": {
     "title": "Stochastic Factors can Matter: Improving Robust Growth Under Ergodicity",
@@ -51,8 +49,8 @@
     "doi": "10.1111/mafi.70072",
     "url": "https://doi.org/10.1111/mafi.70072",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": null,
+    "arxiv_id": "2512.24906",
+    "first_public": "2025-12",
     "sample_start": null,
     "sample_end": null,
     "reported": {
@@ -66,16 +64,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The four ETF pairs are our choice; the paper's pairs-trading data or simulated parameters are not known to us.",
-      "The stochastic factor is taken to be the log VIX; the paper's factor is not known to us.",
-      "The long-run joint density of spread and factor is assumed Gaussian and estimated on a rolling 252-session window.",
-      "The position follows the gradient of the log density only. Any correction from the paper's PDE for correlated spread and factor noise, or for non-constant volatility, is left out.",
-      "The position is scaled by the conditional standard deviation and capped, instead of the growth-optimal size (proportional to one over the variance), which would need far more leverage than allowed.",
-      "Hedge ratios are re-estimated daily by regression on log prices, and the four pairs get equal gross budgets."
+      "The paper uses no market data: its pairs-trading results are simulations of a model. The four ETF pairs and the equal capital split are our choices, and the pairs were not tested for cointegration.",
+      "In the paper the moving central level Y is a given stochastic factor. We build it as an exponentially weighted average of the spread. The paper links exponentially weighted forecasts to the assumed drift of Y, and we read this as a decay rate equal to its simulated factor speed of 0.5 per year. An average of the spread itself is pulled towards the spread, so it does not exactly follow the autonomous dynamics the model assumes for Y.",
+      "The average is started at zero and run over at most 700 sessions, about two half-lives, so the starting value keeps roughly a quarter of the weight and pulls Y towards zero. It also applies the current month's hedge ratio and intercept to prices older than the window they were estimated on.",
+      "The spread's mean-reversion speed of 1 per year is the value of the paper's simulation, not an estimate for these pairs; it only sets the position size.",
+      "The hedge ratio and spread variance are estimated on a rolling 252-session window, updated monthly; the paper treats them as known constants.",
+      "Daily trading replaces continuous trading.",
+      "Gross exposure is capped at 2 times NAV; the paper's growth-optimal position is uncapped.",
+      "The paper's robustness and optimality results hold under its model assumptions, which are not tested here."
     ],
     "data_needed": [
-      "Daily adjusted closes for EWA, EWC, GDX, GLD, XOP, XLE, EWG, EWQ and ^VIX"
+      "Daily adjusted closes for EWA, EWC, EWG, EWQ, XLE, XOP, GLD, GDX"
     ],
     "free_data": true
   },
@@ -84,8 +83,9 @@
   "tags": [
     "pairs trading",
     "mean reversion",
-    "stochastic factor",
-    "robust growth optimization",
-    "statistical arbitrage"
+    "statistical arbitrage",
+    "Ornstein-Uhlenbeck",
+    "central tendency",
+    "growth optimal"
   ]
 }

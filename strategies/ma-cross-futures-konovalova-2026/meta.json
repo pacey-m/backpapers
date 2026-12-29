@@ -1,6 +1,6 @@
 {
   "id": "ma-cross-futures-konovalova-2026",
-  "name": "20/50-Day Moving-Average Crossover on Non-Currency Futures",
+  "name": "EMA 12/26 Crossover on Non-Currency Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,7 +8,6 @@
   "is_benchmark": false,
   "category": "trend",
   "asset_class": [
-    "multi-asset",
     "equity",
     "bonds",
     "commodities"
@@ -24,17 +23,16 @@
     "ZS=F",
     "LE=F"
   ],
-  "instrument_description": "Front-contract futures on the S&P 500, 10-year Treasury notes, WTI crude oil, natural gas, gold, copper, corn, soybeans and live cattle.",
+  "instrument_description": "Nine futures outside currencies: E-mini S&P 500, 10-year T-note, WTI crude oil, natural gas, gold, copper, corn, soybeans and live cattle.",
   "rebalance": "D",
-  "summary": "Go long each of nine non-currency futures when its 20-day average price is above its 50-day average and short when it is below, with equal notional in every market.",
-  "rationale": "A moving-average crossover is a simple way to follow trends, which may arise because investors react slowly to news, herd into moves already under way, or because hedgers accept a cost to pass price risk to others. The paper studies technical-indicator strategies used by retail currency traders; here the same kind of rule is tested on equity, bond, energy, metal, grain and livestock futures, where trends need not coincide with those in currencies.",
+  "summary": "Go long each of nine non-currency futures when its 12-day exponential average is above its 26-day one, and short when it is below.",
+  "rationale": "A crossover of a fast and a slow average is a simple way to follow trends. It should pay if prices keep drifting in one direction because information is absorbed slowly, investors chase past moves or hedgers trade persistently in one direction.\n\nThe paper tested the rule on currency pairs and gold and found mostly weak or negative results. Applying it to equity, bond, energy, metal, grain and livestock futures checks whether the same signal behaves differently on other markets.",
   "rules": [
-    "The universe is ES=F, ZN=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F and LE=F. The strategy is evaluated at every daily close.",
-    "For each market, compute the simple average of the last 20 daily closes (including today's) and the simple average of the last 50 daily closes (including today's), using the back-adjusted front-contract price series.",
-    "The market's direction is long (+1) if the 20-day average is above the 50-day average, short (-1) if it is below, and flat (0) if they are equal or fewer than 50 closes are available.",
-    "The target weight of each market is its direction times 1/9 of NAV in notional terms, so gross exposure is at most 1.0. The share of a flat market is not reallocated to the others.",
-    "If every market's direction matches the sign of the position currently held, return 'no change'. If any market's direction differs (including at the first decision), reset all nine markets to their target weights.",
-    "There are no stop-losses, profit targets or volatility scaling. A position is held until the averages cross the other way, and trades execute at the next session's close."
+    "Trade nine futures (ES=F, ZN=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F). This applies the authors' moving-average rule, tested by them on currency pairs and gold, to other markets (our choice of markets).",
+    "Each day, for every future, compute the 12-session and 26-session exponential moving averages of daily closes, with smoothing factor 2/(N+1), run recursively over all available history in the window and started at its first close (our choice of smoothing and start).",
+    "If the 12-session average is above the 26-session average, the future's position is long; if it is below, the position is short; if they are equal or there are fewer than 26 closes, it is flat (long/short reversal with no stop-loss or profit target is our choice).",
+    "Use the daily timeframe: check the signal at every daily close and hold the position until the two averages cross the other way. The strategy is therefore almost always in every market, long or short.",
+    "Give each future an equal notional weight of 1/9 of NAV with the sign of its signal, so gross exposure is at most 1. Reset to these weights each day (our choice)."
   ],
   "paper": {
     "title": "EVALUATING THE EFFECTIVENESS OF SPECULATIVE STRATEGIES USED BY RETAIL INVESTORS IN THE FOREX MARKET",
@@ -47,7 +45,7 @@
     ],
     "year": 2026,
     "journal": "Economics and Innovation Management",
-    "volume": null,
+    "volume": "4(39)",
     "pages": "66-75",
     "doi": "10.26730/2587-5574-2026-4-66-75",
     "url": "https://doi.org/10.26730/2587-5574-2026-4-66-75",
@@ -67,13 +65,13 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The abstract refers only to technical-analysis indicators; the choice of a simple moving-average crossover with 20- and 50-day windows is ours.",
-      "The paper studies the retail Forex market; this entry applies the rule to non-currency futures to test it on different markets.",
-      "The choice of nine markets, equal notional weights of 1/9 and gross exposure of at most 1.0 (no retail-style high leverage) are our assumptions.",
-      "Daily settlement prices with execution at the next close; no intraday signals, stop-losses or take-profits.",
-      "Weights are reset only when some market's direction changes, so they drift in between.",
-      "Futures contracts are large, so a small account cannot hold the exact weights."
+      "The paper tests the rule on currency pairs and spot gold in MetaTrader 5; we apply the same signal to equity-index, Treasury, energy, metal, grain and livestock futures.",
+      "Gold is also traded by the library's other entry from this paper, so the two overlap on that market.",
+      "Of the paper's timeframes (H1, H4, daily, weekly, monthly), only the daily one is used here.",
+      "The paper does not spell out entry and exit rules, stop-losses or profit targets; we use a plain long/short reversal at each crossover with no stops.",
+      "The paper's position sizing is not stated; we use equal notional weights of 1/9 with no added leverage.",
+      "The EMA smoothing factor and starting value are not stated; we use the usual 2/(N+1), started at the first close in the window.",
+      "A small account cannot hold these exact weights, because futures contracts are large."
     ],
     "data_needed": [
       "Daily settlement prices for ES=F, ZN=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, LE=F"
@@ -84,8 +82,8 @@
   "added": "2026-12-27",
   "tags": [
     "moving average crossover",
+    "EMA",
     "trend following",
-    "technical analysis",
     "futures"
   ]
 }
