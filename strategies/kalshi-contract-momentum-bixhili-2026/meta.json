@@ -1,8 +1,8 @@
 {
   "id": "kalshi-contract-momentum-bixhili-2026",
-  "name": "Momentum Rule on Kalshi Event Contracts (Revisited)",
+  "name": "Price-Move Momentum on Kalshi Event Contracts, Held to Settlement",
   "status": "not_replicable",
-  "status_reason": "The signal and payoff need price histories and settlement outcomes of Kalshi prediction-market contracts. No free daily price series (Yahoo, forex, S&P 500 members) provides these, even approximately.",
+  "status_reason": "The rule needs daily prices, lifetimes and official settlement outcomes of individual Kalshi event contracts. Our data (ETFs, stocks, futures, currencies and crypto) does not include prediction-market contracts.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,17 +11,18 @@
     "multi-asset"
   ],
   "instruments": [],
-  "instrument_description": "A frozen sample of 420 binary event contracts listed on the Kalshi prediction-market exchange, covering events from several domains (classed here as multi-asset because the schema has no prediction-market class). Each contract pays 100 cents if its event occurs and 0 otherwise.",
+  "instrument_description": "Binary yes/no event contracts listed on Kalshi, covering sports, economic and entertainment events.",
   "rebalance": "D",
-  "summary": "Buy binary Kalshi event contracts whose price has recently risen and hold them to settlement; the paper finds no edge distinguishable from zero once returns are measured in cents per contract.",
-  "rationale": "Prediction-market prices could underreact to new information. If so, contracts whose implied probability has recently risen would keep drifting toward settlement, and a momentum rule would be profitable; the mirror case is overreaction, which would favour mean reversion. The paper re-examines these ideas after correcting several measurement errors in its earlier version. It concludes that neither rule earns a reliable profit and that results do not hold out of sample. The main practical obstacle is the delay between an event ending and the contract being formally settled.",
+  "summary": "Two-thirds of the way through a Kalshi contract's life, take the side that the last three days' price move favours and hold it to settlement; the paper finds no average profit after costs that can be told apart from zero.",
+  "rationale": "A momentum rule on prediction-market prices would pay if traders took in news slowly, so that a recent move in a contract's price kept predicting how it settles. The opposite, mean-reversion rule would pay if prices overreacted.\n\nThe author finds support for neither. On 121 trades across 20 events, momentum averages about -2.2 cents per contract after costs, with a wide interval that includes zero. A few extreme settlements drive the totals, the 2026 hold-out is negative, and the sign of the result changes with the entry point and the assumed slippage. The sample is too small to rule out an edge of a few cents.",
   "rules": [
-    "Universe: the paper's frozen sample of 420 Kalshi binary event contracts. Each contract is priced in cents (0 to 100) and settles at 100 if the event occurs, otherwise 0.",
-    "Momentum signal (assumed, from the abstract only): for each contract, compare its current price with its price at an earlier observation. If the price has risen, buy one contract at the current price.",
-    "Hold each position until settlement. The payoff per contract is the settlement value (100 or 0, taken from the platform's settlement field, not inferred from the last traded price) minus the entry price.",
-    "Deduct a trading cost of 2 cents per contract.",
-    "Measure performance as the average profit in cents per contract across trades, with a confidence interval, and check it on a held-out sample.",
-    "The paper reports that this rule's average profit is not distinguishable from zero, so it finds no repeatable edge."
+    "Universe: a frozen panel of 420 Kalshi binary contracts with closing dates from 5 October 2023 to 16 May 2026, covering 27 events.",
+    "A contract is eligible if it has at least ten usable daily price observations and a non-zero price at the entry point.",
+    "The entry point is two-thirds of the way through the contract's life. Trade only if the price moved by at least one cent over the three days before that point.",
+    "Momentum direction: buy the yes side if the price rose over those three days and the no side if it fell (our choice of wording; the paper only says that momentum and mean reversion trade the same contracts in opposite directions).",
+    "Buy one contract per signal and hold it to settlement. The outcome is taken from the platform's settlement field, not inferred from the last traded price.",
+    "Profit in cents per contract: for a yes purchase at yes-price p, 100 x (1 if it settles yes, else 0, minus p). For a no purchase, 100 x (1 if it settles no, else 0, minus (1 - p)).",
+    "Costs per contract: 2 cents of slippage on the price paid, plus Kalshi's taker fee of 0.07 x P x (1 - P) dollars rounded up to the next cent."
   ],
   "paper": {
     "title": "The Efficiency Trap, Revisited: Return Units, Settlement Outcomes, and the Absence of a Repeatable Edge in 420 Kalshi Contracts",
@@ -37,8 +38,8 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2023,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -49,14 +50,11 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Kalshi contract prices and settlement outcomes are not available from the engine's free data sources, so no backtest is possible.",
-      "Asset class set to multi-asset because the schema has no category for prediction-market event contracts."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Kalshi event-contract price histories",
-      "Kalshi settlement outcomes and settlement timestamps"
+      "Daily price histories of individual Kalshi event contracts",
+      "Contract open and close dates",
+      "Official settlement outcome of each contract"
     ],
     "free_data": false
   },
@@ -65,9 +63,8 @@
   "tags": [
     "prediction markets",
     "Kalshi",
-    "event contracts",
     "momentum",
-    "mean reversion",
-    "null result"
+    "event contracts",
+    "out-of-sample"
   ]
 }

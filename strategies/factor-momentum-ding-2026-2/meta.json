@@ -1,0 +1,93 @@
+{
+  "id": "factor-momentum-ding-2026-2",
+  "name": "Cross-Sectional Factor Momentum (Long-Short Equity Factors)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY",
+    "IWM",
+    "IWB",
+    "IWD",
+    "IWF",
+    "BIL"
+  ],
+  "instrument_description": "Five equity factor portfolios: market (SPY), size (IWM against IWB), value (IWD against IWF), and stock momentum and short-term reversal built as long-short baskets of S&P 500 members. BIL is used only to compute the market's excess return.",
+  "rebalance": "M",
+  "summary": "Each month, buy the equity factors that have done best over the past year, excluding the latest month, and short those that have done worst.",
+  "rationale": "Factor returns tend to persist: a style that has recently paid off often keeps doing so for a while, plausibly because investor flows and slowly corrected mispricing move whole groups of stocks together. Ranking factors against each other and trading winners against losers isolates that persistence from the average premium of any single factor.\n\nThe paper stresses that this is not a hedge for stock momentum. Its worst months tend to arrive in the same sharp reversals that hurt ordinary momentum, although it trades much less.",
+  "rules": [
+    "Use five factor portfolios: market (MKT), size (SMB), value (HML), stock momentum (MOM) and short-term reversal (STREV). The paper's sixth factor, long-term reversal, is left out because its history cannot be built from the available prices.",
+    "ETF factors (our choice of proxies): MKT is long 100% SPY, and its monthly return for ranking is SPY's return minus BIL's return. SMB is long 100% IWM and short 100% IWB. HML is long 100% IWD and short 100% IWF. A long-short factor's monthly return is the long ETF's return minus the short ETF's return.",
+    "Stock factors (our choice of construction), using S&P 500 members on the decision date, equal-weighted, with the top and bottom 30% by the sorting return (number per side = floor of 0.3 times the eligible stocks). For the portfolio held in month k, MOM is long the top 30% and short the bottom 30% by the return from the end of month k-13 to the end of month k-2. STREV is long the bottom 30% and short the top 30% by the return of month k-1. Each side sums to 100%.",
+    "Month-end prices are the adjusted closes on the last session of each month. A factor's return for month k is the return over month k of the portfolio formed at the end of month k-1. For the stock factors it is the mean month-k return of the long stocks minus that of the short stocks.",
+    "At each month-end, before month t starts, compute for each of the five factors the compounded return over months t-12 through t-2 (11 monthly returns). The month just ending, t-1, is skipped.",
+    "Rank the five factors on this signal. Go long the two highest and short the two lowest, equal-weighted within each leg; the middle factor is not held (our choice, as five factors do not split into halves).",
+    "Target weights are the mean of the two long factors' instrument weights minus the mean of the two short factors' instrument weights, netted instrument by instrument, using the MOM and STREV stock baskets formed at this month-end. If the sum of absolute weights exceeds 2, scale all weights proportionally down to 2. Otherwise do not scale.",
+    "Rebalance at each month-end and hold for the following month. Take no position until all five factors have all 11 monthly returns."
+  ],
+  "paper": {
+    "title": "Factor Momentum Crashes: The Left Tail of Cross-Sectional Factor Momentum and Its Cost-Adjusted Robustness",
+    "authors": [
+      "铭扬 丁"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24842599",
+    "url": "https://doi.org/10.5281/zenodo.24842599",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1932,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.247,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, row FM-A (6 factors), full sample 1932-2026, gross of costs, p. 4; Ken French factors including long-term reversal."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper ranks Kenneth French library factors. We rebuild approximations from ETFs and S&P 500 stocks.",
+      "Long-term reversal is omitted because it needs about six years of price history for the ranking window. This leaves five factors, traded two long and two short with the middle one unheld, instead of three against three.",
+      "SMB and HML are proxied by Russell ETF spreads (IWM minus IWB, IWD minus IWF), not the double-sorted French portfolios.",
+      "The market factor is SPY (S&P 500) in place of the whole US market, with BIL's return standing in for the risk-free rate in the ranking.",
+      "Momentum and short-term reversal use equal-weighted top and bottom 30% of S&P 500 stocks, not value-weighted size-by-return sorts on all NYSE, AMEX and Nasdaq stocks.",
+      "Past monthly returns of the stock factors are computed on the members of the index on the decision date, which tilts the ranking signal towards stocks that survived or joined the index. The stocks traded are the point-in-time members.",
+      "The paper's formation window is described as 12 months but listed as months t-12 to t-2; we use the listed 11 months.",
+      "Gross exposure is capped at 2 by the engine; the paper's factor spread has no such limit.",
+      "The paper's eight-factor version (adding profitability and investment, from 1964) is not implemented because those factors need accounting data."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY, IWM, IWB, IWD, IWF, BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "factor momentum",
+    "cross-sectional momentum",
+    "long-short",
+    "style rotation"
+  ]
+}

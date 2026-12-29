@@ -1,6 +1,6 @@
 {
   "id": "sweep-ifvg-trendline-qqq-syed-2026",
-  "name": "Liquidity Sweep, FVG Inversion and Trendline Break on 15-Minute QQQ",
+  "name": "Liquidity Sweep, FVG Inversion and Trendline Break on 15-Minute QQQ and SPY",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,23 +11,30 @@
     "equity"
   ],
   "instruments": [
-    "QQQ"
+    "QQQ",
+    "SPY"
   ],
-  "instrument_description": "Invesco QQQ (Nasdaq-100 ETF), used as a proxy for the NAS100 index CFD and traded intraday on 15-minute bars during regular US hours.",
+  "instrument_description": "Nasdaq-100 and S&P 500 ETFs, standing in for the paper's NAS100 and S&P 500 index CFDs, on 15-minute regular-hours bars.",
   "rebalance": "I",
-  "summary": "In the first 90 minutes of the US session, trade QQQ against a liquidity sweep once a fair value gap has been inverted and a trendline has been broken, with the stop beyond the sweep wick and a target of twice the risk.",
-  "rationale": "Stop orders cluster just beyond obvious levels such as the prior day's high or low and recent swing points. A quick push through such a level that closes back inside suggests those orders were absorbed and the move failed. When price then reclaims an imbalance zone left by the opposite move (the fair value gap) and breaks the short-term trendline, the reversal has been confirmed in three steps. That raises the odds that the price moves back the other way by more than the distance to the sweep extreme.\n\nThe opening hour concentrates volume and stop-hunting activity, so the setup is restricted to the morning window. The fixed 2R target makes the trade profitable as long as more than about one in three setups works.",
+  "summary": "On 15-minute bars, trade QQQ and SPY long or short in the New York morning after a liquidity level is swept and price then both closes through an opposing fair value gap and breaks a two-point trendline, with the stop beyond the sweep wick and a target of twice the risk, held across days if needed.",
+  "rationale": "Stop orders tend to cluster just beyond recent swing points and the previous day's extremes. A brief push through such a level that closes back inside may show that those orders were absorbed and that the move has run out, which sets up a reversal.\n\nRequiring price to then close through a recent opposite-direction price gap and through a trendline is meant to confirm that order flow and market structure have actually turned. The paper's evidence is very thin (about a dozen trades on its best timeframe, chosen after comparing five), so a real edge is far from established.",
   "rules": [
-    "Data: 15-minute QQQ bars (open, high, low, close), regular hours 09:30-16:00 ET. The strategy decides at every 15-minute bar close from 09:45 to 15:45 ET and at 'close-1'. Orders fill one minute later.",
-    "Swing points: a bar is a swing high if its high is strictly greater than the highs of the 2 bars before and the 2 bars after it. A swing low is defined the same way with lows. A swing point is known only once the 2 bars after it have closed. Swing points are searched over today's and the previous session's bars.",
-    "Liquidity levels for a long setup: the previous regular session's low, and every confirmed swing low from the previous session or earlier today that no bar between it and the current bar has already traded below. Liquidity levels for a short setup are the mirror: the previous session's high and the untouched swing highs.",
-    "Step 1, the sweep (long case): a bar today whose low is below at least one long-side liquidity level and whose close is above that level. Record the sweep bar's low as the stop level. A later qualifying sweep replaces an earlier pending one.",
-    "Step 2, the FVG inversion (long case): a bearish fair value gap is a set of three consecutive bars where the third bar's high is below the first bar's low. The gap lies between the third bar's high and the first bar's low. The gap must have formed within the 10 bars before the inversion bar. The inversion is the first bar, at or after the sweep bar and within 8 bars of it, that closes above the gap top (the first bar's low). It cannot be the same bar as the sweep.",
-    "Step 3, the trendline break (long case): take the two most recent confirmed swing highs as of the current bar and draw the straight line through them, in bar-index units. The break occurs when a bar at or after the inversion bar closes above that line extended to the current bar, and the previous bar's close was at or below the line. The sequence must complete within 12 bars of the sweep, otherwise it is discarded.",
-    "Short setups mirror the long case: a sweep above a high-side level that closes back below it, the inversion of a bullish fair value gap (first bar's high below the third bar's low) by a close below the gap bottom, and a close below the line through the two most recent swing lows. The stop is the sweep bar's high.",
-    "Entry window: a trade is opened only when step 3 completes on a bar that closes between 09:45 and 11:00 ET inclusive. There is at most one trade per day. If a long and a short setup complete on the same bar, no trade is taken.",
-    "Position: the full position is 100% of NAV, long or short QQQ. The reference entry price is the close of the signal bar, and the risk R is the distance from that close to the stop. The target is the entry plus 2R for a long, or minus 2R for a short. Skip the trade if R is less than or equal to 0.",
-    "Exit: at each later 15-minute decision time, close the position if the just-completed bar touched the stop (low at or below the stop for a long, high at or above for a short) or the target (high at or above for a long, low at or below for a short). If both were touched in the same bar, treat it as a stop. Any open position is closed at 'close-1'. Nothing is held overnight, and capital is in cash otherwise."
+    "Trade QQQ and SPY independently, each with the same logic, on 15-minute regular-hours bars (09:30-16:00 US Eastern). Bars from successive sessions are joined into one continuous series (our choice), and every bar count below is in these bars. Only completed bars are used.",
+    "ATR is Wilder's 14-bar Average True Range of the 15-minute bars.",
+    "A pivot low is a bar whose low is strictly below the lows of the 5 bars before and the 5 bars after it; a pivot high is the mirror on highs (strictness is our choice). A pivot is known only once the fifth bar after it has closed.",
+    "Long-side liquidity levels are: (a) the low of the most recent confirmed pivot low; (b) equal lows, the lower of the two most recent confirmed pivot lows when they differ by at most 0.1 x ATR of the current bar; (c) the previous regular session's low. The Asia-session and London-session lows are not used (no data). Short-side levels are the mirror: latest pivot high, the higher of two equal highs, and the previous session's high.",
+    "A level is used up as soon as any bar after it was set trades beyond it (low below a low level, high above a high level), whether or not that bar was a sweep. For a pivot level, bars after the pivot bar count; for the previous day's level, bars of the current session count.",
+    "Bullish sweep on bar s: the bar's low is below an unused long-side level and its close is above that level. It starts a long setup with sweep low Ps = that bar's low. If a setup is already active, a new sweep replaces it (new s and Ps, confirmations reset) only if its low is below the current Ps. A bearish sweep is the mirror (high above the level, close below it, sweep high recorded). Long and short setups are tracked separately.",
+    "Cancel a long setup if a bar after s closes below Ps, or if more than 30 bars have passed since s without a signal. Mirror for shorts (a close above the sweep high).",
+    "A bearish fair value gap forms at bar t when low[t-2] - high[t] >= 0.1 x ATR[t]; its top is low[t-2]. A bullish gap for shorts is the mirror: low[t] - high[t-2] >= 0.1 x ATR[t], with its bottom at high[t-2].",
+    "The long inversion confirmation occurs on a bar u, with s <= u <= s+30 (counting the sweep bar itself is our choice), when close[u] > top and close[u-1] <= top for any bearish gap that formed at bar t >= s-15 and t < u. For shorts, close[u] is below the bottom of a bullish gap and close[u-1] at or above it.",
+    "Trendline for longs: take the two most recent pivot highs confirmed by the current bar. Only if the later one is lower than the earlier one, draw the straight line through them (in bar index) and extend it. The long trendline confirmation occurs on a bar u in s..s+30 when close[u] is above the line at u and close[u-1] is at or below the line at u-1. For shorts, use the two latest pivot lows with the later one higher, and a close crossing below the line.",
+    "A long signal fires at the close of the first bar by which both confirmations have occurred (in either order). It is traded only if that bar opens between 09:30 and 10:45 inclusive (decision times 09:45, 10:00, 10:15, 10:30, 10:45 and 11:00), which is the part of the New York 08:30-11:00 killzone inside regular hours; the London killzone is not traded. Either way the setup then ends, so a signal outside the window is discarded (our choice). Short signals are the mirror.",
+    "At a long signal, entry E = the signal bar's close, stop S = Ps - 0.1 x ATR of the signal bar, target T = E + 2 x (E - S). For a short, S = sweep high + 0.1 x ATR and T = E - 2 x (S - E). The order fills one minute after the decision.",
+    "Exits are checked at the close of every 15-minute bar after the signal bar (decision times 09:45, 10:00, ... 15:45 and the close). Close a long if the bar's low is at or below S (checked first) or its high is at or above T; mirror for a short.",
+    "There is no time stop: a position is held overnight and across sessions until the stop or target is hit.",
+    "Size each trade to risk 0.5% of NAV: absolute weight = 0.005 / (|E - S| / E), capped at 1.0 per ETF (the cap is our choice). Positive for longs, negative for shorts. Keep that weight target unchanged while the trade is open, with no resizing. Uninvested capital is cash.",
+    "Hold at most one position per ETF: signals that arrive while that ETF has an open position are ignored, including on the bar where it exits (our choice). If a long and a short signal fire on the same bar, take neither (our choice)."
   ],
   "paper": {
     "title": "Sweep → IFVG → Trendline Break: A Refined Three-Confirmation Intraday Strategy - Definition and Multi-Timeframe Evaluation on NAS100",
@@ -43,7 +50,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": 2025,
+    "sample_start": 2026,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -56,17 +63,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "QQQ ETF instead of the NAS100 index CFD.",
-      "Regular hours only: the London killzone (02:00-05:00) is dropped, and the New York killzone is cut to 09:30-11:00 instead of 08:30-11:00.",
-      "Asia and London session extremes and equal highs/lows are not used as liquidity levels; only the prior regular-session high/low and untouched swing points are used.",
-      "The swing definition (2 bars each side), the FVG lookback (10 bars), the sequence time limits (8 and 12 bars) and the trendline construction are our assumptions; the original TradingView indicator's exact logic is unknown.",
-      "Stops and targets are checked only at 15-minute decision times and filled one minute later, not at the exact stop or target price.",
-      "Fixed 100% NAV sizing instead of fixed-risk (R-based) sizing; positions are flattened at the close.",
-      "The paper's test spans only a few months (and eleven months for 30-minute bars), with very few trades."
+      "QQQ and SPY ETFs instead of the Capital.com NAS100 and S&P 500 index CFDs.",
+      "The data covers regular hours only, so the London killzone (02:00-05:00), which produced 7 of the paper's 12 NAS100 15-minute trades, is not traded, and the New York killzone starts at 09:30 instead of 08:30.",
+      "The Asia-session and London-session high and low liquidity levels are omitted; the previous day's high and low come from the regular session only.",
+      "Pivots, ATR, fair value gaps and the 30-bar and 15-bar windows run over regular-hours bars joined across days, so overnight gaps affect them and the windows span more calendar time than on a near-24-hour CFD.",
+      "Stops and targets are checked only at 15-minute bar closes and filled one minute later (at the next open for a decision at the close), not at the stop or target price.",
+      "The paper measures results in R per signal and suggests risking 0.25-0.5% per trade; we risk 0.5% with each ETF's weight capped at 100% of NAV.",
+      "One position per ETF at a time, whereas the paper evaluates every signal separately.",
+      "Details the paper leaves open (pivot ties, whether the sweep bar can confirm, signals outside the killzone, simultaneous long and short signals) are our choices."
     ],
     "data_needed": [
-      "1-minute QQQ bars aggregated to 15-minute bars, regular hours, from 2016"
+      "1-minute regular-hours bars for QQQ and SPY, aggregated to 15 minutes"
     ],
     "free_data": true
   },
@@ -76,9 +83,7 @@
     "intraday",
     "liquidity sweep",
     "fair value gap",
-    "ICT",
     "trendline break",
-    "killzone",
-    "Nasdaq-100"
+    "killzone"
   ]
 }

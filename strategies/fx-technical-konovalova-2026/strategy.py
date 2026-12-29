@@ -1,33 +1,40 @@
-"""Moving-average crossover on the major currency pairs.
+"""Weekly MACD crossover on seven major currency pairs.
 
-Paper: Konovalova, M. E., Kuzmina, O. Yu., Lotoreva, N. N., Kshnyakina, M. S.
-and Slesarenko, E. V. (2026), "Evaluating the Effectiveness of Speculative
-Strategies Used by Retail Investors in the Forex Market", Economics and
-Innovation Management, 66-75. doi:10.26730/2587-5574-2026-4-66-75
+Paper: Коновалова, М. Е., Кузьмина, О. Ю., Лоторева, Н. Н., Кшнякина, М. С. and
+Слесаренко, Е. В. (2026), "Evaluating the Effectiveness of Speculative Strategies
+Used by Retail Investors in the Forex Market", Economics and Innovation
+Management 4(39), 66-75. doi:10.26730/2587-5574-2026-4-66-75
 
 Rules (meta.json "rules"):
-1. Universe: EUR_USD, GBP_USD, USD_JPY, USD_CHF, AUD_USD, USD_CAD and NZD_USD,
-   using daily closing rates. Decisions are made at every daily close (each
-   weekday session).
-2. For each pair, compute the simple moving average of the last 20 daily closes
-   (SMA20) and of the last 50 daily closes (SMA50), both including the decision
-   day's close.
-3. The pair's direction is +1 (long the base currency) if SMA20 is above SMA50,
-   -1 (short) if SMA20 is below SMA50, and 0 if they are equal or the pair has
-   fewer than 50 closes.
-4. Each pair's target weight is its direction times 1/7 of NAV, so gross
-   exposure is at most 1 (no added leverage).
-5. There are no stop-losses, profit targets or other filters: a position is held
-   until the two averages cross the other way, when it is reversed.
+1. Trade seven currency pairs: EUR_USD, GBP_USD, USD_JPY, USD_CAD, AUD_USD,
+   USD_CHF and NZD_USD. Gold is not traded.
+2. Decide at the last session of each week. Build a weekly close series for each
+   pair from the last daily close of each week in the available history,
+   including the current week.
+3. On the weekly closes, compute the MACD line as the 12-week exponential moving
+   average minus the 26-week exponential moving average (smoothing 2/(n+1)).
+   Compute the signal line as the 9-week simple moving average of the MACD line,
+   as in MetaTrader 5's built-in indicator (the 12/26/9 settings and the
+   signal-line type are our choice for MACD).
+4. For each pair, be long the pair if the MACD line is above the signal line and
+   short if it is below; if they are exactly equal, hold no position in that
+   pair. There are no stops, profit targets or filters (our choice).
+5. Give each pair an absolute weight of 1/7 of NAV (+1/7 long, -1/7 short), so
+   gross exposure is at most 1, and reset to these weights at each weekly
+   rebalance (our choice).
 
 Implementation notes
-* The averages use each pair's last 20 and 50 non-missing closes.
-* The full target weights are returned on every daily decision, so a position
-  that has drifted with its price is brought back to 1/7 of NAV (rule 4). Its
-  direction changes only when the relation between the two averages changes.
-* The two averages are compared directly; an exact tie gives zero weight.
-* The interest-rate differential (ctx.carry) is not used in the signal.
-* lookback = 80 weekdays leaves room for missing closes above the 50 needed.
+* A week is a calendar week ending on Sunday. Each pair's missing values are
+  dropped before its weekly closes are taken.
+* "Available history" is the window passed by the engine: lookback = 700
+  weekdays, about 140 weekly closes.
+* The EMAs are recursive (adjust=False), seeded with the first weekly close in
+  the window.
+* A pair with fewer than 35 weekly closes (26 for the slow average plus 9 for
+  the signal line) gets weight 0. The other pairs keep their 1/7 weights.
+* The engine's forced initial decision may fall mid-week. There the latest close
+  stands in for the current week's close.
+* The signal uses spot rates only. Carry is not part of it.
 """
 from __future__ import annotations
 
@@ -35,37 +42,33 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-FAST_WINDOW = 20
-SLOW_WINDOW = 50
-SLICE = 1.0 / 7.0
+FAST_WEEKS = 12
+SLOW_WEEKS = 26
+SIGNAL_WEEKS = 9
+MIN_WEEKS = 35
+PAIR_WEIGHT = 1.0 / 7.0
 
 
 class Strategy(BaseStrategy):
-    universe = [
-        "EUR_USD",
-        "GBP_USD",
-        "USD_JPY",
-        "USD_CHF",
-        "AUD_USD",
-        "USD_CAD",
-        "NZD_USD",
-    ]
-    rebalance = "D"
-    lookback = 80
+    universe = ["EUR_USD", "GBP_USD", "USD_JPY", "USD_CAD", "AUD_USD", "USD_CHF", "NZD_USD"]
+    rebalance = "W"
+    lookback = 700
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        targets: dict[str, float] = {}
-        for pair in self.universe:
-            closes = prices[pair].dropna()
-            if len(closes) < SLOW_WINDOW:
-                targets[pair] = 0.0
-                continue
-            fast = float(closes.iloc[-FAST_WINDOW:].mean())
-            slow = float(closes.iloc[-SLOW_WINDOW:].mean())
-            if fast > slow:
-                targets[pair] = SLICE
-            elif fast < slow:
-                targets[pair] = -SLICE
-            else:
-                targets[pair] = 0.0
-        return targets
+        return {pair: self._position(prices[pair]) for pair in self.universe}
+
+    @staticmethod
+    def _position(daily: pd.Series) -> float:
+        closes = daily.dropna()
+        weekly = closes.groupby(closes.index.to_period("W-SUN")).last()
+        if len(weekly) < MIN_WEEKS:
+            return 0.0
+        fast = weekly.ewm(span=FAST_WEEKS, adjust=False).mean()
+        slow = weekly.ewm(span=SLOW_WEEKS, adjust=False).mean()
+        macd = fast - slow
+        signal = macd.rolling(SIGNAL_WEEKS).mean()
+        if macd.iloc[-1] > signal.iloc[-1]:
+            return PAIR_WEIGHT
+        if macd.iloc[-1] < signal.iloc[-1]:
+            return -PAIR_WEIGHT
+        return 0.0

@@ -1,0 +1,87 @@
+{
+  "id": "ctou-fx-spreads-binkert-2026",
+  "name": "Central-Tendency Reversion in G10 Currency Spreads",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "NZD_USD",
+    "EUR_USD",
+    "GBP_USD",
+    "USD_NOK",
+    "USD_SEK",
+    "USD_CHF"
+  ],
+  "instrument_description": "Four hedged currency spreads: AUD/NZD, EUR/GBP and NOK/SEK (each leg against the dollar), and EUR_USD against USD_CHF.",
+  "rebalance": "D",
+  "summary": "Trade hedged G10 currency spreads back towards a slowly moving central level, with a position proportional to the gap, the estimated reversion speed and the inverse of the spread's variance.",
+  "rationale": "Two closely linked currencies share most of their drivers, so the difference between them tends to be pulled back after it drifts away. The level it is pulled towards can itself move slowly, for instance as relative monetary policy or terms of trade change, so reversion is measured against a moving central level and not a fixed mean.\n\nThe paper shows that the usual linear position of this two-factor model is also the growth-optimal choice against the least favourable drift consistent with the assumed volatility, long-run distribution and behaviour of the central level. That protection depends on the central level really behaving as assumed.",
+  "rules": [
+    "Trade four spreads, each with leg 1 and leg 2 (our choice of pairs): (AUD_USD, NZD_USD), (EUR_USD, GBP_USD), (USD_NOK, USD_SEK) and (EUR_USD, USD_CHF). Every step below is done separately for each spread, every session, using prices up to and including that session.",
+    "Take the last 500 sessions of both legs (our choice) and divide each leg by its first price in that window, giving P1 and P2. Regress P1 on P2 by ordinary least squares with an intercept a0 (our choice of estimator) to get the hedge ratio b. The spread is X = P1 - a0 - b*P2 over the window. The hedge ratio may be negative.",
+    "The central level Y is the exponentially weighted average of X over the window with a half-life of 60 sessions (our choice), computed recursively from the first value of the window (Y_first = X_first) and including the current session.",
+    "Estimate the reversion speed per session, k, by least squares without intercept of X_t - X_{t-1} on -(X_{t-1} - Y_{t-1}) over the window. Estimate the variance per session, v, as the mean squared residual of that regression (our choice of estimator).",
+    "The position in units of the spread per unit of capital is theta = -(k / v) * (X_today - Y_today). Leg 1 gets weight theta * P1_today and leg 2 gets weight -theta * b * P2_today. A spread above its central level is therefore sold (leg 1 short, leg 2 bought against it in the hedge ratio), and a spread below it is bought. If k is zero or negative, or v is zero, both weights of that spread are zero.",
+    "Give each spread one quarter of the capital: multiply its two weights by 0.25 (our choice). Add the weights of the same currency pair across spreads (EUR_USD appears twice). If the sum of absolute weights exceeds 2, scale all weights by 2 divided by that sum; otherwise leave them as they are.",
+    "Rebalance daily to the new target weights (our choice). There is no entry threshold, stop-loss or holding period."
+  ],
+  "paper": {
+    "title": "Stochastic Factors can Matter: Improving Robust Growth Under Ergodicity",
+    "authors": [
+      "Balint Binkert",
+      "David Itkin",
+      "Paul Mangers Bastian",
+      "Josef Teichmann"
+    ],
+    "year": 2026,
+    "journal": "Mathematical Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/mafi.70072",
+    "url": "https://doi.org/10.1111/mafi.70072",
+    "ssrn_id": null,
+    "arxiv_id": "2512.24906",
+    "first_public": "2025-12",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper only illustrates the rule on simulated data with chosen parameters; we apply it to real G10 currency spreads, with pairs of our choosing.",
+      "The paper takes the hedge ratio, reversion speed and variance as known; we re-estimate them every session on a rolling 500-session window.",
+      "The paper's central level is a separate factor with its own Ornstein-Uhlenbeck dynamics; we proxy it with a 60-session half-life exponentially weighted average of the spread, which the paper mentions as a possible forecast but does not specify. This proxy depends on the spread itself, unlike the model's independent factor.",
+      "Spreads are built from each leg's price divided by its value at the start of the estimation window, less a regression intercept.",
+      "Capital is split equally across four spreads and gross exposure is capped at 2; the paper's growth-optimal position for one spread is uncapped and the cap is likely to bind often.",
+      "The signal uses spot exchange rates and ignores the interest-rate differential, which the positions nevertheless earn or pay."
+    ],
+    "data_needed": [
+      "Daily rates for AUD_USD, NZD_USD, EUR_USD, GBP_USD, USD_NOK, USD_SEK, USD_CHF"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "Ornstein-Uhlenbeck",
+    "central tendency",
+    "forex",
+    "robust growth"
+  ]
+}
