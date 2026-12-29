@@ -1,6 +1,6 @@
 {
   "id": "beta-matched-momentum-spread-alonso-2026",
-  "name": "Momentum Winners Against a Beta-Matched Benchmark Portfolio",
+  "name": "Momentum Winners Against a Beta-Matched Benchmark of Other Momentum Deciles",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,21 +11,22 @@
     "equity"
   ],
   "instruments": [
-    "SP500"
+    "SP500",
+    "SPY"
   ],
-  "instrument_description": "Point-in-time S&P 500 members: long the past-winner decile, short a basket of non-winners whose prior market beta matches the winners' beta.",
+  "instrument_description": "Point-in-time S&P 500 members, sorted into momentum deciles and traded long and short. SPY is used only to estimate market betas and is never traded.",
   "rebalance": "M",
-  "summary": "Go long the top decile of 12-1 month momentum stocks and short a group of non-winner stocks chosen to have the same prior market beta as the winners.",
-  "rationale": "Plain winners-minus-losers momentum is mostly a bet that winners outperform stocks with very different market exposure. Choosing the short leg to match the winners' beta isolates the return from past performance itself rather than from market risk. The paper finds that the spread depends heavily on the choice of benchmark, so a beta-matched short leg is a direct test of how much momentum premium survives.",
+  "summary": "Each month, buy the top momentum decile and short a mix of the other nine deciles (losers included) whose estimated market beta is as close as possible to the winners' beta.",
+  "rationale": "Stocks that have outperformed over the past year have tended to keep outperforming, possibly because prices absorb news gradually or because investor flows and selling behaviour persist. The usual winners-minus-losers trade leans heavily on distressed losers, whose market exposure shifts and which can rebound violently.\n\nShorting a combination of other momentum groups with a similar past beta keeps the two sides close in prior market exposure and often relies much less on the extreme losers. The paper finds a positive long-run spread from this, but much of it disappears once a standard momentum factor is controlled for, and the evidence for recent years is weak.",
   "rules": [
-    "Universe: S&P 500 members on each decision date (point-in-time). Decide at the last session of each month.",
-    "Market proxy: the daily equal-weighted mean return of the current members over the past 252 sessions.",
-    "Momentum score: cumulative return from 252 sessions ago to 21 sessions ago (12-1 months, skipping the latest month). Drop stocks with missing data over the window.",
-    "Beta: for each stock, the OLS slope of its daily returns on the market proxy returns over the past 252 sessions.",
-    "Winners: top 10% of stocks by momentum score. Compute their mean beta, b_W.",
-    "Comparison pool: all stocks outside the top 30% of momentum (the bottom 70%). Within the pool, rank by absolute difference |beta - b_W| and pick the closest 10% of the full universe count (same number of names as the winner decile).",
-    "Weights: +1.0 total spread equally over the winners, -1.0 total spread equally over the beta-matched comparison names (gross exposure 2, dollar-neutral). All other stocks get 0.",
-    "Hold until the next month-end, then recompute everything."
+    "At the last session of each month, take the S&P 500 members on that date and their month-end adjusted closes. SPY is not part of the ranking.",
+    "Momentum signal for the coming month t: cumulative return over months t-12 through t-2. With m the month just ended, this is close(end of month m-1) / close(end of month m-12) - 1, so the latest month is skipped. A stock needs closes at month-ends m-12, m-1 and m to be ranked.",
+    "Sort the ranked stocks by the signal into ten groups of as near equal size as possible (our choice, in place of NYSE breakpoints). Decile 1 holds the past losers and decile 10 the past winners. Stocks are equal-weighted within each decile (our choice, in place of value weights).",
+    "Rebuild each decile's past return series inside the history window. At every earlier month-end with enough history, form the ten deciles by the same signal from the stocks now in the universe. Each decile's daily return over the following month is the equal-weighted mean of its members' daily returns. The series runs up to and including the decision date.",
+    "For each decile, estimate the market beta b_i as the slope of an OLS regression, with intercept, of its daily returns on SPY daily returns, using all the days of the rebuilt series (our choice, in place of 120 monthly excess returns). If fewer than 200 daily observations exist, hold no positions.",
+    "Target beta: b* = min(max of b_1..b_9, max(min of b_1..b_9, b_10)). This is the winner decile's beta clipped to the range of the other nine deciles, with the loser decile 1 included. Every month is kept, including those where the clip applies.",
+    "Benchmark weights on deciles 1-9: list every vertex portfolio. A vertex is either a single decile with b_i = b*, or a pair with b_i < b* < b_j weighted w_i = (b_j - b*) / (b_j - b_i) and w_j = 1 - w_i. The benchmark is the equal-weighted average of all these distinct vertices.",
+    "Hold +100% of NAV in decile 10, split equally among its stocks, and -100% of NAV in the benchmark: each stock in decile d (1-9) gets -(benchmark weight of d) / (number of stocks in d). SPY has weight 0. Hold until the next month-end. There is no volatility scaling, stop or market filter."
   ],
   "paper": {
     "title": "Low Risk, Momentum and the Choice of Benchmark",
@@ -33,7 +34,7 @@
       "Miquel Noguer Alonso"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25396173",
@@ -41,7 +42,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 1963,
+    "sample_start": 1927,
     "sample_end": 2025,
     "reported": {
       "sharpe": null,
@@ -49,19 +50,29 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0989,
+      "annual_vol": null,
+      "source_note": "Table 2, row 'Rolling', 1947-2025: annualised arithmetic mean of the winner-minus-rolling-benchmark spread (120-month betas, value-weighted French deciles), gross of costs. The paper reports no Sharpe ratio or volatility."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper uses CRSP stocks with beta-sorted comparison deciles over a full ranking class; we use one beta-matched basket from the S&P 500 and a single ranking rule.",
-      "Beta is estimated against an equal-weighted market proxy of the index members over 252 days, not the CRSP value-weighted market.",
-      "The momentum score, decile sizes, the exclusion of the top 30% from the comparison pool and the equal weighting are our own choices.",
-      "S&P 500 members are large caps, unlike the paper's all-stock universe."
+      "The paper uses Kenneth French momentum deciles built from the broad U.S. stock market. We build deciles from point-in-time S&P 500 members, which are large companies only.",
+      "Deciles have equal numbers of stocks instead of NYSE breakpoints.",
+      "Stocks are equal-weighted within deciles instead of value-weighted, because no market capitalisation data is available.",
+      "Betas come from daily returns over the history available (roughly one to two years), not from 120 monthly returns, because prices start in 2016 and the history window is limited. This can change which deciles make up the short side.",
+      "Past decile returns used for the betas are rebuilt from the stocks that are members on the decision date. This affects only the beta estimates, not the stocks traded in the backtest, but carries some survivorship bias into them.",
+      "Betas use raw returns rather than excess returns, and SPY stands in for the market factor.",
+      "The paper reports gross spreads with no trading costs, financing or borrow fees. Our results are net of costs.",
+      "The paper's comparison in Europe, Japan and Asia Pacific (using size and momentum quintiles) is not replicated, because our data has no stock universe for those regions."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
     ],
     "free_data": true
   },
@@ -69,8 +80,9 @@
   "added": "2026-12-20",
   "tags": [
     "momentum",
-    "beta-matched",
+    "beta matching",
     "long-short",
-    "benchmark choice"
+    "benchmark choice",
+    "cross-sectional"
   ]
 }

@@ -1,0 +1,96 @@
+{
+  "id": "stat-arb-elangovan-2026",
+  "name": "Statistical Arbitrage: Sector-Hedged Residual Reversal in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long and short, each hedged with the Select Sector SPDR ETF it moves most closely with.",
+  "rebalance": "D",
+  "summary": "Buy stocks that have fallen unusually far against their sector and short those that have risen unusually far, hedge each with a sector ETF, and close when the gap has largely reverted.",
+  "rationale": "A stock can drift away from similar companies because of temporary order flow, forced trading or overreaction. Traders who take the other side are paid for supplying liquidity if the gap then closes.\n\nThe effect is widely known and crowded. The source paper reports that its own version was profitable in 2016-2023 but lost money in every later year it held out.",
+  "rules": [
+    "Run every session on the daily closes of the S&P 500 members on that date (our choice of method throughout; the paper names a multi-day statistical arbitrage test on stocks but does not print its rule). A stock is eligible if it has a valid close on each of the last 253 sessions.",
+    "Assign each eligible stock one sector ETF from XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV and XLY: the one whose daily simple returns have the highest correlation with the stock's over the last 252 returns (our choice).",
+    "For each eligible stock, regress its last 60 daily returns on its ETF's returns by ordinary least squares with an intercept, giving beta and residuals e1..e60. Form the cumulative residual Xk = e1 + ... + ek (our choice).",
+    "Fit X(k+1) = c + b*X(k) + noise by least squares on the 59 pairs. Keep the stock only if 0 < b < 0.9672 (fast enough mean reversion). Set m = c/(1-b) and sigma_eq = sqrt(var(noise)/(1-b*b)) (our choice).",
+    "Compute the score s = (X60 - (m - mbar))/sigma_eq, where mbar is the average m across all stocks kept that day and X60 is the last cumulative residual, which is zero up to rounding (our choice).",
+    "Exits: close a long when s rises above -0.50, and close a short when s falls below +0.75. Also close a position whose stock is no longer eligible, fails the mean-reversion filter or has left the index. There is no stop-loss and no time limit (our choice).",
+    "Entries: open a position only in a stock not already held whose adjusted close on the decision date is above $5 (the paper's price filter for its stock tests). Among these, open a long when s < -1.25 and a short when s > +1.25. Allow at most 25 longs and 25 shorts at once; when there are more candidates than free places, take the largest absolute s first (thresholds and limits are our choice).",
+    "Each open stock position has a weight of 2% of NAV, positive for longs and negative for shorts. For each position add a hedge of minus (stock weight times current beta) in its sector ETF, and net the hedges by ETF. If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2. Unused capital stays in cash (our choice).",
+    "If no stock position is opened or closed on a session, return no change, so weights and hedges are only reset on days with a trade (our choice)."
+  ],
+  "paper": {
+    "title": "Predictable but Not Tradeable: A Pre-Registered Test of Retail Trading Strategies on US Stocks, Futures and Options, 2016–2026",
+    "authors": [
+      "Shanmugam Elangovan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25451118",
+    "url": "https://doi.org/10.5281/zenodo.25451118",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.79,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5, 'Closest calls': development-period (2016-2023) Sharpe of the author's statistical arbitrage test, which turned negative in every holdout year (2024 to Nov 2026). The author's rule is not printed, so it may differ substantially from ours."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not print the trading rule. Apart from the $5 price filter, the signal, lookbacks, thresholds, exits, sizing and hedging are our assumptions, following the standard sector-ETF residual method of Avellaneda and Lee (2010). Results cannot be read as a test of the author's exact strategy.",
+      "Universe is point-in-time S&P 500 members. The paper uses a broader set of US stocks from Alpaca, including delisted names.",
+      "The $5 filter is applied to adjusted closes, as in the paper's main runs, which the paper notes can admit some stocks whose real price was below $5. It is used for new positions only and is likely to bind rarely for S&P 500 members.",
+      "Each stock's sector ETF is chosen by return correlation, because the engine has no sector classification.",
+      "The drift adjustment and volume-time variants of the reference method are not used.",
+      "At most 25 positions per side at 2% each, so that stocks plus hedges stay within the gross exposure limit of 2.",
+      "Trades execute at the next session's close and use the engine's costs, not the paper's retail spread and fee model."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes for XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "statistical arbitrage",
+    "mean reversion",
+    "market neutral",
+    "residual reversal",
+    "S&P 500"
+  ]
+}

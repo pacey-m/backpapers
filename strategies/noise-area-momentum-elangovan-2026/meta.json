@@ -1,0 +1,81 @@
+{
+  "id": "noise-area-momentum-elangovan-2026",
+  "name": "Noise-Area Intraday Momentum on SPY and QQQ",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ"
+  ],
+  "instrument_description": "The two largest US index ETFs (S&P 500 and Nasdaq-100), traded long or short within the day, half of capital each.",
+  "rebalance": "I",
+  "summary": "Go long or short SPY and QQQ during the day when the price moves outside its usual range from the open for that time of day, and be flat overnight.",
+  "rationale": "Most of the time, intraday price changes stay within a range that reflects ordinary two-way trading. A move beyond that range suggests an imbalance between buyers and sellers that may persist for the rest of the session, for example because of gradual order execution, hedging flows or traders chasing the move.\n\nThe paper that tests this rule finds a small positive effect before costs on QQQ, which ETF trading costs roughly cancel, and a somewhat better result on equity index futures that still misses several of its pre-set checks.",
+  "rules": [
+    "Trade SPY and QQQ separately with the same noise-area breakout rule, using regular-hours 1-minute bars (09:30-16:00 US Eastern). Each ETF has a fixed slice of 50% of NAV, so gross exposure is at most 100% (the slice size and the absence of volatility-based leverage are our choice).",
+    "For each ETF and each decision time of day, compute for each of the previous 14 sessions the absolute move |price at that time / that session's 09:30 open - 1|. Sigma for that time is the simple average of these 14 values, excluding the current session (14-session window from the original Zarattini-Aziz-Barbon rule, our choice).",
+    "Set today's noise area for that time: upper bound = max(today's open, previous session's close) x (1 + sigma); lower bound = min(today's open, previous session's close) x (1 - sigma) (band construction from the original rule, our choice).",
+    "Compute the session VWAP from 09:30 up to the decision time, as the volume-weighted average of each 1-minute bar's (high + low + close) / 3 (from the original rule, our choice).",
+    "Decide every half hour from 10:00 to 15:30. The target for an ETF is long (+50%) if its price is above both the upper bound and the VWAP, short (-50%) if its price is below both the lower bound and the VWAP, and flat otherwise. A long is therefore closed once the price falls to the higher of upper bound and VWAP, a short once it rises to the lower of lower bound and VWAP, and the position can reverse on the same day (decision times and trailing exit from the original rule, our choice).",
+    "One minute before the close, set both ETFs to zero, so no position is held overnight (our choice of exit time)."
+  ],
+  "paper": {
+    "title": "Predictable but Not Tradeable: A Pre-Registered Test of Retail Trading Strategies on US Stocks, Futures and Options, 2016–2026",
+    "authors": [
+      "Shanmugam Elangovan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25451118",
+    "url": "https://doi.org/10.5281/zenodo.25451118",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.48,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5, 'Closest calls': holdout (2024 to Nov 2026) Sharpe of the noise-area rules on ES and NQ futures together, after costs. No Sharpe is given for the SPY/QQQ ETF version."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not restate the trading rule (it is in a separate pre-registration file). The band, 14-session window, half-hourly decisions, VWAP trailing exit and end-of-day exit are taken from the cited Zarattini, Aziz and Barbon rule as we understand it, and may differ from what the author ran.",
+      "SPY and QQQ instead of the ES and NQ futures behind the paper's closest-call result, because the engine has no intraday futures data. The paper also runs the rules on ETFs, including QQQ.",
+      "Position size is a fixed 50% of NAV per ETF. The paper does not state sizing, and the original rule's volatility-targeted leverage is not used.",
+      "Positions are closed with an order one minute before the close, and every order fills one minute after the decision."
+    ],
+    "data_needed": [
+      "1-minute regular-hours bars (open, high, low, close, volume) for SPY and QQQ"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "intraday momentum",
+    "noise area",
+    "breakout",
+    "VWAP",
+    "day trading"
+  ]
+}

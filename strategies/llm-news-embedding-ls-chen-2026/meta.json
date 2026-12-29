@@ -2,25 +2,28 @@
   "id": "llm-news-embedding-ls-chen-2026",
   "name": "LLM News-Embedding Expected Return Long-Short Portfolio",
   "status": "not_replicable",
-  "status_reason": "The signal comes from LLM embeddings of full-text news articles (ChatGPT/LLaMA), which need a licensed news feed and a trained text-to-return model. Free daily prices cannot supply or approximate either.",
+  "status_reason": "The signal needs the full text of timestamped, firm-tagged news articles (Refinitiv/Reuters, from 1996) processed by a large language model. The engine holds only price data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "other",
   "asset_class": [
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Individual stocks across 16 global equity markets, ranked by news-implied expected returns.",
+  "instrument_description": "US common stocks that have a firm-specific news article on the signal date, matched to CRSP returns.",
   "rebalance": "D",
-  "summary": "Rank stocks each day by the next-day return that a model predicts from LLM embeddings of their news, then go long the highest-ranked and short the lowest-ranked.",
-  "rationale": "News is absorbed into prices slowly, especially for small stocks where attention and arbitrage capital are limited. A language model that reads the full article can extract information that simple word counts miss. The resulting forecast therefore predicts returns over the following days.\n\nThe predictability fades quickly for large stocks and is strongest for analyst-related news.",
+  "summary": "Each day, buy the fifth of US stocks with news whose language-model-based forecast of next-day return is highest and short the fifth with the lowest, trading at the market open.",
+  "rationale": "News that changes expected cash flows or analyst expectations appears to be absorbed into prices gradually, so returns keep moving in the direction of the news for a short time. Limited investor attention and limits to arbitrage slow this adjustment, especially for small firms, where it can take several days, while for large firms it is mostly complete within a day or two.\n\nA language model can read context that word counts miss. Asking it fixed economic questions about each article yields named measurements that a simple regression can combine into a return forecast.",
   "rules": [
-    "Each day, collect news articles (or AI-generated summaries of them) for every stock in the universe.",
-    "Convert each article into an embedding with an LLM such as LLaMA or ChatGPT.",
-    "Train a regularised prediction model that maps the embeddings to each stock's subsequent return, using a rolling training window.",
-    "Each day, sort stocks on the predicted return. Go long the top decile and short the bottom decile, with equal or value weights, and rebalance daily.",
-    "Evaluate performance net of transaction costs. This cannot be reproduced here because no free news-text data is available."
+    "Universe: US firm news from Reuters and third-party feeds. Keep articles tagged to a single listed stock, with a headline and body of 100 to 100,000 characters and available open-to-open returns. Drop near-duplicates (cosine similarity of 0.8 or more with an article from the previous five business days).",
+    "Anonymise each article by removing company names, personal names, dates and other identifiers.",
+    "Main signal (interpretable embedding): put a fixed library of 90 multiple-choice economic questions in 17 modules to LLaMA 3.1 8B Instruct, adding summaries of earlier news about the same firm for the questions that call for it. Keep the answer probabilities, dropping one answer per question, which gives 309 features.",
+    "Alternative representation tested by the authors: the raw document embedding from a pretrained model (BERT, RoBERTa, three LLaMA generations or OpenAI's embedding model), used in the same way as the question-based features.",
+    "Forecast: a pooled ridge regression of the next open-to-open stock return on the features, re-estimated every year on a rolling window (for the main signal, four training years followed by three validation years that select the penalty). Out-of-sample forecasts run from 2004 to March 2026.",
+    "Timing: news arriving on day t sets positions at the open of day t+1. Articles published between 9:00 and 9:30 Eastern are moved to the next trading day. If a stock has several articles on one day, average their forecasts.",
+    "Portfolio: each day, go long the top fifth of stocks by forecast and short the bottom fifth, equal-weighted within each side (value weighting is also reported). Hold from open to open and rebalance daily.",
+    "Cost-aware variant: rebalance only a fixed fraction of the portfolio each day using exponentially decaying weights on recent news (the best net result is at a fraction of 0.5), with assumed costs of 10 basis points for large stocks and 20 for small stocks per unit of turnover."
   ],
   "paper": {
     "title": "Expected Returns and Large Language Models",
@@ -36,35 +39,42 @@
     "doi": "10.2139/ssrn.4416687",
     "url": "https://doi.org/10.2139/ssrn.4416687",
     "ssrn_id": "4416687",
-    "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "arxiv_id": "2612.17923",
+    "first_public": "2022",
+    "sample_start": 1996,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 5.98,
+      "annual_return": 0.78,
+      "annual_vol": 0.13,
+      "source_note": "Table 8 (also Table 4, baseline), RIE, equal-weighted long-short quintile portfolio, out of sample 2004 to March 2026, gross of transaction costs. The value-weighted Sharpe ratio is 1.72, and the best net equal-weighted Sharpe ratio is 1.66 (Table 19, rebalancing fraction 0.5)."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Full-text financial news articles by stock",
-      "LLM embeddings",
-      "A trained text-to-return model"
+      "Timestamped, firm-tagged full-text news articles (Refinitiv RTRS and third-party feeds) from 1996",
+      "Inference from a large language model on every article",
+      "Stock returns and market capitalisation for all US common stocks (CRSP)"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-17",
   "tags": [
-    "LLM",
+    "large language models",
     "news",
     "text embeddings",
-    "cross-section",
-    "underreaction"
+    "cross-sectional",
+    "long-short",
+    "news momentum"
   ]
 }
