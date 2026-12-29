@@ -1,184 +1,197 @@
-"""ADX and Parabolic SAR trend timing on major dollar pairs.
+"""Weekly ADX and Parabolic SAR trend system on USD currency pairs.
 
 Paper: Gurrib, I. (2018), "Performance of the Average Directional Index as a
 market timing tool for the most actively traded USD based currency pairs",
-Banks and Bank Systems 13(3). doi:10.21511/bbs.13(3).2018.06
+Banks and Bank Systems 13(3), 58-70. doi:10.21511/bbs.13(3).2018.06
 
 Rules (meta.json "rules"):
-1. Universe: EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD and USD_CHF. Each pair
-   has its own slice of 1/6 of NAV and is handled independently. Decisions are
-   made on the last session of each week.
-2. Weekly bars: group all daily rates available up to the decision date by
-   calendar week (weeks ending Friday). For each week, high = the highest daily
-   close, low = the lowest daily close, close = the last daily close.
-3. Directional movement for each weekly bar after the first: up = high -
-   previous high; down = previous low - low. +DM = up if up > down and up > 0,
-   else 0. -DM = down if down > up and down > 0, else 0. True range =
-   max(high - low, |high - previous close|, |low - previous close|).
-4. Wilder smoothing with N = 14 weeks: the first smoothed TR, +DM and -DM are
-   the sums of the first 14 values; afterwards S = S - S/14 + new value.
-   +DI = 100 * smoothed +DM / smoothed TR and -DI = 100 * smoothed -DM /
-   smoothed TR (both 0 if smoothed TR is 0).
-5. DX = 100 * |+DI - -DI| / (+DI + -DI), or 0 if the sum is 0. The first ADX is
-   the simple mean of the first 14 DX values; afterwards
-   ADX = (13 * previous ADX + DX) / 14.
-6. Parabolic SAR on the same weekly bars, acceleration factor starting at 0.02,
-   rising by 0.02 at each new extreme, capped at 0.20. Initialise at the second
-   bar: uptrend if its close >= the first close, with SAR = lowest low of the
-   two bars and extreme point (EP) = highest high of the two; otherwise
-   downtrend, with SAR = highest high and EP = lowest low.
-7. SAR update for each later bar: candidate = SAR + AF * (EP - SAR). In an
-   uptrend, cap the candidate at the lows of the previous two bars (take the
-   minimum); if the current low is below it, switch to a downtrend with
-   SAR = old EP, EP = current low and AF = 0.02. Otherwise SAR = candidate and,
-   if the current high exceeds EP, set EP to it and raise AF. A downtrend is the
-   mirror image (floor the candidate at the previous two highs; flip if the
-   current high is above it).
-8. Position state is found by stepping through the weekly bars in order,
-   starting flat, from the first bar where ADX exists. At each bar, first exit:
-   close a long if the SAR is in a downtrend, and close a short if the SAR is in
-   an uptrend.
-9. Then, if flat (including right after an exit), enter long if ADX > 25,
-   +DI > -DI and the SAR is in an uptrend. Enter short if ADX > 25, -DI > +DI
-   and the SAR is in a downtrend. An open position is not closed merely because
-   ADX falls below 25 or the DI lines cross.
-10. The target weight of each pair is its state at the latest weekly bar: +1/6
-    if long, -1/6 if short, 0 if flat. Gross exposure is therefore at most 1.
+1. Trade six pairs independently: EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD
+   and USD_CHF. Each open position has a weight of +1/6 (long the pair) or -1/6
+   (short the pair), and a pair with no position has weight 0 (equal weighting
+   across pairs is our choice).
+2. Decide on the last session of each week. Build weekly bars for each pair from
+   its daily closes: the weekly high is the highest daily close of the week, the
+   weekly low is the lowest, and the weekly close is the last (building the high
+   and low from daily closes is our choice).
+3. For each week compute directional movement. Let up = high minus the previous
+   week's high and down = the previous week's low minus low. DM+ = up if
+   up > down and up > 0, otherwise 0. DM- = down if down > up and down > 0,
+   otherwise 0. True range = the largest of high minus low,
+   |high minus previous close| and |low minus previous close|.
+4. Apply Wilder's 14-week smoothing to true range, DM+ and DM-: start with the
+   sum of the first 14 values, then new = previous - previous/14 + current.
+   DI+ = 100 x smoothed DM+ / smoothed TR, and DI- likewise.
+   DX = 100 x |DI+ - DI-| / (DI+ + DI-). ADX starts as the mean of the first 14
+   DX values, then ADX = (13 x previous ADX + DX) / 14.
+5. An ADX buy signal occurs in a week when DI+ crosses above DI- (DI+ <= DI- the
+   week before and DI+ > DI- now) while ADX is above 20. A sell signal occurs
+   when DI+ crosses below DI- (DI+ >= DI- the week before and DI+ < DI- now)
+   while ADX is above 20.
+6. Confirm each signal with the weekly Parabolic SAR (acceleration start 0.02,
+   step 0.02, maximum 0.20; these settings are our choice). A buy counts only if
+   the weekly close is above the SAR, and a sell only if the weekly close is
+   below it.
+7. Trades come in pairs. A pair with no position goes long on a confirmed buy or
+   short on a confirmed sell. A long is closed to zero on a confirmed sell, and a
+   short is closed to zero on a confirmed buy, without reversing in the same
+   week. The next confirmed signal in a later week, in either direction, opens a
+   new position. Signals in the same direction as an open position are ignored,
+   and otherwise the position is left as it is. Every pair starts with no
+   position.
 
 Implementation notes
-* "All daily rates available" means the window passed by the engine
-  (lookback = 700 weekdays, about 140 weekly bars). Indicators and position
-  state are recomputed from that window on every decision, so no state is kept.
-* The latest week is the last bar. The oldest week in the window may be partial,
-  as may the latest one at the engine's forced initial decision; both are used
-  as they are.
-* NaN daily values are dropped per pair before the bars are built.
-* A pair with fewer than 28 weekly bars has no ADX and gets weight 0.
-* The SAR runs from the second bar, independently of the ADX warm-up. After a
-  flip there is no further EP or AF update on the same bar.
+* Weeks are calendar weeks. The first week in the window may be partial, so it
+  is dropped. Indicators are recomputed on every call from the remaining weeks.
+* Only the current week's signal is acted on. The state of each pair (long,
+  short or flat) is the sign of the held position.
+* "Left as it is" is read as keeping the same direction. Following rule 1, open
+  positions are reset to exactly +1/6 or -1/6 at each weekly decision.
+* On a decision date that is not the last session of its week (the engine's
+  forced first decision), nothing is traded.
+* Parabolic SAR: the trend starts long if the second week's close is at or above
+  the first's, otherwise short, with the SAR at the first week's low (long) or
+  high (short) and the extreme point at the opposite end. A reversal needs the
+  SAR to be strictly penetrated. The close is compared with the SAR in force for
+  the current week, after any reversal.
+* DX is 0 when DI+ + DI- is 0. A pair with fewer than 28 weekly bars (too few
+  for an ADX value) gets no signal.
+* lookback = 520 weekdays (about two years of weekly bars).
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
 PAIRS = ["EUR_USD", "USD_JPY", "GBP_USD", "AUD_USD", "USD_CAD", "USD_CHF"]
 SLICE = 1.0 / 6.0
-N = 14
-ADX_THRESHOLD = 25.0
-AF_START = 0.02
-AF_STEP = 0.02
-AF_MAX = 0.20
-MIN_BARS = 2 * N  # the first ADX exists at the 28th weekly bar
+PERIOD = 14
+ADX_LEVEL = 20.0
+SAR_START = 0.02
+SAR_STEP = 0.02
+SAR_MAX = 0.20
+MIN_WEEKS = 2 * PERIOD
 
 
-def _weekly_bars(daily: pd.Series) -> pd.DataFrame:
-    weeks = daily.groupby(daily.index.to_period("W-FRI"))
-    return pd.DataFrame({"high": weeks.max(), "low": weeks.min(), "close": weeks.last()})
+def weekly_bars(closes: pd.Series) -> pd.DataFrame:
+    """Weekly high, low and close from daily closes, without the first week."""
+    weeks = closes.index.to_period("W-SUN")
+    return closes.groupby(weeks).agg(["max", "min", "last"]).iloc[1:]
 
 
-def _directional(
-    high: list[float], low: list[float], close: list[float]
-) -> tuple[list[float], list[float], list[float]]:
-    """+DI, -DI and ADX per bar (NaN until defined). Needs at least MIN_BARS bars."""
-    size = len(close)
-    plus_dm = [0.0] * size
-    minus_dm = [0.0] * size
-    true_range = [0.0] * size
-    for i in range(1, size):
+def directional(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """DI+ and DI- for every week, and the latest ADX. Needs MIN_WEEKS bars."""
+    n = len(close)
+    true_range = np.zeros(n)
+    dm_plus = np.zeros(n)
+    dm_minus = np.zeros(n)
+    for i in range(1, n):
         up = high[i] - high[i - 1]
         down = low[i - 1] - low[i]
-        plus_dm[i] = up if up > down and up > 0.0 else 0.0
-        minus_dm[i] = down if down > up and down > 0.0 else 0.0
-        true_range[i] = max(
-            high[i] - low[i], abs(high[i] - close[i - 1]), abs(low[i] - close[i - 1])
-        )
+        dm_plus[i] = up if up > down and up > 0.0 else 0.0
+        dm_minus[i] = down if down > up and down > 0.0 else 0.0
+        true_range[i] = max(high[i] - low[i], abs(high[i] - close[i - 1]), abs(low[i] - close[i - 1]))
 
-    plus_di = [float("nan")] * size
-    minus_di = [float("nan")] * size
-    dx = [float("nan")] * size
-    s_tr = sum(true_range[1 : N + 1])
-    s_plus = sum(plus_dm[1 : N + 1])
-    s_minus = sum(minus_dm[1 : N + 1])
-    for i in range(N, size):
-        if i > N:
-            s_tr = s_tr - s_tr / N + true_range[i]
-            s_plus = s_plus - s_plus / N + plus_dm[i]
-            s_minus = s_minus - s_minus / N + minus_dm[i]
-        plus_di[i] = 100.0 * s_plus / s_tr if s_tr > 0.0 else 0.0
-        minus_di[i] = 100.0 * s_minus / s_tr if s_tr > 0.0 else 0.0
-        total = plus_di[i] + minus_di[i]
-        dx[i] = 100.0 * abs(plus_di[i] - minus_di[i]) / total if total > 0.0 else 0.0
+    di_plus = np.zeros(n)
+    di_minus = np.zeros(n)
+    dx = np.zeros(n)
+    s_tr = float(true_range[1:PERIOD + 1].sum())
+    s_plus = float(dm_plus[1:PERIOD + 1].sum())
+    s_minus = float(dm_minus[1:PERIOD + 1].sum())
+    for i in range(PERIOD, n):
+        if i > PERIOD:
+            s_tr = s_tr - s_tr / PERIOD + true_range[i]
+            s_plus = s_plus - s_plus / PERIOD + dm_plus[i]
+            s_minus = s_minus - s_minus / PERIOD + dm_minus[i]
+        if s_tr > 0.0:
+            di_plus[i] = 100.0 * s_plus / s_tr
+            di_minus[i] = 100.0 * s_minus / s_tr
+        total = di_plus[i] + di_minus[i]
+        if total > 0.0:
+            dx[i] = 100.0 * abs(di_plus[i] - di_minus[i]) / total
 
-    adx = [float("nan")] * size
-    first = MIN_BARS - 1
-    adx[first] = sum(dx[N : first + 1]) / N
-    for i in range(first + 1, size):
-        adx[i] = ((N - 1) * adx[i - 1] + dx[i]) / N
-    return plus_di, minus_di, adx
+    first_adx = 2 * PERIOD - 1
+    adx = float(dx[PERIOD:first_adx + 1].mean())
+    for i in range(first_adx + 1, n):
+        adx = ((PERIOD - 1) * adx + dx[i]) / PERIOD
+    return di_plus, di_minus, float(adx)
 
 
-def _sar_uptrend(high: list[float], low: list[float], close: list[float]) -> list[bool]:
-    """Parabolic SAR trend direction per bar (True = uptrend), from the second bar."""
-    size = len(close)
-    trend = [False] * size
-    up = close[1] >= close[0]
-    sar = min(low[0], low[1]) if up else max(high[0], high[1])
-    ep = max(high[0], high[1]) if up else min(low[0], low[1])
-    af = AF_START
-    trend[1] = up
-    for i in range(2, size):
-        candidate = sar + af * (ep - sar)
-        if up:
-            candidate = min(candidate, low[i - 1], low[i - 2])
-            if low[i] < candidate:
-                up, sar, ep, af = False, ep, low[i], AF_START
-            else:
-                sar = candidate
-                if high[i] > ep:
-                    ep = high[i]
-                    af = min(af + AF_STEP, AF_MAX)
+def parabolic_sar(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> float:
+    """Wilder's Parabolic SAR in force for the last bar."""
+    is_long = bool(close[1] >= close[0])
+    sar = float(low[0] if is_long else high[0])
+    extreme = float(high[0] if is_long else low[0])
+    accel = SAR_START
+    for i in range(1, len(close)):
+        sar = sar + accel * (extreme - sar)
+        start = max(i - 2, 0)
+        if is_long:
+            sar = min(sar, float(low[start:i].min()))
+            if low[i] < sar:
+                is_long = False
+                sar = extreme
+                extreme = float(low[i])
+                accel = SAR_START
+            elif high[i] > extreme:
+                extreme = float(high[i])
+                accel = min(accel + SAR_STEP, SAR_MAX)
         else:
-            candidate = max(candidate, high[i - 1], high[i - 2])
-            if high[i] > candidate:
-                up, sar, ep, af = True, ep, high[i], AF_START
-            else:
-                sar = candidate
-                if low[i] < ep:
-                    ep = low[i]
-                    af = min(af + AF_STEP, AF_MAX)
-        trend[i] = up
-    return trend
+            sar = max(sar, float(high[start:i].max()))
+            if high[i] > sar:
+                is_long = True
+                sar = extreme
+                extreme = float(high[i])
+                accel = SAR_START
+            elif low[i] < extreme:
+                extreme = float(low[i])
+                accel = min(accel + SAR_STEP, SAR_MAX)
+    return float(sar)
 
 
-def _position(daily: pd.Series) -> int:
-    """State at the latest weekly bar: +1 long, -1 short, 0 flat."""
-    bars = _weekly_bars(daily)
-    if len(bars) < MIN_BARS:
+def confirmed_signal(closes: pd.Series) -> int:
+    """This week's confirmed signal: +1 buy, -1 sell, 0 none."""
+    bars = weekly_bars(closes)
+    if len(bars) < MIN_WEEKS:
         return 0
-    high = bars["high"].tolist()
-    low = bars["low"].tolist()
-    close = bars["close"].tolist()
-    plus_di, minus_di, adx = _directional(high, low, close)
-    uptrend = _sar_uptrend(high, low, close)
+    high = bars["max"].to_numpy(dtype=float)
+    low = bars["min"].to_numpy(dtype=float)
+    close = bars["last"].to_numpy(dtype=float)
 
-    state = 0
-    for i in range(MIN_BARS - 1, len(close)):
-        if (state == 1 and not uptrend[i]) or (state == -1 and uptrend[i]):
-            state = 0
-        if state == 0 and adx[i] > ADX_THRESHOLD:
-            if plus_di[i] > minus_di[i] and uptrend[i]:
-                state = 1
-            elif minus_di[i] > plus_di[i] and not uptrend[i]:
-                state = -1
-    return state
+    di_plus, di_minus, adx = directional(high, low, close)
+    if not adx > ADX_LEVEL:
+        return 0
+    crossed_up = di_plus[-2] <= di_minus[-2] and di_plus[-1] > di_minus[-1]
+    crossed_down = di_plus[-2] >= di_minus[-2] and di_plus[-1] < di_minus[-1]
+    if not (crossed_up or crossed_down):
+        return 0
+
+    sar = parabolic_sar(high, low, close)
+    if crossed_up and close[-1] > sar:
+        return 1
+    if crossed_down and close[-1] < sar:
+        return -1
+    return 0
 
 
 class Strategy(BaseStrategy):
     universe = ["EUR_USD", "USD_JPY", "GBP_USD", "AUD_USD", "USD_CAD", "USD_CHF"]
     rebalance = "W"
-    lookback = 700
+    lookback = 520
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        return {pair: SLICE * _position(prices[pair].dropna()) for pair in PAIRS}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        if not ctx.is_week_end:
+            return None
+
+        targets: dict[str, float] = {}
+        for pair in PAIRS:
+            held = ctx.holdings.get(pair, 0.0)
+            side = 1 if held > 0.0 else (-1 if held < 0.0 else 0)
+            signal = confirmed_signal(prices[pair].dropna())
+            if side == 0:
+                side = signal
+            elif signal == -side:
+                side = 0
+            targets[pair] = float(side * SLICE)
+        return targets

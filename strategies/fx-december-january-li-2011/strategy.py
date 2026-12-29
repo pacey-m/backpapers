@@ -1,81 +1,76 @@
-"""Currency December strength and January reversal.
+"""December-January seasonality in major currencies.
 
 Paper: Li, B., Liu, B., Bianchi, R. J. and Su, J.-J. (2011), "Monthly seasonality
-in currency returns: 1972-2010", Griffith Research Online.
-http://hdl.handle.net/10072/42725
+in currency returns: 1972-2010", JASSA - The Finsia Journal of Applied Finance
+2011(3), 6-11. http://hdl.handle.net/10072/42725
 
 Rules (meta.json "rules"):
-1. Trade eight currencies against the US dollar, each with an absolute weight of
-   12.5% of NAV (gross exposure 100%).
-2. On every weekday session t, find the second weekday after t (Monday to
-   Friday, counting forward from t). Its calendar month sets the target, because
-   an order decided on t fills at the next session's close and first earns the
-   return of the session after that.
-3. If that month is December, be long the foreign currencies: +0.125 in EUR_USD,
-   GBP_USD, AUD_USD and NZD_USD, and -0.125 in USD_JPY, USD_CHF, USD_CAD and
-   USD_SEK.
-4. If that month is January, be short the foreign currencies: -0.125 in EUR_USD,
-   GBP_USD, AUD_USD and NZD_USD, and +0.125 in USD_JPY, USD_CHF, USD_CAD and
-   USD_SEK.
-5. In any other month, hold no positions (all weights zero).
-6. Trade only when the target state (long, short or flat) changes; otherwise
-   return no change. As a result the December position runs from the last close
-   of November to the last close of December, the January position from there to
-   the last close of January, and the strategy is out of the market about ten
-   months a year.
+1. Trade five currencies against the US dollar: the Australian dollar, euro, Swiss
+   franc, Swedish krona and British pound. These are the ones the paper finds to
+   have a significantly higher December return than in other months.
+2. Give each currency an equal notional of 20% of NAV, so gross exposure is 100%
+   when invested (our choice).
+3. December: hold all five foreign currencies long against the dollar, from the
+   close of the last session of November to the close of the last session of
+   December. The weights are AUD_USD +0.2, EUR_USD +0.2, GBP_USD +0.2,
+   USD_CHF -0.2 and USD_SEK -0.2.
+4. January: hold all five foreign currencies short against the dollar, from the
+   close of the last session of December to the close of the last session of
+   January. The weights are AUD_USD -0.2, EUR_USD -0.2, GBP_USD -0.2,
+   USD_CHF +0.2 and USD_SEK +0.2.
+5. From February to November hold no position (our choice: the paper's trade
+   covers only December and January). The strategy is therefore out of the market
+   about ten months a year.
+6. Decide daily. On decision date t, find the second weekday after t; its calendar
+   month sets the target (December long, January short, otherwise flat), so that
+   the trade fills at the close of the next session. Send new weights only when
+   this target differs from the target of the previous session; otherwise make no
+   change.
 
 Implementation notes
-* The second weekday after t comes from calendar arithmetic (business-day
-  offset, Monday to Friday). Holidays are ignored.
-* The current state (long, short or flat the foreign currencies) is read from the
-  signs of the positions held, taken over all held pairs, so it does not depend
-  on any single pair having a price.
-* On the first call a non-flat target is opened, since nothing is held yet.
-* A pair with no price on the decision date gets weight 0 when a trade is made;
-  its 12.5% is not redistributed.
+* Forex sessions are all weekdays (holidays included), so weekdays after t are
+  counted with pandas BDay. Only the calendar is used, never future prices.
+* The previous session's target is set by the second weekday after t-1, which is
+  the first weekday after t.
+* Initialisation: if the target is long or short and nothing is held (the engine's
+  first decision can fall inside December or January), the target weights are sent
+  even though the target has not changed.
+* USD_CHF and USD_SEK have the foreign currency as the quote currency, so their
+  signs are inverted.
 """
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-PAIR_WEIGHT = 0.125
-# Sign of the position that is long the foreign currency against the dollar.
+NOTIONAL = 0.2
+# Sign of the pair weight that is long the foreign currency against the dollar.
 FOREIGN_LONG_SIGN = {
+    "AUD_USD": 1.0,
     "EUR_USD": 1.0,
     "GBP_USD": 1.0,
-    "AUD_USD": 1.0,
-    "NZD_USD": 1.0,
-    "USD_JPY": -1.0,
     "USD_CHF": -1.0,
-    "USD_CAD": -1.0,
     "USD_SEK": -1.0,
 }
-WEEKDAYS_AHEAD = 2
-# Target state by calendar month: +1 long foreign currencies, -1 short; else flat.
-MONTH_STATE = {12: 1, 1: -1}
+# Month of the second weekday after the decision date -> direction (else flat).
+MONTH_DIRECTION = {12: 1, 1: -1}
 
 
 class Strategy(BaseStrategy):
-    universe = list(FOREIGN_LONG_SIGN)
+    universe = ["AUD_USD", "EUR_USD", "GBP_USD", "USD_CHF", "USD_SEK"]
     rebalance = "D"
     lookback = 5
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        effective = ctx.date + pd.offsets.BDay(WEEKDAYS_AHEAD)
-        target = MONTH_STATE.get(effective.month, 0)
+        next_day = ctx.date + pd.offsets.BDay(1)
+        second_day = ctx.date + pd.offsets.BDay(2)
+        target = MONTH_DIRECTION.get(second_day.month, 0)
+        previous = MONTH_DIRECTION.get(next_day.month, 0)
 
-        exposure = sum(
-            sign * ctx.holdings.get(pair, 0.0) for pair, sign in FOREIGN_LONG_SIGN.items()
-        )
-        current = int(np.sign(exposure))
-        if target == current:
+        needs_entry = target != 0 and not ctx.holdings
+        if target == previous and not needs_entry:
             return None
-
-        latest = prices.iloc[-1]
-        return {
-            pair: (target * sign * PAIR_WEIGHT if target != 0 and pd.notna(latest[pair]) else 0.0)
-            for pair, sign in FOREIGN_LONG_SIGN.items()
-        }
+        if target == 0:
+            return {pair: 0.0 for pair in self.universe}
+        return {pair: target * FOREIGN_LONG_SIGN[pair] * NOTIONAL for pair in self.universe}

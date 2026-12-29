@@ -1,0 +1,89 @@
+{
+  "id": "distance-pairs-sp500-bowen-2014",
+  "name": "Distance-Method Pairs Trading in Individual Stocks",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 1, 4 and 5 need each of the six live pair sets to be chosen from the S&P 500 members on its own formation date and then stay fixed, but on later dates `prices` holds only that day's members, netted `ctx.holdings` cannot recover pair identities (especially closed pairs), and the contract forbids keeping state on `self`; rebuilding old sets from today's members would change pairs mid-period, s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short in matched pairs (the paper uses FTSE All-Share constituents).",
+  "rebalance": "D",
+  "summary": "Match stocks whose price paths moved most closely over the past year, then buy the laggard and short the leader of a pair when they drift unusually far apart, until they meet again.",
+  "rationale": "Two stocks that have tracked each other closely are likely to share the same economic drivers. A sudden gap between them often reflects temporary price pressure or one stock reacting to common information later than the other, so the gap tends to close.\n\nThe trader is effectively paid for supplying liquidity. The paper finds little exposure to standard equity factors and strong results in crises, but also that realistic bid-ask spreads and time-varying market exposure remove much of the risk-adjusted profit.",
+  "rules": [
+    "On the last session of each month (formation date), take the S&P 500 members on that date that have a complete daily adjusted-close history over the past 12 months: from the last session of the month 12 months earlier through the formation date (complete-history filter and exact window ends are our choice).",
+    "For each eligible stock, build a normalised total-return price over that window: each adjusted close divided by the stock's adjusted close on the first session of the window, so every series starts at 1.",
+    "For each stock, find the partner with the smallest sum of squared daily differences between the two normalised price series over the formation window.",
+    "Treat (A,B) and (B,A) as one pair (our choice), rank the pairs by that sum from smallest, and keep the top 5. A stock may appear in more than one of the 5 pairs (our choice). For each pair, record the standard deviation of the daily difference between its two normalised prices over the formation window.",
+    "Each set of 5 pairs is traded for the following 6 calendar months. Because a new set is formed every month, up to six sets are live at once.",
+    "Each day of the trading period, compute the pair's spread: A's close divided by A's formation-date close, minus B's close divided by B's formation-date close (restarting both prices at 1 at the start of trading is our choice). If the pair is closed and the absolute spread is more than 2 formation-period standard deviations, open it: long the stock with the lower normalised price and short the one with the higher.",
+    "Close an open pair when the two normalised prices converge, meaning the spread reaches zero or changes sign from its sign at opening. A closed pair may open again later in the same trading period.",
+    "On the last session of a set's sixth trading month, close all its open pairs and open no new ones for that set. If either stock of a pair has no price or has left the data, close the pair and do not reopen it (our choice).",
+    "Committed capital: each of the six sets gets one sixth of NAV, and each of its 5 pairs gets one fifth of that. An open pair therefore holds +1/30 of NAV in the long stock and -1/30 in the short stock. Pairs that are not open leave their share in cash. A stock's target weight is the sum over all open pairs, so gross exposure is at most 2.",
+    "Decide on daily closes; the engine trades at the next session's close, matching the paper's one-day delay. Send new target weights only on days when some pair opens or closes (including expiry); otherwise return no change (our choice)."
+  ],
+  "paper": {
+    "title": "Pairs trading in the UK equity market: risk and return",
+    "authors": [
+      "David A. Bowen",
+      "Mark C. Hutchinson"
+    ],
+    "year": 2016,
+    "journal": "European Journal of Finance",
+    "volume": "22(14)",
+    "pages": "1363-1387",
+    "doi": "10.1080/1351847x.2014.953698",
+    "url": "https://doi.org/10.1080/1351847x.2014.953698",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-09",
+    "sample_start": 1979,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.24,
+      "annual_return": 0.0624,
+      "annual_vol": 0.0502,
+      "source_note": "Top 5 pairs, committed capital, UK 1980-2012. Sharpe from Table 4 Panel A; mean and standard deviation from Table 2 Panel A (Top 5 TC, CC column), net of the one-day-delay cost."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 point-in-time members instead of FTSE All-Share constituents: a different market with larger, more liquid stocks and fewer names.",
+      "Of the paper's top-5 and top-20 portfolios we test the top 5 with committed capital, the first and more conservative version.",
+      "The paper does not say how prices are rescaled in the trading period; we restart both at 1 from the formation-date close.",
+      "Stocks need a complete 12-month history to be eligible. Mirrored pairs are counted once, and a stock may sit in more than one pair.",
+      "Position sizes are reset to equal amounts whenever any pair opens or closes, whereas the paper lets each open position's value drift with its returns.",
+      "Expiring sets are closed from the last session of the sixth month, so the trade executes on the following session.",
+      "A pair is closed if one of its stocks leaves the index or stops having prices; the paper keeps delisted stocks until their delisting date.",
+      "Trading costs are those of the engine, not the paper's implied estimate from the one-day delay."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members from 2016"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "relative value",
+    "market neutral",
+    "short-term reversal"
+  ]
+}

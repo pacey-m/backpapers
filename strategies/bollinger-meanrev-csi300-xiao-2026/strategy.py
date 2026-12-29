@@ -1,72 +1,90 @@
-"""Bollinger band mean reversion on the CSI 300 (ASHR proxy).
+"""CSI 300 Bollinger Band and RSI mean reversion (ASHR).
 
-Paper: Xiao, L. (肖丽恒) (2026), "Qualitative Comparison of Trend Following and
-Mean Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return
-in Different Market State", Finance & Economics. doi:10.61173/fe11342
+Paper: 肖丽恒 (2026), "Qualitative Comparison of Trend Following and Mean
+Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return in
+Different Market State", Finance & Economics. doi:10.61173/fe11342
 
 Rules (meta.json "rules"):
-1. Use daily adjusted closes of ASHR. Decide each session (daily rebalance);
-   orders fill at the next close.
-2. Compute the 20-session simple moving average (SMA20) and the 20-session
-   sample standard deviation (SD20) of closes, including today's close.
-3. Lower band = SMA20 - 2*SD20. Upper band = SMA20 + 2*SD20.
-4. If flat and close < lower band: enter long with weight +1.0.
-5. If flat and close > upper band: enter short with weight -1.0.
-6. If long, exit to flat (weight 0) when close >= SMA20. If short, exit to flat
-   when close <= SMA20. Otherwise keep the current position (no change).
-7. Cash earns nothing. The strategy is expected to be flat roughly 70-80% of
-   the time.
+1. Trade one instrument, ASHR, as the proxy for the CSI 300 Index. Decide after
+   each daily close, using only ASHR's adjusted closes up to and including that
+   day.
+2. Bollinger Bands: the middle band is the simple average of the last 20 closes,
+   including today's. The lower band is the middle band minus 2 times the
+   standard deviation of those 20 closes (population standard deviation,
+   ddof=0). The 20-day window, the multiplier of 2 and the form of the standard
+   deviation are our choices.
+3. RSI: compute RSI = 100 - 100 / (1 + RS), where RS is the average daily gain
+   divided by the average daily loss (losses taken as positive numbers) over 14
+   sessions, using Wilder smoothing (the 14-session length and the smoothing are
+   our choices). If the average loss is zero, RSI is 100.
+4. Entry: when no position is held, buy if today's close is strictly below the
+   lower band and today's RSI is below 30 (the threshold of 30 is our choice).
+5. Exit: when a position is held, sell to cash at the first daily close that is
+   at or above the 20-day middle band (our choice; the paper states no exit).
+   While held and below the middle band, keep the position unchanged. There is
+   no stop-loss or time limit.
+6. Position size: the weight is +1.0 in ASHR while a position is held and 0
+   otherwise, never short (full size and long-only are our reading of the
+   paper). The strategy is expected to be out of the market most of the time,
+   well over two thirds of days.
 
 Implementation notes
-* The current position is read from ctx.holdings (long if the ASHR weight is
-  positive, short if negative, flat if absent or zero). The strategy starts flat.
-* SD20 is the sample standard deviation (ddof=1) of the last 20 closes.
-* An exit only goes to flat; it never flips to the opposite side on the same
-  day (the simplest reading of rule 6). A new entry can fire at a later
-  decision once the strategy is flat.
-* With fewer than 20 valid closes, no signal is computed and nothing changes.
-* Signals use daily closes only; days without an entry or exit return None so
-  the position is held (and drifts) without being re-traded.
+* The held state is read from ctx.holdings. None is returned on days with no
+  entry or exit, so the position is not rebalanced. An exit day never re-enters.
+* Wilder RSI: the averages are seeded with the simple mean of the first 14 daily
+  changes in the window, then updated as avg = (13 * avg + x) / 14 over the rest
+  of the window. With 260 rows the effect of the seed is negligible.
+* If both the average gain and the average loss are zero, RSI is taken as 50.
+* No signal is given until there are at least 20 closes (which also covers the
+  15 closes the RSI needs).
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
 TICKER = "ASHR"
-WINDOW = 20
-NUM_SD = 2.0
+BAND_WINDOW = 20
+BAND_STDS = 2.0
+RSI_LENGTH = 14
+RSI_ENTRY = 30.0
 POSITION = 1.0
 
 
+def wilder_rsi(close: pd.Series) -> float:
+    """RSI of the last close, with Wilder smoothing over the whole series."""
+    changes = close.diff().iloc[1:]
+    gains = changes.clip(lower=0.0).to_numpy()
+    losses = (-changes).clip(lower=0.0).to_numpy()
+    avg_gain = float(gains[:RSI_LENGTH].mean())
+    avg_loss = float(losses[:RSI_LENGTH].mean())
+    for gain, loss in zip(gains[RSI_LENGTH:], losses[RSI_LENGTH:]):
+        avg_gain = ((RSI_LENGTH - 1) * avg_gain + float(gain)) / RSI_LENGTH
+        avg_loss = ((RSI_LENGTH - 1) * avg_loss + float(loss)) / RSI_LENGTH
+    if avg_loss == 0.0:
+        return 50.0 if avg_gain == 0.0 else 100.0
+    return 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+
+
 class Strategy(BaseStrategy):
-    universe = [TICKER]
+    universe = ["ASHR"]
     rebalance = "D"
-    lookback = 30
+    lookback = 260
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        closes = prices[TICKER].dropna().iloc[-WINDOW:]
-        if len(closes) < WINDOW:
-            return None
-        sma = float(closes.mean())
-        sd = float(closes.std(ddof=1))
-        close = float(closes.iloc[-1])
-        if not (math.isfinite(sma) and math.isfinite(sd) and math.isfinite(close)):
+        close = prices[TICKER].dropna()
+        if len(close) < max(BAND_WINDOW, RSI_LENGTH + 1):
             return None
 
-        held = float(ctx.holdings.get(TICKER, 0.0))
-        if held > 0.0:
-            return {TICKER: 0.0} if close >= sma else None
-        if held < 0.0:
-            return {TICKER: 0.0} if close <= sma else None
+        window = close.iloc[-BAND_WINDOW:]
+        today = float(close.iloc[-1])
+        middle = float(window.mean())
+        lower = middle - BAND_STDS * float(window.std(ddof=0))
 
-        lower = sma - NUM_SD * sd
-        upper = sma + NUM_SD * sd
-        if close < lower:
+        if ctx.holdings.get(TICKER, 0.0) != 0.0:
+            return {TICKER: 0.0} if today >= middle else None
+
+        if today < lower and wilder_rsi(close) < RSI_ENTRY:
             return {TICKER: POSITION}
-        if close > upper:
-            return {TICKER: -POSITION}
         return None

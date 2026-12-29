@@ -1,6 +1,6 @@
 {
   "id": "value-momentum-everywhere-asness-2013",
-  "name": "Value and Momentum Everywhere (futures, price-only value proxy)",
+  "name": "Value and Momentum in Commodity Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,48 +8,43 @@
   "is_benchmark": false,
   "category": "factor",
   "asset_class": [
-    "multi-asset"
+    "commodities"
   ],
   "instruments": [
-    "ES=F",
-    "NQ=F",
-    "RTY=F",
-    "YM=F",
-    "ZT=F",
-    "ZF=F",
-    "ZN=F",
-    "ZB=F",
-    "6E=F",
-    "6J=F",
-    "6B=F",
-    "6A=F",
-    "6C=F",
-    "6S=F",
-    "6N=F",
     "CL=F",
+    "BZ=F",
     "NG=F",
+    "RB=F",
+    "HO=F",
     "GC=F",
     "SI=F",
     "HG=F",
+    "PL=F",
     "ZC=F",
     "ZS=F",
+    "ZM=F",
+    "ZL=F",
     "ZW=F",
     "LE=F",
+    "GF=F",
+    "HE=F",
     "KT=F",
+    "YO=F",
     "CJ=F",
     "TT=F"
   ],
-  "instrument_description": "Futures in four groups: US equity index futures, Treasury futures, currency futures and commodity futures. Each group is ranked separately.",
+  "instrument_description": "Front contracts of 21 commodity futures covering energy, metals, grains and oilseeds, livestock and soft commodities.",
   "rebalance": "M",
-  "summary": "Within each of four futures groups, go long the markets ranking best on a 50/50 blend of 12-1 month momentum and long-term reversal (a price-only value proxy) and short the worst.",
-  "rationale": "Value and momentum premia show up across many markets and asset classes. They are negatively correlated with each other, so a blend of the two diversifies. Both are tied to common global risk factors such as funding liquidity, which may explain why the premia persist across asset classes.\n\nFor commodities and currencies the paper itself measures value by how far the price has fallen over the past five years. A similar price-only reversal signal can therefore be built on futures.",
+  "summary": "Each month, a market-neutral commodity futures portfolio gives half its weight to a rank-weighted momentum factor and half to a rank-weighted value (long-term reversal) factor.",
+  "rationale": "Commodities that have outperformed their peers over the past year have tended to keep doing so, while those that have become cheap relative to their own price several years earlier have tended to recover. Proposed reasons include slow-moving capital, investor under- and over-reaction, and compensation for common risks such as funding liquidity.\n\nThe two signals tend to move against each other, so holding both gives a steadier return than either alone. The long-short construction removes most of the exposure to the overall commodity market.",
   "rules": [
-    "Groups: equity (ES, NQ, RTY, YM), bonds (ZT, ZF, ZN, ZB), currencies (6E, 6J, 6B, 6A, 6C, 6S, 6N), commodities (CL, NG, GC, SI, HG, ZC, ZS, ZW, LE, KT, CJ, TT).",
-    "At each month-end, for each market compute momentum = back-adjusted price return from 252 sessions ago to 21 sessions ago (12-1 months).",
-    "Value proxy = minus the return from 650 sessions ago to 126 sessions ago (long-term reversal, standing in for the paper's 5-year reversal; shortened to fit the history window).",
-    "Within each group, convert momentum and value to cross-sectional ranks, standardise each to zero mean and unit standard deviation, and average them 50/50 into a combined score.",
-    "Subtract the group mean score so the group is dollar-neutral. Scale the weights so the sum of absolute weights in each group is 0.45, giving total gross exposure of 1.8.",
-    "Hold these weights until the next month-end. Drop a market without enough history from its group's ranking on that date. If a group has fewer than 3 valid markets, give it zero weight."
+    "Universe: the 21 listed commodity futures, using the front contract's back-adjusted daily settlement prices, so that price ratios are real futures returns.",
+    "Decide on the last session of each month and hold the weights until the next month-end. Month-end prices are each market's last close in each calendar month.",
+    "Momentum signal for each market: the cumulative return from the month-end 12 months before the decision month-end to the month-end 1 month before it (the latest month is skipped).",
+    "Value signal for each market: the month-end price 32 months before the decision month-end divided by the current month-end price, so that a larger long-term fall means a cheaper market. The paper looks back five years; 32 months is the longest window we use because of the engine's history limit (our choice).",
+    "For each signal separately, rank the markets that have the required prices (rank 1 for the lowest signal, ties get the average rank). Each market's raw weight is its rank minus the average rank, so higher signals are bought and lower ones sold.",
+    "Scale each signal's weights so that the long positions sum to +1.0 and the short positions to -1.0 of NAV.",
+    "Final weight of each market = 0.5 times its value weight plus 0.5 times its momentum weight (a market missing from one factor gets zero from that factor). Gross notional exposure is therefore at most 2, with zero net exposure."
   ],
   "paper": {
     "title": "Value and Momentum Everywhere",
@@ -66,7 +61,7 @@
     "url": "https://doi.org/10.1111/jofi.12021",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2009",
+    "first_public": null,
     "sample_start": 1972,
     "sample_end": 2011,
     "reported": {
@@ -75,21 +70,27 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.77,
+      "annual_return": 0.171,
+      "annual_vol": 0.222,
+      "source_note": "Table I, Panel B, Commodities (01/1972-07/2011), 50/50 combination, signal rank-weighted 'Factor' column; gross of costs. The printed return and volatility are larger than a plain average of the two factor legs would suggest, so compare on the Sharpe ratio."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Futures replace the paper's individual stocks (US, UK, Europe, Japan), country equity indices, bonds, currencies and commodities.",
-      "The equity group is only four US index futures, so its cross-section is weak.",
-      "Value uses a price-only reversal over about 2.6 years (650 sessions, skipping the last 126) instead of book-to-market or a 5-year average. The engine's history window is about 700 sessions.",
-      "Currencies are traded via CME futures, not spot, and forward rates are not used for value.",
-      "The 50/50 value/momentum blend, group-level neutrality and a gross of 0.45 per group are our choices, not the paper's volatility-scaled factors.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "The value signal looks back 32 months instead of five years, because the engine supplies only about 700 sessions of history.",
+      "The paper's commodity value measure uses spot prices. We use the return of the back-adjusted futures, which also includes the roll yield.",
+      "21 of the paper's 27 commodities: aluminium, nickel, zinc, lead, tin and gas oil are not available.",
+      "Copper is the CME contract rather than the London Metal Exchange one, and platinum the US contract rather than the Tokyo one.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts instead of the New York Board of Trade contracts.",
+      "The front contract (most open interest) stands in for the paper's most liquid contract.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures prices for the 27 listed contracts"
+      "Daily settlement prices for 21 CME commodity futures and look-alikes"
     ],
     "free_data": true
   },
@@ -98,8 +99,8 @@
   "tags": [
     "value",
     "momentum",
-    "cross-asset",
-    "futures",
+    "commodity futures",
+    "cross-sectional",
     "long-short"
   ]
 }

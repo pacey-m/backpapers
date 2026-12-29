@@ -1,6 +1,6 @@
 {
   "id": "g10-fx-3m-momentum-gyntelberg-2011",
-  "name": "G10 FX 3-Month Cross-Sectional Momentum (top 3 / bottom 3 vs USD)",
+  "name": "G10 Currency Momentum on 3-Month Excess Returns",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,16 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "The nine G10 currencies, each traded against the US dollar through its standard market-convention pair.",
+  "instrument_description": "The nine other G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, go long the three G10 currencies that gained most against the dollar over the past three months and short the three that gained least.",
-  "rationale": "Currency returns show short-horizon persistence, probably because of gradual information diffusion, slow-moving capital flows and central-bank policy trends. A long-short momentum portfolio profits from continuing trends. Like the carry trade, it has tail risk in turbulent markets, which the source article examines.",
+  "summary": "Each month, buy the quarter of currencies with the highest 3-month excess return against the US dollar and sell the quarter with the lowest, in equal weights.",
+  "rationale": "Currencies that have recently done well tend to keep doing so for a short while. One explanation is that news is absorbed into exchange rates only gradually, which leaves a drift in returns.\n\nThe effect may persist because it carries a risk of sharp monthly losses, needs frequent trading and is exposed to country-specific risks, all of which limit how much capital arbitrageurs commit to it.",
   "rules": [
-    "Universe: nine currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured against USD through its pair: EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK.",
-    "On the last session of each month, compute each currency's trailing 3-month return against USD using the last 63 weekday closes. For EUR, GBP, AUD and NZD this is the pair's return. For JPY, CHF, CAD, NOK and SEK it is the negative of the USD_xxx pair's return, i.e. P0/P(t) - 1, so that a currency which strengthens has a positive return.",
-    "Rank the nine currencies by this return. Go long the top 3 and short the bottom 3 versus USD, 0.30 of NAV per currency (total gross exposure 1.8). The 3 middle currencies get 0.",
-    "To go long a currency: buy the pair if USD is the quote currency (EUR_USD etc.), and short the pair if USD is the base (USD_JPY etc.). To short a currency, do the opposite.",
-    "Hold until the next month-end rebalance, then recompute the ranks and reset the weights. The portfolio is always invested in six positions."
+    "The universe is the nine G10 currencies other than the US dollar (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured against the US dollar.",
+    "At each month-end, the momentum signal is each currency's excess return against the US dollar over the past 3 months: currencies with high values are winners and those with low values are losers.",
+    "Compute the signal as the log change of the currency's dollar value from the month-end close three months earlier to the current month-end close, plus 3/12 of the currency's annual interest rate minus the US rate as observed on the decision date (our choice of approximation). For XXX_USD pairs the dollar value is the price and the differential is the pair's own; for USD_XXX pairs the dollar value is 1/price and the pair's differential has its sign reversed.",
+    "Rank the nine currencies by the signal. Go long the 25% with the highest values and short the 25% with the lowest, which is 2 currencies on each side (our choice of rounding 2.25).",
+    "Weight equally within each side and rebalance at every month-end: +50% of NAV in each of the two winner currencies and -50% in each of the two loser currencies (100% long, 100% short). For a USD_XXX pair, the pair weight is the negative of the currency weight. All other pairs have zero weight."
   ],
   "paper": {
     "title": "FX strategies in periods of distress",
@@ -46,37 +46,44 @@
     "url": "https://econpapers.repec.org/article/bisbisqtr/1112e.htm",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2011",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011-12",
+    "sample_start": 1985,
+    "sample_end": 2011,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.043,
+      "annual_vol": 0.099,
+      "source_note": "Table 1, p. 34, row 'Momentum - 3 months': 25 currencies against USD, January 1985 to September 2011, net of bid-ask costs. The Sharpe ratio is shown only as a bar chart (Graph 2), with no number given."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The 3-month lookback, month-end rebalancing, top 3 / bottom 3 selection and equal weights come from the strategy brief and standard practice, not from the paper's text.",
-      "Only G10 currencies against USD; the paper may use a broader set of currencies.",
-      "Weight of 0.30 per leg is our choice, to stay within the gross exposure limit of 2.",
-      "Forward-rate/rollover treatment is that of the engine, not the paper's."
+      "The paper sorts 25 developed and emerging-market currencies against the US dollar; we use only the nine G10 currencies, because emerging-market currencies are not available.",
+      "With nine currencies, the paper's 25% groups become 2 currencies on each side (2.25 rounded down).",
+      "Spot prices plus interest-rate differentials replace the paper's one-month forward contracts.",
+      "The past 3-month excess return is approximated as the 3-month spot change plus a quarter of the interest differential observed on the decision date, not the differentials accrued over those three months.",
+      "Each side is sized at 100% of NAV, matching the paper's equal-weighted long and short portfolios."
     ],
     "data_needed": [
-      "Daily G10 currency pair prices and interest rates (provided by the engine)"
+      "Daily exchange rates for the nine G10 currencies against USD",
+      "Interest-rate differentials against USD"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "FX momentum",
+    "currency momentum",
+    "cross-sectional momentum",
     "G10",
-    "currency",
     "long-short"
   ]
 }

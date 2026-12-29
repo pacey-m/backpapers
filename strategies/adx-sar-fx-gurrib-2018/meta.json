@@ -1,6 +1,6 @@
 {
   "id": "adx-sar-fx-gurrib-2018",
-  "name": "ADX and Parabolic SAR Trend Timing on Major Dollar Pairs",
+  "name": "Weekly ADX and Parabolic SAR Trend System on USD Currency Pairs",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -18,21 +18,18 @@
     "USD_CAD",
     "USD_CHF"
   ],
-  "instrument_description": "Six of the most actively traded US dollar currency pairs among the G10 currencies.",
+  "instrument_description": "Six of the most traded pairs against the US dollar: euro, yen, sterling, Australian dollar, Canadian dollar and Swiss franc, each with one sixth of the portfolio.",
   "rebalance": "W",
-  "summary": "Each week, go long or short major dollar pairs when the Average Directional Index shows a strong trend, and leave the trade when the Parabolic stop-and-reverse indicator flips.",
-  "rationale": "Currency trends can persist when central banks move rates gradually, and when investors and hedgers adjust their positions slowly in response to news. A trend-strength filter aims to trade only when there is a clear direction and to avoid repeated losses in sideways markets.\n\nThe trailing stop-and-reverse level gives a mechanical exit that tightens as a move extends. The paper itself finds the evidence modest and uneven across pairs, so a weak out-of-sample result would not be surprising.",
+  "summary": "Each week, open a long or short position in a major dollar pair when its directional indicators cross during a trend and the Parabolic SAR agrees, and close it on the next confirmed signal in the opposite direction.",
+  "rationale": "Exchange rates can drift in one direction for long stretches, for example when monetary policy diverges or when capital flows and investor positioning adjust slowly. A trend system tries to join such moves once they are under way. The directional indicators give the direction, the ADX level screens out directionless markets, and the Parabolic SAR checks that price action agrees.\n\nThe paper's own evidence is weak: results differ widely between currencies and between the weekly and monthly versions, few trades are made, and trading costs are ignored.",
   "rules": [
-    "Universe: EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD and USD_CHF. Each pair has its own slice of 1/6 of NAV and is handled independently. Decisions are made on the last session of each week.",
-    "Weekly bars: group all daily rates available up to the decision date by calendar week (weeks ending Friday). For each week, high = the highest daily close, low = the lowest daily close, close = the last daily close.",
-    "Directional movement for each weekly bar after the first: up = high - previous high; down = previous low - low. +DM = up if up > down and up > 0, else 0. -DM = down if down > up and down > 0, else 0. True range = max(high - low, |high - previous close|, |low - previous close|).",
-    "Wilder smoothing with N = 14 weeks: the first smoothed TR, +DM and -DM are the sums of the first 14 values; afterwards S = S - S/14 + new value. +DI = 100 * smoothed +DM / smoothed TR and -DI = 100 * smoothed -DM / smoothed TR (both 0 if smoothed TR is 0).",
-    "DX = 100 * |+DI - -DI| / (+DI + -DI), or 0 if the sum is 0. The first ADX is the simple mean of the first 14 DX values; afterwards ADX = (13 * previous ADX + DX) / 14.",
-    "Parabolic SAR on the same weekly bars, acceleration factor starting at 0.02, rising by 0.02 at each new extreme, capped at 0.20. Initialise at the second bar: uptrend if its close >= the first close, with SAR = lowest low of the two bars and extreme point (EP) = highest high of the two; otherwise downtrend, with SAR = highest high and EP = lowest low.",
-    "SAR update for each later bar: candidate = SAR + AF * (EP - SAR). In an uptrend, cap the candidate at the lows of the previous two bars (take the minimum); if the current low is below it, switch to a downtrend with SAR = old EP, EP = current low and AF = 0.02. Otherwise SAR = candidate and, if the current high exceeds EP, set EP to it and raise AF. A downtrend is the mirror image (floor the candidate at the previous two highs; flip if the current high is above it).",
-    "Position state is found by stepping through the weekly bars in order, starting flat, from the first bar where ADX exists. At each bar, first exit: close a long if the SAR is in a downtrend, and close a short if the SAR is in an uptrend.",
-    "Then, if flat (including right after an exit), enter long if ADX > 25, +DI > -DI and the SAR is in an uptrend. Enter short if ADX > 25, -DI > +DI and the SAR is in a downtrend. An open position is not closed merely because ADX falls below 25 or the DI lines cross.",
-    "The target weight of each pair is its state at the latest weekly bar: +1/6 if long, -1/6 if short, 0 if flat. Gross exposure is therefore at most 1."
+    "Trade six pairs independently: EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD and USD_CHF. Each open position has a weight of +1/6 (long the pair) or -1/6 (short the pair), and a pair with no position has weight 0 (equal weighting across pairs is our choice).",
+    "Decide on the last session of each week. Build weekly bars for each pair from its daily closes: the weekly high is the highest daily close of the week, the weekly low is the lowest, and the weekly close is the last (building the high and low from daily closes is our choice).",
+    "For each week compute directional movement. Let up = high minus the previous week's high and down = the previous week's low minus low. DM+ = up if up > down and up > 0, otherwise 0. DM- = down if down > up and down > 0, otherwise 0. True range = the largest of high minus low, |high minus previous close| and |low minus previous close|.",
+    "Apply Wilder's 14-week smoothing to true range, DM+ and DM-: start with the sum of the first 14 values, then new = previous - previous/14 + current. DI+ = 100 x smoothed DM+ / smoothed TR, and DI- likewise. DX = 100 x |DI+ - DI-| / (DI+ + DI-). ADX starts as the mean of the first 14 DX values, then ADX = (13 x previous ADX + DX) / 14.",
+    "An ADX buy signal occurs in a week when DI+ crosses above DI- (DI+ <= DI- the week before and DI+ > DI- now) while ADX is above 20. A sell signal occurs when DI+ crosses below DI- (DI+ >= DI- the week before and DI+ < DI- now) while ADX is above 20.",
+    "Confirm each signal with the weekly Parabolic SAR (acceleration start 0.02, step 0.02, maximum 0.20; these settings are our choice). A buy counts only if the weekly close is above the SAR, and a sell only if the weekly close is below it.",
+    "Trades come in pairs. A pair with no position goes long on a confirmed buy or short on a confirmed sell. A long is closed to zero on a confirmed sell, and a short is closed to zero on a confirmed buy, without reversing in the same week. The next confirmed signal in a later week, in either direction, opens a new position. Signals in the same direction as an open position are ignored, and otherwise the position is left as it is. Every pair starts with no position."
   ],
   "paper": {
     "title": "Performance of the Average Directional Index as a market timing tool for the most actively traded USD based currency pairs",
@@ -42,7 +39,7 @@
     "year": 2018,
     "journal": "Banks and Bank Systems",
     "volume": "13(3)",
-    "pages": null,
+    "pages": "58-70",
     "doi": "10.21511/bbs.13(3).2018.06",
     "url": "https://doi.org/10.21511/bbs.13(3).2018.06",
     "ssrn_id": null,
@@ -61,17 +58,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Indicator settings are Wilder's standard values (14 periods, SAR acceleration 0.02 step and 0.20 maximum) with an ADX threshold of 25.",
-      "The way ADX and Parabolic SAR are combined (ADX and DI lines for entry, SAR flip for exit, long and short) is our assumption.",
-      "Weekly highs and lows are taken from daily closing reference rates, not traded intraweek extremes, so the true range is understated and SAR flips differ.",
-      "The pair list is our choice of the most traded dollar pairs. The Chinese renminbi, which the paper includes, is not available.",
-      "The weekly version is implemented. The monthly version is left out because the available history is too short for a 14-month ADX.",
-      "The pairs are combined in an equal-weighted portfolio, whereas the paper appears to evaluate each pair separately.",
-      "Indicators are recomputed on each decision date from the limited history window, not from the start of the data."
+      "The paper does not say how weekly highs and lows are obtained from its FRED exchange-rate series. We use the highest and lowest daily close of each week, which changes the ADX, the directional indicators and the Parabolic SAR.",
+      "Daily ECB reference rates are used instead of FRED data.",
+      "The Chinese renminbi is left out because it is not among the available currencies.",
+      "Pairs are quoted in market convention (for example USD_JPY), which may be the inverse of the paper's quotation for some currencies.",
+      "The paper reports each currency separately. We combine the six pairs with equal weights of one sixth.",
+      "The Parabolic SAR settings are not stated in the paper. We use Wilder's standard 0.02 step and 0.20 maximum.",
+      "Closing a position on the next confirmed opposite signal, without reversing at once, is our reading of the paper's buy-then-sell (or sell-then-buy) return accounting and trade counts.",
+      "We use the weekly version. The paper's monthly version is not replicated."
     ],
     "data_needed": [
-      "Daily rates and interest rates for EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD, USD_CHF"
+      "Daily rates for EUR_USD, USD_JPY, GBP_USD, AUD_USD, USD_CAD, USD_CHF"
     ],
     "free_data": true
   },
@@ -80,8 +77,8 @@
   "tags": [
     "ADX",
     "parabolic SAR",
-    "technical analysis",
     "trend following",
-    "forex"
+    "foreign exchange",
+    "technical analysis"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "bollinger-meanrev-csi300-xiao-2026",
-  "name": "Bollinger Band Mean Reversion on CSI 300 (ASHR proxy)",
+  "name": "CSI 300 Bollinger Band and RSI Mean Reversion (ASHR)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,18 +13,17 @@
   "instruments": [
     "ASHR"
   ],
-  "instrument_description": "Xtrackers Harvest CSI 300 China A-Shares ETF, a US-listed proxy for the CSI 300 index.",
+  "instrument_description": "US-listed ETF holding the CSI 300 index of large Chinese A-shares, priced in US dollars.",
   "rebalance": "D",
-  "summary": "Go long when the CSI 300 ETF closes below its lower Bollinger Band and short when it closes above the upper band, exiting when price returns to the moving average.",
-  "rationale": "Prices that stretch far from their short-term average tend to snap back, especially in range-bound markets where trends are weak. China's A-share market is retail-heavy, which tends to produce short-lived overreaction. A band rule only trades at the extremes and stays in cash otherwise, so it differs from simply holding the index.",
+  "summary": "Buy a CSI 300 ETF after it closes below its lower Bollinger Band while the RSI shows it is oversold, hold until the price recovers to its moving average, and stay in cash otherwise.",
+  "rationale": "A sharp fall that pushes the price far below its recent average may reflect overreaction or forced selling, which tends to partly reverse. Markets with a large share of individual investors, such as China's A-share market, are often thought to be prone to such swings.\n\nRequiring two oversold readings at once is meant to filter out weak signals. The main risk is buying into a lasting decline, where the price keeps falling after the entry.",
   "rules": [
-    "Use daily adjusted closes of ASHR. Decide each session (daily rebalance); orders fill at the next close.",
-    "Compute the 20-session simple moving average (SMA20) and the 20-session sample standard deviation (SD20) of closes, including today's close.",
-    "Lower band = SMA20 - 2*SD20. Upper band = SMA20 + 2*SD20.",
-    "If flat and close < lower band: enter long with weight +1.0.",
-    "If flat and close > upper band: enter short with weight -1.0.",
-    "If long, exit to flat (weight 0) when close >= SMA20. If short, exit to flat when close <= SMA20. Otherwise keep the current position (no change).",
-    "Cash earns nothing. The strategy is expected to be flat roughly 70-80% of the time."
+    "Trade one instrument, ASHR, as the proxy for the CSI 300 Index. Decide after each daily close, using only ASHR's adjusted closes up to and including that day.",
+    "Bollinger Bands: the middle band is the simple average of the last 20 closes, including today's. The lower band is the middle band minus 2 times the standard deviation of those 20 closes (population standard deviation, ddof=0). The 20-day window, the multiplier of 2 and the form of the standard deviation are our choices.",
+    "RSI: compute RSI = 100 - 100 / (1 + RS), where RS is the average daily gain divided by the average daily loss (losses taken as positive numbers) over 14 sessions, using Wilder smoothing (the 14-session length and the smoothing are our choices). If the average loss is zero, RSI is 100.",
+    "Entry: when no position is held, buy if today's close is strictly below the lower band and today's RSI is below 30 (the threshold of 30 is our choice).",
+    "Exit: when a position is held, sell to cash at the first daily close that is at or above the 20-day middle band (our choice; the paper states no exit). While held and below the middle band, keep the position unchanged. There is no stop-loss or time limit.",
+    "Position size: the weight is +1.0 in ASHR while a position is held and 0 otherwise, never short (full size and long-only are our reading of the paper). The strategy is expected to be out of the market most of the time, well over two thirds of days."
   ],
   "paper": {
     "title": "Qualitative Comparison of Trend Following and Mean Reversion Strategy in CSI 300 Index under the View of Risk Adjusted Return in Different Market State",
@@ -48,16 +47,23 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.816,
+      "annual_return": 0.0655,
+      "annual_vol": 0.0802,
+      "source_note": "Table 1 (full-sample performance), Mean Reversion row, p. 5: Bollinger Band plus RSI strategy on the CSI 300 Index, January 2020 to June 2026, without transaction costs."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "ASHR (US-listed ETF) replaces the CSI 300 index, which cannot be traded; it carries tracking error and a US trading calendar.",
-      "Band parameters (20 sessions, 2 standard deviations), exit at the middle band and symmetric long/short are standard choices, not stated in the abstract.",
-      "The market-regime split (250-day moving average) and the combined strategy are not implemented.",
-      "The paper's index is not subject to the short-selling constraints of the mainland market; the ETF short is a proxy."
+      "ASHR, a US-listed CSI 300 ETF priced in US dollars, replaces the CSI 300 Index. Returns include the CNY/USD exchange rate and fund fees, and the ETF trades in US hours, after the Chinese market has closed.",
+      "The paper does not give the Bollinger window or multiplier; we use 20 days and 2 standard deviations (population).",
+      "The paper does not give the RSI length, smoothing or oversold level; we use 14 days, Wilder smoothing and 30.",
+      "The paper states no exit rule; we sell when the close returns to the 20-day moving average.",
+      "The paper does not state the position size or whether it shorts; we hold 100% long or cash, with no short trades.",
+      "Trades execute at the next session's close and pay trading costs, which the paper does not include."
     ],
     "data_needed": [
       "Daily adjusted closes for ASHR"
@@ -67,9 +73,10 @@
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
-    "bollinger bands",
     "mean reversion",
-    "CSI 300",
-    "China"
+    "Bollinger Bands",
+    "RSI",
+    "China",
+    "CSI 300"
   ]
 }
