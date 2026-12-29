@@ -1,0 +1,88 @@
+{
+  "id": "sb-ema-nifty-shah-2026",
+  "name": "Structural-Break-Reset 20/50 EMA Crossover on the NIFTY 50",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "^NSEI",
+    "INDY"
+  ],
+  "instrument_description": "Signal from the NIFTY 50 index (^NSEI, never traded); position taken in INDY, a US-listed ETF tracking the NIFTY 50.",
+  "rebalance": "D",
+  "summary": "Hold Indian large-cap equities while the 20-day EMA of the NIFTY 50 is above its 50-day EMA, restarting both averages at the latest statistically detected break in the index trend, and hold cash otherwise.",
+  "rationale": "Trend rules try to capture the persistence of market moves and to step aside during long declines. A moving average, however, keeps giving weight to prices from a market regime that may have ended, for example before a crash or a sharp policy-driven recovery.\n\nThe author's idea is that once the trend of the log price has clearly changed, older prices should be discarded, so the averages restart from the break and react to the new regime sooner. The paper's break dates were chosen with hindsight, so a test that only uses past data is a much harder one for the idea.",
+  "rules": [
+    "On every session, take the NIFTY 50 (^NSEI) daily closes up to and including that date, using at most the latest 700 sessions (our choice of window), and let y be the natural log of the close.",
+    "For each number of breaks K = 1, 2, 3 and 4, use dynamic programming to split y into K+1 consecutive segments, each with its own least-squares intercept and linear time trend, choosing the break positions that minimise the total sum of squared residuals. Each segment must have at least 63 sessions (our choice). A break date is the first session of a new segment.",
+    "Select K by the smallest BIC = n ln(SSR/n) + [2(K+1) + K] ln(n), where n is the number of observations in the window and SSR is the total for that K.",
+    "Check each selected break with a Chow F-test on y, comparing one linear trend with two separate trends over up to 126 sessions before the break and up to 126 sessions from the break onward (cut off at the decision date). A break counts only if its p-value is below 0.05 (our choice of level).",
+    "Take the latest break that passes the test. Restart the 20-day and 50-day EMAs of the NIFTY 50 close at that break date: both start at that day's close and then follow EMA_t = a*P_t + (1-a)*EMA_(t-1), with a = 2/(N+1), using only closes from the break onward. If no break passes, run both EMAs from the start of the window (our choice).",
+    "Set the INDY weight to 100% if the 20-day EMA is above the 50-day EMA, and to 0% (cash) otherwise. The index itself always has weight 0. The paper reports being invested about two thirds of the time, so expect to be out about a third of the time.",
+    "Decide daily at the close; any change in position is traded at the next session's close."
+  ],
+  "paper": {
+    "title": "Structural Break-Adjusted Moving Averages: Evaluating Exponential Trend-Following Rules Across Pre- and Post-Pandemic NIFTY 50 Regimes",
+    "authors": [
+      "Nirav Shah"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Creative and Open Research in Engineering and Management",
+    "volume": "2(12)",
+    "pages": "1-9",
+    "doi": "10.55041/ijcope.v2i12.073",
+    "url": "https://doi.org/10.55041/ijcope.v2i12.073",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.991,
+      "annual_return": 0.1245,
+      "annual_vol": 0.1184,
+      "source_note": "Table 3, p. 4, row SB-Adjusted EMA (20/50): NIFTY 50, January 2020 to November 2026, net of 10 bps one-way costs. Break dates were chosen using the full sample."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper finds its break dates once, using the whole 2020-2026 sample, which is look-ahead. We re-estimate the breaks every day from past prices only, so break dates differ and are recognised with a delay.",
+      "Because a break can only be recognised at least 63 sessions after it happens, the restart affects the averages much less than in the paper, and the rule may behave close to a plain 20/50 EMA crossover.",
+      "Break detection uses a rolling window of at most 700 sessions, not one fixed sample of 1,708 days.",
+      "The minimum segment length is not stated; we use 63 sessions, which matches the shortest regime in the paper's tables.",
+      "The paper does not say what significance level a break must pass or how a failed test is handled; we require p < 0.05.",
+      "The restarted EMAs are seeded with the close on the break date (not stated in the paper). The long-or-cash rule for the 20/50 pair follows the one the paper states for the 50/200 pair.",
+      "We trade the INDY ETF (in US dollars, unhedged, with fund fees and New York closing times) instead of the NIFTY 50 index in rupees.",
+      "Trading costs are those measured by our engine, not the paper's flat 10 basis points."
+    ],
+    "data_needed": [
+      "Daily closes for ^NSEI",
+      "Daily adjusted closes for INDY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "moving average",
+    "EMA crossover",
+    "structural breaks",
+    "Chow test",
+    "trend following",
+    "India"
+  ]
+}
