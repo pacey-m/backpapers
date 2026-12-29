@@ -1,35 +1,30 @@
-# Avoid the Winners: Country ETFs Against Last Year's Leaders (`country-etf-losers-veksler-2026`)
+# Middle-Ranked Country ETFs against the Equal-Weighted Basket (`country-etf-losers-veksler-2026`)
 
 - Outcome: **published** on 2026-12-29 (AI-generated, unverified)
 - Paper: Avoid the Winners? Momentum and Reversal Among Single-Market Equity ETFs (Vitaly Veksler, Saiteja Puppala, Eugene Pinsky, 2026). https://doi.org/10.3390/ijfs14120345
-- Found by: openalex (`doi:10.3390/ijfs14120345`); text used: full text (https://www.mdpi.com/2227-7072/14/12/345/pdf), read in memory, references and proofs removed (20,850 characters), cut to the first 200,000 of 200,607 characters
+- Found by: openalex (`doi:10.3390/ijfs14120345#middle-ranked-countries-against-the-basket`); text used: full text (https://www.mdpi.com/2227-7072/14/12/345/pdf), read in memory, references and proofs removed (20,850 characters), cut to the first 200,000 of 200,607 characters
+- One of several strategies in this paper: Middle-ranked countries against the basket: At each half-year-end, rank the same 15 country ETFs on their past half-year return, go long those ranked 6 to 10 (1/5 each) and short all 15 in equal weights. Hold for six months.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The whole study uses daily adjusted closes of 15 US-listed country ETFs, all available on Yahoo. The main result is that past winners lag the equal-weighted basket, so the entry trades the paper's Winners-versus-basket spread with its sign reversed, a hedged form of avoiding the winners.
+- Decision: replicate. The paper defines the Median portfolio (ranks 6 to 10 of 15 country ETFs, semiannual) in full and measures it against the equal-weighted portfolio of the same funds. It can be built exactly from daily ETF prices as a long-short spread.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
-- Where: No figure is given for the traded direction. Table 30, Panel C (p. 40) reports an information ratio of -0.22 and a mean of -1.3% a year for the opposite spread (annual Winners minus equal-weighted basket, before costs, 2013-2025). Table 10 gives long-only Sharpe ratios of 0.33 for annual Winners and 0.41 for the basket.
+- Where: not given
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
 - Rule 1: found in the paper (Section 3.1, p. 12)
-- Rule 2: found in the paper (Section 3.2, p. 14); our own choice: Using the annual frequency out of the five tested
+- Rule 2: found in the paper (Section 3.2, p. 14)
 - Rule 3: found in the paper (Section 3.2, p. 14)
 - Rule 4: found in the paper (Section 3.2, p. 14)
-- Rule 5: found in the paper (Table 30 note, Panel C, p. 40); our own choice: Trading the basket minus Winners as a single long-short position, without the volatility scaling of that panel's managed version
-- Rule 6: found in the paper (Section 3.2, p. 14); our own choice: Taking the most recent year-end ranking when the backtest starts
-
-## What a second reading of the paper found
-Sent back for correction before the code was written.
-
-- The rules short the Winners against the fifteen-fund basket (+1/15 others, -2/15 Winners). The paper's strategies are long-only, and its 'avoid the Winners' implementation is Ex-Winners (Sections 3.3, 5.1). Nothing forces long-short. Rule should be: hold ranks 6-15 long, 10% each, no shorts. (the paper: "as the most direct implementation of the rule “avoid the Winners”")
-- The rules always measure formation return from the previous year-end. For the first annual ranking (2012 year-end), the paper measures all fifteen funds from 3 February 2012, INDA's first day (Section 3.2, Table 4). INDA has no 2011 year-end close. Rule should use that common start date for the 2012 ranking. (the paper: "all fifteen formation returns are measured from 3 February 2012")
+- Rule 5: found in the paper (Section 3.3, p. 15); our own choice: Taking the equal-weighted benchmark as a short position to form a long-short spread
+- Rule 6: found in the paper (Section 3.2, p. 14)
 
 ## Notes from extraction to coding
-The engine calls at month-ends; recompute weights only when the decision date is in December, otherwise return 'no change'. On the first call with no position (any month), use the last session of each of the two most recent completed calendar years in the price history. Take each year-end price as the last available adjusted close in that calendar year. Break exact ties in return by ticker in alphabetical order. The paper's special 3 February 2012 start date applies only to its ranking on 2012 returns, which lies before our data, so no special case is needed.
+Identify a formation date as a decision date whose month is June or December (with monthly rebalancing it is already the last session of the month). The previous formation price is the last close in the price window of the preceding December or June. On other month-ends return 'no change'. On the very first call, if no position is held and the date is not a June or December month-end, form the portfolio using the two most recent half-year-ends in the window, so the backtest is invested from the start. Break ties by ticker alphabetical order. Net the two legs into one weight per ticker (+2/15 or -1/15). If any ETF lacks a price at either formation date, rank only those with both prices, take ranks 6-10 and short the available ones in equal weights. This should not happen from 2018 on.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

@@ -1,0 +1,90 @@
+{
+  "id": "svm-futures-timing-ozimek-2026",
+  "name": "Polynomial SVM Indicator Timing on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "6E=F",
+    "ZC=F"
+  ],
+  "instrument_description": "Futures on the 10-year T-note, gold, WTI crude oil, the euro and corn, each with an equal notional slice.",
+  "rebalance": "D",
+  "summary": "A support vector regression on technical indicators, refitted every 40 sessions, goes long, short or flat each day in each of five futures markets.",
+  "rationale": "The idea is that common technical indicators carry some information about the next day's return through trend and overbought or oversold patterns, and that a polynomial kernel can pick up their interactions without anyone specifying them by hand. Refitting on a short rolling window lets the relation change with market conditions.\n\nThe paper studies this only on the S&P 500, and mainly as a case for comparing strategies across market regimes. It does not claim a robust premium. Running the same rule on bonds, metals, energy, currencies and grains tests whether the signal has any value outside equities.",
+  "rules": [
+    "Trade ZN=F, GC=F, CL=F, 6E=F and ZC=F (our choice of markets; the paper uses the S&P 500). Fit a separate model for each market, using only its own daily closes. Each market has an equal slice of 20% of NAV in notional (our choice).",
+    "Indicator 1: the close minus its 15-session simple moving average, current close included.",
+    "Indicator 2: the MACD line (12-session EMA of closes minus 26-session EMA, in price units) minus its signal line (9-session EMA of the MACD line). EMAs use alpha = 2/(n+1) and are seeded with the simple average of the first n values (our choice).",
+    "Indicators 3 to 5: stochastic oscillator from closes only. Fast %K = (close - lowest close of the last 14 sessions) / (highest close - lowest close of those 14). Fast %D = 3-session simple average of fast %K. Slow %D = 3-session simple average of fast %D (simple averages and closes-only high and low are our choice).",
+    "Indicators 6 and 7: the 14-session RSI with Wilder smoothing (our choice of smoothing), and 14-session Williams %R = (highest close - close) / (highest close - lowest close) over 14 sessions, from closes only.",
+    "Lag the inputs by one session: the model's target is the daily log return of session t, ln(P_t / P_{t-1}), and its inputs are the seven indicators at the close of session t-1. Where P_t or P_{t-1} is zero or negative, the log return does not exist; leave that observation out of the training set and keep the rest (our choice).",
+    "Walk forward in non-overlapping blocks of 40 sessions. For each block, train once on the 160 sessions immediately before the block's first session (target returns of those 160 sessions, each paired with the previous session's indicators). Keep that model for all 40 sessions of the block. A block starts on the first NYSE session of 2018, and the other blocks are counted from it in both directions (our choice of anchor).",
+    "Rescale each indicator to [-1, 1] as 2*(x - min)/(max - min) - 1, with min and max taken over that block's training inputs. Apply the same values, without clipping (our choice), to the block's later inputs.",
+    "Fit an epsilon-support vector regression with kernel k(u, v) = (2 + u.v/7)^2. Cost C = 1 and epsilon = 0.1. Before fitting, standardise each rescaled input and the target to zero mean and unit sample standard deviation using the training window, and convert predictions back to log-return units (these settings are the defaults of the R package the author uses; our choice, as the paper does not state them).",
+    "For each block, compute the model's fitted values on its training observations and take their 40th and 60th percentiles, q40 and q60 (linear interpolation, our choice).",
+    "At each daily close, predict the next session's log return from the indicators at that close, using the model of the block that the next session belongs to. The signal is +1 if the prediction is above q60, -1 if it is below q40, and 0 otherwise.",
+    "Each market's target weight is 0.20 times its signal. Rebalance daily, so gross exposure is at most 100% of NAV and unused slices are flat."
+  ],
+  "paper": {
+    "title": "Regime-conditional Distributional Comparison of Trading Strategies: A GAMLSS/ZAGA Framework Applied to the S&P 500",
+    "authors": [
+      "Krzysztof Ozimek"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7058418",
+    "url": "https://doi.org/10.2139/ssrn.7058418",
+    "ssrn_id": "7058418",
+    "arxiv_id": "2606.31251",
+    "first_public": "2026",
+    "sample_start": 2002,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades only the S&P 500 index. We apply its rule unchanged to five futures markets (10-year T-note, gold, WTI crude, euro, corn), each with an equal notional slice.",
+      "The engine trades at the close after the decision, so a position earns the return one session later than the one the model predicts. The paper applies the signal to the predicted session's return.",
+      "The paper does not state the SVM cost, epsilon or internal scaling. We use the defaults of the R e1071 package (C = 1, epsilon = 0.1, inputs and target standardised).",
+      "The SVM is solved with our own numpy optimiser rather than e1071, so fitted values may differ slightly.",
+      "The indicator conventions (EMA seeding, smoothing types, closes-only high and low, indicator warm-up taken from history before the training window) are our choices.",
+      "The paper's log return is undefined if a futures price is zero or negative (possible for WTI crude in April 2020). Such observations are left out of training.",
+      "The 40-session block grid is anchored at the first session of 2018 rather than at the paper's 2002 sample start.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ZN=F, GC=F, CL=F, 6E=F, ZC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "machine learning",
+    "support vector machine",
+    "technical indicators",
+    "futures",
+    "walk-forward"
+  ]
+}

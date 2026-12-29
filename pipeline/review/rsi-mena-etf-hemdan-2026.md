@@ -1,10 +1,11 @@
-# Monthly RSI Oversold/Overbought Rule on MENA Country ETFs (`rsi-mena-etf-hemdan-2026`)
+# Random Forest Direction Forecast on MENA Equity Markets (`rsi-mena-etf-hemdan-2026`)
 
 - Outcome: **published** on 2026-12-29 (AI-generated, unverified)
 - Paper: Testing Weak-Form Market Efficiency in MENA Equity Markets: Evidence from Traditional Econometrics and Machine Learning Approaches (Mostafa Mohamed Hemdan, 2026). https://doi.org/10.64190/abj.2026.82
-- Found by: openalex (`doi:10.64190/abj.2026.82`); text used: full text (https://aradojournal.org/index.php/abj/article/download/82/151), read in memory, references and proofs removed (13,371 characters)
+- Found by: openalex (`doi:10.64190/abj.2026.82#random-forest-direction-forecast-on-mena-etfs`); text used: full text (https://aradojournal.org/index.php/abj/article/download/82/151), read in memory, references and proofs removed (13,371 characters)
+- One of several strategies in this paper: Random forest direction forecast on MENA ETFs: A random forest classifies next month's direction from two lagged monthly returns and a 5-month moving average, with an 80/20 chronological train/test split, on EIS, KSA, KWT, QAT and UAE, rebalanced monthly.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper's only fully defined trading rule is a 14-period RSI 30/70 rule on monthly index closes, which needs only prices. Five of its eleven markets, including Kuwait, have a usable US-listed country ETF.
+- Decision: replicate. The paper's random forest uses only lagged monthly returns and a 5-month moving average to forecast next month's direction, so it can be tested on country ETFs for five of its markets. The training history is much shorter than the paper's and the trading rule is barely specified, so it is a loose test.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,20 +16,22 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section 3.1); our own choice: Equal 20% slices, the five ETF proxies and combining the markets into one portfolio
-- Rule 2: found in the paper (Section 3.2.5)
-- Rule 3: found in the paper (Section 3.2.5); our own choice: Seeding with simple means, the zero-loss case and the minimum history
-- Rule 4: found in the paper (Section 3.2.5); our own choice: The 20% position size
-- Rule 5: found in the paper (Section 3.2.5); our own choice: Reading the signal as going to cash, with no short
-- Rule 6: found in the paper (Section 3.2.5); our own choice: Carrying the position between signals, replaying the window and the expected time in cash
+- Rule 1: found in the paper (Section 3.1, Data Collection)
+- Rule 2: found in the paper (Section 4.7, Machine Learning (Random Forest Classifier)); our own choice: Two lags are read from the feature-importance list; the moving average is taken over returns.
+- Rule 3: found in the paper (Section 3.2.6); our own choice: Coding a zero return as class 0.
+- Rule 4: found in the paper (Section 3.2.6); our own choice: Monthly refit on the available history instead of one split; minimum of 18 samples.
+- Rule 5: found in the paper (Section 3.2.6); our own choice: All forest settings and the random seed.
+- Rule 6: found in the paper (Section 3.2.6); our own choice: Long or cash positions, the 0.5 threshold and equal 20% slices.
 
 ## What a second reading of the paper found
 Sent back for correction before the code was written.
 
-- The rules drop Kuwait because KWT starts in 2020, but the paper tests it (Section 3.1, Table A.6) and nothing forces the exclusion. Add KWT as a fifth market with 20% slices, its slice staying in cash until 15 month-end closes exist, so the backtest need not be delayed. (the paper: "Egypt, Bahrain, Kuwait, Oman, Qatar, Saudi Arabia")
+- The rules trade four ETFs at 25% each and drop Kuwait only to avoid delaying the backtest. The paper runs the random forest on Kuwait too, and KWT is available. Add KWT with 20% slices, holding its slice in cash until it has enough samples. (the paper: "Kuwait (F1 = 60%), and Bahrain (F1 = 60%) show moderate predictability")
 
 ## Notes from extraction to coding
-Resample to the last available close of each calendar month up to the decision date; the decision date is itself a month-end. Drop leading missing values per ETF before counting month-ends (KWT starts in 2020). The first RSI value exists once there are 14 changes (15 month-end closes). If average gain and average loss are both zero, treat RSI as 50. Use strict inequalities (<30, >70). Target weight is 0.20 for a held slice and 0 otherwise; do not redistribute idle slices. 'Current holding' means the ETF has a non-zero position now.
+Take the last close of each calendar month in the history as that month's price. The history passed on a rebalance date ends on the month-end itself. Drop months with a missing price for an ETF (KSA starts in September 2015, KWT in September 2020). The first return needs two month-end prices, and the first sample with full features needs five returns. An ETF with fewer than 18 training samples keeps its 20% slice in cash; do not redistribute it to the others.
+
+Implement the CART forest in numpy. Seed a fresh np.random.RandomState(42) for each ETF at each decision date, so results do not depend on call order. Candidate thresholds are midpoints between consecutive distinct values of the chosen feature. If the drawn feature is constant in a node, try the other features in random order before making a leaf. A bootstrap sample with a single class gives a single-leaf tree. A probability of exactly 0.5 means cash.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

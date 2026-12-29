@@ -1,0 +1,101 @@
+{
+  "id": "supermacd-futures-chupp-2026",
+  "name": "SuperMACD Ignition Rule Extended to Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "LE=F",
+    "6E=F",
+    "6J=F",
+    "6A=F"
+  ],
+  "instrument_description": "Fourteen CME futures chosen by us (the paper tests US stocks only): two equity indices, two Treasuries, two energy markets, two metals, two grains, live cattle and three currencies.",
+  "rebalance": "D",
+  "summary": "An extension of a stock-tested rule to futures: go long or short each market when five MACD histograms of different speeds agree on direction and acceleration, hold until the combined score fades, and split the book equally across open positions.",
+  "rationale": "A single MACD setting is either quick and noisy or slow and late. Asking several speeds to agree, and to be accelerating together, is meant to filter out false starts while still entering early in a move. The economic source would be short-term price continuation from gradual reaction to news and from traders who follow moves already under way.\n\nThe paper tests the rule on US stocks only. Running it unchanged on futures across asset classes is our check of whether the signal carries over to other markets; the paper makes no claim about futures.",
+  "rules": [
+    "Every session, for each of the 14 futures separately, use the daily settlement-based closes up to and including that day. Signals are computed at the close and traded at the next session's close. The choice of futures markets is ours; the paper applies the rule to US stocks.",
+    "Run five MACD engines with (fast, slow, signal) spans (4,10,4), (8,18,6), (12,26,9), (16,36,12) and (24,52,16). Each EMA is recursive with alpha = 2/(span+1), started at the first observation. For each engine, M = EMA_fast(price) - EMA_slow(price), S = EMA_signal(M) and histogram H = M - S.",
+    "Normalise each histogram as h = H / ATR14, using h = 0 if ATR14 is zero. Only closes are available, so ATR14 is Wilder's 14-period average (alpha = 1/14) of the absolute close-to-close price change (our choice, replacing the high-low-close true range).",
+    "For each engine compute the velocity d = h(today) - h(previous session), then take the position sign sgn(h) and the velocity sign sgn(d), each equal to +1, -1 or 0.",
+    "The ignition score is I = sum over engines of w_k * (0.40 * sgn(h_k) + 0.60 * sgn(d_k)), with w = (0.15, 0.20, 0.30, 0.20, 0.15) for engines 1 to 5.",
+    "A long trigger occurs when I >= 0.70 and d > 0 for all of engines 1, 2 and 3. A short trigger occurs when I <= -0.70 and d < 0 for all of engines 1, 2 and 3.",
+    "Each future has a state of +1, -1 or 0, starting at 0 and updated session by session in this order. A long trigger sets +1. Otherwise a short trigger sets -1. Otherwise a +1 state returns to 0 if I < 0.15, and a -1 state returns to 0 if I > -0.15. Otherwise the state is unchanged.",
+    "Each future with a non-zero state gets a weight of state / N, where N is the number of futures with a non-zero state that day, so longs and shorts are equally sized and gross notional exposure is 100% of NAV (the 100% level is our choice). If N = 0, all weights are zero."
+  ],
+  "paper": {
+    "title": "SuperMACD: Eliminating Oscillator Whipsaws via Continuous Multi-Horizon Histogram Ignition",
+    "authors": [
+      "Richard Chupp"
+    ],
+    "year": 2026,
+    "journal": "SSRN",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7798579",
+    "url": "https://doi.org/10.2139/ssrn.7798579",
+    "ssrn_id": "7798579",
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.74,
+      "annual_return": 0.246,
+      "annual_vol": null,
+      "source_note": "Table 2, row '2. SuperMACD Opt.', p. 5: 50 US equities, January 2020 to October 2026, with the paper's commissions and slippage. This is a stock result; the paper reports nothing for futures."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper has no futures test: all its tests and variants use 50 US stocks. This entry is our extension of the unchanged signal to 14 CME futures of our own selection, and the paper's performance figures do not apply to it.",
+      "ATR14 is built from absolute close-to-close changes because daily highs and lows are not available. This can change the sign of the histogram velocity on some days.",
+      "Trades execute at the next session's close, not at the next bar's open as in the paper.",
+      "The paper's text keeps a position until the absolute score falls below 0.15, while its Pine code also exits when the score moves past the threshold to the opposite side. We follow the code.",
+      "The paper specifies equal weighting across active positions but no total exposure; we use 100% gross notional.",
+      "Futures positions use back-adjusted continuous contracts, and a small account cannot hold the exact weights because contracts are large."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS, LE, 6E, 6J and 6A"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "MACD",
+    "momentum",
+    "multi-horizon",
+    "futures",
+    "technical analysis"
+  ]
+}
