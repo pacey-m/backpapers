@@ -355,6 +355,26 @@ def test_a_failed_piece_of_history_leaves_no_hole(tmp_path, from_2017, monkeypat
     assert store.has_minutes(tmp_path, "stocks", "A", T("2018-01-10"))
 
 
+def test_one_ticker_alpaca_refuses_does_not_spoil_the_others(tmp_path, from_2017):
+    """Asked for "BRK-B", Alpaca refused the whole batch: seven stocks got minute bars but no daily closes (2026-12-29)."""
+    fake = alpaca_fake({"A", "BRK.B"})
+
+    def strict(path, params):
+        for s in params["symbols"].split(","):
+            if not s.replace(".", "").isalpha():
+                raise alpaca.AlpacaError(f"HTTP 400 invalid symbol: {s}")
+        return fake(path, params)
+
+    end = T("2018-01-10")
+    problems = download.minutes(tmp_path, "stocks", ["A", "BRK-B", "^GSPC"], end, strict, by_day=True)
+    assert problems == ["^GSPC: not a US stock or ETF"]
+    assert all(store.has_minutes(tmp_path, "stocks", t, end) for t in ("A", "BRK-B"))
+    store.factors_path(tmp_path, "A").unlink()                                      # bars without their closes:
+    assert not store.has_minutes(tmp_path, "stocks", "A", end)                      # not complete, so asked for again
+    assert download.minutes(tmp_path, "stocks", ["A"], end, strict, by_day=True) == []
+    assert store.has_minutes(tmp_path, "stocks", "A", end)
+
+
 def test_an_unknown_ticker_is_reported_and_forgotten(tmp_path, from_2017):
     problems = download.minutes(tmp_path, "stocks", ["NOPE"], T("2018-01-10"), alpaca_fake({"A"}), by_day=True)
     assert any("check the ticker" in p for p in problems)

@@ -74,6 +74,14 @@ def daily(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch=N
     return problems
 
 
+def _from_alpaca(ask, tickers: list[str]) -> dict:
+    """``ask(symbols)`` with Alpaca's names (BRK.B), its answer {symbol: ...} under ours (BRK-B)."""
+    from engine import alpaca
+
+    names = {alpaca.symbol(t): t for t in tickers}
+    return {names[s]: got for s, got in ask(list(names)).items()}
+
+
 def _second_source(fetch, tickers: list[str], end: pd.Timestamp) -> dict[str, tuple[pd.Series, pd.Series]]:
     """{ticker: (closes as traded, closes adjusted for everything)} from Alpaca, their whole history."""
     from engine import alpaca
@@ -267,7 +275,11 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
         fetch = fetch or source.http_fetch()
     except Exception as exc:                # no Alpaca keys
         return [str(exc)]
-    problems = stock_factors(root, tickers, end, fetch) if group == "stocks" else []
+    problems = []
+    if group == "stocks":                   # one malformed ticker would make Alpaca refuse the whole batch
+        problems = [f"{t}: not a US stock or ETF" for t in tickers if not source.is_listed(t)]
+        tickers = [t for t in tickers if source.is_listed(t)]
+        problems += stock_factors(root, tickers, end, fetch)
     state = store.minute_state(root, group)
     month = pd.Period(end, "M").start_time
     jobs = []                               # (tickers, first day, last day), in order for each ticker
@@ -294,6 +306,8 @@ def minutes(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch
         if failed.issuperset(names):
             return None
         try:
+            if group == "stocks":
+                return _from_alpaca(lambda b: source.fetch_minutes(timed, b, lo, hi), names)
             return source.fetch_minutes(timed, names, lo, hi)
         except Exception:
             failed.update(names)
@@ -382,7 +396,8 @@ def stock_factors(root: Path, tickers: list[str], end: pd.Timestamp, fetch) -> l
         for k in range(0, len(names), SYMBOLS):
             batch = names[k:k + SYMBOLS]
             try:
-                raw, split, full = (alpaca.fetch_closes(fetch, batch, start, end, a) for a in ("raw", "split", "all"))
+                raw, split, full = (_from_alpaca(lambda b, a=a: alpaca.fetch_closes(fetch, b, start, end, a), batch)
+                                    for a in ("raw", "split", "all"))
             except alpaca.AlpacaError as exc:
                 problems.append(str(exc))
                 continue

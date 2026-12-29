@@ -335,10 +335,12 @@ def minute_state(root: Path | None, group: str) -> dict[str, pd.Timestamp]:
 
 def has_minutes(root: Path | None, group: str, ticker: str, end: pd.Timestamp) -> bool:
     """True if ``root`` holds the minute bars of ``ticker`` up to about ``end``: not while their
-    history is still being filled in, and not in a clone that leaves the big files out."""
+    history is still being filled in, not in a clone that leaves the big files out, and for a stock
+    not without the daily closes that adjust them."""
     day = minute_state(root, group).get(ticker)
     return (day is not None and day >= pd.Timestamp(end) - pd.Timedelta(days=15)
-            and any((minute_dir(root, group) / safe(ticker)).glob("*.parquet")))
+            and any((minute_dir(root, group) / safe(ticker)).glob("*.parquet"))
+            and (group != "stocks" or factors_path(root, ticker).exists()))
 
 
 def forget_minutes(root: Path, group: str, ticker: str) -> None:
