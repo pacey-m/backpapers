@@ -1,6 +1,6 @@
 {
   "id": "tom-singapore-roup-2026",
-  "name": "Singapore Turn-of-the-Month Window (EWS)",
+  "name": "Singapore Turn-of-the-Month Timing",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,18 +13,15 @@
   "instruments": [
     "EWS"
   ],
-  "instrument_description": "iShares MSCI Singapore ETF (EWS), a US-listed proxy for the Singapore equity index.",
+  "instrument_description": "iShares MSCI Singapore ETF, used in place of the Straits Times Index.",
   "rebalance": "D",
-  "summary": "Hold the Singapore equity ETF only over the last trading day of each month and the first three trading days of the next month, and stay in cash on all other days.",
-  "rationale": "Equity returns tend to cluster around the change of the calendar month. The usual explanations are salary, pension and fund flows that are invested around month-end, plus window dressing and liquidity needs that fall in the middle of the month. Across three Southeast Asian markets, the paper finds the largest full-sample index-level premium for the standard four-day window in Singapore, at about +0.08% per day above other days. It is the only market where the full-sample estimate reaches conventional significance.\n\nThe paper also reports that the premium is mostly a 2000s phenomenon that fades in later decades. The out-of-sample test here therefore mainly checks whether any of it remains after costs.",
+  "summary": "Own Singapore equities only on the last trading day of each month and the first three trading days of the next, and sit in cash the rest of the time.",
+  "rationale": "The usual explanation for turn-of-the-month returns is the timing of cash flows: salaries and other payments arrive around the month boundary and part of that money is invested with a short lag. Month-end rebalancing, fund window dressing and clustered economic announcements have also been proposed.\n\nThe author finds that Singapore follows the classic pattern, with its strongest days early in the month, and had the largest full-sample premium of the three markets studied. He also finds that the premium was mainly a feature of the 2000s and was no longer detectable afterwards, so a weak out-of-sample result would agree with the paper.",
   "rules": [
-    "Universe: EWS only. The rest of the capital is held in cash, which earns nothing.",
-    "Define the turn-of-month (TOM) window on the trading calendar: the last trading session of each calendar month (day -1) and the first three trading sessions of the next calendar month (days +1, +2, +3).",
-    "The engine fills a weight decided at the close of session t at the close of session t+1. That weight therefore first earns the close-to-close return of session t+2.",
-    "Accordingly, on each session t, look ahead two trading sessions to session t+2. Set the EWS weight to 1.0 if session t+2 falls in the TOM window, and to 0.0 otherwise.",
-    "Effect of this timing: EWS is bought at the close of the second-to-last trading session of the month and held through the close of the third trading session of the next month. This captures the four window-day returns.",
-    "Future sessions are projected on the NYSE calendar: weekdays excluding NYSE holidays.",
-    "There is no leverage and no shorting. Gross exposure is either 1.0 or 0."
+    "Trade one instrument, EWS. Hold it at 100% of NAV during the turn-of-the-month window and hold 0% (cash, earning nothing) at all other times. The strategy is expected to be out of the market about 80% of the time.",
+    "The window days are the last NYSE session of each calendar month and the first three NYSE sessions of the following month. A day's return is the close-to-close return ending on that day.",
+    "The position must be bought at the close of the second-to-last session of the month and sold at the close of the third session of the new month. Because orders fill at the next session's close, on each daily decision date d set the target weight to 1.0 if the session two sessions after d is a window day, and to 0.0 otherwise.",
+    "Apply no trend filter, stop or volatility scaling: there is one purchase and one sale each month."
   ],
   "paper": {
     "title": "The Turn of the Month Is at the End of the Month in Jakarta: Calendar Premia in Southeast Asian Equity Markets, Their Anatomy and Decay, 2000–2026",
@@ -32,7 +29,7 @@
       "Abdul Roup"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24680410",
@@ -48,17 +45,20 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.52,
+      "annual_return": 0.0359,
+      "annual_vol": 0.074,
+      "source_note": "Table 4, Singapore row, window W(-1,+3), Straits Times Index, Jan 2000 to Nov 2026, gross of costs (CAGR, volatility, Sharpe). The paper's net Sharpe at 25 bps one-way cost is -0.30."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests the Singapore index (window premium versus non-window days); we trade the US-listed EWS ETF, cash otherwise.",
-      "The window is defined on the NYSE trading calendar, not the SGX calendar. Month-end and holiday sessions can differ between the two exchanges.",
-      "EWS trades during US hours, after the Singapore close. Its daily returns therefore mix Singapore moves with overnight US and FX moves and do not line up exactly with SGX session returns.",
-      "EWS returns include the SGD/USD exchange rate; the paper presumably uses local-currency index returns.",
-      "The paper measures the window premium relative to non-window days; we hold a long-only timed position and keep the rest in cash with no interest."
+      "The paper times the Straits Times Index, a price index in local currency. We trade EWS, which tracks an MSCI Singapore index, is priced in US dollars (so it carries SGD/USD moves) and includes dividends through adjusted prices.",
+      "Trading days follow the NYSE calendar, not the Singapore exchange calendar, so the window can differ by a day around holidays.",
+      "EWS closes in New York, hours after the Singapore market, so each daily return also reflects news from the US session."
     ],
     "data_needed": [
       "Daily adjusted closes for EWS"
@@ -71,7 +71,6 @@
     "turn of the month",
     "calendar anomaly",
     "Singapore",
-    "Southeast Asia",
-    "country ETF"
+    "market timing"
   ]
 }

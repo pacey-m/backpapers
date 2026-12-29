@@ -1,6 +1,6 @@
 {
   "id": "svm-poly-spy-timing-ozimek-2026",
-  "name": "Polynomial-Kernel Classifier Timing on the S&P 500",
+  "name": "Polynomial-Kernel SVM Timing of the S&P 500 on Technical Indicators",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,19 +11,22 @@
     "equity"
   ],
   "instruments": [
-    "SPY"
+    "SPY",
+    "^GSPC"
   ],
-  "instrument_description": "SPY, the S&P 500 ETF, as the tradable proxy for the S&P 500 index.",
+  "instrument_description": "SPY is traded long or short; the S&P 500 index (^GSPC) is used only to compute the model's inputs and target.",
   "rebalance": "D",
-  "summary": "Each day a polynomial-kernel classifier trained on a rolling window of lagged SPY returns predicts the next day's direction, and the strategy holds SPY only when it predicts up.",
-  "rationale": "A non-linear classifier on recent returns may pick up short-lived serial dependence in index returns that a linear rule misses. The paper's point is that such a strategy's advantage over buy-and-hold depends on the market regime (volatility and momentum), so it is expected to be uneven rather than uniformly better.\n\nThe classifier is a stand-in for the paper's polynomial SVM. Its predictive power out of sample is doubtful, which is why it is worth testing.",
+  "summary": "A support vector regression with a degree-2 polynomial kernel, refitted every 40 sessions on seven technical indicators, goes long, short or to cash in the S&P 500 according to where its daily forecast falls relative to its in-sample forecasts.",
+  "rationale": "Trend and oscillator indicators summarise recent price behaviour. A polynomial kernel lets a model combine them in pairs, so it can pick up conditional patterns, such as an oscillator reading that matters only in a trend, which a single indicator rule would miss. Refitting on a short rolling window lets the relation change with market conditions.\n\nThe case for a lasting effect is weak: daily index returns are hard to predict. The paper's own results suggest the model does better than holding the index mainly when momentum is low or negative, and worse in strong rallies.",
   "rules": [
-    "Each session t, build features from SPY adjusted closes: the simple daily returns of days t-4..t (5 lags), each divided by the standard deviation of daily returns over the training window.",
-    "Training set: the most recent 500 sessions up to t. Each sample uses the 5 lagged returns ending on day s as features and the sign (+1 if return on s+1 > 0, else -1) as the label. Only samples whose label day is at or before t are used.",
-    "Fit a least-squares kernel classifier with a degree-2 polynomial kernel K(x,y) = (1 + x.y)^2. Solve (K + lambda*I) alpha = labels with lambda = 1.0, using numpy.linalg.solve.",
-    "Compute the score for today's feature vector as the kernel row times alpha.",
-    "If the score is above 0, the target weight in SPY is 1.0. Otherwise the weight is 0 (cash, no short). Rebalance daily; the trade executes at the next close.",
-    "Expected to be out of the market roughly 40-50% of the time. There are no signals until at least 520 sessions of history are available."
+    "Use daily closes of the S&P 500 index (^GSPC) for all inputs. The target for session t is the log return ln(P_t / P_{t-1}). Trade SPY; ^GSPC always has weight 0.",
+    "For every session compute seven indicators from closes. (a) Close minus its 15-session simple moving average. (b) MACD line (12-session EMA minus 26-session EMA) minus its 9-session EMA. EMAs use alpha = 2/(n+1) and are seeded with a simple average (our choice). (c-e) Stochastic oscillator: fast %K = (close - lowest close of 14 sessions) / (highest close of 14 - lowest close of 14); fast %D = 3-session simple average of fast %K; slow %D = 3-session simple average of fast %D. (f) 14-session RSI with Wilder smoothing. (g) 14-session Williams %R = (highest close of 14 - close) / (highest close of 14 - lowest close of 14). Highs and lows are taken from closes (our choice).",
+    "Lag all indicators by one session: the model pairs the indicators at the close of session t-1 with the return of session t. On decision date D, the forecast is made from the indicators at the close of D.",
+    "Walk forward in non-overlapping blocks of 40 sessions. The model is fitted once per block on the 160 (indicator, next-session return) pairs that end at the last close before the block's first session, and is then held fixed for the whole block. Block number = floor(weekdays from 2002-01-02 to D × 252/261 / 40), which approximates 40 NYSE sessions (our choice). A block's first session is the first session with that block number.",
+    "Rescale each indicator to [-1, 1] as 2 × (x - min) / (max - min) - 1, with min and max taken over the 160 training rows only. Apply the same min and max to the block's later observations, without clipping.",
+    "Fit an epsilon-insensitive support vector regression with kernel k(x, z) = (2 + x'z / 7)^2. Cost C = 1, epsilon = 0.1, and the training target standardised to zero mean and unit standard deviation (all three our choice, following the defaults of the software the paper uses).",
+    "Compute the fitted values on the 160 training rows and take their 40th and 60th percentiles (linear interpolation), q40 and q60.",
+    "Each session, forecast with the current block's model. If the forecast is above q60, hold SPY at +100% of NAV. If it is below q40, hold SPY at -100% (short). Otherwise hold 0% (cash). Rebalance daily. The position is expected to be long only part of the time, with a large share of sessions short or in cash."
   ],
   "paper": {
     "title": "Regime-conditional Distributional Comparison of Trading Strategies: A GAMLSS/ZAGA Framework Applied to the S&P 500",
@@ -37,8 +40,8 @@
     "doi": "10.2139/ssrn.7058418",
     "url": "https://doi.org/10.2139/ssrn.7058418",
     "ssrn_id": "7058418",
-    "arxiv_id": null,
-    "first_public": "2026-12",
+    "arxiv_id": "2606.31251",
+    "first_public": "2026-06",
     "sample_start": 2002,
     "sample_end": 2025,
     "reported": {
@@ -52,24 +55,28 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "A least-squares kernel classifier (degree-2 polynomial) replaces the paper's polynomial SVM.",
-      "The paper's features, label definition, walk-forward fold structure and position sizing are unknown; we use 5 lagged returns, next-day sign labels, a 500-session rolling training window and long/flat positions.",
-      "SPY replaces the S&P 500 index.",
-      "The paper's actual contribution is the GAMLSS/ZAGA regime-conditional evaluation of the information ratio, which is not implemented."
+      "SPY is traded instead of the S&P 500 index; the signals are still computed on ^GSPC.",
+      "The paper earns the return from the close the indicators are measured on to the next close. Our engine fills at the next session's close, so each position starts one session later than in the paper. This can matter a lot for a daily signal.",
+      "The paper does not state the SVM cost, epsilon or internal scaling. We use C = 1, epsilon = 0.1 and a standardised target. The inputs keep only the paper's min-max rescaling and are not standardised again.",
+      "The paper uses daily closes but does not say how the stochastic oscillator and Williams %R get highs and lows. We use closes, which makes Williams %R a mirror image of fast %K.",
+      "Indicators are computed on the continuous price history, so all 160 training rows are complete. The paper describes computing them from the in-sample series.",
+      "The 40-session blocks follow a calendar approximation anchored in 2002, so block boundaries and lengths differ slightly from the paper's folds.",
+      "MACD is taken as a price difference of EMAs, as the paper's text says; EMA seeding is our choice.",
+      "The paper's results are gross of trading costs; ours are net."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY"
+      "Daily adjusted closes for ^GSPC and SPY"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-24",
   "tags": [
-    "SVM",
+    "support vector machine",
     "machine learning",
-    "S&P 500",
-    "regime",
-    "timing"
+    "technical indicators",
+    "market timing",
+    "walk-forward",
+    "long-short"
   ]
 }

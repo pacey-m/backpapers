@@ -6,25 +6,26 @@
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "trend",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, traded long and short individually on a multi-horizon MACD ensemble signal.",
+  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
   "rebalance": "D",
-  "summary": "Go long a stock when the MACD histograms of five fast/slow EMA pairs are all positive and rising together, go short on the mirror condition, and hold until the ensemble loses agreement.",
-  "rationale": "A single MACD setting trades off speed against reliability. Requiring several non-overlapping horizons to accelerate in the same direction should filter out short-lived whipsaws while still catching trends early. Momentum persistence in individual stocks is the underlying premium, and the multi-scale agreement acts as a confirmation filter.",
+  "summary": "Buy a stock when a weighted score of the signs and daily changes of five MACD histograms is strongly positive and the three faster histograms are all rising, short it on the mirror condition, and exit once the score fades.",
+  "rationale": "A single MACD reacts either too quickly, producing many false signals, or too slowly, entering late. The author argues that requiring momentum to accelerate across several horizons at once filters out moves that exist at only one scale, so the entries that remain are more likely to continue.\n\nThe economic reading would be short-term trend persistence from gradual reaction to information and from investors chasing moves. The evidence in the paper covers a short period and a selected set of stocks, many of them recent strong performers, so it may overstate the effect.",
   "rules": [
-    "Universe: S&P 500 members on each decision date, rebalanced daily (D). Use the available daily adjusted closes (up to about 700 sessions).",
-    "For each stock compute five MACD histograms on closes with (fast, slow) EMA pairs (4,10), (8,18), (12,26), (18,40), (24,52). Each MACD line is EMA(fast) - EMA(slow); the signal line is its 9-period EMA; the histogram is the MACD line minus the signal line. EMAs use span alpha = 2/(n+1) and are warmed up on all available history.",
-    "Ignition up: all five histograms are > 0 and each is greater than its value on the previous session. Ignition down: all five histograms are < 0 and each is lower than on the previous session.",
-    "Entry: go long a flat stock on ignition up; go short a flat stock on ignition down.",
-    "Exit: close a long when fewer than 3 of the 5 histograms are positive; close a short when fewer than 3 of the 5 histograms are negative. A long can be reversed to short only after being closed, and the entry condition is checked on the same day.",
-    "Weights: each open position gets weight +/-0.02 of NAV (1/50, mirroring the paper's 50-stock test). If the sum of absolute weights exceeds 1.5, scale all weights proportionally down to a gross of 1.5. Unused capital stays in cash earning nothing.",
-    "Positions whose stock leaves the index are closed. Stocks with fewer than 100 sessions of history are skipped."
+    "Each session, after the close, compute the signal for every stock that is an S&P 500 member on that date, using daily adjusted closes up to that date. A stock is eligible only if it has a close on that date and at least 150 closes in the price window (our choice).",
+    "For each stock build five MACD engines with (fast, slow, signal) spans (4,10,4), (8,18,6), (12,26,9), (16,36,12) and (24,52,16). Every EMA is recursive with alpha = 2/(span+1), seeded with its first available value (our choice). In each engine the MACD line is the fast EMA of the close minus the slow EMA, the signal line is the EMA of the MACD line, and the histogram is the MACD line minus the signal line.",
+    "Divide each histogram by a 14-session ATR to get h. Because only closes are available, ATR is Wilder's smoothing (alpha = 1/14) of the absolute close-to-close price change (our choice of stand-in for true range). If ATR is zero, h is zero.",
+    "For each engine k compute the velocity d_k = h_k today minus h_k on the previous session, and take the signs (+1, 0 or -1) of h_k and of d_k.",
+    "The ignition score is I = sum over k of w_k * (0.40 * sign(h_k) + 0.60 * sign(d_k)), with w = (0.15, 0.20, 0.30, 0.20, 0.15) for engines 1 to 5.",
+    "A long trigger occurs when I >= 0.70 and d_1, d_2 and d_3 are all positive. A short trigger occurs when I <= -0.70 and d_1, d_2 and d_3 are all negative.",
+    "Each stock has a state of +1, -1 or 0, updated session by session in this order: a long trigger sets +1; otherwise a short trigger sets -1; otherwise a +1 state returns to 0 if I < 0.15, and a -1 state returns to 0 if I > -0.15; otherwise the state is unchanged. The initial state is 0.",
+    "Every stock with a non-zero state gets the same absolute weight, 1 divided by the number of eligible stocks with a non-zero state, signed by its state, so that gross exposure is 100% of NAV (our choice of gross exposure). Weights are reset each session. If no stock is active, hold no position."
   ],
   "paper": {
     "title": "SuperMACD: Eliminating Oscillator Whipsaws via Continuous Multi-Horizon Histogram Ignition",
@@ -48,25 +49,27 @@
       "annual_vol": null,
       "source_note": null
     },
+    "citation_verified": false,
     "noted": {
       "sharpe": 1.74,
-      "annual_return": null,
+      "annual_return": 0.246,
       "annual_vol": null,
-      "source_note": "Abstract: 50 US stocks, 2020-2026."
-    },
-    "citation_verified": false
+      "source_note": "Table 2, p. 5, row 2 'SuperMACD Opt.' (reference five-engine version), 50 US equities, 2020-2026."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper gives only the fast range 4-24 and slow range 10-52 for five pairs; the pairs (4,10),(8,18),(12,26),(18,40),(24,52) and the signal span 9 are our choice.",
-      "The exact definition of Histogram Ignition and the exit rule are not available; we use all-five-positive-and-rising to enter and fewer than 3 positive to exit.",
-      "Short side added as the mirror of the long rule, so the strategy differs from the market; the paper appears to be long-only.",
-      "Test on S&P 500 point-in-time members instead of the paper's 50 hand-picked US equities; equal fixed weights of 2% per position."
+      "The paper uses 50 stocks selected from the S&P 500 and Nasdaq-100; we use all point-in-time S&P 500 members, to avoid selection and survivorship bias.",
+      "The paper's 14-period ATR needs daily highs and lows; we use a Wilder average of absolute close-to-close changes. This leaves the sign of each histogram unchanged but can alter the sign of its daily change.",
+      "The paper fills at the next session's open; our engine fills at the next session's close.",
+      "The paper's text says a state stays latched until the absolute score falls below 0.15, while its Pine Script exits a long when the score itself is below 0.15 (and a short when it is above -0.15); we follow the script.",
+      "The paper weights active positions equally but does not state total exposure or whether the backtest took the short signals; we trade both long and short with 100% gross exposure.",
+      "The minimum history of 150 closes and the seeding of the averages are our choices.",
+      "Only the reference five-engine version is built, not the paper's variant configurations."
     ],
     "data_needed": [
-      "Daily adjusted closes of S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -74,9 +77,9 @@
   "added": "2026-12-19",
   "tags": [
     "MACD",
-    "momentum oscillator",
-    "multi-horizon",
-    "trend following",
-    "long-short stocks"
+    "technical analysis",
+    "momentum",
+    "long-short",
+    "multi-horizon"
   ]
 }

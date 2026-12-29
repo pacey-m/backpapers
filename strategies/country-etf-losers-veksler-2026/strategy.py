@@ -1,71 +1,77 @@
-"""Quarterly losers rotation among single-country equity ETFs.
+"""Avoid the Winners: country ETFs against last year's leaders.
 
 Paper: Veksler, V., Puppala, S. and Pinsky, E. (2026), "Avoid the Winners?
 Momentum and Reversal Among Single-Market Equity ETFs", International Journal
-of Financial Studies. doi:10.3390/ijfs14120345
+of Financial Studies 14, 345. doi:10.3390/ijfs14120345
 
 Rules (meta.json "rules"):
-1. The universe is the fifteen country ETFs listed in instruments.
-2. Decisions are made only at the last session of March, June, September and
-   December. At every other month-end, return 'no change'.
-3. At each decision date, compute each ETF's formation return as its adjusted
-   close on the decision date divided by its adjusted close 63 sessions
-   earlier, minus 1.
-4. Rank the fifteen ETFs by formation return. Select the five with the lowest
-   returns (the Losers).
-5. Give each selected ETF a weight of 20% of NAV, and 0% to every other ETF.
-   The portfolio is long-only and fully invested, with no cash.
-6. Hold these weights until the next quarter-end decision.
+1. The universe is fixed: ARGT, EWA, EWC, EWG, EWJ, EWL, EWP, EWS, EWT, EWU,
+   EWW, EWY, EWZ, INDA and MCHI.
+2. Rank and rebalance only at the close of the last trading session of each
+   calendar year, which is the annual version of the paper (our choice among its
+   five frequencies). At other month-ends make no change.
+3. For each ETF, compute the formation return as the adjusted close at this
+   year-end divided by the adjusted close at the previous year-end, minus 1. The
+   formation window equals the one-year holding period.
+4. Sort the fifteen ETFs by formation return from highest to lowest. The five
+   highest are the Winners.
+5. Set target weights to the equal-weighted basket minus the Winners portfolio
+   (the paper's Winners-versus-basket spread with its sign reversed). Each ETF
+   gets +1/15, and each Winner also gets -1/5. The ten other ETFs are therefore
+   at +1/15 and the five Winners at -2/15, for zero net exposure and gross
+   exposure of 4/3.
+6. Hold the positions for the whole following year, letting weights drift with
+   prices, until the next year-end ranking. If there is no position yet at the
+   start of the backtest, take the one implied by the most recent completed
+   year-end.
 
 Implementation notes
-* A decision fires only when ctx.is_month_end is True and the month is 3, 6, 9
-  or 12. Every other call (other month-ends and the engine's forced initial
-  decision, which is not a month-end) returns None. Before the first
-  quarter-end the portfolio holds nothing, so "no change" means cash.
-* If the window has fewer than 64 rows, the strategy stays in cash ({}).
-* An ETF without a valid price on the decision date or 63 sessions earlier is
-  left out of the ranking. The five lowest of the rest get 20% each (if fewer
-  than five are valid, each valid one still gets 20% and the rest is cash).
-* Ties are broken by the ticker's order in the instruments list.
+* The year-end decision is the December month-end. All other calls return None
+  while a position is held, so nothing is traded and weights drift.
+* With no position (the first call, in any month), the ranking uses the last
+  closes of the two most recent completed calendar years.
+* A year-end price is the last available adjusted close in that calendar year.
+* Exact ties in formation return are broken by ticker, alphabetically.
+* If any ETF lacks either year-end price, nothing is changed.
+* Orders execute at the close of the session after the ranking (engine lag).
+* lookback = 530 sessions reaches back to the year-end two years before any
+  decision date.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-FORMATION = 63
-N_LOSERS = 5
-WEIGHT = 0.20
-QUARTER_MONTHS = (3, 6, 9, 12)
+N_WINNERS = 5
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "EWJ", "EWG", "EWU", "EWC", "EWA", "EWZ", "FXI", "EWY",
-        "EWT", "INDA", "EWW", "EWH", "EWL", "EWQ", "EZA",
+        "ARGT", "EWA", "EWC", "EWG", "EWJ", "EWL", "EWP", "EWS",
+        "EWT", "EWU", "EWW", "EWY", "EWZ", "INDA", "MCHI",
     ]
     rebalance = "M"
-    lookback = FORMATION + 1
+    lookback = 530
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        if not (ctx.is_month_end and ctx.date.month in QUARTER_MONTHS):
+        is_year_end = ctx.is_month_end and ctx.date.month == 12
+        if not is_year_end and ctx.holdings:
             return None
-        if len(prices) < FORMATION + 1:
-            return {}
 
-        now = prices.iloc[-1]
-        past = prices.iloc[-(FORMATION + 1)]
-        ranked = []
-        for i, t in enumerate(self.universe):
-            p0 = float(past[t])
-            p1 = float(now[t])
-            if not (math.isfinite(p0) and math.isfinite(p1)) or p0 <= 0.0:
-                continue
-            ranked.append((p1 / p0 - 1.0, i, t))
-        ranked.sort()
+        year_end = prices[self.universe].groupby(prices.index.year).last()
+        if not is_year_end:
+            year_end = year_end[year_end.index < ctx.date.year]
+        if len(year_end) < 2:
+            return None
 
-        losers = {t for _, _, t in ranked[:N_LOSERS]}
-        return {t: (WEIGHT if t in losers else 0.0) for t in self.universe}
+        formation = year_end.iloc[-1] / year_end.iloc[-2] - 1.0
+        if formation.isna().any():
+            return None
+
+        ranked = sorted(self.universe, key=lambda t: (-float(formation[t]), t))
+        winners = set(ranked[:N_WINNERS])
+
+        basket = 1.0 / len(self.universe)
+        short = 1.0 / N_WINNERS
+        return {t: (basket - short if t in winners else basket) for t in self.universe}

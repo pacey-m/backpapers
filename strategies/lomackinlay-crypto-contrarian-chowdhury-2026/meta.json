@@ -1,6 +1,6 @@
 {
   "id": "lomackinlay-crypto-contrarian-chowdhury-2026",
-  "name": "Lo-MacKinlay Cross-Sectional Contrarian on Large Cryptocurrencies",
+  "name": "Weekly Cross-Sectional Contrarian on Large Cryptocurrencies (Weighted Relative Strength)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,33 +13,34 @@
   "instruments": [
     "BTC-USD",
     "ETH-USD",
-    "XRP-USD",
-    "LTC-USD",
-    "BCH-USD",
-    "ADA-USD",
-    "XLM-USD",
-    "EOS-USD",
-    "TRX-USD",
-    "XMR-USD",
-    "DASH-USD",
-    "ETC-USD",
-    "NEO-USD",
-    "ZEC-USD",
-    "DOGE-USD",
+    "USDT-USD",
     "BNB-USD",
-    "LINK-USD"
+    "USDC-USD",
+    "XRP-USD",
+    "ADA-USD",
+    "DOGE-USD",
+    "TRX-USD",
+    "LTC-USD",
+    "XLM-USD",
+    "BCH-USD",
+    "ETC-USD",
+    "VET-USD",
+    "FIL-USD",
+    "LINK-USD",
+    "XMR-USD",
+    "THETA-USD"
   ],
-  "instrument_description": "17 large, long-listed crypto pairs (Yahoo, USD), a subset of the paper's 19 coins.",
+  "instrument_description": "Eighteen of the paper's nineteen large cryptocurrencies, including the two dollar stablecoins, traded long and short against each other.",
   "rebalance": "W",
-  "summary": "Each week, buy the coins that did worse than the cross-sectional average over the past week and short those that did better, with weights proportional to the deviation from the average return.",
-  "rationale": "Short-term overreaction and liquidity-provision effects make the relative losers of one week rebound while the winners give back gains. The paper reports that contrarian profits in crypto come mainly from coin-specific return patterns rather than from lead-lag links between coins. They are concentrated in 2019-2022 and weak afterwards.",
+  "summary": "Each week, buy the cryptocurrencies that lagged the equal-weighted average over the past week and short those that beat it, in proportion to the size of the gap, and hold for one week.",
+  "rationale": "The authors argue that crypto markets are dominated by less-informed retail traders, have no accepted way to value a coin and are prone to sentiment swings and quick profit-taking. Coins that have moved far from the rest of the market may therefore have overreacted and then partly reverse.\n\nTheir decomposition attributes most of the effect to each coin's own return pattern and very little to some coins leading others. They also report that the profit was concentrated in 2019-2022 and was not statistically significant for the one-week rule in 2023-2024.",
   "rules": [
-    "Universe: the 17 listed crypto pairs. On each weekly decision date (last session of the week, UTC), use only coins with a valid close now and 7 days ago.",
-    "Compute each coin's simple return over the last 7 calendar days (close_t / close_{t-7} - 1).",
-    "Compute the equal-weighted average return of the available coins, r_m.",
-    "Raw weight for coin i = -(r_i - r_m) (Lo-MacKinlay contrarian weights): losers are long, winners are short.",
-    "Scale all raw weights so the sum of absolute weights equals 1.0 (net exposure is about 0, since the raw weights sum to zero). No cash interest is assumed.",
-    "Hold until the next weekly rebalance, then recompute. Always in the market, dollar-neutral long-short."
+    "Universe: BTC, ETH, USDT, BNB, USDC, XRP, ADA, DOGE, TRX, LTC, XLM, BCH, ETC, VET, FIL, LINK, XMR and THETA (all against USD). Decide once a week at the last session of the week, the Sunday close on the crypto calendar (our choice of weekday).",
+    "For each coin with a price both on the decision date and 7 sessions (calendar days) earlier, compute the one-week formation return as the natural log of today's close divided by the close 7 sessions earlier. Coins missing either price get zero weight. No day or week is skipped between formation and holding.",
+    "Let Q be the number of coins with a valid return, and the market return the simple equal-weighted average of those Q returns, stablecoins included.",
+    "Contrarian weights (the reverse of the paper's relative strength weights): each coin's raw weight is minus (1/Q) times (its return minus the market return). Coins below the average are bought and coins above it are sold short, larger gaps get larger weights, and the weights sum to zero.",
+    "Scale: with returns in decimal units, multiply every raw weight by the constant 10 (our choice). If the sum of absolute weights then exceeds 2, scale all weights down proportionally so that it equals 2. Do not otherwise normalise, so exposure grows with the cross-sectional spread of returns.",
+    "Hold these weights for one week, then replace them with the weights from the new formation week. There are no overlapping portfolios, filters or stops. Capital not used earns nothing."
   ],
   "paper": {
     "title": "Momentum and Contrarian Returns in Cryptocurrency Investments",
@@ -50,12 +51,12 @@
     "year": 2026,
     "journal": "Journal of Accounting and Finance in Emerging Economies",
     "volume": "12(4)",
-    "pages": null,
+    "pages": "903-918",
     "doi": "10.26710/jafee.v12i4.4193",
     "url": "https://doi.org/10.26710/jafee.v12i4.4193",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026",
+    "first_public": null,
     "sample_start": 2019,
     "sample_end": 2024,
     "reported": {
@@ -67,27 +68,29 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The holding period and formation horizon (1 week, weekly rebalance) are assumed; the paper may use other horizons.",
-      "17 of the 19 coins are used, since the paper's list is unknown.",
-      "Today's coin list contains only survivors, which biases the cross-sectional results.",
-      "The weights are the Lo-MacKinlay contrarian weights scaled to gross exposure 1; the paper's decomposition into three profit sources is not implemented.",
-      "Crypto costs of 25 bps per unit traded and a 10% annual short-leg charge apply."
+      "The paper uses 19 coins; we use 18. The coin it lists as Endorsit (EDS) is left out because we have no matching price series for it.",
+      "Daily Yahoo Finance closes sampled weekly instead of CoinMarketCap weekly prices. The paper does not name the weekday; we use the Sunday close.",
+      "The paper tests formation and holding periods of 1, 2, 4, 6, 8 and 12 weeks and names no preferred one; we take the first, one week.",
+      "The paper's weights are not scaled to any capital base. We apply a constant multiplier of 10 to weights computed from decimal returns and cap gross exposure at 2.",
+      "Trades execute at the close of the day after the formation week ends, not at the formation-week price.",
+      "The coin list was chosen by the authors from large coins that survived through 2019-2024, so it carries survivorship bias.",
+      "The backtest can only start once the youngest pair has data (USDC, late 2018)."
     ],
     "data_needed": [
-      "Daily closes for 17 Yahoo crypto -USD pairs"
+      "Daily closes for 18 Yahoo crypto pairs"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "crypto",
     "contrarian",
-    "Lo-MacKinlay",
-    "cross-sectional reversal",
+    "short-term reversal",
+    "cross-sectional",
+    "weighted relative strength",
+    "cryptocurrency",
     "long-short"
   ]
 }
