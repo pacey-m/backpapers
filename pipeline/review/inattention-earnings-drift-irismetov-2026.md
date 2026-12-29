@@ -1,13 +1,13 @@
-# Earnings Drift After Low-Attention Announcements (`inattention-earnings-drift-irismetov-2026`)
+# Earnings Drift After Friday Filings (Long-Short Surprise Deciles) (`inattention-earnings-drift-irismetov-2026`)
 
-- Outcome: **not_replicable** on 2026-12-18 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2026-12-29 (AI-generated, unverified)
 - Paper: Investor Inattention and Earnings Announcements, 2010–2025 (Sardor Irismetov, Mirjalol Umarov, 2026). https://doi.org/10.5281/zenodo.24591741
-- Found by: openalex (`doi:10.5281/zenodo.24591741`); text used: abstract only (no open full text)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: not_replicable. The strategy sorts earnings announcements by a seasonal-random-walk SUE built from XBRL EPS, and by 8-K filing timestamps and Wikipedia attention. None of these can be derived from daily adjusted prices.
+- Found by: openalex (`doi:10.5281/zenodo.24591741`); text used: full text (https://zenodo.org/records/24591742/files/Investor%20Inattention%20and%20Earnings%20Announcements%202010-2025%20(1).pdf), read in memory, references and proofs removed (1,927 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The paper's trade is a long-short portfolio sorted on earnings surprises, built from XBRL earnings per share and dated by SEC 8-K acceptance timestamps. Our data holds neither, and replacing the surprise with a price-based signal would test a different strategy.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
 - Where: not given
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review inattention-earnings-drift-irismetov-2026 --match yes` (or `--match no --note "..."`)

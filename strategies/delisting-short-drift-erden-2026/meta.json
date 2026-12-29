@@ -2,7 +2,7 @@
   "id": "delisting-short-drift-erden-2026",
   "name": "Crypto Delisting Announcement Short Drift",
   "status": "not_replicable",
-  "status_reason": "The signal is the date of an exchange delisting announcement, and the executability check needs perpetual-futures listing history. Neither is available from Yahoo daily prices or the engine's data.",
+  "status_reason": "The entry signal is the publication time of exchange delisting announcements, which our price data does not hold. The trade also needs intraday prices and funding rates for perpetual futures on small tokens, including contracts that have since been removed.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,17 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Tokens that an exchange has announced it will delist, shorted via a listed perpetual future where one exists.",
-  "rebalance": "D",
-  "summary": "Short a token after an exchange announces its delisting and hold for about 48 hours to capture negative drift, which the paper shows disappears once a shortable perpetual is required.",
-  "rationale": "Delisting announcements can force selling and reduce liquidity, so prices may drift down afterwards. The paper's point is that the spot-price drift cannot be traded without a shortable instrument. Only 58 of 441 events had a perpetual future at decision time, and on those the drift is not distinguishable from zero. It is presented as an elimination result, not an alpha claim.",
+  "instrument_description": "USDT-style perpetual futures on tokens that Binance, Bybit or (in an extension sample) OKX has announced it will delist from spot trading, where a shortable perpetual exists at the entry time.",
+  "rebalance": "I",
+  "summary": "Short a token's perpetual future from 60 minutes after an exchange announces its spot delisting and hold for 48 hours, a trade that looked strong on spot prices but showed no detectable net profit on the perpetuals that could actually be shorted.",
+  "rationale": "A delisting announcement is bad news for a token: it loses a trading venue, liquidity and visibility, and holders may keep selling for hours after the news is out. A trader who shorts after publication hopes to collect that slow adjustment.\n\nThe paper's point is that the trade is hard to carry out. Only about 13% of delisting events had a perpetual future that could be shorted, shorts often paid funding, and exchanges can force-settle the contract. On the tradeable contracts the price fall was concentrated in the first hours and much of it had reversed by 48 hours. A shorter 6-hour drift remained before costs, but its net profit came mainly from Binance announcements and was found after looking at several exit horizons.",
   "rules": [
-    "On the announcement of an exchange delisting of a token, check whether a listed, shortable perpetual future exists for it at the decision time.",
-    "If one exists, short the token's perpetual future at the decision time.",
-    "Close the short after 48 hours.",
-    "Events without a perpetual at decision time are skipped; the paper finds only 58 of 441 events qualify."
+    "Event: an exchange publishes an announcement that it will delist a token from spot trading. The main sample uses Binance and Bybit announcements, and an extension adds OKX.",
+    "At the decision time, trade the event only if a perpetual future on that token is listed and shortable. Skip all other events. Whether the contract keeps trading afterwards must not affect this choice.",
+    "Enter a short position in the perpetual 60 minutes after the announcement's published timestamp.",
+    "Exit 48 hours after entry. If the contract stops trading or is force-settled before then, close at its last printed price.",
+    "Charge the realised costs of the perpetual: taker fees, the funding payments made or received while short, and slippage (the paper's conservative case is 1% per side).",
+    "For statistics, average all events announced on the same UTC day into one observation. The paper does not state a position size or portfolio weighting scheme."
   ],
   "paper": {
     "title": "Execution-Feasibility Leakage in Automated Backtests: A Crypto Delisting-Drift Case Study",
@@ -35,31 +37,42 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2023,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.42,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 1, p. 2, and Conclusion: net Sharpe of the 48 h short measured on SPOT prices by the author's production screen, which the paper says cannot be recomputed from its data package and could not be traded. No Sharpe is given for the 48 h version on perpetuals; there the mean net return is +2.33% per event with t = 0.68 (Section 4, Gate 4)."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Exchange delisting announcement timestamps",
-      "Perpetual futures listing history per token"
+      "Timestamped spot delisting announcements from Binance, Bybit and OKX",
+      "Intraday prices for the perpetual futures of the affected tokens, including removed contracts",
+      "Perpetual funding-rate history",
+      "Point-in-time records of which perpetuals were listed and shortable",
+      "Short-window turnover and price range for slippage estimates"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "delisting",
     "crypto",
+    "delisting",
     "event study",
-    "implementability"
+    "perpetual futures",
+    "short selling",
+    "backtest leakage"
   ]
 }

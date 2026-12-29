@@ -1,8 +1,8 @@
 {
   "id": "sbl-quantile-pricing-lindner-2026",
-  "name": "Multi-Horizon Quantile Forecasting and Game-Theoretic Fee Pricing for Taiwan SBL",
+  "name": "Fill-Probability Fee Quoting for Taiwan Securities Lending",
   "status": "not_replicable",
-  "status_reason": "The strategy quotes annualized securities-lending fee rates using TWSE SBL panel data (fee rates, quotes, fills, hazard of execution), which is not available as free daily price data.",
+  "status_reason": "It needs the TWSE securities borrowing and lending transaction feed (executed fee rates and share volumes) and daily margin balances for Taiwan stocks, which our data does not hold. Stock prices alone give neither the fee income nor whether a quoted fee would have been filled.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,19 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Forty actively lent Taiwan Stock Exchange stocks in the bidirectional securities borrowing and lending market.",
+  "instrument_description": "Lending offers on 40 actively lent stocks on the Taiwan Stock Exchange.",
   "rebalance": "D",
-  "summary": "A lender forecasts quantiles of future lending fee rates at several horizons and then chooses the quote that balances higher fees against the chance of being filled.",
-  "rationale": "Lenders in the TWSE lending market quote fees without seeing an order book, so they must trade off a higher fee against a lower chance of execution. Forecasting the distribution of future fee rates, keeping the horizon forecasts consistent (monotonic), and modelling the time to execution as a hazard lets the lender pick quotes with better expected realized income.\n\nThe edge comes from market-specific fee and fill data, not from asset price movements.",
+  "summary": "A holder of Taiwan shares asks the lending fee that maximises expected fee income, weighing the estimated chance that the offer is filled within a chosen waiting period against a charge for leaving the shares idle.",
+  "rationale": "In Taiwan's lending market the lender must name a fee without seeing other offers or unfilled demand; only completed loans are published. A high quote earns more if taken but may sit unfilled, while a low quote fills quickly and gives up income. Estimating how the chance of a fill falls with the fee and rises with patience lets the lender choose between the two.\n\nAny gain would come from search frictions and uneven supply in securities lending, which leave fees dispersed and partly predictable from their own recent history. The paper's backtest assumes a quote fills whenever the period's highest traded rate reaches it, ignoring queue position and volume limits, so its returns are likely optimistic.",
   "rules": [
-    "For each of 40 active TWSE stocks, build 23 predictors from past SBL fee-rate history with lookbacks of 5, 20, 60, 120 or 240 days.",
-    "Forecast conditional quantiles of the fee rate at horizons of 1, 3, 5 and 20 days under 7-fold walk-forward validation with a 20-day embargo.",
-    "Enforce cross-horizon consistency by monotonic sorting of the quantiles.",
-    "Fit an isotonic discrete-time hazard model for the probability that a quote is executed, then choose the quoted rate that maximizes expected income net of opportunity cost.",
-    "Evaluate on backtests of 16,800 quotes per horizon, measuring realized lending returns."
+    "Universe: 40 actively lent TWSE stocks. The active lending data run from December 2022 to November 2025, after a warm-up of 240 trading days.",
+    "For each stock and day, build 23 inputs from information up to that day: 12 from lending history (such as the latest traded maximum and average fee rates, how often and how recently loans traded, lent volume, and the mean, median, upper percentiles and maximum of the rate over a lookback window), 7 from price and volatility (returns, true range, ATR, realised and Parkinson volatility, average log volume) and 4 from margin balances. Lookback windows tested are 5, 20, 60, 120 and 240 days.",
+    "For waiting periods of 1, 3, 5 and 20 trading days, define two targets: whether any loan in the stock trades in the period, and the highest fee rate traded in it.",
+    "Forecast the 10th, 25th, 50th, 75th and 90th percentiles of the rate with linear regression, nearest-neighbour or neural-network models, with no compression, principal components or partial least squares. Keep the best model and compression pair for each lookback and waiting period, and sort the forecast percentiles so they do not cross.",
+    "Train on an expanding window that starts in December 2022 (first span 252 trading days), leave a 20-day gap, then test on the next 60 days, stepping forward 60 days at a time for 7 folds.",
+    "Fill probability: label each combination of stock-day, quoted rate (0.01% to 20% a year) and waiting period as filled if a loan traded in the period and the highest traded rate was at least the quote. Fit a logistic regression for each waiting period, then use isotonic regression so the probability never falls with a longer wait and never rises with a higher quote.",
+    "For a waiting period of H days, choose the quote r that maximises P(fill) x r - (1 - P(fill)) x c, where the idle-share charge c is 2% a year x H / 20 (20 days being the assumed loan length).",
+    "A quote counts as filled in the backtest only if a loan traded within the period at a highest rate at or above it. The optimised quotes are compared with simply quoting the stock's past daily average rate or its rolling historical percentiles."
   ],
   "paper": {
     "title": "Multi-Horizon Quantile Forecasting and Game-Theoretic Rate Pricing for Taiwan Securities Borrowing and Lending",
@@ -50,7 +53,9 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "TWSE securities borrowing and lending fee rates, quotes and executions by stock"
+      "TWSE securities borrowing and lending transactions (fee rates and share volumes) by stock and day",
+      "Daily margin balances by stock and for the whole market",
+      "Daily open, high, low, close and volume for the 40 Taiwan stocks"
     ],
     "free_data": false
   },
@@ -58,8 +63,9 @@
   "added": "2026-12-18",
   "tags": [
     "securities lending",
-    "quantile forecasting",
-    "Taiwan",
-    "hazard model"
+    "quantile regression",
+    "survival model",
+    "quote pricing",
+    "Taiwan"
   ]
 }

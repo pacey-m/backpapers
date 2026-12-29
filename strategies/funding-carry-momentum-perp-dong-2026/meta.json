@@ -1,8 +1,8 @@
 {
   "id": "funding-carry-momentum-perp-dong-2026",
-  "name": "Perpetual Futures Funding Carry plus Momentum 50/50",
+  "name": "Crypto Perpetual Futures: Netted 50/50 Momentum and Funding Carry",
   "status": "not_replicable",
-  "status_reason": "The carry leg ranks coins by perpetual-futures funding rates from Binance, which Yahoo daily prices do not provide, and the paper's 63-contract perpetual panel cannot be rebuilt from free data. The momentum leg alone is only a standard crypto momentum rule, which is not the paper's idea.",
+  "status_reason": "The carry half of the signal ranks contracts by their realised Binance funding rates, which our data does not hold. The paper also uses Binance perpetual prices and trading volume, including delisted contracts, to pick its daily universe.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,18 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Panel of Binance USDT-margined perpetual futures (63 contracts including delisted ones), not available in the engine.",
-  "rebalance": "W",
-  "summary": "Combine a cross-sectional funding-rate carry sort and a cross-sectional momentum sort on crypto perpetual futures in an equal-gross 50/50 long-short portfolio.",
-  "rationale": "Funding payments between leveraged longs and shorts anchor perpetual prices to spot. Coins whose funding is cheap or negative tend to outperform those with crowded, expensive long positioning. Carry and momentum returns are nearly uncorrelated, so mixing them diversifies when momentum weakens. The paper reports that carry strengthened after 2024 while momentum decayed.",
+  "instrument_description": "Binance USDT-margined perpetual futures: the 30 most traded contracts at each date, drawn from a panel of 63 that includes 10 delisted or settled ones.",
+  "rebalance": "D",
+  "summary": "A dollar-neutral portfolio of liquid crypto perpetual futures that nets together an equal mix of a short-term momentum sort and a sort that buys low-funding and sells high-funding contracts.",
+  "rationale": "Funding payments pass from the crowded side of a perpetual contract to the other side, so a very high funding rate signals heavily leveraged longs that may later unwind. Buying low-funding contracts and shorting high-funding ones collects those payments and bets against the crowding. Momentum instead follows recent relative winners, which may reflect slow adjustment of investor positions.\n\nIn the paper the two sorts have almost uncorrelated returns, so combining them lowers risk. The author also notes a weakness of the carry side: a collapsing token can show very negative funding, which pulls the strategy into buying it.",
   "rules": [
-    "Universe: Binance USDT-margined perpetual contracts, including delisted ones to limit survivorship bias.",
-    "Carry signal: rank contracts by their trailing average funding rate; the exact sort direction and lookback are not stated in the abstract. The usual carry convention is long low-funding and short high-funding contracts.",
-    "Momentum signal: rank contracts by their trailing past return, going long winners and short losers.",
-    "Each sleeve is a dollar-neutral long-short portfolio of the Top-30 contracts by liquidity or of all 63 with linear-rank weights.",
-    "Combine the two sleeves 50/50 with total gross exposure of 100%, netting overlapping positions in the same contract."
+    "Each day, use only data up to the previous daily close (24:00 UTC). A Binance USDT-margined perpetual is eligible if it traded on that day and had positive volume on at least 20 of the last 30 days. Keep the 30 eligible contracts with the highest 30-day average USD volume.",
+    "Momentum score: compute each contract's price return over the last 7, 14 and 28 days. For each horizon, rank the contracts cross-sectionally with tied values sharing their average rank, and scale the ranks to between -1 and +1. The score is the average of the three scaled ranks.",
+    "Carry score: compute each contract's mean daily realised funding rate over the last 3, 7 and 14 days. Rank the negative of each mean in the same way and average the three scaled ranks, so the lowest funding scores highest.",
+    "For each score separately, go long the top quarter and short the bottom quarter of the 30 contracts, equally weighted, with +50% in the long leg and -50% in the short leg. Contracts tied at a quarter boundary share the remaining places fractionally.",
+    "Average the momentum and carry weights contract by contract, so opposite positions cancel. This forms the new daily tranche.",
+    "Hold seven overlapping tranches, one formed on each of the last seven days. Average them and rescale the result to 100% gross exposure (50% long, 50% short).",
+    "Trade to the target shortly after midnight UTC every day, starting from the price-drifted holdings. A contract that halts or is delisted is closed to cash, without reallocating its weight that day. Positions earn or pay the actual funding settlements."
   ],
   "paper": {
     "title": "Carry and Momentum in Cryptocurrency Perpetual Futures: Funding Crowding, Structural Regimes, and Multi-Factor Portfolio Construction (2020–2026)",
@@ -28,7 +30,7 @@
       "Xia Dong"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": null,
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25529039",
@@ -44,27 +46,31 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.57,
+      "annual_return": 0.4052,
+      "annual_vol": 0.235,
+      "source_note": "Table 2, Panel B, p. 7: Top-30 Netted 50/50 Mix (MOM + CARRY), February 2020 to November 2026, net of 5 bps one-way costs, funding included; annual return is the CAGR."
+    }
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; details are not specified.",
-      "Funding-rate data is not available in the engine."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Binance perpetual funding rate histories",
-      "Binance perpetual prices including delisted contracts"
+      "Timestamped Binance USDT-margined perpetual funding rate history",
+      "Daily Binance perpetual closing prices and USD quote volume, including delisted and settled contracts"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "crypto",
+    "cryptocurrency",
     "perpetual futures",
     "funding rate",
     "carry",
-    "momentum"
+    "momentum",
+    "market neutral"
   ]
 }

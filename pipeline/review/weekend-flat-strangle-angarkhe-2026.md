@@ -1,13 +1,13 @@
-# Weekly NIFTY Short Strangle: Wings versus Weekend Flattening (`weekend-flat-strangle-angarkhe-2026`)
+# Weekly NIFTY Short Strangle, Closed over Weekends and Holidays (`weekend-flat-strangle-angarkhe-2026`)
 
-- Outcome: **not_replicable** on 2026-12-18 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2026-12-29 (AI-generated, unverified)
 - Paper: Wings or Weekends? The Cost of Tail Protection for Weekly NIFTY Option Sellers (Ashish Angarkhe, 2026). https://doi.org/10.5281/zenodo.24580445
-- Found by: openalex (`doi:10.5281/zenodo.24580445`); text used: abstract only (no open full text)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: not_replicable. The paper measures premium kept by weekly NIFTY short strangles with and without wings, using option prices, strikes, CVaR and India VIX smile pricing. No free daily close series can reproduce that, and a short-volatility ETF would be a different instrument and a different test.
+- Found by: openalex (`doi:10.5281/zenodo.24580445`); text used: full text (https://zenodo.org/records/24580446/files/Angarkhe_2026_Wings_or_Weekends.pdf), read in memory, references and proofs removed (2,866 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The strategy sells weekly NIFTY index options, and its returns come from option premiums. Our data has no option prices, and trading an index or ETF proxy instead would be a different strategy.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
 - Where: not given
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review weekend-flat-strangle-angarkhe-2026 --match yes` (or `--match no --note "..."`)
