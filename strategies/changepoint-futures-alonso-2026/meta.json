@@ -1,0 +1,89 @@
+{
+  "id": "changepoint-futures-alonso-2026",
+  "name": "Changepoint-Filter Timing on Cross-Asset Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "CL=F",
+    "GC=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F"
+  ],
+  "instrument_description": "Front-month futures on the S&P 500, 10-year Treasury notes, WTI crude oil, gold, corn, the euro and the Japanese yen, each with one seventh of the portfolio.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each of seven futures according to a Bayesian changepoint forecast of its next monthly return, changing the position only when it falls outside a no-trade band.",
+  "rationale": "The average return of a market may shift from one regime to another. A filter that assigns probabilities to how long the current regime has lasted can drop stale observations when the data suggest a break, and keep a longer history when they do not. Its forecast of mean and risk then sets the direction and size of the position.\n\nThe paper tests this on equity factors, mainly U.S. value, and finds that a short rolling window does about as well at forecasting. Carrying the rule to futures is a test of whether the timing signal works on other asset classes.",
+  "rules": [
+    "At each month-end, for each of the seven futures separately, take the last close of every calendar month in the available price history, including the current one, and compute simple monthly returns y between consecutive month-end closes. Only returns up to the decision date are used. A market with fewer than 24 monthly returns gets weight zero (our choice).",
+    "Run an exact, unpruned Bayesian online changepoint filter over these returns in time order with a constant hazard h = 1/24. The first observation starts with all probability on segment age zero. Before each later observation, and for the next-month forecast, the age-zero (new segment) weight is h times the total posterior probability, and each older age r >= 1 has weight p(r) times (1 - h). After observing a return, multiply each weight by that component's predictive density of it, normalise, and increase every age by one.",
+    "A component of age r uses only the last r returns (none for a new segment) with an intercept-only normal-inverse-gamma prior: m0 = 0, K0 = 4, a0 = 4, b0 = 0.0027. With S the sum and Q the sum of squares of those returns: K = 4 + r, m = S / K, a = 4 + r/2, b = 0.0027 + (Q - K*m*m) / 2. The same prior is used for every market.",
+    "The predictive density of a component is Student-t with 2a degrees of freedom, location m and squared scale b*(1 + 1/K)/a. Its predictive variance is v = b*(1 + 1/K)/(a - 1).",
+    "For the next month, with forecast weights q(r), compute the mixture mean mbar = sum of q(r)*m(r) and the mixture second moment M2 = sum of q(r)*(v(r) + m(r)^2).",
+    "With risk aversion gamma = 5 and cost parameter c = 0.001 (10 basis points), the target exposure is mbar / (gamma*M2) and the half-width of the inaction band is c / (gamma*M2).",
+    "Clip the previous month's exposure f into the interval [target - half-width, target + half-width], then clip the result into [-1, 1]. This is the new exposure f. The exposure path starts at zero at the first month of the available history (our choice) and is updated month by month, each month using only the returns known at that time.",
+    "The portfolio weight of each future is f / 7 (equal split across the seven markets, our choice), so gross exposure is at most 1. Weights are updated at each month-end."
+  ],
+  "paper": {
+    "title": "When Does a Changepoint Filter Improve Factor Forecasts?",
+    "authors": [
+      "Miquel Noguer Alonso"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24958420",
+    "url": "https://doi.org/10.5281/zenodo.24958420",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1960,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.378,
+      "annual_return": 0.0334,
+      "annual_vol": null,
+      "source_note": "Table 1, row BOCPD 24: net Sharpe and annual net mean (3.34%) for the U.S. HML overlay, 1990-2025, gamma = 5, 10 bp cost. This is the same rule on a value factor, not on futures."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper times the U.S. value factor (HML) with this exposure rule. We apply it unchanged to seven futures: equity index, Treasury, crude oil, gold, corn, euro and yen.",
+      "The paper's filter runs on a history growing from 1960. Ours is restarted each month on the engine's window of about 700 sessions (roughly 32 monthly returns), which limits the longest regime age and forgets older data.",
+      "The prior was chosen by the author for factor returns. It is kept unchanged, although the volatility of these markets differs from it.",
+      "The paper trades one series with exposure between -1 and 1. We give each of the seven markets one seventh of that exposure.",
+      "At least 24 monthly returns are required, and the exposure path starts at zero at the beginning of each window. Both are our choices.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F, CL=F, GC=F, ZC=F, 6E=F, 6J=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "changepoint detection",
+    "Bayesian online changepoint detection",
+    "time-series timing",
+    "futures"
+  ]
+}

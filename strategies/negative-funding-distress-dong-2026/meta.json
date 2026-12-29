@@ -1,8 +1,8 @@
 {
   "id": "negative-funding-distress-dong-2026",
-  "name": "Buying Extreme Negative Funding Only Where No Distress Flags Show",
+  "name": "Daily Dollar-Neutral Funding-Rate Carry in Crypto Perpetuals",
   "status": "not_replicable",
-  "status_reason": "The trigger needs perpetual funding rates, and the screen needs hourly mark and index prices, trading volume, taker-buy share and funding-interval changes on several hundred Binance contracts, including delisted ones. Our data has none of the funding or order-flow series.",
+  "status_reason": "The ranking signal and the main source of return are Binance USDT-margined perpetual funding rates, which our free daily price data does not contain. Spot crypto prices cannot stand in for them.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,22 +11,16 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "All Binance USDT-margined crypto perpetual futures, both active and terminated (682 contracts in the paper).",
-  "rebalance": "I",
-  "summary": "Buy a liquid crypto perpetual an hour after its funding turns deeply negative, but only if none of four distress warnings is present, so as to earn the funding paid by shorts and any price rebound.",
-  "rationale": "When a perpetual trades well below spot, short sellers pay holders of long positions, so a buyer is compensated for taking the other side of a crowded short and may also gain if the shorts are squeezed. The same funding signal can instead mark a token in real trouble that keeps falling or is delisted.\n\nThe paper's argument is that signs of stress visible at the time, above all a sharp fall over the previous day, separate the two cases. Much of the funding on offer is payment for that distress risk, and thin liquidity limits how much money can be put to work.",
+  "instrument_description": "Binance USDT-margined crypto perpetual futures, including contracts that were later delisted.",
+  "rebalance": "D",
+  "summary": "Each day, hold a dollar-neutral long-short book of crypto perpetual futures sorted on funding rates, to collect the funding transfers between longs and shorts.",
+  "rationale": "Perpetual futures use periodic funding payments to keep their price near the spot index, so contracts with crowded positioning pay the traders who take the other side. A book that is long the contracts where longs are paid and short those where shorts are paid aims to harvest that transfer with little net market exposure.\n\nThe payment is largely compensation for risk. Deeply negative funding often comes with distress, sharp price falls or delisting, and the paper finds that price losses on both legs offset much of the funding collected. Market impact then removes the profit at meaningful size.",
   "rules": [
-    "Universe: every Binance USDT-margined crypto perpetual listed at the time, including contracts later delisted. TradFi, non-USDT and index contracts are excluded.",
-    "Trigger: the 8-hour funding rate is -0.30% (-30 bps) or lower, the contract has been listed for at least 30 days and its 24-hour quote volume is at least USD 10 million. After a trigger, further triggers are skipped for a 168-hour cooldown.",
-    "Do not open a position at or after the time the exchange has stopped new openings ahead of a delisting.",
-    "Distress flag 1: the contract's funding interval was shortened within the past 24 hours.",
-    "Distress flag 2: on the last completed hour, mark price divided by index price minus 1 is -0.50% or lower.",
-    "Distress flag 3: the last completed close is at least 15% below the highest price of the trailing 24 hours.",
-    "Distress flag 4: the taker-buy share of quote volume over the trailing 4 hours is 40% or less.",
-    "Enter long only when none of the four flags is set (score 0). The paper calls this filter exploratory; its baseline version also accepts a score of 1.",
-    "Buy at the open one hour after the trigger. Each trade is 5% of NAV, total gross exposure is capped at 100%, and positions are unleveraged.",
-    "Hold for 72 hours, the paper's primary event horizon (our reading: the exit rule of the portfolio is not spelled out). A contract terminated while held is settled at the index close of the last full hour before settlement.",
-    "Collect or pay every funding settlement after entry on the mark value of the position, and charge a fee of 5 bps each way."
+    "Universe: Binance USDT-margined crypto perpetual futures as they existed at each date, including contracts later terminated.",
+    "Once a day at 00:00 UTC, sort the contracts on their funding rates.",
+    "Form a dollar-neutral book: long the contracts with low (negative) funding and short those with high funding, so that funding is collected. The paper's text does not state the number of names per leg, the weighting, the gross exposure or the exact funding window used for the sort.",
+    "Returns combine the price changes of both legs, the funding paid or received at each settlement and a 5 bps one-way trading fee. Terminated contracts are settled at the last index price available before settlement.",
+    "The base version applies no distress filter. The paper also reports a variant restricted by its zero-distress score, and hourly overlays that halve or exit distressed positions."
   ],
   "paper": {
     "title": "When Negative Funding Traps You: Distress Signals, Funding-Interval Compression, and the Limits of Crypto Carry — Evidence from Active and Delisted Perpetual Futures, 2020–2026",
@@ -52,20 +46,19 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 1.12,
-      "annual_return": 0.3196,
-      "annual_vol": 0.2792,
-      "source_note": "Table 4, Panel A (January 2020 to November 2026), Strategy A 'Exploratory Zero-Distress Filter (D = 0)', 1x, 5 bps one-way, uncapped: CAGR 31.96%, volatility 27.92%, Sharpe 1.12 (p. 6)."
+      "sharpe": 0.57,
+      "annual_return": 0.1704,
+      "annual_vol": null,
+      "source_note": "Table 5, Panel A, p. 7: Daily Base Carry with 5 bps fee and zero market impact, 2,395 continuous days (annual return is CAGR). The gross version has Sharpe 0.95; versions with market impact are negative."
     }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Funding-rate and funding-interval history for Binance USDT-margined perpetuals, including delisted contracts",
-      "Hourly trade, mark and index price bars for the same contracts",
-      "Hourly quote volume and taker-buy quote volume",
-      "Listing dates, delisting notices and opening-restriction times"
+      "Funding-rate history for all Binance USDT-margined perpetuals, including delisted contracts",
+      "Perpetual trade, mark and index prices",
+      "Contract listing, delisting and opening-restriction dates"
     ],
     "free_data": false
   },
@@ -74,8 +67,8 @@
   "tags": [
     "funding rate",
     "perpetual futures",
-    "crypto carry",
-    "distress filter",
-    "short squeeze"
+    "carry",
+    "market neutral",
+    "crypto"
   ]
 }

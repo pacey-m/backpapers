@@ -1,6 +1,6 @@
 {
   "id": "adaptive-memory-value-timing-alonso-2026",
-  "name": "Changepoint-Filter Timing of the Value Factor",
+  "name": "Changepoint-Filter Timing of the Size Spread",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,24 +11,24 @@
     "equity"
   ],
   "instruments": [
-    "IWD",
-    "IWN",
-    "IWF",
-    "IWO"
+    "IWM",
+    "IWB"
   ],
-  "instrument_description": "A proxy for the HML value factor: large and small value ETFs (IWD, IWN) against large and small growth ETFs (IWF, IWO), in equal halves.",
+  "instrument_description": "A long-short size spread: Russell 2000 ETF (IWM) against Russell 1000 ETF (IWB).",
   "rebalance": "M",
-  "summary": "Each month, go long or short value against growth, sized by a Bayesian changepoint filter's forecast of the spread's mean and second moment, with a no-trade band.",
-  "rationale": "The premium of value over growth stocks appears to shift between regimes, so old observations can mislead. A changepoint filter assigns probabilities to how long the current regime has lasted and mixes the forecasts from each possible starting point. It can therefore shorten its memory quickly after a break while using more history when conditions look stable.\n\nThe position is larger when the expected spread return is high relative to its uncertainty, including disagreement between regime ages. The author notes that better density forecasts do not by themselves establish a persistent trading edge.",
+  "summary": "Each month, take a long or short position in small caps against large caps, sized by a Bayesian changepoint forecast of the spread's next return, with a no-trade band around the current position.",
+  "rationale": "The mean and volatility of a factor's return can shift from one regime to another, so a long fixed window keeps using information that no longer applies. A changepoint filter estimates how old the current regime probably is and weights short and long histories to match, which lets the forecast forget quickly after an apparent break and use more data when conditions look stable.\n\nThe paper finds that much of the gain over long windows can also be had from a short rolling window, and its evidence concerns forecast density quality more than trading profit. It forecasts the size factor with these settings but reports no trading result for it.",
   "rules": [
-    "At each month-end, take the month-end adjusted closes of IWD, IWN, IWF and IWO in the available history. For each month compute the value-minus-growth return y = 0.5*(r_IWD + r_IWN) - 0.5*(r_IWF + r_IWO), using simple monthly returns in decimals (ETF proxy for HML, our choice). Use every monthly return available in the window, oldest first.",
-    "Run a Bayesian online changepoint filter over the y series with constant hazard h = 1/24. The first observation has all mass on segment age 0. Before each later observation, age 0 (a new segment) gets weight h and each existing age r >= 1 gets p(r)*(1-h), where p(r) is the posterior after the previous month. After observing y, multiply each weight by that component's predictive density, normalise, and increase every age by one.",
-    "A component of age r is a conjugate Normal / inverse-gamma model of the mean fitted to the last r observations (age 0 is the prior alone), with m0 = 0, K0 = 4, a0 = 4, b0 = 0.0027. With n = r, S = sum of y and Q = sum of y^2: K = 4 + n, m = S/K, a = 4 + n/2, b = 0.0027 + (Q - K*m^2)/2. Its predictive is Student-t with 2a degrees of freedom, location m and squared scale b*(1 + 1/K)/a. Its predictive variance is v = b*(1 + 1/K)/(a - 1).",
-    "To forecast the next month after observing month t, form weights q(0) = h and q(r) = p_t(r)*(1-h) for r >= 1. Compute the mixture mean mbar = sum of q(r)*m_r and the second moment M2 = sum of q(r)*(v_r + m_r^2).",
-    "With risk aversion gamma = 5 and decision cost c = 0.001 (10 basis points), the frictionless target is mbar/(gamma*M2), and the no-trade band around it has half-width c/(gamma*M2).",
-    "The new exposure f is the previous month's exposure clipped into [target - half-width, target + half-width], then clipped into [-1, 1].",
-    "Rebuild the exposure path at every decision by running the forecast and clipping steps month by month through the whole window, starting from f = 0 before the first return (our choice). The last value is the current exposure f. Each forecast uses only returns up to its own decision month.",
-    "Target weights are IWD = +0.5*f, IWN = +0.5*f, IWF = -0.5*f and IWO = -0.5*f. A positive f is long value and short growth, and a negative f is the reverse. Gross exposure is 2*|f|, at most 2. Rebalance monthly; the rest of the capital is uninvested cash."
+    "The traded series is the size spread: each month's return of IWM minus the same month's return of IWB (our choice of proxy for SMB), as a decimal. The same filter, prior, hazard and exposure rule that the paper uses for its factors are applied to it unchanged.",
+    "At the last session of each month, compute monthly returns from month-end adjusted closes, using every complete month in the available price history, including the month just ended. These observations y_1..y_n, in time order, forecast next month's spread return.",
+    "Each candidate regime of age r uses a conjugate normal inverse-gamma model with only an intercept, fitted to the last r observations, with m0 = 0, K0 = 4, a0 = 4, b0 = 0.0027. K = 4 + r; m = (sum of y)/K; a = 4 + r/2; b = 0.0027 + (sum of y^2 - K*m^2)/2. Age r = 0 is the prior alone.",
+    "The predictive density of the next observation for age r is a Student t with 2a degrees of freedom, location m and squared scale b*(1 + 1/K)/a. Its variance is v = b*(1 + 1/K)/(a - 1).",
+    "Run the exact, unpruned online changepoint filter with a constant hazard h = 1/24 (expected regime length 24 months). Before the first observation all mass is on age 0. Before each later observation, the predictive weight is q(0) = h and q(r) = p(r)*(1 - h) for r >= 1, where p is the posterior over ages after the previous observation. After observing y, multiply each q(r) by the age-r predictive density of y, normalise, and increase every age by one.",
+    "For the forecast of next month, form the weights q from the posterior after y_n, then compute the mixture mean mbar = sum of q(r)*m(r) and the second moment M2 = sum of q(r)*(v(r) + m(r)^2).",
+    "The frictionless target exposure is f* = mbar/(gamma*M2) with gamma = 5. The no-trade half-width is c/(gamma*M2) with c = 0.001 (10 basis points per unit change in exposure).",
+    "The new exposure f is the previous exposure clipped into the interval [f* - c/(gamma*M2), f* + c/(gamma*M2)], and then clipped into [-1, 1].",
+    "The exposure path starts at zero and decisions are made from the start of the available history (warm-up included): at each rebalance, rebuild it month by month over the available observations, each month using only data up to that month, and take the latest value.",
+    "Hold weight +f in IWM and -f in IWB until the next month-end (equal dollar legs, our choice). Any remaining capital is idle cash."
   ],
   "paper": {
     "title": "When Does a Changepoint Filter Improve Factor Forecasts?",
@@ -52,26 +52,19 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false,
-    "noted": {
-      "sharpe": 0.378,
-      "annual_return": 0.0334,
-      "annual_vol": null,
-      "source_note": "Table 1, row BOCPD 24: monthly U.S. HML exposure decisions, 1990-2025, net of a 10 bp one-way cost on the overlay (excluding the cost of maintaining the underlying HML portfolios)."
-    }
+    "citation_verified": false
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper trades the Kenneth French HML factor. We proxy it with Russell value and growth ETFs (IWD and IWN long, IWF and IWO short, equal halves), which have much less value-growth separation than the academic portfolios.",
-      "The paper's filter is unpruned and starts in 1960. Ours sees only about 700 sessions (roughly 32 monthly returns), so segments older than that cannot be represented.",
-      "The exposure path is recomputed from a zero position at the start of the rolling window at each decision, so the no-trade band can differ slightly from a continuously carried position.",
-      "The prior, which the paper calibrated for HML, is applied unchanged to the ETF spread.",
-      "Uninvested cash earns nothing. The paper also treats cash as earning zero excess return.",
-      "The paper's 10 basis point cost is kept only as the parameter of the no-trade band."
+      "The paper forecasts the size factor with these settings but reports a trading result only for the value factor; we apply that exposure rule unchanged to the size spread.",
+      "The IWM minus IWB ETF spread replaces the Fama-French SMB factor, which is built from size and book-to-market sorted stock portfolios.",
+      "The paper starts its filter with about 30 years of history (from 1960). Ours uses only the price history the engine supplies (from 2015, at most about 700 sessions, roughly 33 months), so long regimes are truncated.",
+      "The previous exposure is rebuilt from the available window at each rebalance, so early path values can differ slightly from those used in earlier months.",
+      "Equal dollar long and short legs, rebalanced monthly, stand in for the factor overlay."
     ],
     "data_needed": [
-      "Daily adjusted closes for IWD, IWN, IWF, IWO"
+      "Daily adjusted closes for IWM and IWB"
     ],
     "free_data": true
   },
@@ -79,9 +72,9 @@
   "added": "2026-12-14",
   "tags": [
     "changepoint detection",
-    "value factor",
-    "factor timing",
     "Bayesian",
+    "size factor",
+    "factor timing",
     "long-short"
   ]
 }
