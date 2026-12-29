@@ -1,44 +1,47 @@
-"""Short-horizon contrarian long-short on S&P 500 stocks (China-inspired).
+"""One-month contrarian winner-loser decile strategy on S&P 500 members.
 
 Paper: Li, B., Qiu, J. and Wu, Y. (2010), "Momentum and seasonality in Chinese
-stock markets", working paper, University of Western Australia.
+stock markets", Journal of Money, Investment and Banking 17.
 
 Rules (meta.json "rules"):
-1. On the last session of each month, take the adjusted closes of the current
-   S&P 500 members and compute each stock's return over the previous 21
-   sessions (formation period J=1 month).
-2. Drop stocks with missing prices over the window.
-3. Rank stocks by that return. Long the bottom decile (losers) and short the
-   top decile (winners).
-4. Weights: +0.5 split equally across the long decile and -0.5 split equally
-   across the short decile (gross 1.0, dollar-neutral).
-5. Hold for one month (K=1), then recompute and fully rebalance at the next
-   month-end. Trades fill at the next session's close.
+1. Universe: on the last session of each month, take the stocks that are members
+   of the S&P 500 on that date. Keep those with a valid adjusted close both on
+   that date and on the last session of the previous month (our choice).
+2. Formation return (formation period of one month): for each stock, divide the
+   adjusted close on the decision date by the adjusted close on the last session
+   of the previous month and subtract 1. No month or day is skipped. Raw returns
+   are used, with no market adjustment.
+3. Sort the eligible stocks by formation return in ascending order into 10
+   deciles. Each extreme decile holds floor(N/10) of the N eligible stocks (our
+   choice for the rounding).
+4. Contrarian position: buy the bottom decile (past losers) and sell short the
+   top decile (past winners).
+5. Weight stocks equally within each side. The long side totals +100% of NAV and
+   the short side -100% (gross 200%), matching a one-for-one loser-minus-winner
+   spread (our choice of scale). All other stocks have zero weight.
+6. Hold for one month and rebalance to the new deciles at each month-end. With a
+   one-month holding period there are no overlapping portfolios.
 
 Implementation notes
-* The 21-session return is close[t] / close[t-21] - 1, so it needs the last 22
-  rows. A stock with any NaN (or a non-positive price) in those 22 rows is
-  dropped, as is any non-finite return.
-* Decile size is floor(n / 10) stocks, at least 1, where n is the number of
-  stocks with a valid return. With fewer than 2 valid stocks the portfolio is
-  flat.
-* Ties are broken deterministically: stocks are ordered by return, then by
-  ticker.
-* The engine's one forced first decision (two sessions before OOS_START) is
-  not a month-end; the same rule is applied on that date.
-* The full target is returned at every decision, so the portfolio is fully
-  rebalanced each month-end; stocks not in either decile get weight 0.
+* The columns of ``prices`` are the index members on the decision date.
+* The previous month-end is the last row of the window whose calendar month
+  precedes that of the decision date. (The engine's one forced initial decision
+  is not a month-end; there the latest close stands in for the month-end close.)
+* A valid close is one that is present and positive.
+* Equal formation returns are ordered by ticker.
+* Each side is scaled by 0.999999 so that floating-point rounding cannot push
+  gross exposure above the limit of 200%.
+* With fewer than 10 eligible stocks, all weights are zero.
+* lookback = 30 sessions always reaches the previous month-end.
 """
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-FORMATION = 21          # sessions in the formation window
-LEG_WEIGHT = 0.5        # gross weight per leg
-DECILE = 10
+DECILES = 10
+SIDE_GROSS = 0.999999
 
 
 class Strategy(BaseStrategy):
@@ -47,29 +50,22 @@ class Strategy(BaseStrategy):
     lookback = 30
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if len(prices) < FORMATION + 1:
-            return {}
-        window = prices.iloc[-(FORMATION + 1):]
-        valid = window.notna().all() & (window > 0).all()
-        window = window.loc[:, valid]
-        if window.shape[1] < 2:
+        months = prices.index.to_period("M")
+        earlier = prices.loc[months < ctx.date.to_period("M")]
+        if earlier.empty:
             return {}
 
-        ret = window.iloc[-1] / window.iloc[0] - 1.0
-        ret = ret[np.isfinite(ret.to_numpy(dtype=float))]
-        n = len(ret)
-        if n < 2:
+        current = prices.iloc[-1]
+        previous = earlier.iloc[-1]
+        valid = (current > 0) & (previous > 0)  # NaN compares as False
+        formation = current[valid] / previous[valid] - 1.0
+        ranked = formation.sort_index().sort_values(kind="stable")
+
+        size = len(ranked) // DECILES
+        if size == 0:
             return {}
 
-        # Deterministic order: by return, then by ticker.
-        ranked = ret.sort_index().sort_values(kind="mergesort")
-        k = max(1, n // DECILE)
-        losers = list(ranked.index[:k])
-        winners = list(ranked.index[-k:])
-
-        out: dict[str, float] = {}
-        for t in losers:
-            out[str(t)] = LEG_WEIGHT / k
-        for t in winners:
-            out[str(t)] = -LEG_WEIGHT / k
-        return out
+        weight = SIDE_GROSS / size
+        target = {ticker: weight for ticker in ranked.index[:size]}
+        target.update({ticker: -weight for ticker in ranked.index[-size:]})
+        return target

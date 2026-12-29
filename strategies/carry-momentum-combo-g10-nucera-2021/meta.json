@@ -1,6 +1,6 @@
 {
   "id": "carry-momentum-combo-g10-nucera-2021",
-  "name": "G10 Currency Carry and Momentum Combined Slope Portfolio",
+  "name": "G10 Currency Carry: High-Minus-Low Interest Rate Sort",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,18 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies against the US dollar, each expressed as a pair in market order.",
+  "instrument_description": "The nine non-dollar G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, go long the three G10 currencies with the best combined carry and momentum rank and short the three with the worst, all against the dollar.",
-  "rationale": "The paper finds that currency returns are priced by a dollar factor and by two high-Sharpe slope factors, carry and momentum. Both are compensation for risks that arise in bad global states. Carry pays for exposure to funding and crash risk, and momentum is linked to slow-moving information and uncertainty conditions.\n\nSorting currencies on a blend of interest-rate level and recent return loads on both slope factors at once. The long-short structure is neutral to the broad dollar factor.",
+  "summary": "Each month, buy the G10 currencies with the highest interest rates and sell those with the lowest, in equal weights and with no net dollar position.",
+  "rationale": "High-interest currencies have on average not depreciated enough to offset their rate advantage, so borrowing in low-rate currencies to lend in high-rate ones has earned a premium. The usual explanation is that this premium pays for risk: the trade tends to lose in periods of high volatility, poor liquidity and uncertainty.\n\nThe paper finds that a slope factor closely related to carry is one of the main sources of priced risk across many currency portfolios, and that many volatility, uncertainty and liquidity measures are linked to currency returns mainly through it.",
   "rules": [
-    "Universe: nine currencies against USD: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK, traded through the nine listed pairs.",
-    "At each month-end decision date, compute for every currency c its 'currency return vs USD' over the last 63 weekdays. For pairs quoted as c_USD this is the pair return; for pairs quoted as USD_c it is the negative of the pair return, that is (P_t-63/P_t)-1.",
-    "Compute each currency's carry as its interest rate minus the USD rate. Take it from the engine's pair rate difference (base minus quote): for c_USD use the difference as given; for USD_c use its negative.",
-    "Rank the nine currencies by carry (highest = 9) and by the 63-day return (highest = 9). The combined score is the sum of the two ranks, with ties broken by carry.",
-    "Go long the 3 currencies with the highest combined score and short the 3 with the lowest. Each leg gets weight 0.25, so gross exposure is 1.5 and the 3 middle currencies get 0.",
-    "Implement a long position in currency c as a long c_USD pair or a short USD_c pair, and a short position in c as the opposite. Each currency maps to exactly one pair, so the pair weight is the signed currency weight.",
-    "Hold until the next month-end, then recompute and rebalance. The strategy is always invested, long-short, and is not tied to equity markets."
+    "Universe: the nine non-US G10 currencies (EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), each measured against the US dollar. A positive position in a currency means long that currency and short dollars; for pairs quoted as USD_XXX this is a short position in the pair.",
+    "At the last session of each month, the signal for each currency is its annual interest rate minus the US dollar interest rate on that date (the counterpart of the paper's one-month forward premium).",
+    "Rank the nine currencies by this signal. The high portfolio is the two currencies with the largest rate differential and the low portfolio is the two with the smallest (our choice: two per side, the closest match to the paper's five groups with nine currencies).",
+    "Hold the high-minus-low spread: +50% of NAV in each of the two high-rate currencies and -50% in each of the two low-rate currencies, and zero in the other five. Each leg is 100% of NAV, gross exposure is 200% and there is no net dollar position.",
+    "Hold these weights until the next month-end, then rank again and reset them. There is no trend filter, volatility scaling or stop."
   ],
   "paper": {
     "title": "Currency Risk Premia Redux",
@@ -41,7 +39,7 @@
       "Lucio Sarno",
       "Gabriele Zinna"
     ],
-    "year": 2021,
+    "year": 2024,
     "journal": "Review of Financial Studies",
     "volume": null,
     "pages": null,
@@ -50,37 +48,44 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2021",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1983,
+    "sample_end": 2017,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.073,
+      "annual_vol": null,
+      "source_note": "Section 3.1, p. 17: average excess return of the carry high-minus-low portfolio, 49-currency universe, 1983-2017. The main text gives no Sharpe ratio for this raw portfolio (summary statistics are in Internet Appendix Table A3). The 0.854 in Table 4, Panel D belongs to a denoised carry factor, not to this portfolio."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper uses latent-factor asset pricing on a large cross-section of currencies. We trade only a simple carry plus 3-month momentum rank sort on 9 G10 currencies.",
-      "The 63-weekday momentum lookback, the equal-weight sum of ranks, the top/bottom three split and the 0.25 weights are our choices.",
-      "The dollar and value factors are not traded.",
-      "Emerging-market currencies are unavailable."
+      "The paper sorts up to 49 developed and emerging-market currencies; we use the nine non-dollar G10 currencies only, so the rate spread and the returns are likely to be smaller.",
+      "The paper forms five portfolios; with nine currencies we take the two highest and two lowest (our choice).",
+      "The signal is the interest-rate differential from central-bank and money-market rates instead of the one-month forward premium, and returns are spot changes plus that rollover instead of forward-contract returns.",
+      "The paper's main result is a latent-factor pricing model estimated on 46 portfolios from nine strategies over the full sample. The authors say those factors cannot be traded in real time, and several portfolios need data we lack, so we test the carry spread that is one of its building blocks, not the pricing model.",
+      "The detailed description of the carry sort is in the paper's Internet Appendix, which was not available; the rule follows the general sorting method in the main text."
     ],
     "data_needed": [
-      "G10 daily FX rates and interest-rate differentials from the engine"
+      "Daily exchange rates for the nine G10 currencies against USD",
+      "Short-term interest rates for the ten G10 currencies"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "currency",
-    "carry",
-    "momentum",
+    "carry trade",
+    "currencies",
     "G10",
-    "latent factors"
+    "long-short",
+    "cross-sectional"
   ]
 }

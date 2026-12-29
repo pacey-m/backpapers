@@ -1,6 +1,6 @@
 {
   "id": "contrarian-1m-ls-sp500-li-2010",
-  "name": "Short-Horizon Contrarian Long-Short on S&P 500 Stocks (China-Inspired)",
+  "name": "One-Month Contrarian Winner-Loser Decile Strategy (from Chinese A Shares)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,17 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, ranked on trailing 1-month return.",
+  "instrument_description": "Point-in-time members of the S&P 500, long and short, in place of the Shanghai and Shenzhen A shares studied in the paper.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks with the worst past-month return and short those with the best, holding for one month.",
-  "rationale": "In Chinese stocks the paper finds that past winners and losers swap places over the next 1 to 3 months, instead of continuing as in US momentum. Retail-dominated markets overreact to recent news and then correct, so short-term losers rebound and winners fade. We test the same short-horizon contrarian rule on S&P 500 stocks out of sample.",
+  "summary": "Each month, buy the tenth of stocks with the lowest return over the past month and short the tenth with the highest, equally weighted, for one month.",
+  "rationale": "Short-horizon reversal is usually explained by investors overreacting to news about individual firms, or by liquidity suppliers being paid to absorb one-sided order flow. In both cases, prices that moved furthest in a month tend to give part of the move back.\n\nThe authors found this pattern, rather than momentum, in Chinese A shares, a market dominated by individual investors where short selling was not allowed. The cause remains an open question in their view, and the evidence is stronger after adjusting for market risk than in raw returns.",
   "rules": [
-    "On the last session of each month, take the adjusted closes of the current S&P 500 members and compute each stock's return over the previous 21 sessions (formation period J=1 month).",
-    "Drop stocks with missing prices over the window.",
-    "Rank stocks by that return. Long the bottom decile (losers) and short the top decile (winners).",
-    "Weights: +0.5 split equally across the long decile and -0.5 split equally across the short decile (gross 1.0, dollar-neutral).",
-    "Hold for one month (K=1), then recompute and fully rebalance at the next month-end. Trades fill at the next session's close."
+    "Universe: on the last session of each month, take the stocks that are members of the S&P 500 on that date. Keep those with a valid adjusted close both on that date and on the last session of the previous month (our choice).",
+    "Formation return (formation period of one month): for each stock, divide the adjusted close on the decision date by the adjusted close on the last session of the previous month and subtract 1. No month or day is skipped. Raw returns are used, with no market adjustment.",
+    "Sort the eligible stocks by formation return in ascending order into 10 deciles. Each extreme decile holds floor(N/10) of the N eligible stocks (our choice for the rounding).",
+    "Contrarian position: buy the bottom decile (past losers) and sell short the top decile (past winners).",
+    "Weight stocks equally within each side. The long side totals +100% of NAV and the short side -100% (gross 200%), matching a one-for-one loser-minus-winner spread (our choice of scale). All other stocks have zero weight.",
+    "Hold for one month and rebalance to the new deciles at each month-end. With a one-month holding period there are no overlapping portfolios."
   ],
   "paper": {
     "title": "Momentum and seasonality in Chinese stock markets",
@@ -32,14 +33,14 @@
       "Yanhui Wu"
     ],
     "year": 2010,
-    "journal": null,
-    "volume": null,
+    "journal": "Journal of Money, Investment and Banking",
+    "volume": "17",
     "pages": null,
     "doi": null,
     "url": "https://research-repository.uwa.edu.au/en/publications/3a26e17a-6bbf-4b9d-a99a-02a6ed228a5c",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010-09",
+    "first_public": null,
     "sample_start": 1994,
     "sample_end": 2007,
     "reported": {
@@ -48,29 +49,35 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.12,
+      "annual_vol": null,
+      "source_note": "Section 4.1 text and Table 1, Panel A, K=1: the raw-return 1-1 loser-minus-winner strategy earns about 1% a month (table: 1.01%), stated as about 12% a year; Chinese A shares, 1994-2007, gross of costs. No Sharpe ratio is reported."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "S&P 500 members instead of Chinese A-shares; the market is much more efficient and has no retail dominance or price limits.",
-      "Decile sorting, a 1-month formation and 1-month holding period, and equal weights are our assumptions.",
-      "The paper uses overlapping Jegadeesh-Titman portfolios; we use one non-overlapping monthly portfolio.",
-      "Seasonality tests (Heston-Sadka) are not implemented."
+      "The paper trades all A shares on the Shanghai and Shenzhen exchanges; we trade point-in-time S&P 500 members, which are US large caps.",
+      "The paper tests 25 formation and holding combinations on raw and market-risk-adjusted returns; we implement only the raw-return 1-month formation, 1-month holding version. Its raw spread is not statistically significant in the paper, while the risk-adjusted 1-1 spread is.",
+      "Trades execute at the close of the session after month-end, whereas the paper measures returns from the month boundary. This one-day delay can matter for a short-term reversal.",
+      "Each side is scaled to 100% of NAV, the decile size is rounded down, and stocks without both month-end prices are excluded; the paper does not specify these.",
+      "The paper does not address the ban on short selling in China at the time; we take the short side as the paper's spread implies."
     ],
     "data_needed": [
-      "Adjusted daily closes of S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
+    "reversal",
     "contrarian",
-    "short-term reversal",
+    "cross-sectional",
     "long-short",
-    "China",
-    "Jegadeesh-Titman"
+    "China"
   ]
 }

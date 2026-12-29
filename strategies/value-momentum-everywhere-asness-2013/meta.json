@@ -1,6 +1,6 @@
 {
   "id": "value-momentum-everywhere-asness-2013",
-  "name": "Value and Momentum Everywhere (futures, price-only value proxy)",
+  "name": "Value and Momentum Everywhere (commodity and currency futures)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,17 +8,10 @@
   "is_benchmark": false,
   "category": "factor",
   "asset_class": [
-    "multi-asset"
+    "commodities",
+    "currencies"
   ],
   "instruments": [
-    "ES=F",
-    "NQ=F",
-    "RTY=F",
-    "YM=F",
-    "ZT=F",
-    "ZF=F",
-    "ZN=F",
-    "ZB=F",
     "6E=F",
     "6J=F",
     "6B=F",
@@ -27,29 +20,39 @@
     "6S=F",
     "6N=F",
     "CL=F",
+    "BZ=F",
     "NG=F",
+    "RB=F",
+    "HO=F",
     "GC=F",
     "SI=F",
     "HG=F",
+    "PL=F",
     "ZC=F",
     "ZS=F",
     "ZW=F",
+    "ZM=F",
+    "ZL=F",
     "LE=F",
+    "HE=F",
+    "GF=F",
     "KT=F",
+    "YO=F",
     "CJ=F",
     "TT=F"
   ],
-  "instrument_description": "Futures in four groups: US equity index futures, Treasury futures, currency futures and commodity futures. Each group is ranked separately.",
+  "instrument_description": "Seven CME currency futures (ranked together with the US dollar) and 21 commodity futures in energy, metals, grains, livestock and soft commodities.",
   "rebalance": "M",
-  "summary": "Within each of four futures groups, go long the markets ranking best on a 50/50 blend of 12-1 month momentum and long-term reversal (a price-only value proxy) and short the worst.",
-  "rationale": "Value and momentum premia show up across many markets and asset classes. They are negatively correlated with each other, so a blend of the two diversifies. Both are tied to common global risk factors such as funding liquidity, which may explain why the premia persist across asset classes.\n\nFor commodities and currencies the paper itself measures value by how far the price has fallen over the past five years. A similar price-only reversal signal can therefore be built on futures.",
+  "summary": "Each month, within currencies and within commodities, hold rank-weighted long-short portfolios on 12-month momentum (skipping the last month) and on long-term cheapness, scale the two asset classes to similar risk and mix value and momentum equally.",
+  "rationale": "Assets that have recently done well tend to keep outperforming for some months, while assets that look cheap after years of weak returns tend to recover. The paper finds both effects across very different markets, with each style moving together across asset classes.\n\nValue and momentum returns are negatively correlated, so an equal mix is far steadier than either alone. The authors link part of the pattern to funding liquidity risk, which pushes the two styles in opposite directions, but note that this does not explain why the combination earns a premium. Slow-moving capital, investor under- and over-reaction and crowding are other candidate explanations.",
   "rules": [
-    "Groups: equity (ES, NQ, RTY, YM), bonds (ZT, ZF, ZN, ZB), currencies (6E, 6J, 6B, 6A, 6C, 6S, 6N), commodities (CL, NG, GC, SI, HG, ZC, ZS, ZW, LE, KT, CJ, TT).",
-    "At each month-end, for each market compute momentum = back-adjusted price return from 252 sessions ago to 21 sessions ago (12-1 months).",
-    "Value proxy = minus the return from 650 sessions ago to 126 sessions ago (long-term reversal, standing in for the paper's 5-year reversal; shortened to fit the history window).",
-    "Within each group, convert momentum and value to cross-sectional ranks, standardise each to zero mean and unit standard deviation, and average them 50/50 into a combined score.",
-    "Subtract the group mean score so the group is dollar-neutral. Scale the weights so the sum of absolute weights in each group is 0.45, giving total gross exposure of 1.8.",
-    "Hold these weights until the next month-end. Drop a market without enough history from its group's ranking on that date. If a group has fewer than 3 valid markets, give it zero weight."
+    "Two asset-class groups are traded, each ranked only within itself. Currencies: 6E, 6J, 6B, 6A, 6C, 6S and 6N futures plus the US dollar, which is a ranked member whose return and both signals are always zero and which is never traded. Commodities: CL, BZ, NG, RB, HO, GC, SI, HG, PL, ZC, ZS, ZW, ZM, ZL, LE, HE, GF, KT, YO, CJ and TT futures.",
+    "Rebalance on the last session of each month, using month-end values of each future's back-adjusted price series up to and including that day, and hold until the next month-end.",
+    "Momentum signal of each market: the cumulative return over the past 12 months skipping the most recent month, that is P(month-end t-1) / P(month-end t-12) - 1. The US dollar's signal is 0.",
+    "Value signal of each market: the negative of its long-term return up to the current month-end, with no month skipped, that is -(P(t) / P(month-end t-32) - 1). The paper uses 5 years; 32 months (our choice) is the longest window the engine can supply. The US dollar's signal is 0.",
+    "In each group and separately for value and momentum, rank the eligible markets by the signal (higher signal gets a higher rank, ties get the average rank). Set each weight proportional to its rank minus the group's average rank, scaled so the long weights sum to +1 and the short weights to -1. A future is eligible only if it has the prices its signal needs (our choice).",
+    "Separately for value and for momentum, combine the two groups with weights proportional to the inverse of each group portfolio's volatility, normalised to sum to 1. Volatility is the standard deviation of the daily returns that the group's current weights would have had over the last 672 sessions (our choice of an ex-ante estimate in place of the paper's full-sample figure).",
+    "Final position of each future = 0.5 x its weight in the combined value portfolio + 0.5 x its weight in the combined momentum portfolio. The US dollar weight is dropped (it is the cash leg). There is no further volatility target, leverage, filter or stop."
   ],
   "paper": {
     "title": "Value and Momentum Everywhere",
@@ -66,7 +69,7 @@
     "url": "https://doi.org/10.1111/jofi.12021",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2009",
+    "first_public": null,
     "sample_start": 1972,
     "sample_end": 2011,
     "reported": {
@@ -75,21 +78,29 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.2,
+      "annual_return": 0.054,
+      "annual_vol": 0.045,
+      "source_note": "Table I, Panel B, 'Global other asset classes' row, 50-50 combination, signal-weighted Factor column, 1972-2011, gross of costs. It also includes country index and government bond groups, which our version omits, and uses 5-year value."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Futures replace the paper's individual stocks (US, UK, Europe, Japan), country equity indices, bonds, currencies and commodities.",
-      "The equity group is only four US index futures, so its cross-section is weak.",
-      "Value uses a price-only reversal over about 2.6 years (650 sessions, skipping the last 126) instead of book-to-market or a 5-year average. The engine's history window is about 700 sessions.",
-      "Currencies are traded via CME futures, not spot, and forward rates are not used for value.",
-      "The 50/50 value/momentum blend, group-level neutrality and a gross of 0.45 per group are our choices, not the paper's volatility-scaled factors.",
+      "The value window is 32 months instead of 5 years, because the engine supplies only about 700 sessions of history. This changes the value signal materially.",
+      "Commodity value uses the back-adjusted futures return, which includes roll yield, whereas the paper compares spot prices.",
+      "The country equity index group (18 developed markets) is left out: the available index futures are all US ones, and country ETFs cannot be mixed with futures.",
+      "The government bond group (10 countries) is left out: only US Treasury futures are available, so there is no cross-country ranking.",
+      "Individual stocks in the US, UK, Europe and Japan are left out, since stocks cannot be mixed with futures.",
+      "Commodities cover 21 of the paper's 27 markets: aluminium, nickel, zinc, lead, tin and gas oil are missing. Copper is the CME contract instead of the LME one, and coffee, sugar, cocoa, cotton and platinum use the available CME-group contracts.",
+      "Currency futures replace currency forwards, and the Norwegian krone and Swedish krona are missing.",
+      "Asset classes are weighted by a trailing volatility estimate instead of the paper's full-sample (ex-post) volatility.",
       "Contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures prices for the 27 listed contracts"
+      "Daily settlement-based returns for the 28 currency and commodity futures"
     ],
     "free_data": true
   },
@@ -98,8 +109,11 @@
   "tags": [
     "value",
     "momentum",
-    "cross-asset",
-    "futures",
-    "long-short"
+    "long-term reversal",
+    "cross-sectional",
+    "long-short",
+    "commodities",
+    "currencies",
+    "futures"
   ]
 }

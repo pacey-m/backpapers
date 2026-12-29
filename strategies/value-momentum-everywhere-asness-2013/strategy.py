@@ -1,105 +1,138 @@
-"""Value and Momentum Everywhere (futures, price-only value proxy).
+"""Value and momentum everywhere (commodity and currency futures).
 
 Paper: Asness, C. S., Moskowitz, T. J. and Pedersen, L. H. (2013), "Value and
-Momentum Everywhere", The Journal of Finance 68(3), 929-985.
-doi:10.1111/jofi.12021
+Momentum Everywhere", The Journal of Finance 68(3), 929-985. doi:10.1111/jofi.12021
 
 Rules (meta.json "rules"):
-1. Groups: equity (ES, NQ, RTY, YM), bonds (ZT, ZF, ZN, ZB), currencies (6E, 6J,
-   6B, 6A, 6C, 6S, 6N), commodities (CL, NG, GC, SI, HG, ZC, ZS, ZW, LE, KT, CJ, TT).
-2. At each month-end, for each market compute momentum = back-adjusted price
-   return from 252 sessions ago to 21 sessions ago (12-1 months).
-3. Value proxy = minus the return from 650 sessions ago to 126 sessions ago
-   (long-term reversal, standing in for the paper's 5-year reversal; shortened
-   to fit the history window).
-4. Within each group, convert momentum and value to cross-sectional ranks,
-   standardise each to zero mean and unit standard deviation, and average them
-   50/50 into a combined score.
-5. Subtract the group mean score so the group is dollar-neutral. Scale the
-   weights so the sum of absolute weights in each group is 0.45, giving total
-   gross exposure of 1.8.
-6. Hold these weights until the next month-end. Drop a market without enough
-   history from its group's ranking on that date. If a group has fewer than 3
-   valid markets, give it zero weight.
+1. Two asset-class groups are traded, each ranked only within itself.
+   Currencies: 6E, 6J, 6B, 6A, 6C, 6S and 6N futures plus the US dollar, which
+   is a ranked member whose return and both signals are always zero and which is
+   never traded. Commodities: CL, BZ, NG, RB, HO, GC, SI, HG, PL, ZC, ZS, ZW,
+   ZM, ZL, LE, HE, GF, KT, YO, CJ and TT futures.
+2. Rebalance on the last session of each month, using month-end values of each
+   future's back-adjusted price series up to and including that day, and hold
+   until the next month-end.
+3. Momentum signal of each market: the cumulative return over the past 12 months
+   skipping the most recent month, that is P(month-end t-1) / P(month-end t-12)
+   - 1. The US dollar's signal is 0.
+4. Value signal of each market: the negative of its long-term return up to the
+   current month-end, with no month skipped, that is -(P(t) / P(month-end t-32)
+   - 1). The paper uses 5 years; 32 months (our choice) is the longest window
+   the engine can supply. The US dollar's signal is 0.
+5. In each group and separately for value and momentum, rank the eligible
+   markets by the signal (higher signal gets a higher rank, ties get the average
+   rank). Set each weight proportional to its rank minus the group's average
+   rank, scaled so the long weights sum to +1 and the short weights to -1. A
+   future is eligible only if it has the prices its signal needs (our choice).
+6. Separately for value and for momentum, combine the two groups with weights
+   proportional to the inverse of each group portfolio's volatility, normalised
+   to sum to 1. Volatility is the standard deviation of the daily returns that
+   the group's current weights would have had over the last 672 sessions (our
+   choice of an ex-ante estimate in place of the paper's full-sample figure).
+7. Final position of each future = 0.5 x its weight in the combined value
+   portfolio + 0.5 x its weight in the combined momentum portfolio. The US
+   dollar weight is dropped (it is the cash leg). There is no further volatility
+   target, leverage, filter or stop.
 
 Implementation notes
-* "N sessions ago" is the row N before the decision date's row, i.e.
-  ``prices.iloc[-1 - N]``. Returns are ratios of back-adjusted prices, never
-  level differences. A market is skipped if either price of either signal is
-  missing, non-finite or not positive.
-* Ranks are average ranks (ties share the mean rank). Standardisation uses the
-  population standard deviation (ddof=0) across the group's valid markets; if
-  all ranks in a group are tied the standardised signal is 0.
-* If a group's demeaned scores are all zero, the group gets zero weight.
-* lookback = 660 sessions covers the 651 rows needed for the 650-session lag.
-  The engine's forced first decision is not a month-end; the same rules apply.
+* Month-end prices are the last available price of each calendar month in the
+  window; t is the decision month. (At the engine's one forced initial decision,
+  which is not a month-end, the latest close stands in for the current
+  month-end.)
+* lookback = 700 sessions covers the 33 month-ends value needs and the 673
+  prices behind 672 daily returns.
+* Volatility uses simple daily returns, with missing returns set to 0. The US
+  dollar is a zero-return member, so it adds nothing to the group's return. At
+  least 250 returns are required.
+* A group with fewer than 3 eligible members (the US dollar counts as one) or
+  zero volatility for a signal is dropped for that signal, and the other group's
+  weight is renormalised. A group whose signals are all tied has zero weights,
+  hence zero volatility, and is dropped in the same way.
 """
 from __future__ import annotations
 
-import math
-
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-GROUPS = {
-    "equity": ["ES=F", "NQ=F", "RTY=F", "YM=F"],
-    "bonds": ["ZT=F", "ZF=F", "ZN=F", "ZB=F"],
-    "currencies": ["6E=F", "6J=F", "6B=F", "6A=F", "6C=F", "6S=F", "6N=F"],
-    "commodities": ["CL=F", "NG=F", "GC=F", "SI=F", "HG=F", "ZC=F", "ZS=F",
-                    "ZW=F", "LE=F", "KT=F", "CJ=F", "TT=F"],
-}
-MOM_START, MOM_END = 252, 21
-VAL_START, VAL_END = 650, 126
-GROUP_GROSS = 0.45
-MIN_MARKETS = 3
+CURRENCIES = ["6E=F", "6J=F", "6B=F", "6A=F", "6C=F", "6S=F", "6N=F"]
+COMMODITIES = [
+    "CL=F", "BZ=F", "NG=F", "RB=F", "HO=F",
+    "GC=F", "SI=F", "HG=F", "PL=F",
+    "ZC=F", "ZS=F", "ZW=F", "ZM=F", "ZL=F",
+    "LE=F", "HE=F", "GF=F",
+    "KT=F", "YO=F", "CJ=F", "TT=F",
+]
+DOLLAR = "USD"
+
+MOMENTUM_START = 12
+MOMENTUM_SKIP = 1
+VALUE_MONTHS = 32
+VOL_WINDOW = 672
+MIN_VOL_RETURNS = 250
+MIN_MEMBERS = 3
+STYLE_WEIGHT = 0.5
 
 
-def _ret(series: pd.Series, start: int, end: int) -> float:
-    """Return from `start` sessions ago to `end` sessions ago (NaN if invalid)."""
-    if len(series) < start + 1:
-        return math.nan
-    p0 = float(series.iloc[-1 - start])
-    p1 = float(series.iloc[-1 - end])
-    if not (math.isfinite(p0) and math.isfinite(p1)) or p0 <= 0.0 or p1 <= 0.0:
-        return math.nan
-    return p1 / p0 - 1.0
+def _rank_weights(signal: pd.Series) -> pd.Series:
+    """Weights proportional to rank minus average rank, +1 long and -1 short."""
+    ranks = signal.rank(method="average")
+    demeaned = ranks - ranks.mean()
+    long_sum = float(demeaned[demeaned > 0.0].sum())
+    if long_sum <= 0.0:
+        return demeaned * 0.0
+    return demeaned / long_sum
 
 
-def _zscore_rank(x: pd.Series) -> pd.Series:
-    ranks = x.rank(method="average")
-    std = float(ranks.std(ddof=0))
-    if not math.isfinite(std) or std <= 0.0:
-        return pd.Series(0.0, index=x.index)
-    return (ranks - ranks.mean()) / std
+def _combine_groups(signal: pd.Series, returns: pd.DataFrame) -> pd.Series:
+    """One style's portfolio: the two group portfolios weighted by inverse volatility."""
+    combined = pd.Series(0.0, index=CURRENCIES + COMMODITIES)
+    if len(returns) < MIN_VOL_RETURNS:
+        return combined
+
+    books: list[tuple[pd.Series, float]] = []
+    for members, has_dollar in ((CURRENCIES, True), (COMMODITIES, False)):
+        eligible = signal[members].replace([np.inf, -np.inf], np.nan).dropna()
+        if has_dollar:
+            eligible = pd.concat([eligible, pd.Series({DOLLAR: 0.0})])
+        if len(eligible) < MIN_MEMBERS:
+            continue
+        # The dollar is ranked but then dropped: it is the cash leg with zero return.
+        book = _rank_weights(eligible).drop(DOLLAR, errors="ignore")
+        daily = returns[list(book.index)].mul(book, axis=1).sum(axis=1)
+        vol = float(daily.std(ddof=1))
+        if not vol > 0.0:
+            continue
+        books.append((book, 1.0 / vol))
+
+    total = sum(inverse for _, inverse in books)
+    for book, inverse in books:
+        combined.loc[book.index] = book * (inverse / total)
+    return combined
 
 
 class Strategy(BaseStrategy):
-    universe = [t for group in GROUPS.values() for t in group]
+    universe = CURRENCIES + COMMODITIES
     rebalance = "M"
-    lookback = 660
+    lookback = 700
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out = {t: 0.0 for t in self.universe}
-        for tickers in GROUPS.values():
-            mom = {}
-            val = {}
-            for t in tickers:
-                if t not in prices.columns:
-                    continue
-                m = _ret(prices[t], MOM_START, MOM_END)
-                v = _ret(prices[t], VAL_START, VAL_END)
-                if math.isfinite(m) and math.isfinite(v):
-                    mom[t] = m
-                    val[t] = -v
-            if len(mom) < MIN_MARKETS:
-                continue
-            score = 0.5 * _zscore_rank(pd.Series(mom)) + 0.5 * _zscore_rank(pd.Series(val))
-            score = score - score.mean()
-            gross = float(score.abs().sum())
-            if not math.isfinite(gross) or gross <= 0.0:
-                continue
-            scaled = score * (GROUP_GROSS / gross)
-            for t, w in scaled.items():
-                out[t] = float(w)
-        return out
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+
+        def lagged(months: int) -> pd.Series:
+            if len(month_end) <= months:
+                return pd.Series(np.nan, index=month_end.columns)
+            return month_end.iloc[-1 - months]
+
+        momentum = lagged(MOMENTUM_SKIP) / lagged(MOMENTUM_START) - 1.0
+        value = -(lagged(0) / lagged(VALUE_MONTHS) - 1.0)
+
+        daily = (prices / prices.shift(1) - 1.0).iloc[1:].iloc[-VOL_WINDOW:]
+        returns = daily.replace([np.inf, -np.inf], np.nan).fillna(0.0)
+
+        target = (
+            STYLE_WEIGHT * _combine_groups(value, returns)
+            + STYLE_WEIGHT * _combine_groups(momentum, returns)
+        )
+        return {t: float(target[t]) for t in self.universe}
