@@ -617,7 +617,35 @@ def test_each_step_uses_its_own_model(paths, market, monkeypatch):
     monkeypatch.setattr(process, "ClaudeCLI", Recorder)
     process.run_batch(paths, None, today=TODAY, model="opus-x", log=lambda m: None, limit=0)
     assert made == [(settings.EXTRACT_MODEL, settings.EXTRACT_EFFORT), ("opus-x", settings.CODE_EFFORT),
-                    (settings.SCREEN_MODEL, settings.SCREEN_EFFORT)]
+                    (settings.SCREEN_MODEL, settings.SCREEN_EFFORT), (settings.EXTRACT_MODEL, settings.EXTRACT_EFFORT)]
+
+
+def test_a_second_reader_sends_mistakes_back_before_the_code_is_written(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    said = {"mistakes": [{"mistake": "The paper uses 200 sessions", "quote": QUOTE},
+                         {"mistake": "Invented point", "quote": "words that are nowhere in this paper"}]}
+    seen = []
+
+    def second(system, prompt):
+        seen.append(prompt)
+        return f"```json\n{json.dumps(said)}\n```"
+
+    llm = FakeLLM([envelope(), envelope(name="Corrected Trend")], [py(GOOD_CODE)])
+    recs = run_batch(paths, market, llm, check_llm=second)
+    assert recs[0]["outcome"] == "published" and len(seen) == 1                 # read by the second reader once
+    again = llm.calls[1][1]
+    assert "The paper uses 200 sessions" in again and "Invented point" not in again and "<paper>" in again
+    meta = json.loads((paths.strategies / recs[0]["id"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["name"] == "Corrected Trend"
+    assert "The paper uses 200 sessions" in (paths.review / f"{recs[0]['id']}.md").read_text(encoding="utf-8")
+
+
+def test_a_correction_that_is_never_valid_leaves_the_first_draft_marked_low():
+    second = lambda s, p: '```json\n{"mistakes": [{"mistake": "wrong lookback", "quote": null}]}\n```'  # noqa: E731
+    ex = extract.run(cand(), FakeLLM([envelope()] + ["no json"] * settings.META_REPAIR_ROUNDS), PAPER, "a copy", TODAY,
+                     set(), no_tickers, check_llm=second)
+    assert ex.decision == "replicate" and ex.meta["replication"]["confidence"] == "low"
+    assert "second reading" in ex.meta["replication"]["deviations"][-1]
 
 
 def test_process_publishes_a_valid_strategy(paths, market):

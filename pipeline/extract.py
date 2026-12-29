@@ -21,7 +21,7 @@ from engine import calendar as cal
 from engine import config
 from engine.loader import StrategyEntry
 from engine.validate import check_meta_schema
-from pipeline import settings, texts
+from pipeline import check, settings, texts
 from pipeline.llm import LLM, ParseError, extract_json
 
 TickerCheck = Callable[[list[str]], list[str]]
@@ -42,6 +42,7 @@ class ExtractResult:
     problems: list[str] = field(default_factory=list)   # last problems if it failed
     variants: list[dict] = field(default_factory=list)  # other distinct strategies in the paper: {name, description}
     evidence: list[str] = field(default_factory=list)   # where each rule comes from (evidence_of)
+    mistakes: list[str] = field(default_factory=list)   # what the second reader found (check.py), before the correction
 
 
 # --------------------------------------------------------------------------- #
@@ -173,6 +174,11 @@ def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[s
                   + (f" Known as: {cand['classic_note']}." if cand.get("classic_note") else ""), ""]
     parts.append("Answer in the format described in the instructions.")
     return "\n".join(parts)
+
+
+def _doubt(meta: dict, why: str) -> None:
+    meta["replication"]["confidence"] = "low"
+    meta["replication"]["deviations"].append(why)
 
 
 def repair_prompt(cand: dict, previous: str, problems: list[str], paper: str | None = None) -> str:
@@ -452,12 +458,16 @@ def variants_of(env: dict) -> list[dict]:
 # --------------------------------------------------------------------------- #
 def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, taken: set[str],
         tickers: TickerCheck = check_tickers, rounds: int = settings.META_REPAIR_ROUNDS,
-        siblings: list[str] = (), current: str | None = None) -> ExtractResult:
-    """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times."""
+        siblings: list[str] = (), current: str | None = None, check_llm: LLM | None = None) -> ExtractResult:
+    """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times.
+
+    A valid draft is compared with the paper once by a second reader (``check_llm``); what they find goes back
+    with the paper for a correction."""
     system = system_prompt(today)
     prompt = user_prompt(cand, text, text_source, siblings, current)
     text = text[:settings.MAX_PAPER_CHARS] if text else None
     answer, problems, reread = "", [], False
+    first: ExtractResult | None = None       # the draft the second reader saw
     for attempt in range(1, rounds + 2):
         answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems, prompt if reread else None))
         reread = False
@@ -485,10 +495,22 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
             problems, reread = problems + unfounded, True
         if not problems:
             if unfounded:           # still not in the paper: say so where the reader looks
-                meta["replication"]["confidence"] = "low"
-                meta["replication"]["deviations"].append("Not every rule could be traced to a passage of the paper")
-            return ExtractResult(decision, meta, reason, str(env.get("notes_for_coder") or "").strip(),
-                                 env.get("reported") if isinstance(env.get("reported"), dict) else None,
-                                 attempt, variants=[] if cand.get("variant") else variants_of(env), evidence=evidence)
+                _doubt(meta, "Not every rule could be traced to a passage of the paper")
+            result = ExtractResult(decision, meta, reason, str(env.get("notes_for_coder") or "").strip(),
+                                   env.get("reported") if isinstance(env.get("reported"), dict) else None,
+                                   attempt, variants=[] if cand.get("variant") else variants_of(env), evidence=evidence,
+                                   mistakes=first.mistakes if first else [])
+            if first or not (check_llm and text and meta["status"] == "active"):
+                return result
+            result.mistakes = check.run(cand, meta, text, check_llm)
+            if not result.mistakes:
+                return result
+            first, reread = result, True
+            problems = [f"A second reader of the paper says: {m}. Look it up in the paper. If they are right, correct "
+                        "the rules, the evidence and the deviations; if not, leave the rule as it is"
+                        for m in result.mistakes]
+    if first:                       # the correction never became valid: the first draft, with its doubts in the open
+        _doubt(first.meta, "A second reading of the paper found differences that are not corrected here")
+        return first
     return ExtractResult(None, None, "meta.json draft still invalid after repairs", attempts=rounds + 1,
                          problems=problems)

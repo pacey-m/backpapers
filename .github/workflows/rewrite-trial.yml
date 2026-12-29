@@ -1,4 +1,4 @@
-# One-off on the working branch: rewrite library strategies (second round) from their whole papers, to be read
+# One-off on the working branch: rewrite library strategies (third round, with the second reading) from their whole papers, to be read
 # against the papers before the pipeline does it in bulk. Publishes nothing: main, the live records and
 # the website are not touched. Shares the pipeline's concurrency group, so the two never run together.
 name: rewrite-trial
@@ -47,7 +47,7 @@ jobs:
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
           BACKPAPERS_VAULT_DIR: ${{ github.workspace }}/backpapers-data
         run: |
-          python -m pipeline process --limit 7 --max-minutes 60 --key "doi:10.3390/commodities5040026" --key "doi:10.1108/jefas-09-2018-0088" --key "doi:10.1093/rfs/hhad049" --key "doi:10.1111/jofi.12021" --key "title:momentum and seasonality in chinese stock markets" --key "doi:10.1093/ectj/utad006" --key "doi:10.1287/mnsc.2017.2829"
+          python -m pipeline process --limit 4 --max-minutes 60 --key "doi:10.1080/07350015.2016.1216852" --key "doi:10.1093/rfs/hhad049" --key "doi:10.1111/jofi.12021" --key "title:momentum and seasonality in chinese stock markets"
       - name: Keep on the working branch
         if: ${{ !cancelled() }}
         run: |
@@ -71,7 +71,9 @@ jobs:
           p = Paths.default()
           llm = ClaudeCLI(model=settings.EXTRACT_MODEL, effort="medium")
           cands = {c["key"]: c for c in read_jsonl(p.candidates)}
-          runs = {r["key"]: r for r in read_jsonl(p.runs) if r["date"] >= "2026-12-29" and r.get("entry")}
+          runs = {r["key"]: r for r in read_jsonl(p.runs) if r["date"] >= "2026-12-29" and r.get("entry") in
+                  {"vix-etn-meanrev-allocation-mencia-2017", "contrarian-1m-ls-sp500-li-2010",
+                   "carry-momentum-combo-g10-nucera-2021", "value-momentum-everywhere-asness-2013"}}
           SYSTEM = """You check whether a trading strategy written by someone else follows its paper. You did not write it;
           look for mistakes. Compare every rule with the paper's text, and the code with the rules. Answer in plain text,
           in your own words, at most 350 words: first one line "VERDICT: faithful | faithful on other instruments |
@@ -81,6 +83,9 @@ jobs:
           the entry already lists as forced deviations are not mistakes unless they were avoidable."""
           for key, r in runs.items():
               print("=" * 20, r["entry"], "|", r["outcome"], "|", (r.get("reason") or "")[:600], flush=True)
+              note = p.review / f"{r['id']}.md"
+              if r["outcome"] == "published" and "second reading" in note.read_text():
+                  print(note.read_text().split("## What a second reading")[1].split("## ")[0])
               if r["outcome"] != "published":
                   continue
               text, _ = texts.read(cands[key], p)

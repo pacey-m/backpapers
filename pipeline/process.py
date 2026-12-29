@@ -341,6 +341,9 @@ def review_note(meta: dict, cand: dict, rec: dict, ex: extract.ExtractResult, cr
     if ex.evidence:
         lines += ["## Where each rule comes from", "Checked: a rule marked as found has a passage in the paper's text.", ""]
         lines += [f"- Rule {i}: {e}" for i, e in enumerate(ex.evidence, 1)] + [""]
+    if ex.mistakes:
+        lines += ["## What a second reading of the paper found", "Sent back for correction before the code was written.", ""]
+        lines += [f"- {m}" for m in ex.mistakes] + [""]
     if ex.notes_for_coder:
         lines += ["## Notes from extraction to coding", ex.notes_for_coder, ""]
     if cr is not None:
@@ -384,11 +387,13 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
                 tickers: extract.TickerCheck = extract.check_tickers,
                 validator: coder.Validator = coder.validate_subprocess,
                 gate: Gate = default_gate, log: Log = print, allow_abstract: bool = False,
-                code_llm: LLM | None = None, screen_llm: LLM | None = None) -> dict:
+                code_llm: LLM | None = None, screen_llm: LLM | None = None,
+                check_llm: LLM | None = None) -> dict:
     """Run stages 2-4 for one candidate and return its runs.jsonl record (LLMError propagates).
 
     ``llm`` reads the paper (extract); ``code_llm`` (default: the same) writes strategy.py;
-    ``screen_llm`` (default: no screen) may reject the paper from its abstract first.
+    ``screen_llm`` (default: no screen) may reject the paper from its abstract first; ``check_llm``
+    (default: no check) compares the rules with the paper before they are coded.
     Without a free full text the candidate is recorded as ``no_text`` before any Claude call,
     unless ``allow_abstract``. ``fetch`` (default: texts.read) gives the text and where it came from.
 
@@ -427,7 +432,7 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         rec["stage"] = "extract"
         ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers,
                          siblings=siblings(paths, cand),
-                         current=f"{old['name']}: {old['summary']}" if old else None)
+                         current=f"{old['name']}: {old['summary']}" if old else None, check_llm=check_llm)
     rec["extract_attempts"] = ex.attempts
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
@@ -609,7 +614,9 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
         llm = ClaudeCLI(model=settings.EXTRACT_MODEL, effort=settings.EXTRACT_EFFORT)
         stage_overrides.setdefault("code_llm", ClaudeCLI(model=model, effort=settings.CODE_EFFORT))
         stage_overrides.setdefault("screen_llm", ClaudeCLI(model=settings.SCREEN_MODEL, effort=settings.SCREEN_EFFORT))
+        stage_overrides.setdefault("check_llm", ClaudeCLI(model=settings.EXTRACT_MODEL, effort=settings.EXTRACT_EFFORT))
         for step, one in (("screen", stage_overrides["screen_llm"]), ("extract", llm),
+                          ("check", stage_overrides["check_llm"]),
                           ("code", stage_overrides["code_llm"])):
             tokens.watch(one, paths, step, paper)
         model = f"screen {settings.SCREEN_MODEL}, extract {settings.EXTRACT_MODEL}, code {model}"

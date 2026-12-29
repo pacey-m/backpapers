@@ -1,38 +1,42 @@
-"""G10 currency carry: high-minus-low interest rate sort.
+"""G10 currency carry and momentum combined slope portfolio.
 
-Paper: Nucera, F., Sarno, L. and Zinna, G. (2024), "Currency Risk Premia Redux",
-Review of Financial Studies. doi:10.1093/rfs/hhad049
+Paper: Nucera, F., Sarno, L. and Zinna, G. (2021), "Currency Risk Premia
+Redux", Review of Financial Studies. doi:10.1093/rfs/hhad049
 
 Rules (meta.json "rules"):
-1. Universe: the nine non-US G10 currencies (EUR, JPY, GBP, CHF, CAD, AUD, NZD,
-   NOK, SEK), each measured against the US dollar. A positive position in a
-   currency means long that currency and short dollars; for pairs quoted as
-   USD_XXX this is a short position in the pair.
-2. At the last session of each month, the signal for each currency is its annual
-   interest rate minus the US dollar interest rate on that date (the counterpart
-   of the paper's one-month forward premium).
-3. Rank the nine currencies by this signal. The high portfolio is the two
-   currencies with the largest rate differential and the low portfolio is the two
-   with the smallest (our choice: two per side, the closest match to the paper's
-   five groups with nine currencies).
-4. Hold the high-minus-low spread: +50% of NAV in each of the two high-rate
-   currencies and -50% in each of the two low-rate currencies, and zero in the
-   other five. Each leg is 100% of NAV, gross exposure is 200% and there is no
-   net dollar position.
-5. Hold these weights until the next month-end, then rank again and reset them.
-   There is no trend filter, volatility scaling or stop.
+1. Universe: nine currencies against USD: EUR, GBP, AUD, NZD, JPY, CHF, CAD,
+   NOK, SEK, traded through the nine listed pairs.
+2. At each month-end decision date, compute for every currency c its
+   'currency return vs USD' over the last 63 weekdays. For pairs quoted as
+   c_USD this is the pair return; for pairs quoted as USD_c it is the negative
+   of the pair return, that is (P_t-63/P_t)-1.
+3. Compute each currency's carry as its interest rate minus the USD rate. Take
+   it from the engine's pair rate difference (base minus quote): for c_USD use
+   the difference as given; for USD_c use its negative.
+4. Rank the nine currencies by carry (highest = 9) and by the 63-day return
+   (highest = 9). The combined score is the sum of the two ranks, with ties
+   broken by carry.
+5. Go long the 3 currencies with the highest combined score and short the 3
+   with the lowest. Each leg gets weight 0.25, so gross exposure is 1.5 and
+   the 3 middle currencies get 0.
+6. Implement a long position in currency c as a long c_USD pair or a short
+   USD_c pair, and a short position in c as the opposite. Each currency maps
+   to exactly one pair, so the pair weight is the signed currency weight.
+7. Hold until the next month-end, then recompute and rebalance. The strategy
+   is always invested, long-short, and is not tied to equity markets.
 
 Implementation notes
-* The signal is ctx.carry, which is r(base) - r(quote). It is used as is for
-  X_USD pairs and negated for USD_X pairs, giving r(X) - r(USD). The same sign
-  turns a position in currency X into a position in the pair.
-* Ties are broken by currency code in alphabetical order. The high side is picked
-  first and the low side from the remaining currencies, so they never overlap.
-* A currency without a rate is left out of the ranking. If fewer than five
-  currencies have a rate, nothing is held.
-* The engine's forced initial decision is not a month-end; the same ranking is
-  applied to the rates known on that date.
-* No price history is used, so lookback is 1.
+* "Each leg gets weight 0.25" is read as 0.25 per currency (3 long x 0.25 +
+  3 short x 0.25 = 1.5 gross), matching the stated gross exposure.
+* Ties within the carry or momentum ranking get the average rank (pandas
+  method="average"). Ties in the combined score are broken by the higher
+  carry; any remaining tie by pair name, so the result is deterministic.
+* If fewer than 64 weekdays of prices are available, or a price is missing or
+  non-positive, the rebalance is skipped (None: keep current positions), as
+  the extraction notes say. If ctx.carry lacks any pair, the strategy holds
+  nothing (the carry signal cannot be computed).
+* The engine's forced first decision is not a month-end; the same rule is
+  applied on that date.
 """
 from __future__ import annotations
 
@@ -42,55 +46,63 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-# currency code: (pair, sign of the pair position that is long the currency)
-CURRENCIES = {
-    "AUD": ("AUD_USD", 1.0),
-    "CAD": ("USD_CAD", -1.0),
-    "CHF": ("USD_CHF", -1.0),
-    "EUR": ("EUR_USD", 1.0),
-    "GBP": ("GBP_USD", 1.0),
-    "JPY": ("USD_JPY", -1.0),
-    "NOK": ("USD_NOK", -1.0),
-    "NZD": ("NZD_USD", 1.0),
-    "SEK": ("USD_SEK", -1.0),
+MOM_WINDOW = 63
+N_LEG = 3
+LEG_WEIGHT = 0.25
+
+# +1: pair is c_USD (long pair = long currency); -1: pair is USD_c.
+PAIR_SIGN = {
+    "EUR_USD": 1.0,
+    "GBP_USD": 1.0,
+    "AUD_USD": 1.0,
+    "NZD_USD": 1.0,
+    "USD_JPY": -1.0,
+    "USD_CHF": -1.0,
+    "USD_CAD": -1.0,
+    "USD_NOK": -1.0,
+    "USD_SEK": -1.0,
 }
-PER_SIDE = 2
-MIN_CURRENCIES = 5
-WEIGHT = 0.50
 
 
 class Strategy(BaseStrategy):
-    universe = [
-        "EUR_USD",
-        "GBP_USD",
-        "AUD_USD",
-        "NZD_USD",
-        "USD_JPY",
-        "USD_CHF",
-        "USD_CAD",
-        "USD_NOK",
-        "USD_SEK",
-    ]
+    universe = list(PAIR_SIGN)
     rebalance = "M"
-    lookback = 1
+    lookback = 80
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        signal: dict[str, float] = {}
-        for code, (pair, sign) in CURRENCIES.items():
-            carry = ctx.carry.get(pair)
-            if carry is not None and math.isfinite(carry):
-                signal[code] = sign * float(carry)
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        if len(prices) < MOM_WINDOW + 1:
+            return None
 
-        if len(signal) < MIN_CURRENCIES:
-            return {}
+        now = prices.iloc[-1]
+        then = prices.iloc[-1 - MOM_WINDOW]
+        mom: dict[str, float] = {}
+        carry: dict[str, float] = {}
+        for pair, sign in PAIR_SIGN.items():
+            p1, p0 = float(now[pair]), float(then[pair])
+            if not (math.isfinite(p1) and math.isfinite(p0)) or p1 <= 0.0 or p0 <= 0.0:
+                return None
+            mom[pair] = p1 / p0 - 1.0 if sign > 0 else p0 / p1 - 1.0
+            if pair not in ctx.carry:
+                return {}
+            c = float(ctx.carry[pair])
+            if not math.isfinite(c):
+                return {}
+            carry[pair] = sign * c
 
-        high = sorted(signal, key=lambda code: (-signal[code], code))[:PER_SIDE]
-        rest = [code for code in signal if code not in high]
-        low = sorted(rest, key=lambda code: (signal[code], code))[:PER_SIDE]
+        carry_s = pd.Series(carry)
+        mom_s = pd.Series(mom)
+        score = carry_s.rank(method="average") + mom_s.rank(method="average")
 
-        target: dict[str, float] = {}
-        for codes, side in ((high, 1.0), (low, -1.0)):
-            for code in codes:
-                pair, sign = CURRENCIES[code]
-                target[pair] = side * sign * WEIGHT
-        return target
+        order = sorted(
+            self.universe,
+            key=lambda p: (-float(score[p]), -carry[p], p),
+        )
+        longs = order[:N_LEG]
+        shorts = order[-N_LEG:]
+
+        out: dict[str, float] = {p: 0.0 for p in self.universe}
+        for p in longs:
+            out[p] = float(PAIR_SIGN[p] * LEG_WEIGHT)
+        for p in shorts:
+            out[p] = float(-PAIR_SIGN[p] * LEG_WEIGHT)
+        return out

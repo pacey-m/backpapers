@@ -1,6 +1,6 @@
 {
   "id": "vix-etn-meanrev-allocation-mencia-2017",
-  "name": "Sharpe-Maximising Long-Short VIX Futures Allocation from a Component Volatility Model",
+  "name": "VIX ETN Allocation from a Mean-Reverting VIX Signal",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -15,21 +15,17 @@
     "VIXM",
     "^VIX"
   ],
-  "instrument_description": "VIXY (short-term VIX futures) and VIXM (mid-term VIX futures), each long or short; the VIX index is used only as a signal.",
-  "rebalance": "D",
-  "summary": "Each day, forecast short- and mid-term VIX futures returns with a two-speed mean-reverting model of the VIX, and hold the long/short mix of the two with the highest expected Sharpe ratio.",
-  "rationale": "The VIX reverts to a mean that itself moves slowly, and VIX futures carry a volatility risk premium: investors pay up for protection, so futures prices imply a higher and slower-reverting path than the one actually expected. This makes the expected return on futures positions vary over time and across maturities.\n\nA model that prices both maturities from the current VIX can estimate which of the two is rich or cheap and by how much it is likely to move, and can then size a long-short position against the risk of each.",
+  "instrument_description": "VIXY (short-term VIX futures ETF) and VIXM (mid-term VIX futures ETF) are traded. The VIX index is used only as a signal and never held.",
+  "rebalance": "W",
+  "summary": "When the VIX is far above its long-run average and so expected to mean-revert, short short-term VIX futures and hold a smaller long in mid-term VIX futures; otherwise stay in cash.",
+  "rationale": "Volatility is persistent but mean-reverting, and the paper builds a positive-valued time-series model whose conditional mean reverts slowly. Forecasts of VIX feed the allocation between short- and mid-term VIX futures ETNs. When VIX is high, short-term futures are expected to fall back by more than mid-term ones, which react less. The short-term ETN is also hurt by the roll cost in contango.\n\nThe abstract gives no detail of the model, so we use a transparent mean-reversion proxy based on the VIX level against its own long-run average.",
   "rules": [
-    "Trade two assets every session: VIXY stands for the short-term VIX futures index (S) and VIXM for the mid-term index (M). ^VIX closes are the signal V_t and have weight 0. Use all sessions in the history window where ^VIX, VIXY and VIXM all have a close. If there are fewer than 250, hold no position.",
-    "Use fixed model parameters, the paper's GSNP(2) estimates: alpha=0.666, beta=0.282, omega=0.025, rho=0.998, phi=0.224, Delta=5.386, nu=115.187, theta1=0.019, theta2=3.137, SDF risk-premium parameter a=-0.248, sigma_S=0.019, sigma_M=0.012, correlation=0.689, rho_f=0.990. They are not re-estimated (our choice).",
-    "Filter the VIX with a component multiplicative error model on X_t = V_t - Delta. The conditional mean is mu_t = q_t + s_t, and u_t = X_t - mu_t. Update q_{t+1} = omega + rho*q_t + phi*u_t and s_{t+1} = (alpha+beta)*s_t + alpha*u_t. Start at the first session of the window with q = omega/(1-rho) and s = 0 (our choice).",
-    "The VIX innovation is eps = X_t/mu_t = psi*z. z has density proportional to z^(nu-1)*exp(-z)*p(z)^2, with p(z) = d0 + d1*z + d2*z^2, d0 = cos(theta1), d1 = sin(theta1)*cos(theta2), d2 = sin(theta1)*sin(theta2). Set psi = 1/E[z], so that eps has mean 1.",
-    "Under the risk-neutral measure, z has the same form of density with coefficients dQ_i = d_i*(1+a*psi)^i, and psiQ = psi/(1+a*psi). Let k = psiQ*E_Q[z]. With A0 = (omega, 0) and A1 = [[rho+phi*(k-1), phi*(k-1)], [alpha*(k-1), alpha*k+beta]], the expected state n sessions ahead (n>=1) is obtained by starting from (q_{t+1}, s_{t+1}) and applying y -> A0 + A1*y n-1 times. The model VIX futures price is F_t(n) = Delta + k*(sum of the two state components), and F_t(0) = V_t.",
-    "Build the two indices as S&P does. VIX futures settlement dates are 30 calendar days before the third Friday of the following month. Let S0 <= t < S1 be the previous and next settlements, and S2 to S7 the later ones. Let w = (weekdays strictly after t and before S1) / (weekdays from S0 inclusive to S1 exclusive). Index S holds contract S1 with quantity w and S2 with 1-w. Index M holds S4 with w, S5 and S6 with 1 each, and S7 with 1-w. A contract's maturity n is the number of weekdays after t up to and including its settlement date (holidays ignored, our choice). The model return from t to the next session is m = sum(q_j*F_{t+1}(n_j-1)) / sum(q_j*F_t(n_j)) - 1, with contracts and quantities q_j fixed at t.",
-    "Track the persistent pricing error for each index over the window: e_t = rho_f*e_{t-1} + (r_t - m_t), starting at 0. r_t is the ETF's simple close-to-close return. m_t is the model return for that day from rule 6, evaluated at the realised VIX. The expected pricing-error contribution to the next return is (rho_f - 1)*e_t (our choice of how to build the error from returns).",
-    "At today's close t, integrate over the next VIX, V_{t+1} = Delta + mu_{t+1}*eps, with eps from the real-measure density of rule 4. For each value, update the state and compute m for both indices. The expected return vector is mean = E[m] + (rho_f-1)*e_t. The covariance is C = Cov(m over eps) + Sigma_f, where Sigma_f is built from sigma_S, sigma_M and their correlation.",
-    "Choose the weights (w_S, w_M) that maximise the conditional Sharpe ratio w'mean / sqrt(w'Cw) subject to |w_S| + |w_M| = 1: take g = inverse(C)*mean and w = g / (|g_S| + |g_M|). Either weight may be negative (short). Give VIXY w_S and VIXM w_M.",
-    "Recompute and rebalance to these weights every session."
+    "Decide on the last session of each week using adjusted daily closes.",
+    "Compute s = ln(VIX close today) minus the mean of ln(VIX close) over the previous 500 sessions (use at least 250 if fewer are available).",
+    "If s > 0.15 (VIX clearly above its long-run mean, with expected reversion down): target weight -0.40 in VIXY and +0.20 in VIXM.",
+    "Otherwise hold nothing (cash, no interest). The ^VIX weight is always 0.",
+    "Gross exposure is at most 0.60. The strategy is expected to be in cash roughly 60-70% of the time.",
+    "Trades execute at the next session's close under the engine's standard cost."
   ],
   "paper": {
     "title": "Volatility-Related Exchange Traded Assets: An Econometric Investigation",
@@ -37,7 +33,7 @@
       "Javier Mencía",
       "Enrique Sentana"
     ],
-    "year": 2018,
+    "year": 2017,
     "journal": "Journal of Business and Economic Statistics",
     "volume": null,
     "pages": null,
@@ -45,46 +41,37 @@
     "url": "https://doi.org/10.1080/07350015.2016.1216852",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2015-02",
-    "sample_start": 1990,
-    "sample_end": 2014,
+    "first_public": "2017-06",
+    "sample_start": null,
+    "sample_end": null,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false,
-    "noted": {
-      "sharpe": 1.868,
-      "annual_return": null,
-      "annual_vol": null,
-      "source_note": "Table 2, row GSNP-SR, column SR (annualised), sample 1 January 2008 to 27 February 2014, with daily re-estimated parameters (working paper CEMFI 1501)."
-    }
+    "citation_verified": false
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper re-estimates the model every day on all earlier data (VIX from 1990). The engine cannot supply that history, so the parameters are frozen at the paper's full-sample estimates (data to February 2014), which are printed to only three decimals.",
-      "VIXY and VIXM replace the S&P 500 VIX short- and mid-term futures indices. Their returns include fund fees and collateral interest.",
-      "The persistent pricing error is estimated on futures prices in the paper's setting, which we do not have. We rebuild it as a decayed sum of the differences between ETF returns and model returns, and use only its expected reversion (rho_f - 1) in the mean.",
-      "We read the paper's pricing error as an error in price levels, since its estimated persistence of 0.99 is not plausible for errors in daily returns.",
-      "VIX settlement dates and session counts follow the calendar rule on weekdays, ignoring exchange holidays.",
-      "Trades execute at the close of the session after the signal, not at the close on which the information is known.",
-      "The filter is started afresh on each date from the available history window."
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper's semi-nonparametric component multiplicative error model is replaced by a log-VIX deviation from its 500-session mean.",
+      "VIXY and VIXM replace the VXX and VXZ ETNs (the original VXX series was delisted in 2019); the thresholds and weights are our choices.",
+      "No portfolio optimisation over forecast moments is done; fixed weights are used instead.",
+      "Shorting these ETFs involves borrow costs and squeeze risk that the engine does not model."
     ],
     "data_needed": [
-      "Daily closes for ^VIX, VIXY, VIXM"
+      "Daily adjusted closes for VIXY, VIXM, ^VIX"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "VIX futures",
-    "volatility risk premium",
-    "multiplicative error model",
-    "term structure",
-    "long-short"
+    "VIX",
+    "volatility ETN",
+    "mean reversion",
+    "VIX futures"
   ]
 }
