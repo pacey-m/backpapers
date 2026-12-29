@@ -1,19 +1,55 @@
 # Margin-Calibrated EWMA Risk-Budget Allocation between SPY and SHY (`ewma-risk-budget-spy-shy-ho-2026`)
 
-- Outcome: **published** on 2026-12-07 (AI-generated, unverified)
+- Outcome: **published** on 2026-12-29 (AI-generated, unverified)
 - Paper: When Does Uncertainty Calibration Exhaust the Risk Budget? Mathematical Feasibility Analysis and a Convergence-Audited Neural–EWMA Comparison (Hien Ho, Jinho Cha, Han Sahng Min, Long K. Pham, Ho Thi Hoang Luong, 2026). https://doi.org/10.3390/ijfs14110327
-- Found by: openalex (`doi:10.3390/ijfs14110327`); text used: abstract only (no open full text)
-- Model: claude-opus-5-5
-- Decision: replicate. The paper's EWMA variant is a weekly SPY/SHY allocation under a 12% annual volatility mandate. Estimated risk is inflated by an empirical uncertainty margin calibrated on past forecast errors, and all of this can be computed from daily prices. The neural model and the exact margin construction are not available from the abstract, so the test is a loose proxy.
+- Found by: openalex (`doi:10.3390/ijfs14110327`); text used: full text (https://www.mdpi.com/2227-7072/14/11/327/pdf), read in memory, references and proofs removed (5,775 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: replicate. The paper's EWMA reference controller on SPY and SHY needs only daily adjusted prices and can be rebuilt. The neural twin uses a scikit-learn network with VIX features and a long training record, so the EWMA version is the one built.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: None, annual return: None, annual vol: 0.0645
+- Where: Table 7, row EWMA with 0% cash cap (12% mandate, 5 bp costs, 437 decisions from December 2017 to August 2026). The paper reports no Sharpe ratio or mean return, only a certainty equivalent of 4.37% at risk aversion 3.
+
+## Where each rule comes from
+Checked: a rule marked as found has a passage in the paper's text.
+
+- Rule 1: found in the paper (Section 3.1; 201-weight grid in Section 3.3)
+- Rule 2: found in the paper (Section 3.1); our own choice: Counting on the NYSE calendar from the first evaluation date
+- Rule 3: found in the paper (Section 3.2); our own choice: Recursion form, uncentred outer products, start value and multiplication by 5; close-to-close returns
+- Rule 4: found in the paper (Section 2.3 and Equation (3)); our own choice: Close prices in place of opening prices
+- Rule 5: found in the paper (Section 3.3); our own choice: Linear interpolation; no trade with fewer than 35 scores
+- Rule 6: found in the paper (Section 3.3, Equations (4) and (5))
+- Rule 7: found in the paper (Section 3.4, Equation (7)); our own choice: Previous weight of 0.8 when there is no position
+- Rule 8: found in the paper (Section 3.3)
+- Rule 9: found in the paper (Section 3.4, Equation (8); average SPY weight in Table 7)
+
+## What a second reading of the paper found
+Sent back for correction before the code was written.
+
+- Rules hold the weekly target and let weights drift. The paper (Section 3.4, eq. 8) trades back to the chosen target at each of the five daily executions. The rule should rebalance daily to the latest target, choosing a new target only every five sessions. Daily prices allow this. (the paper: "held as a target through daily constant-mix rebalancing during")
+- Decisions and calibration epochs are week-end sessions, labelled our choice. The paper uses consecutive non-overlapping five-session episodes (437 decisions, 2185 sessions). The rule should decide every fifth trading session and build calibration scores on that same grid, so holiday weeks neither shorten episodes nor overlap outcome windows. (the paper: "It consists of 437 nonoverlapping five-session allocation decisions")
 
 ## Notes from extraction to coding
-The roughly 700-session window allows about 128 blocks after the 60-session warm-up. Compute the EWMA covariance over the whole window on each call (deterministic). Build blocks backwards from the decision date: block k covers sessions [T-5k+1 ... T-5k+5] relative to the last observed session T, so the most recent block ends at T. The forecast for a block is the EWMA covariance at the session just before the block's first session. Skip blocks whose pre-block forecast index falls inside the 60-session warm-up. If the SPY variance forecast is zero or non-finite, skip that block. Use numpy.percentile with linear interpolation for the 90th percentile. Return weights {SPY: w, SHY: 1-w}. On the first decision, if fewer than 61 returns are available, hold 100% SHY.
+SESSION GRID: the price window slides, so never anchor the grid on the first row of the window. Give each date an absolute session number relative to 2017-12-12 (number 0), negative before it. Count weekdays (np.busday_count) with a holiday list generated by rule for every year from 2014 to the decision year:
+- New Year's Day: moved to Monday if it falls on Sunday, not observed if it falls on Saturday.
+- Martin Luther King Day: third Monday of January.
+- Presidents' Day: third Monday of February.
+- Good Friday.
+- Memorial Day: last Monday of May.
+- Juneteenth: from 2022 only.
+- Independence Day.
+- Labor Day: first Monday of September.
+- Thanksgiving: fourth Thursday of November.
+- Christmas.
+Juneteenth, Independence Day and Christmas move to Friday if on Saturday and to Monday if on Sunday. Add the special closures 2018-12-05 and 2025-01-09. A session is an epoch if its number mod 5 == 0.
+
+FORECASTS: compute daily returns from the whole price window. Start the EWMA recursion with S = r r' of the first available return and run it once forward, so every epoch's Qhat is read from the same pass. A past epoch needs at least 20 returns of EWMA warm-up to be used (our numeric choice). Keep only past epochs with position(s) + 6 <= position(d), and take the latest 126.
+
+TARGET CHAIN: on any day the target is that of the latest epoch at or before today. Keep the function deterministic by rebuilding the chain of targets forward over the eligible epochs in the window (those with at least 35 matured scores), starting with w_prev = 0.8. For each later epoch d, w_prev is the previous target T drifted by the single day's returns into d, since the portfolio is rebalanced daily: w_prev = T*(1+r_SPY) / (1 + T*r_SPY + (1-T)*r_SHY). If the engine supplies actual current weights, they may be used for w_prev at the current epoch only. Return the target weights on every day, including days between epochs, so drift is traded back. Do not return 'no change' once a target exists.
+
+SELECTION: feasible weights form a contiguous set because risk is convex in w. Evaluate the objective on all feasible grid points and take the minimum, breaking ties toward the weight closer to w_prev. Use a tolerance of 1e-12 in the feasibility comparison. In the fallback, break ties toward the lower SPY weight. Return both weights, which sum to 1.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
@@ -24,5 +60,5 @@ The roughly 700-session window allows about 128 blocks after the 60-session warm
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review ewma-risk-budget-spy-shy-ho-2026 --match yes` (or `--match no --note "..."`)

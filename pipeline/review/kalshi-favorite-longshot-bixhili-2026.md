@@ -1,13 +1,13 @@
-# Favorite/Longshot and Mean-Reversion Rules on Resolved Kalshi Contracts (`kalshi-favorite-longshot-bixhili-2026`)
+# Mean Reversion on Kalshi Event Contracts Held to Resolution (`kalshi-favorite-longshot-bixhili-2026`)
 
-- Outcome: **not_replicable** on 2026-12-07 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2026-12-29 (AI-generated, unverified)
 - Paper: The Efficiency Trap: Measurable Ex Post, Not Capturable Ex Ante A Consolidation Study on 420 Resolved Kalshi Markets (Cristina Bixhili, 2026). https://doi.org/10.2139/ssrn.7727149
-- Found by: ssrn (`doi:10.2139/ssrn.7727149`); text used: abstract only (no open full text)
-- Model: claude-opus-5-5
-- Decision: not_replicable. The paper tests trading rules on prices of individual Kalshi prediction-market contracts, entering two-thirds of the way through each contract's life and holding to resolution. None of the engine's data sources carry contract-level price histories for event contracts, and no ETF, crypto or currency series can stand in for a contract that resolves to 0 or 1.
+- Found by: ssrn (`doi:10.2139/ssrn.7727149`); text used: full text (https://zenodo.org/records/23890357/files/The_Efficiency_Trap_Kalshi_V2.pdf..pdf), read in memory, references and proofs removed (1,110 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The paper's strategies trade individual Kalshi event contracts and hold them to resolution. Our data has no prediction-market prices or outcomes, and no ETF, currency, crypto or futures proxy reproduces a binary contract.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
 - Where: not given
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review kalshi-favorite-longshot-bixhili-2026 --match yes` (or `--match no --note "..."`)

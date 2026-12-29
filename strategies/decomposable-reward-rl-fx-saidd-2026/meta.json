@@ -1,8 +1,8 @@
 {
   "id": "decomposable-reward-rl-fx-saidd-2026",
-  "name": "Reinforcement-Learning Forex Agent with Decomposable Reward and Realistic Execution",
+  "name": "Hourly Forex Trading with a Double DQN Agent and Decomposed Reward",
   "status": "not_replicable",
-  "status_reason": "The trading signal is a reinforcement-learning policy trained offline on historical EURUSD data. Its architecture, observation features and training setup are not given in the abstract. A trained model from outside the price window cannot be reproduced deterministically with the engine's numpy/pandas-only code.",
+  "status_reason": "The agent decides every hour from hourly open, high, low, close and volume bars, and its policy is a neural network trained over a million steps. Our forex data holds only daily reference rates, which cannot supply these inputs or this trained model.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,19 @@
     "currencies"
   ],
   "instruments": [],
-  "instrument_description": "EURUSD daily bars in the main study, with supplementary runs on GBPUSD, USDJPY and AUDUSD.",
-  "rebalance": "D",
-  "summary": "A discrete-action reinforcement-learning agent trades a major currency pair each day, using a reward built from eleven fixed-weight components and an execution simulator that charges realistic frictions.",
-  "rationale": "The idea is that a learning agent can find profitable daily position-management rules in currency prices if the training environment is honest. That means no look-ahead, realistic costs and financing, and margin constraints. Breaking the reward into separately logged parts, such as profit, drawdown, turnover and holding penalties, makes it possible to see which incentives drive the learned behaviour.\n\nThe paper is mainly about diagnosing the framework rather than finding an economic anomaly. Its finding is that adding more penalty terms does not reliably improve results, and that a richer action set raises returns at the cost of risk-adjusted performance.",
+  "instrument_description": "EUR/USD as the main market, with GBP/USD, USD/JPY and AUD/USD as additional checks, each traded on its own with leverage on hourly bars.",
+  "rebalance": "I",
+  "summary": "A reinforcement-learning agent reads the last 24 hourly bars of one major currency pair and its own account state, then each hour chooses to hold, open, add to, reduce, close or reverse a leveraged position.",
+  "rationale": "The paper does not identify a particular market anomaly. It assumes a neural network can learn useful entry, exit and position-sizing decisions from technical indicators and price-range measures, if its training environment charges realistic costs and financing and penalises drawdown, churn and heavy leverage.\n\nThe author presents the work as a framework study rather than evidence of a profitable edge. All reported results are measured on the same data the agents were trained on, with a single random seed, and the author makes no out-of-sample claim.",
   "rules": [
-    "At each daily close t, the agent observes market features from EURUSD history and its current position state. It chooses one of 10 discrete actions: open, scale up, reduce, close, reverse a long or short position, or hold. Actions that would breach margin limits are masked out.",
-    "The chosen action executes at the open of day t+1, and the position is marked to market at the close of day t+1.",
-    "Execution charges spread, commission, slippage and daily rollover financing. A position is force-liquidated if margin falls below the required level.",
-    "The training reward is a fixed-weight sum of 11 components (return-based terms plus risk, cost and activity penalties), each logged per step. The policy is trained on a training split of EURUSD data.",
-    "A simpler 3-action variant (long, flat, short) is compared with the 10-action interface."
+    "Markets: EUR/USD (main), plus GBP/USD, USD/JPY and AUD/USD. Each pair has its own agent and account; there is no allocation across pairs.",
+    "Data: hourly open, high, low, close and volume bars in UTC. The sample is split 80/20 by time, and only the first part (2022 to 2024) is used for both training and the reported results.",
+    "State: a 24-bar window of features, including simple and exponential moving averages (10, 20, 50), RSI (14), MACD (12, 26, 9), Bollinger components (20 bars, 2 standard deviations), one-bar log return, rolling volatility, a high-low spread proxy, short-horizon price change and realised volatility proxies, and the trading session. Ten account-state values and a mask of the legal actions are added.",
+    "Actions: hold; open long or short; pyramid long or short; martingale-add long or short; partly reduce; close; reverse. Actions that would break position, margin or scaling-depth limits are masked out.",
+    "Timing: the agent observes the close of bar t, its order fills at the open of bar t+1, and the position is marked at the close of bar t+1.",
+    "Model: Double deep Q-network with a multilayer perceptron of 512, 512 and 256 units. It is trained for 1,000,000 steps with a 40,000-transition replay buffer, batches of 128, discount 0.99, Adam at 0.00025, exploration falling from 1.0 to 0.01 over 30,000 steps and target updates every 2,000 steps. When evaluated it takes the legal action with the highest estimated value.",
+    "Reward: a weighted sum, clipped to between -1 and 1, of profit after costs (weight 1.00), holding bonus (0.03), and penalties for volatility (0.01), drawdown (0.05), transaction costs (0.10), overtrading (0.02), pyramiding (0.05), martingale adding (0.12), margin use (0.05), liquidation (2.00) and illegal actions (0.10).",
+    "Account: USD 100,000 starting capital, leverage up to 30 times, maintenance margin at 50% of initial margin, forced liquidation at a fixed equity threshold of 25%, commission of USD 3.5 per lot, spread, 0.5 pip slippage, and rollover at 22:00 UTC (triple on Wednesdays)."
   ],
   "paper": {
     "title": "Decomposable Reward Modeling and Realistic Environment Design for Reinforcement Learning-based Forex Trading",
@@ -34,27 +37,30 @@
     "doi": "10.2139/ssrn.7686764",
     "url": "https://doi.org/10.2139/ssrn.7686764",
     "ssrn_id": "7686764",
-    "arxiv_id": null,
-    "first_public": "2026-11",
-    "sample_start": null,
-    "sample_end": null,
+    "arxiv_id": "2604.00031",
+    "first_public": "2026-04",
+    "sample_start": 2022,
+    "sample_end": 2024,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.765,
+      "annual_return": 0.1482,
+      "annual_vol": 0.0411,
+      "source_note": "Tables 10 and 11: Double DQN with the full reward (r7) on EUR/USD. These are measured on the training data, not out of sample. The reported Sharpe ratio does not appear consistent with the reported annual return and volatility."
+    }
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Not implemented: the strategy relies on a trained reinforcement-learning policy that cannot be reproduced in the engine."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Daily OHLC bars for EURUSD (and GBPUSD, USDJPY, AUDUSD)",
-      "A trained RL policy (network weights and training configuration)"
+      "Hourly OHLCV bars for EUR/USD, GBP/USD, USD/JPY and AUD/USD",
+      "Training of a deep Q-network outside the backtest's price window"
     ],
     "free_data": false
   },
@@ -62,9 +68,9 @@
   "added": "2026-12-07",
   "tags": [
     "reinforcement learning",
+    "double DQN",
     "forex",
-    "EURUSD",
-    "reward shaping",
-    "machine learning"
+    "intraday",
+    "deep learning"
   ]
 }

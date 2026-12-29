@@ -1,10 +1,11 @@
-# Nasdaq Noise-Band Intraday Momentum with Fixed Stop and Target (`noise-area-intraday-momentum-taylorcasamayor-2026`)
+# Noise-Band Intraday Momentum on Gold, Silver and Oil (`noise-area-intraday-momentum-taylorcasamayor-2026`)
 
 - Outcome: **published** on 2026-12-29 (AI-generated, unverified)
 - Paper: Do Popular Day-Trading Strategies Work (Taylor-Casamayor, 2026). https://doi.org/10.5281/zenodo.25508780
-- Found by: openalex (`doi:10.5281/zenodo.25508780`); text used: full text (https://zenodo.org/records/25508781/files/Do%20Popular%20Day-Trading%20Strategies%20Work.pdf), read in memory, references and proofs removed (3,177 characters)
+- Found by: openalex (`doi:10.5281/zenodo.25508780#noise-band-intraday-momentum-on-commodities`); text used: full text (https://zenodo.org/records/25508781/files/Do%20Popular%20Day-Trading%20Strategies%20Work.pdf), read in memory, references and proofs removed (3,177 characters)
+- One of several strategies in this paper: Noise-band intraday momentum on commodities: The same half-hourly noise-band breakout (20 sessions, 1.5 multiplier, fixed stop and target, flat at the close) on the GLD, SLV and USO ETFs, standing in for the gold, silver and crude oil markets the paper checked.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper's one surviving strategy, an intraday noise-band breakout on Nasdaq futures with a fixed stop and target, needs only 1-minute prices. It can be tested on QQQ, because the engine has no intraday futures.
+- Decision: replicate. The paper says its noise-band momentum rule was also tested on gold, silver and crude oil, where it failed. The rule needs only intraday prices, so it can be tested unchanged on GLD, SLV and USO as proxies.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,25 +16,21 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Data and costs); our own choice: QQQ as the instrument and minute-by-minute evaluation
-- Rule 2: found in the paper (The one that survived: intraday momentum); our own choice: absolute percentage move, and the definitions of the price at T and the open
-- Rule 3: found in the paper (The one that survived: intraday momentum); our own choice: band applied multiplicatively as a percentage
+- Rule 1: found in the paper (Data and costs; The rule does have some weak points); our own choice: The ETF proxies GLD, SLV and USO, and equal weights of one third.
+- Rule 2: found in the paper (The one that survived: intraday momentum); our own choice: 5-minute bars and checking stops and targets every 5 minutes.
+- Rule 3: found in the paper (The one that survived: intraday momentum); our own choice: Measuring the distance as a fraction of the opening price and excluding today.
 - Rule 4: found in the paper (The one that survived: intraday momentum)
-- Rule 5: found in the paper (Data and costs); our own choice: 100% of NAV per trade and one position at a time
-- Rule 6: found in the paper (The one that survived: intraday momentum); our own choice: levels measured from the fill price, touch detection on 1-minute bars, and re-entry after an exit
-- Rule 7: found in the paper (The one that survived: intraday momentum)
-- Rule 8: found in the paper (The one that survived: intraday momentum); our own choice: decision one minute before the close
+- Rule 5: found in the paper (The one that survived: intraday momentum); our own choice: Ignoring signals while a position is open.
+- Rule 6: found in the paper (The one that survived: intraday momentum); our own choice: Re-entry only at a later entry time.
+- Rule 7: found in the paper (The one that survived: intraday momentum); our own choice: Detecting stop and target hits from 5-minute highs and lows, measured from the fill price.
+- Rule 8: found in the paper (The one that survived: intraday momentum); our own choice: Sending the exit one minute before the close.
 
 ## Notes from extraction to coding
-Use 1-minute bars with a decision at every minute from 10:00 to close-1 (each full minute, plus 'close-1'). Entries are evaluated only on the half-hour times; stop and target checks and the final flatten happen at any minute.
+Decision times: 10:00 to 15:55 every 5 minutes, plus "close-1". Entries are allowed only at minutes :00 and :30 from 10:00 to 15:30. The price at time t is the close of the last completed 5-minute bar ending at t, both today and on past sessions. The opening price is the open of the 09:30 bar. The previous close is the last bar close of the prior session. Trade an ETF only once 20 prior sessions with the needed bars exist. If a past session lacks a bar at t (for example a half day), use the most recent 20 sessions that have it. On early-close days, exit at close-1.
 
-Do not trade until 20 prior sessions are available. On early-close days, skip check times at or after the close, and flatten at close-1. For a time T that some prior sessions lack (early closes), average over the last 20 sessions that have a bar at T. If a bar is missing at T, use the last bar at or before T.
+Stop and target use the engine's entry price (the fill). Long: exit if a low <= entry*(1-0.0017) or a high >= entry*(1+0.00255). Short: exit if a high >= entry*(1+0.0017) or a low <= entry*(1-0.00255). Only look at bars that start at or after the entry fill. Do not re-enter at the same decision at which a position was closed.
 
-The previous close is the last regular-session price of the prior session. Because prices are adjusted, make sure the previous close and today's open are on the same adjustment basis (ex-dividend days).
-
-The entry price is the engine's fill price, one minute after the signal. Only check stop and target on bars after the fill bar. For a long, stop if low <= entry x (1 - 0.0017) and target if high >= entry x (1 + 0.00255). Mirror this for a short.
-
-Return 'no change' while holding and no exit is triggered. Count entries per session and reset the count each day. Do not open a new position on the same decision that closes one.
+Count entries per ETF per day, resetting each session. Return "no change" when no position changes, so that open positions are not rebalanced. When one ETF changes, keep the others' positions as they are.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

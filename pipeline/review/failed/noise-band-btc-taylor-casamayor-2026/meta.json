@@ -1,0 +1,79 @@
+{
+  "id": "noise-band-btc-taylor-casamayor-2026",
+  "name": "Noise-Band Intraday Momentum on Bitcoin",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only noise-band-btc-taylor-casamayor-2026 did not finish within 1800 s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded long and short within each 24-hour UTC day.",
+  "rebalance": "I",
+  "summary": "Buy or sell bitcoin when, on a half-hour check, it has moved unusually far from the day's open for that time of day, with a tight stop, a target 1.5 times as far and no overnight position.",
+  "rationale": "A move much larger than what is normal by that time of day may reflect one-sided demand that is not yet fully absorbed, so the price tends to keep going for the rest of the session. Earlier research links this kind of intraday momentum in futures markets partly to hedging by options dealers.\n\nThe author found the effect in Nasdaq futures but reported that the same rule did not work on bitcoin, so this entry tests that transfer out of sample.",
+  "rules": [
+    "Trade BTC-USD only, using 1-minute bars and UTC days as sessions (00:00 to 24:00; our choice of session for a market that never closes). Every position is opened and closed within the same UTC day. The strategy is evaluated every minute from 00:01 to 23:59 (23:59 is close-1). Each order fills one minute after the decision.",
+    "Noise width at time of day t: for each of the previous 20 UTC days (today excluded), take the absolute value of (price at time t divided by that day's open, minus 1). Average the 20 values and multiply by 1.5. The open is the open of the day's first bar (00:00 UTC), and the price at t is the close of the 1-minute bar ending at t. No signal until 20 previous days are available.",
+    "Band: upper line = max(today's open, previous day's close) × (1 + width); lower line = min(today's open, previous day's close) × (1 - width). The previous day's close is the last price before 00:00 UTC.",
+    "Entries are considered only on the half hours from 00:30 to 23:30 UTC (our mapping of the paper's first and last check, 30 minutes after the open and 30 minutes before the close). If flat and the current price is above the upper line, go long with a weight of +1.0. If flat and it is below the lower line, go short with a weight of -1.0. Otherwise stay flat. While a position is open, new signals, including opposite ones, are ignored (our choice).",
+    "Each trade has a fixed stop 0.17% from its entry price and a target 1.5 times as far (0.255%). For a long, the stop is entry × (1 - 0.0017) and the target is entry × (1 + 0.00255). For a short, the stop is entry × (1 + 0.0017) and the target is entry × (1 - 0.00255).",
+    "Stops and targets are checked on every 1-minute bar after the entry has filled. Exit a long if the bar's low is at or below the stop or its high is at or above the target. Exit a short if the bar's high is at or above the stop or its low is at or below the target. The exit is a market order filled one minute after the decision. No new entry is made at the same evaluation as an exit (our choice).",
+    "At close-1 (23:59 UTC) close any open position so that nothing is held into the next day. No more than 4 entries are allowed in one UTC day, counting long and short together.",
+    "Position size is 100% of NAV per trade, long or short (our choice, standing in for the paper's one contract of fixed value per trade). The rest of the time the capital is in cash."
+  ],
+  "paper": {
+    "title": "Do Popular Day-Trading Strategies Work",
+    "authors": [
+      "Taylor-Casamayor"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25508780",
+    "url": "https://doi.org/10.5281/zenodo.25508780",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2011,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Bitcoin instead of Nasdaq futures, the paper's main market. The paper says the rule was also tested on bitcoin and failed there, but does not describe how it was set up for that market.",
+      "The session is the UTC day, with half-hour checks from 00:30 to 23:30 in place of 10:00 to 15:30 New York time, and positions closed at 24:00 UTC. The paper does not state bitcoin session hours.",
+      "Stops and targets are detected on each 1-minute bar but filled at market one minute after the decision, not at the stop or target level as modeled from bars with a small extra charge on stop-outs. Exit prices can therefore be better or worse than the level.",
+      "The stop is taken as exactly 0.17% of the entry price (the paper says about 0.17%) and is not rescaled for bitcoin's higher volatility.",
+      "Each trade is 100% of NAV instead of one micro futures contract of fixed notional value.",
+      "Ignoring signals while a position is open and not re-entering at the same check as an exit are our assumptions.",
+      "Prices are Coinbase 1-minute bars; the only bitcoin source the paper lists is Binance spot data."
+    ],
+    "data_needed": [
+      "1-minute BTC-USD bars (Coinbase)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "intraday momentum",
+    "noise band",
+    "breakout",
+    "bitcoin",
+    "day trading"
+  ]
+}
