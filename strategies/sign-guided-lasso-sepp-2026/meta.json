@@ -1,0 +1,79 @@
+{
+  "id": "sign-guided-lasso-sepp-2026",
+  "name": "Sign-Guided Lasso Factor Loadings for Multi-Asset ETF Allocation",
+  "status": "not_replicable",
+  "status_reason": "Expected returns depend on externally supplied, dated factor premiums and on eleven proprietary-style factor return series (including private equity and rates volatility) defined in another work. The list of 247 ETFs is also not given.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [],
+  "instrument_description": "247 surviving ETFs (equity, fixed income and precious metals) measured against ACWI/AGG/GLD benchmarks.",
+  "rebalance": "M",
+  "summary": "Estimate each ETF's factor loadings with a Lasso whose signs and zeros are set by pooled evidence across similar ETFs, turn the loadings into expected returns using supplied factor premiums, and optimise a long-only portfolio within a tracking-error budget.",
+  "rationale": "Factor loadings estimated on short monthly histories with correlated factors are noisy. Pooling evidence across similar assets about which loadings are positive, negative or negligible should reduce estimation error, and so give better expected-return inputs to a portfolio optimiser.\n\nThe author's own results are mixed. Gains with supplied premiums are mostly not statistically distinguishable from zero, and they turn negative when premiums are trailing averages of factor returns. Portfolio betas to the benchmarks stay above one.",
+  "rules": [
+    "Universe: 247 ETFs explained by eleven factors (equity, rates, investment-grade credit, high-yield credit, emerging-market credit, FX carry, inflation, commodities, private equity, rates volatility, FX), using monthly returns.",
+    "At each month-end from December 2016, estimate with exponentially weighted data (span 120 months, at least 60 observations, at most 120 months of history).",
+    "Group the ETFs by Ward clustering on one minus the exponentially weighted return correlation, cutting the tree at 0.6 of the largest pairwise distance.",
+    "For each group, regress the group's average return on all factors together. A factor passes if the absolute heteroskedasticity-robust t-statistic of its slope is at least 1.",
+    "For a factor that passes, every member's loading must have the sign of the pooled slope or be zero. For a factor that does not pass, every member's loading is fixed at zero.",
+    "Refit each ETF's loadings under these restrictions with a group Lasso (penalty 0.00001, no individual L1 term).",
+    "Expected excess return is the fitted loadings times the latest annual factor premiums dated at least one month earlier. Signed historical residual alpha is added only for GLD, IAU, SLV, SGOL and SIVR.",
+    "Optimise long-only, fully invested portfolios, with at most 10% per ETF, asset-class weights within 15 percentage points of the benchmark, and a 3% forecast tracking-error limit. The risk matrix is twelve times the exponentially weighted second moment of returns (span 60).",
+    "Run three mandates with ACWI/AGG/GLD benchmarks of 20/80/0 (Conservative, which excludes the metals ETFs), 60/35/5 (Balanced) and 85/5/10 (Growth).",
+    "Each portfolio is traded once a year at the first close after its cutoff. Results are averaged over twelve calendars that start in different months."
+  ],
+  "paper": {
+    "title": "A Sign-Guided Lasso for Multi-Response Regression with Correlated Predictors",
+    "authors": [
+      "Artur Sepp"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.42943",
+    "ssrn_id": null,
+    "arxiv_id": "2612.42943",
+    "first_public": "2026-12",
+    "sample_start": 2012,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.658,
+      "annual_return": 0.1097,
+      "annual_vol": 0.1315,
+      "source_note": "Online Appendix Table S5, HCGL baseline (private-equity loading admitted), Balanced mandate, gate On: fixed penalty, supplied premiums, own alpha, net of costs, cash-excess Sharpe, averaged over twelve annual calendars (January 2018 to September 2026)."
+    }
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Dated annual factor premiums from the external capital market assumptions publication",
+      "Return series and definitions of the eleven factors",
+      "The list of the 247 ETFs and their asset-class assignments"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "factor model",
+    "lasso",
+    "expected returns",
+    "portfolio optimisation",
+    "ETF allocation"
+  ]
+}

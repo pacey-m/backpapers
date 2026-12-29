@@ -1,0 +1,87 @@
+{
+  "id": "helix-drift-nehrebetius-2026",
+  "name": "Helix Drift: Range-Filtered Mean Reversion in Major Currency Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "USD_JPY"
+  ],
+  "instrument_description": "The three major pairs EUR/USD, GBP/USD and USD/JPY, traded long or short.",
+  "rebalance": "D",
+  "summary": "Fade moves of more than two standard deviations from the 20-day average in three major currency pairs when the trend-strength indicator is low, exiting by a volatility-based stop or after seven sessions.",
+  "rationale": "In calm, range-bound currency markets an unusually large short-term move may reflect temporary order-flow pressure that partly reverses within days. A trend-strength filter is meant to avoid fading moves that belong to a persistent swing, which is the main risk of this kind of rule.\n\nThe source is a report by the firm that runs the strategy. Its 12-month results are self-reported, not independently verified, and include an undisclosed machine-learning trade filter that this test does not contain.",
+  "rules": [
+    "Trade EUR_USD, GBP_USD and USD_JPY, each handled independently and evaluated at every daily close. A pair is long, short or flat.",
+    "For each pair, compute the simple average and the population standard deviation (our choice) of the last 20 daily closes, including today's.",
+    "Compute a 14-period Wilder ADX from closes only (our choice, as there are no highs or lows): +DM = max(close change, 0), -DM = max(-close change, 0), true range = absolute close change. Wilder-smooth all three over 14 sessions, form +DI, -DI and DX = 100 x |+DI - -DI| / (+DI + -DI), then Wilder-smooth DX over 14 sessions.",
+    "Entry, only for a flat pair and only when ADX is below 20: if today's close is more than 2 standard deviations above the 20-day average, go short; if it is more than 2 standard deviations below, go long. Otherwise stay flat. There is no exit at the average and the ADX filter does not close open trades.",
+    "Stop: ATR = 2 x the 14-period Wilder average of absolute close changes (our choice of a close-only estimate of the average true range), taken at the signal date and fixed for the trade. Close a long when the daily close is at or below the entry price minus 2 x ATR. Close a short when the close is at or above the entry price plus 2 x ATR.",
+    "Time exit: close the position so that the exit fills 7 sessions after the entry fill, that is, order the exit on the 6th session after the entry date. A pair closed today cannot be re-entered until the next session (our choice).",
+    "Size each trade so that hitting the stop loses 1% of NAV (our choice): absolute weight = 0.01 / (2 x ATR / close), using signal-date values, the same risk for every pair. If the absolute weights of all open trades would exceed 1 (no leverage), scale them all down proportionally to sum to 1 (our choice). Unused capital stays in cash. Return 'no change' on days with no entry or exit. The strategy is expected to be flat most of the time."
+  ],
+  "paper": {
+    "title": "RiskAnalysisVector: a trade-filtering layer for rule-based crypto and FX strategies — a 12-month own-account study",
+    "authors": [
+      "Dom Inwestycyjny Nehrebetius S.A."
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24573856",
+    "url": "https://doi.org/10.5281/zenodo.24573856",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.669,
+      "annual_vol": 0.149,
+      "source_note": "Table 1, Helix Drift: own-account results from 2025-12-01 to 2026-11-26, gross of the profit-share fee, including the machine-learning filter. Volatility is annualised from 12 monthly returns. No Sharpe ratio is reported."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The RiskAnalysisVector machine-learning filter and sizer (which uses news and has an unpublished model type) is omitted; the authors' results include it and cannot be split from the rules.",
+      "The rule that blocks entries near central-bank meetings is omitted, because there is no meeting calendar in the data and the window around a meeting is not defined.",
+      "ADX(14) is computed from closes only, not from daily highs and lows, so the threshold of 20 may not select the same days.",
+      "ATR(14) is estimated as twice the average absolute close change (the Brownian-motion ratio of daily range to absolute close change), since highs and lows are not available.",
+      "Stops are checked on daily closes only, not during the day.",
+      "Trades fill at the next session's close, while the authors enter at the daily close. Prices are ECB reference rates, not broker quotes.",
+      "Risk per trade is not stated for this strategy: 1% of NAV is used (the figure the report gives for its crypto strategy), with total gross exposure capped at 100%.",
+      "The standard-deviation convention, the stop reference (entry fill price, ATR fixed at the signal) and the re-entry rule are our choices."
+    ],
+    "data_needed": [
+      "Daily rates and interest-rate differentials for EUR_USD, GBP_USD, USD_JPY"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "mean reversion",
+    "forex",
+    "Bollinger bands",
+    "ADX",
+    "ATR stop"
+  ]
+}

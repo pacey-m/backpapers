@@ -1,0 +1,127 @@
+{
+  "id": "netted-carry-momentum-futures-dong-2026",
+  "name": "Netted Carry and Momentum Across Futures Markets",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 3, 6 and 7 need each market's roll yield for the last 14 sessions (10-session carry windows across 5 daily tranches), but `ctx.carry` gives only the decision date's value, the back-adjusted front-contract `prices` cannot reconstruct it, and the extraction note's workaround of caching it on the strategy object breaks the contract's no-state and determinism rules; this needs an engine change t",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "multi-asset",
+    "commodities",
+    "bonds",
+    "equity",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "UB=F",
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "6M=F",
+    "6N=F"
+  ],
+  "instrument_description": "36 CME futures: four US equity indices, five Treasury contracts, five energy, five metals, eight grain and oilseed, three livestock and eight currency futures.",
+  "rebalance": "D",
+  "summary": "A dollar-neutral futures portfolio that nets a short-horizon cross-sectional momentum book with a carry book built on roll yield, each long the top quarter and short the bottom quarter of markets, held in overlapping one-week tranches.",
+  "rationale": "Winners over the past few weeks may keep winning when investors adjust their positions slowly. Carry, what a position earns if prices stay put, may reward holders for taking the other side of hedging or crowded speculative demand.\n\nThe paper found that the two signals were almost uncorrelated in crypto perpetual futures, so combining them smoothed returns. This entry asks whether the same construction works on traditional futures, where roll yield plays the role of the funding rate.",
+  "rules": [
+    "On every session d, the eligible markets are those of the 36 futures that have a price on d and enough history for the 20-session return. Each signal ranks only the eligible markets for which all of its inputs exist.",
+    "Momentum score: compute each market's cumulative return over the last 5, 10 and 20 sessions (the paper's 7, 14 and 28 calendar days). Rank each horizon across markets using tie-averaged mid-ranks scaled linearly to [-1, +1], then average the three ranks.",
+    "Carry score: compute each market's mean daily annualised roll yield over the last 2, 5 and 10 sessions, including d (the paper's 3, 7 and 14 calendar days). Roll yield replaces the negated funding rate, so higher (more backwardated) is better. Rank each window across markets in the same way and average the three ranks.",
+    "For momentum and for carry separately, form a quartile portfolio: long the top 25% of ranked markets by score and short the bottom 25%, equal-weighted within each leg. Markets tied at a quartile boundary share the remaining slots fractionally. Each long leg sums to +50% of NAV and each short leg to -50%.",
+    "Combine the two books for signal date d as 0.5 times the momentum weights plus 0.5 times the carry weights, so that offsetting positions net out.",
+    "Hold overlapping tranches: average the combined weight vectors formed on each of the last 5 sessions, including d (the paper's 7 daily tranches over one calendar week).",
+    "Rescale the averaged vector so that the sum of absolute weights is exactly 100% of NAV (50% long, 50% short). Rebalance daily to these notional weights, with no volatility scaling, stop or other filter."
+  ],
+  "paper": {
+    "title": "Carry and Momentum in Cryptocurrency Perpetual Futures: Funding Crowding, Structural Regimes, and Multi-Factor Portfolio Construction (2020–2026)",
+    "authors": [
+      "Xia Dong"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25529039",
+    "url": "https://doi.org/10.5281/zenodo.25529039",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2020,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.57,
+      "annual_return": 0.4052,
+      "annual_vol": 0.235,
+      "source_note": "Table 2, Panel B, p. 7: Top-30 Netted 50/50 Mix, Feb 2020 to Nov 2026, net of 5 bps one-way costs. This is on crypto perpetual futures, not the traditional futures traded here; the paper reports no figure for those."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades Binance USDT-margined crypto perpetuals. We apply its construction to CME futures, which the paper does not test.",
+      "Carry uses each future's annualised roll yield (front against next contract) instead of the negated realised funding rate.",
+      "Calendar-day horizons are converted to NYSE sessions: momentum 7/14/28 days becomes 5/10/20, carry 3/7/14 days becomes 2/5/10, and 7 daily tranches become 5.",
+      "The paper keeps the 30 most liquid contracts by trailing 30-day volume. We have no volume data, so all 36 listed futures are ranked (our choice).",
+      "SR3 (short history) and the thin CME look-alike coffee, sugar, cocoa and cotton contracts are left out (our choice).",
+      "The paper assumes execution just after the signal day's close. We trade at the next session's close, one day later.",
+      "Trading costs, rolls and financing follow the engine, not the paper's flat 5 bps. There are no funding payments, and futures roll returns arise through prices.",
+      "Equal notional weights across markets with very different volatilities follow the paper's equal weighting, so energy and other volatile markets carry more of the risk than short Treasuries.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement-based returns for 36 CME futures",
+      "Annualised roll yield of each future on each session"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "carry",
+    "momentum",
+    "cross-sectional",
+    "futures",
+    "market neutral",
+    "term structure"
+  ]
+}
