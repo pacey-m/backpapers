@@ -1,36 +1,37 @@
-"""Cross-sectional momentum re-test (Indian null-results catalogue), on S&P 500 members.
+"""12-1 momentum winners against the equal-weight universe.
 
 Paper: Lalwani, A. (2026), "Beat the Drift, Not Zero: A Catalogue of Null
-Results for End-of-Day Trading Signals on the National Stock Exchange of
-India", Zenodo working paper. doi:10.5281/zenodo.25542745
+Results for End-of-Day Trading Signals on the National Stock Exchange of India",
+Zenodo (tietiy Working Paper 2026-02). doi:10.5281/zenodo.25542745
 
 Rules (meta.json "rules"):
-1. Decision date: the last NYSE session of each month. Universe: that day's
-   S&P 500 members (point in time).
-2. For each stock compute the return from the close 252 sessions before the
-   decision date to the close 21 sessions before it (12-1 month momentum,
-   skipping the latest month). Drop stocks with missing prices in that window.
-3. Rank the stocks by this return. Go long the top 10% (decile) in equal
-   weights summing to +1.0, and short the bottom 10% in equal weights summing
-   to -1.0.
-4. Gross exposure is 2.0 and net exposure is about 0. There is no cash buffer
-   and no other filter.
-5. Rebalance fully to the new target weights each month; positions that leave
-   the deciles are closed.
+1. At the last session of each month, take the S&P 500 members on that date. A
+   stock is eligible if it has the month-end closes needed for the signal.
+2. For each eligible stock, compute 12-minus-1-month momentum: the close at the
+   end of the month one month before the decision month-end, divided by the
+   close at the end of the month twelve months before it, minus 1. The latest
+   month is skipped.
+3. Rank the eligible stocks by this signal and select the top fifth as winners
+   (our choice; number of winners = eligible count divided by 5, rounded down).
+4. Long leg: hold the winners in equal weights totalling +100% of NAV (our
+   choice of equal weights).
+5. Short leg: short every eligible stock, winners included, in equal weights
+   totalling -100% of NAV. This stands for the same-date equal-weight universe
+   benchmark. Each stock's target weight is the sum of its long and short
+   weights.
+6. Rebalance both legs to these targets every month and hold them until the next
+   month-end. There are no stops, filters or volatility scaling.
 
 Implementation notes
-* The decision date's close is prices.iloc[-1], so "the close k sessions before"
-  is prices.iloc[-1 - k]: the start is iloc[-253] and the end is iloc[-22].
-  253 rows are needed; lookback = 260.
-* "Missing prices in that window" is read as any NaN (or non-positive price)
-  between those two closes, inclusive. Stocks with fewer than 253 sessions of
-  history therefore drop out automatically.
-* Decile size per side is round(10% of the ranked stocks), at least 5. If there
-  are too few stocks for two non-overlapping sides, the portfolio is flat.
-* Ties are broken deterministically by ticker (stable sort on ticker-sorted
-  data). Returning the full target dict closes every position not in a decile.
-* The engine's forced first decision (not a month-end) uses the same rule on
-  its latest close.
+* A month-end close is a stock's last close in that calendar month. "Twelve
+  months before it" is read as twelve months before the decision month-end (the
+  standard 12-1 convention): month_end[-2] / month_end[-13] - 1.
+* Eligible means both of those closes and a close on the decision date exist.
+* Ties in the signal are broken by ticker (alphabetical order).
+* With fewer than 5 eligible stocks there are no winners, so nothing is held.
+* The engine's forced initial decision before OOS_START is not a month-end; its
+  calendar month is treated as the decision month.
+* lookback = 280 sessions always reaches the month-end twelve months back.
 """
 from __future__ import annotations
 
@@ -38,41 +39,37 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-START_LAG = 252   # sessions before the decision date: start of the window
-END_LAG = 21      # sessions before the decision date: end of the window (skip month)
-DECILE = 0.10
-MIN_PER_SIDE = 5
-SIDE_WEIGHT = 1.0
+FORMATION_MONTHS = 12
+SKIP_MONTHS = 1
+WINNER_DIVISOR = 5
+LONG_GROSS = 1.0
+SHORT_GROSS = 1.0
 
 
 class Strategy(BaseStrategy):
     universe = ["SP500"]
     rebalance = "M"
-    lookback = 260
+    lookback = 280
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if len(prices) < START_LAG + 1:
-            return {}
-        window = prices.iloc[-1 - START_LAG: len(prices) - END_LAG]
-        valid = window.notna().all() & (window > 0).all()
-        window = window.loc[:, valid]
-        if window.shape[1] == 0:
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+        if len(month_end) < FORMATION_MONTHS + 1:
             return {}
 
-        mom = (window.iloc[-1] / window.iloc[0] - 1.0).astype(float)
-        mom = mom[mom.notna()]
-        n = len(mom)
-        k = max(MIN_PER_SIDE, int(round(DECILE * n)))
-        if 2 * k > n:
+        recent = month_end.iloc[-(SKIP_MONTHS + 1)]
+        past = month_end.iloc[-(FORMATION_MONTHS + 1)]
+        eligible = recent.notna() & past.notna() & prices.iloc[-1].notna()
+        momentum = recent[eligible] / past[eligible] - 1.0
+
+        ranked = momentum.sort_index().sort_values(ascending=False, kind="stable")
+        n_eligible = len(ranked)
+        n_winners = n_eligible // WINNER_DIVISOR
+        if n_winners == 0:
             return {}
 
-        ranked = mom.sort_index().sort_values(kind="mergesort")
-        shorts = list(ranked.index[:k])
-        longs = list(ranked.index[-k:])
-
-        out: dict[str, float] = {}
-        for t in longs:
-            out[str(t)] = SIDE_WEIGHT / k
-        for t in shorts:
-            out[str(t)] = -SIDE_WEIGHT / k
-        return out
+        short_weight = -SHORT_GROSS / n_eligible
+        long_weight = LONG_GROSS / n_winners
+        targets = {ticker: float(short_weight) for ticker in ranked.index}
+        for ticker in ranked.index[:n_winners]:
+            targets[ticker] = float(long_weight + short_weight)
+        return targets

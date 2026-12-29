@@ -14,19 +14,19 @@
     "SP500",
     "SPY"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, traded long-short on 12-1 momentum. SPY is used only as the bear-market signal and is never traded.",
+  "instrument_description": "Long-short portfolio of S&P 500 members (past winners against past losers); SPY is used only to measure the market's two-year return.",
   "rebalance": "M",
-  "summary": "Hold a winners-minus-losers stock momentum portfolio scaled to a constant 12% volatility, and move to cash whenever the market's trailing two-year return is negative.",
-  "rationale": "Stock momentum earns a sizeable premium but suffers rare, violent crashes. These crashes cluster in high-volatility periods and in rebounds after long bear markets, when the loser leg is full of beaten-down high-beta stocks that snap back. Scaling the factor down when its recent volatility is high removes much of that crash risk while keeping the premium. Switching the factor off entirely after the market has fallen over two years sidesteps the post-bear rebound episodes where momentum crashes are worst.\n\nIn the paper's pre-registered tournament, most of the improvement came from volatility scaling. The bear-market switch mainly added protection in the worst crash months.",
+  "summary": "Hold a winners-minus-losers stock momentum portfolio sized by its recent volatility, and close it whenever the stock market has lost money over the past 24 months.",
+  "rationale": "Momentum has paid on average, possibly because investors react slowly to news, but it suffers rare and severe crashes. These tend to happen when the market rebounds after a long fall, because the short side is then full of beaten-down, high-beta stocks that bounce hardest.\n\nThe risk of momentum is fairly persistent, so cutting exposure when its recent volatility is high removes much of the bad risk. Standing aside while the market's two-year return is negative adds protection in the periods where crashes have clustered. In the paper, most of the improvement comes from the volatility scaling and the bear switch adds to it.",
   "rules": [
-    "Rebalance on the last session of each month; signals use closes up to and including that date.",
-    "Bear-market switch: compute SPY's return over the last 504 sessions (close today divided by close 504 sessions ago, minus 1). If it is negative, set all weights to zero (all cash) and stop.",
-    "Momentum signal: for each current S&P 500 member with a valid close 252 sessions ago and 21 sessions ago, momentum = close 21 sessions ago / close 252 sessions ago - 1 (12-month return skipping the latest month). Drop members missing either price.",
-    "Rank the members by momentum. The long leg is the top decile (10% of eligible stocks, rounded down, at least 1); the short leg is the bottom decile, of the same size.",
-    "Unscaled portfolio: each long stock gets +1/N_long and each short stock gets -1/N_short, so the long leg sums to +1 and the short leg to -1.",
-    "Volatility estimate: compute this unscaled portfolio's hypothetical daily returns over the last 126 sessions, using the current weights and each stock's daily simple returns. Treat missing returns as 0. Annualised volatility sigma = standard deviation of these daily returns times sqrt(252).",
-    "Scaling: k = min(0.12 / sigma, 1). The final weights are k times the unscaled weights, so gross exposure is at most 2. If sigma is zero or not finite, hold cash.",
-    "SPY's weight is always 0. Any capital not used by the scaled long-short book stays in cash, which earns nothing."
+    "At the last session of each month, decide using closes up to and including that day; the trades execute at the next session's close, which gives the paper's one-day gap between data and trade.",
+    "Rebuild the momentum portfolio from the S&P 500 members of that day. Score each stock by its month-end close one month ago divided by its month-end close 12 months ago, minus 1 (the latest month is skipped). Winners are the top 30% of scores and losers the bottom 30%, equal-weighted within each side (our choice, standing in for the Fama-French momentum factor).",
+    "Build the portfolio's daily return history for the last 126 sessions. On each session it is the average daily return of the winners minus the average daily return of the losers, with both groups formed by the same score and cutoffs at the last month-end before that session (our choice of construction).",
+    "Estimate annualised volatility as the square root of 252 times the mean squared daily return of that history over the 126 sessions (our choice of formula).",
+    "Bear switch: compute SPY's return from its month-end close 24 months ago to the current month-end close. If it is negative, hold no positions at all until the next month-end.",
+    "Otherwise set the factor exposure L = 0.12 / volatility (a 12% annual volatility target), capped at 2.",
+    "Hold half of that exposure, so that gross exposure stays within 2: the winners together get +L/2 of NAV and the losers together get -L/2, equally split within each group. SPY's weight is always 0 and the remaining capital stays in cash.",
+    "Positions are changed only at month-ends. In the paper's 2000-2026 holdout the strategy was out of the market about a fifth of the time."
   ],
   "paper": {
     "title": "Six Remixed Anomalies, One Frozen Test: Volatility-Managed Momentum with a Bear-Market Switch Survives; the Turn of the Month Does Not",
@@ -42,7 +42,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": null,
+    "sample_start": 1928,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -50,21 +50,26 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.56,
+      "annual_return": 0.083,
+      "annual_vol": 0.121,
+      "source_note": "Table 3, row 'Both (the shortlisted strategy)', Holdout 2000-2026 (p. 5 area): Fama-French momentum factor, 126-day volatility, 12% target, cap 2, bear switch; net of 0.10% exposure-change cost, before the factor's own trading costs. Our positions are half this scale."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The momentum factor is built from point-in-time S&P 500 members (top vs bottom decile of 12-1 momentum, equal weight), not the paper's momentum factor, which is probably a broad-market Fama-French-style UMD series.",
-      "Volatility target of 12% a year, with a 126-session estimation window using the current holdings' returns (Barroso & Santa-Clara style); the paper's exact target and window are unknown.",
-      "Leverage is capped at scale 1 (gross exposure at most 2) because of the engine limit.",
-      "'Two-year market return' is measured as SPY's 504-session price return at each month-end.",
-      "Uninvested capital earns no interest, and the short leg pays no borrowing costs beyond trading costs."
+      "The paper trades the Fama-French momentum factor (all US stocks, split by size, value-weighted). We build winners minus losers from S&P 500 members only, equal-weighted with 30% cutoffs and no size split, because market values are not available.",
+      "All positions are half the paper's: the paper allows factor exposure up to 2 (200% long and 200% short), but the engine limits gross exposure to 2. This is equivalent to a 6% volatility target with a cap of 1, so returns and volatility should be about half of the paper's scale.",
+      "The market's 24-month return is measured with SPY total return instead of the Fama-French US market factor.",
+      "The momentum portfolio's past daily returns are computed from the stocks that are members on the decision date, which affects only the volatility estimate, not the stock selection.",
+      "The paper does not give the volatility formula or how the factor is built day by day; we use the mean of squared daily returns annualised with 252 days and equal weights reset daily within each month's groups."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members",
-      "Daily adjusted closes of SPY"
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
     ],
     "free_data": true
   },
@@ -75,7 +80,7 @@
     "volatility scaling",
     "momentum crashes",
     "bear market filter",
-    "pre-registration",
-    "long-short"
+    "long-short",
+    "pre-registration"
   ]
 }

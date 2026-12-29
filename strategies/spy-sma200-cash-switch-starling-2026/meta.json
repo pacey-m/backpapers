@@ -1,6 +1,6 @@
 {
   "id": "spy-sma200-cash-switch-starling-2026",
-  "name": "SPY 200-Day Moving Average Cash Switch",
+  "name": "200-Day Moving Average Equity-or-Cash Switch",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,17 +13,14 @@
   "instruments": [
     "SPY"
   ],
-  "instrument_description": "SPDR S&P 500 ETF, held fully or not at all depending on its 200-day trend.",
+  "instrument_description": "SPY (S&P 500 ETF) as the equity holding; the rest is uninvested cash.",
   "rebalance": "D",
-  "summary": "Hold SPY at full weight while its daily close is above its 200-session simple moving average, and sit fully in cash otherwise.",
-  "rationale": "Large equity bear markets tend to unfold over months, so a long moving-average filter can step aside for much of a sustained decline while staying invested during uptrends. The price is paid in whipsaws: in choppy or V-shaped markets the rule sells after a drop and buys back higher. The paper cites this cost of binary cash switching as the reason to prefer a permanently invested core.\n\nThe library includes the rule as a standalone, testable trend-timing strategy on the US equity market.",
+  "summary": "Hold US equities while the price is above its 200-day simple moving average and move entirely to cash otherwise.",
+  "rationale": "Long market declines tend to build over months, so a slow trend filter may step aside during part of them. The cost is whipsaw: when the price hovers around the average or rebounds sharply, the rule trades often and gets back in late.\n\nThe authors use this rule as an unfavourable comparison. In their 2022-2026 test it lagged a constantly invested equity core, which they attribute to trading friction and late re-entry after sharp recoveries.",
   "rules": [
-    "Universe: SPY only.",
-    "On every session, compute the simple moving average of SPY's last 200 adjusted daily closes, including the current session's close.",
-    "If the current SPY close is strictly above this 200-session average, the target weight of SPY is 1.0 (100% of NAV).",
-    "Otherwise, the target weight of SPY is 0 and the whole portfolio is held in cash, which earns nothing.",
-    "Return the new target only when the signal changes state; otherwise return no change. Trades execute at the next session's close under the engine's standard rules.",
-    "No leverage, no short positions, no partial weights."
+    "At each session's close, compute the simple arithmetic average of SPY's last 200 daily adjusted closes, including the current one. Using SPY as the equity holding and as the signal series is our choice.",
+    "If SPY's close is strictly above that average, set SPY's target weight to 1.0. Otherwise (at or below, the tie handling being our choice) set it to 0 and hold everything in cash. There are no partial positions, shorts or leverage.",
+    "Check the signal every session (daily checking is our choice) and trade only through the engine's next-close execution. Apply no band, confirmation delay, minimum holding period or other filter (our choice). The rule is expected to be out of the market roughly a quarter of the time (our estimate)."
   ],
   "paper": {
     "title": "Six-Factor Residual Attribution, Purged Walk-Forward Validation & Volatility-Parity Risk Governance",
@@ -52,10 +49,11 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper uses this rule only as a comparison for its portable-alpha core; here it is tested as a standalone strategy on SPY.",
-      "We assume a strict 'close above the 200-session SMA of daily closes' test, checked daily with no buffer band or confirmation delay.",
-      "Cash earns no interest in the engine, whereas a real cash position would earn the T-bill rate."
+      "The paper only names a two-state 200-day moving-average switch between equity and cash and does not define it in detail.",
+      "The paper does not say which equity series is traded or used for the signal (its study universe is Russell 3000 stocks and it compares against SPY). We use SPY for both.",
+      "Daily checking at the close, a simple average of 200 daily closes, treating a tie as cash and using no buffer or delay are our choices.",
+      "Cash earns nothing in our backtest. The paper does not say what return cash earned in its comparison.",
+      "The paper's portable-alpha core and active event overlay are not part of this entry."
     ],
     "data_needed": [
       "Daily adjusted closes for SPY"
@@ -66,9 +64,8 @@
   "added": "2026-12-08",
   "tags": [
     "moving average",
-    "SMA 200",
     "trend following",
     "market timing",
-    "cash switch"
+    "SMA 200"
   ]
 }

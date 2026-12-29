@@ -1,0 +1,107 @@
+{
+  "id": "v7m-trend-vol-refuge-soberon-2026",
+  "name": "Country Equity Volatility Target and Trend Filter with a Monthly Treasury Refuge (v7m)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "EWK",
+    "EWO",
+    "EPOL",
+    "THD",
+    "EIDO",
+    "EPHE",
+    "ENZL",
+    "EIRL",
+    "EDEN",
+    "EFNL",
+    "GREK",
+    "EPU",
+    "ARGT",
+    "VNM",
+    "NORW",
+    "IEF",
+    "BIL"
+  ],
+  "instrument_description": "Fifteen single-country equity ETFs (Belgium, Austria, Poland, Thailand, Indonesia, Philippines, New Zealand, Ireland, Denmark, Finland, Greece, Peru, Argentina, Vietnam, Norway), with 7-10 year US Treasuries (IEF) as the refuge and a T-bill ETF (BIL) when Treasuries are in a downtrend.",
+  "rebalance": "D",
+  "summary": "Once a month, size each country equity ETF by a GARCH volatility target, cut it to a 30% floor when it trades below its 210-day average, and put the freed money in Treasury bonds if they are in their own uptrend, otherwise in T-bills.",
+  "rationale": "Volatility tends to cluster and large equity bear markets often unfold over months, so holding less stock when forecast risk is high or the price trend is down can shorten the deepest losses. Government bonds have often held up or gained during equity stress, but not always (2022 is an example), so they serve as the refuge only while they are themselves trending up, with T-bills as the fallback.\n\nThe author presents the rule as drawdown protection rather than a source of extra risk-adjusted return: in the paper's test markets its median Sharpe ratio stayed below buy-and-hold. Reading the bond signal once a month instead of daily is meant to cut turnover and trading costs.",
+  "rules": [
+    "The portfolio has 15 equal sleeves of 1/15 of NAV, one for each of EWK, EWO, EPOL, THD, EIDO, EPHE, ENZL, EIRL, EDEN, EFNL, GREK, EPU, ARGT, VNM and NORW. The rule runs separately in each sleeve. The equal-weight combination of the sleeves is our choice.",
+    "Decisions are made only at the close of the first trading session of each calendar month (the review day). On every other session nothing changes.",
+    "For each ETF, on the review day, fit a GARCH(1,1) with a constant mean and normal innovations by maximum likelihood to its most recent daily returns up to and including that day: at most 1,000, or as many as the price window holds (our choice forced by the engine). Sum the forecast variances for the next 21 days and annualise: sigma = sqrt(sum) * sqrt(252/21). If the fit fails or does not converge, use the sample standard deviation of the same returns times sqrt(252).",
+    "The ETF's raw target equity exposure is 0.15 / sigma, clipped to the range 0.30 to 1.00.",
+    "If the ETF's close on the review day is below its 210-day simple moving average (the last 210 daily closes including that day), the new target is 0.30 regardless of volatility.",
+    "The sleeve moves to the new target only if it differs from its previous target exposure by at least 0.20 in absolute terms; otherwise it keeps the previous target. The comparison is with the previous target, not the drifted weight. Before the first decision the exposure is 1.00. The equity share never goes below 0.30, so the rule is never fully out of equities.",
+    "On the same review day only, check IEF: if its close is above its own 210-day simple moving average, each sleeve's non-equity part (1 minus its equity exposure) is held in IEF until the next review; otherwise it is held in T-bills through BIL. The refuge weight is the sum over sleeves of (1 - exposure)/15, placed entirely in IEF or entirely in BIL, and the other of the two gets 0.",
+    "Trade only when the rule changes a target: if no sleeve's equity exposure changes and the IEF signal is the same as at the previous review, return no change and let holdings drift. Otherwise set every country ETF to exposure/15, and IEF and BIL to their weights from the previous rule (resetting all sleeves together is our choice).",
+    "A decision taken at the review day's close is executed by the engine at the next session's close. The portfolio is long only, with no leverage."
+  ],
+  "paper": {
+    "title": "Protecting an S&P 500 Investment in the Currency You Spend: Out-of-Sample Tests of Volatility, Trend and Local-Rate Rules across 31 Currencies",
+    "authors": [
+      "Guillermo Soberón"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25406056",
+    "url": "https://doi.org/10.5281/zenodo.25406056",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.262,
+      "annual_return": 0.0464,
+      "annual_vol": null,
+      "source_note": "v7m in the 15 untouched country ETFs, drift engine. Sharpe (excess of T-bills, median of the per-market values) from Table 3.2 and the Section 5 text on weight drift; CAGR (median across markets, 4.64%) from Table 5.3. These are medians of single-market results, not the Sharpe or return of an equal-weight portfolio."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests each country ETF as a separate account and reports medians across markets; we combine the 15 markets into one portfolio with equal sleeves.",
+      "The paper fits the GARCH model on 1,000 daily returns; the engine's price window is about 700 sessions, and data start in 2015, so fewer returns are used.",
+      "The paper's GARCH fit uses the Python arch package; ours is a maximum-likelihood fit written with numpy.",
+      "The previous target exposure needed for the 20-point band is rebuilt by replaying the last 12 monthly reviews from an exposure of 1.00, not carried over the whole history.",
+      "Whenever any target or the bond signal changes, all sleeves are reset to their targets; in the paper each market's holdings drift until its own target changes.",
+      "IEF is used for the bond refuge and its signal; the paper's backtests use a synthetic 10-year bond built from the Treasury yield (its paper trading uses IEF).",
+      "The T-bill holding is the BIL ETF, whose return is net of its fund fee and which is traded like any ETF; the paper accrues the 13-week Treasury bill rate on cash with no fee or trading cost.",
+      "Trades fill at the next session's close instead of the next open.",
+      "The paper's costs (US$2 per leg plus 0.05% slippage on a US$10,000 account) are replaced by the engine's cost model."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWK, EWO, EPOL, THD, EIDO, EPHE, ENZL, EIRL, EDEN, EFNL, GREK, EPU, ARGT, VNM, NORW, IEF and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "volatility targeting",
+    "GARCH",
+    "trend following",
+    "moving average",
+    "Treasury refuge",
+    "country ETFs",
+    "drawdown control"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "id": "xs-momentum-null-lalwani-2026",
-  "name": "Cross-Sectional Momentum Re-test (Indian null-results catalogue)",
+  "name": "12-1 Momentum Winners against the Equal-Weight Universe",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,17 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long the past winners and short the past losers, dollar-neutral.",
+  "instrument_description": "Point-in-time S&P 500 members, standing in for the Indian futures-and-options stocks of the paper. Winners are held long and the equal-weighted member universe is held short.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks with the strongest 12-1 month returns and short the weakest, as a dollar-neutral portfolio.",
-  "rationale": "Stocks that have recently outperformed tend to keep outperforming over the following months, through investor underreaction and herding. The paper reports that this was the only derivatives-programme signal to survive in sample, and that it failed a frozen one-shot test on Indian stocks. Re-testing it on US large caps shows whether the effect is more robust there, or whether it also fails once costs are charged.",
+  "summary": "Each month, buy the stocks with the strongest returns over the past year excluding the latest month, and short an equal-weighted basket of the whole universe against them.",
+  "rationale": "Momentum is usually explained by investors reacting slowly to news and then following trends, so recent relative winners keep doing better for some months. It also carries crash risk, because crowded winners can fall sharply when the market turns.\n\nThe author measures a signal against the average stock on the same dates, so that general market drift is not mistaken for skill. In the paper this momentum rule was the only candidate to pass the in-sample stage of the derivatives research, and it then lost against that benchmark in a single held-back test window.",
   "rules": [
-    "Decision date: the last NYSE session of each month. Universe: that day's S&P 500 members (point in time).",
-    "For each stock compute the return from the close 252 sessions before the decision date to the close 21 sessions before it (12-1 month momentum, skipping the latest month). Drop stocks with missing prices in that window.",
-    "Rank the stocks by this return. Go long the top 10% (decile) in equal weights summing to +1.0, and short the bottom 10% in equal weights summing to -1.0.",
-    "Gross exposure is 2.0 and net exposure is about 0. There is no cash buffer and no other filter.",
-    "Rebalance fully to the new target weights each month; positions that leave the deciles are closed."
+    "At the last session of each month, take the S&P 500 members on that date. A stock is eligible if it has the month-end closes needed for the signal.",
+    "For each eligible stock, compute 12-minus-1-month momentum: the close at the end of the month one month before the decision month-end, divided by the close at the end of the month twelve months before it, minus 1. The latest month is skipped.",
+    "Rank the eligible stocks by this signal and select the top fifth as winners (our choice; number of winners = eligible count divided by 5, rounded down).",
+    "Long leg: hold the winners in equal weights totalling +100% of NAV (our choice of equal weights).",
+    "Short leg: short every eligible stock, winners included, in equal weights totalling -100% of NAV. This stands for the same-date equal-weight universe benchmark. Each stock's target weight is the sum of its long and short weights.",
+    "Rebalance both legs to these targets every month and hold them until the next month-end. There are no stops, filters or volatility scaling."
   ],
   "paper": {
     "title": "Beat the Drift, Not Zero: A Catalogue of Null Results for End-of-Day Trading Signals on the National Stock Exchange of India",
@@ -30,7 +31,7 @@
       "Abhishek Lalwani"
     ],
     "year": 2026,
-    "journal": "Zenodo (working paper)",
+    "journal": "Zenodo (tietiy Working Paper 2026-02)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25542745",
@@ -38,7 +39,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 2026,
+    "sample_start": 2014,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -51,11 +52,13 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper trades Indian equities and index derivatives; we use S&P 500 members.",
-      "Lookback (12-1 months), decile cut-offs, equal weights and monthly rebalancing are standard choices, not taken from the paper.",
-      "The paper's one-shot test measured excess return over an equal-weight universe; we run a dollar-neutral long-short instead.",
-      "The paper's test used a frozen test window and fills at the next open; the engine fills at the next close."
+      "The paper trades Indian NSE futures-and-options stocks; we use point-in-time S&P 500 members.",
+      "The paper does not state the size of the winner group; we use the top fifth.",
+      "The paper does not state the weighting within the winner group; we use equal weights.",
+      "The paper does not give the exact month-end convention for the 12-minus-1 signal; we use the standard one based on month-end closes.",
+      "The paper reports net excess return over the same-date equal-weight universe. We trade that as a long winners position and a short position in the equal-weighted universe, inferred from its benchmark and not described as a short position by the author.",
+      "The paper enters at the next day's open; our engine trades at the next day's close.",
+      "The paper charges stock-futures costs and rollover carry; we trade cash stocks with the engine's own costs."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -67,7 +70,8 @@
   "tags": [
     "momentum",
     "cross-sectional",
-    "long-short",
-    "null results"
+    "benchmark choice",
+    "null results",
+    "India"
   ]
 }
