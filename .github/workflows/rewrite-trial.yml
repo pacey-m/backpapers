@@ -17,13 +17,19 @@ jobs:
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        timeout-minutes: 10
-        with:
+      - id: vault                  # it can hang (daily.yml), so it gets a second try
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: actions/checkout@v7
+        with: &vault
           repository: ${{ github.repository_owner }}/backpapers-data
           ssh-key: ${{ secrets.VAULT_SSH_KEY }}
           path: backpapers-data
           persist-credentials: false
+      - if: steps.vault.outcome != 'success'
+        timeout-minutes: 10
+        uses: actions/checkout@v7
+        with: *vault
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -43,10 +49,11 @@ jobs:
         run: |
           python -m pipeline process --limit 8 --max-minutes 80 --key "title:fx strategies in periods of distress#g10-fx-3-month-momentum" --key "doi:10.1111/jofi.12021" --key "title:monthly seasonality in currency returns 1972 2010" --key "doi:10.21511/bbs.13(3).2018.06" --key "doi:10.1111/j.1467-629x.2011.00460.x" --key "doi:10.1080/1351847x.2014.953698" --key "doi:10.1080/07350015.2016.1216852" --key "doi:10.61173/fe11342"
       - name: Keep on the working branch
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add strategies pipeline/queue pipeline/review
+          git diff --cached --quiet && exit 0
           git commit -m "trial: eight strategies rewritten from their whole papers"
           git pull --rebase && git push
