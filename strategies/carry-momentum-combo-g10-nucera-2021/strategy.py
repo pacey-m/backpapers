@@ -1,40 +1,47 @@
-"""G10 currency carry spread portfolio.
+"""G10 short-term currency momentum.
 
 Paper: Nucera, F., Sarno, L. and Zinna, G. (2024), "Currency Risk Premia Redux",
-Review of Financial Studies (first public 2021). doi:10.1093/rfs/hhad049
+Review of Financial Studies. doi:10.1093/rfs/hhad049
 
 Rules (meta.json "rules"):
-1. The universe is the nine G10 currencies other than the US dollar (EUR, GBP,
-   AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured against the dollar. Long a
-   currency means a positive weight in XXX_USD pairs and a negative weight in
-   USD_XXX pairs.
-2. On the last session of each month, each currency's signal is its forward
-   premium, taken as its annual interest rate minus the US rate on that date
-   (for USD_XXX pairs this is the pair's rate difference with the sign
-   reversed).
-3. Rank the currencies by the signal from lowest to highest and split them into
-   five portfolios, P1 (lowest) to P5 (highest). With nine currencies, P1 holds
-   the two lowest and P5 the two highest (our choice). The five in between are
-   not held.
-4. Hold the high-minus-low spread P5 minus P1 with equal weights inside each
-   leg: +50% of NAV in each of the two P5 currencies and -50% in each of the two
-   P1 currencies. This is long 100% and short 100%, neutral to the dollar, with
-   no other scaling or filter.
-5. Hold the positions for one month, then re-rank and reset the weights at the
-   next month-end.
+1. Universe: the nine G10 currencies other than the dollar, each measured and
+   traded against the US dollar. For EUR, GBP, AUD and NZD the foreign
+   currency's dollar price is the pair's price (XXX_USD). For JPY, CHF, CAD, NOK
+   and SEK it is 1 divided by the USD_XXX price.
+2. At each month-end t, compute each foreign currency's past 1-month excess
+   return: S(t)/S(t-1) - 1 + d(t-1)/12. S(t) is its dollar price at this
+   month-end and S(t-1) its dollar price at the previous month-end. d(t-1) is
+   the annual interest rate of the foreign currency minus that of the dollar as
+   known at the previous month-end, the start of the return month. For USD_XXX
+   pairs, d is the negative of the pair's rate difference. Approximating the
+   forward premium with the rate difference divided by 12, and ranking on excess
+   rather than spot return, are our choices. If the previous month-end's rate
+   difference is not available (for example on the first decision), use the one
+   read at this month-end (our choice).
+3. Rank the nine currencies on this 1-month return. The paper sorts into five
+   portfolios. With nine currencies, the top portfolio is the two highest-ranked
+   and the bottom portfolio is the two lowest-ranked (our choice of portfolio
+   sizes).
+4. Go long the top portfolio and short the bottom one, equal-weighted inside
+   each. Each long currency gets +50% of NAV of foreign-currency exposure and
+   each short currency -50% (100% long, 100% short, gross 200%). For USD_XXX
+   pairs the pair weight has the opposite sign: long the foreign currency means
+   a negative weight on USD_XXX. The other five currencies get zero.
+5. Hold the positions for one month and re-sort at the next month-end.
 
 Implementation notes
-* ctx.carry[pair] is r(base) - r(quote). It is the signal as it stands for
-  XXX_USD pairs and is negated for USD_XXX pairs. The portfolio weight is
-  flipped the same way (long JPY is a negative USD_JPY weight).
-* Ties are broken by the order of the universe list: of two equal signals, the
-  currency listed first ranks lower.
-* A currency with no rate on the decision date is left out of the ranking. Each
-  extreme portfolio still holds two currencies. With fewer than four currencies
-  available, all weights are zero.
-* The signal needs no price history, so lookback is a single session.
-* The engine's forced initial decision, which need not be a month-end, applies
-  the same ranking to the rates known on that date.
+* Rate difference (applies to EVERY decision): ctx.carry only gives the value at
+  the decision date, and the contract forbids keeping state between calls. The
+  previous month-end's rate difference is therefore never available, and the
+  fallback in rule 2 is always used: d is the value read at this month-end.
+* S(t-1) is the last close of the previous calendar month. S(t) is the decision
+  date's close. The engine's one forced initial decision is not a month-end;
+  there the latest close stands in for it.
+* A currency has no signal if a price or its rate difference is missing. If
+  fewer than 5 currencies have a signal, or the window has no previous month,
+  no positions are held.
+* Ties are broken by the order of the instruments list.
+* lookback = 30 weekdays always reaches back to the previous month-end.
 """
 from __future__ import annotations
 
@@ -44,9 +51,10 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-LEG_SIZE = 2
+N_SIDE = 2
 LEG_WEIGHT = 0.50
-MIN_CURRENCIES = 4
+MIN_CURRENCIES = 5
+MONTHS_PER_YEAR = 12.0
 
 
 class Strategy(BaseStrategy):
@@ -62,26 +70,47 @@ class Strategy(BaseStrategy):
         "USD_SEK",
     ]
     rebalance = "M"
-    lookback = 1
+    lookback = 30
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        # +1 if a positive pair weight is long the foreign currency, -1 if short.
-        direction = {p: -1.0 if p.startswith("USD_") else 1.0 for p in self.universe}
+        previous_month = ctx.date.to_period("M") - 1
+        previous_rows = prices.loc[prices.index.to_period("M") == previous_month]
+        if previous_rows.empty:
+            return {}
 
-        # Foreign rate minus US rate, in universe order (which breaks ties).
-        signal: dict[str, float] = {}
+        now = prices.iloc[-1]
+        before = previous_rows.iloc[-1]
+
+        signals: dict[str, float] = {}
         for pair in self.universe:
+            price_now = float(now[pair])
+            price_before = float(before[pair])
             rate_diff = ctx.carry.get(pair)
-            if rate_diff is not None and math.isfinite(rate_diff):
-                signal[pair] = direction[pair] * float(rate_diff)
+            if rate_diff is None or not math.isfinite(rate_diff):
+                continue
+            if not (math.isfinite(price_now) and math.isfinite(price_before)):
+                continue
+            if price_now <= 0.0 or price_before <= 0.0:
+                continue
+
+            # Express price and rate difference from the foreign currency's side.
+            if pair.startswith("USD_"):
+                spot_return = (1.0 / price_now) / (1.0 / price_before) - 1.0
+                foreign_diff = -float(rate_diff)
+            else:
+                spot_return = price_now / price_before - 1.0
+                foreign_diff = float(rate_diff)
+            signals[pair] = spot_return + foreign_diff / MONTHS_PER_YEAR
+
+        if len(signals) < MIN_CURRENCIES:
+            return {}
+
+        # Stable sort: equal signals keep the order of the universe.
+        ranked = sorted(signals, key=lambda pair: -signals[pair])
 
         target = {pair: 0.0 for pair in self.universe}
-        if len(signal) < MIN_CURRENCIES:
-            return target
-
-        ranked = sorted(signal, key=lambda p: signal[p])  # stable, lowest first
-        for pair in ranked[:LEG_SIZE]:
-            target[pair] = -LEG_WEIGHT * direction[pair]
-        for pair in ranked[-LEG_SIZE:]:
-            target[pair] = LEG_WEIGHT * direction[pair]
+        for pair in ranked[:N_SIDE]:
+            target[pair] = -LEG_WEIGHT if pair.startswith("USD_") else LEG_WEIGHT
+        for pair in ranked[-N_SIDE:]:
+            target[pair] = LEG_WEIGHT if pair.startswith("USD_") else -LEG_WEIGHT
         return target

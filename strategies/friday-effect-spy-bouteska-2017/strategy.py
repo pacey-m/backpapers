@@ -1,46 +1,37 @@
-"""Friday effect held only through Friday (SPY).
+"""Friday effect from the Tunisian stock market, traded on an Africa equity proxy (AFK).
 
 Paper: Bouteska, A. and Regaieg, B. (2017), "Financial market anomalies:
 evidence from Tunisia stock market", Asian Journal of Empirical Research 7(9),
 238-250. doi:10.18488/journal.1007/2017.7.9/1007.9.238.250
 
 Rules (meta.json "rules"):
-1. Decide every trading day (D). Trades fill at the next session's close, so
-   the weight set on day t applies from the close of t+1.
-2. To earn the Friday close-to-close return (Thursday close to Friday close),
-   the position must be bought at Thursday's close. Therefore, on each
-   Wednesday decision date, set the SPY target weight to +1.0.
-3. On each Thursday decision date, set the target weight to 0 (the exit fills
-   at Friday's close). On Monday, Tuesday and Friday decision dates, keep the
-   weight at 0.
-4. If a Wednesday is not a session, use the last session before Thursday. If
-   Friday is a holiday, the trade is the session before the next weekday
-   close; to keep it simple, enter on the decision day two sessions before the
-   last session of the week and exit on the decision day one session before it.
-5. Define the week's last session as the last NYSE session of the calendar
-   week. Enter (weight 1.0) on the decision date two sessions before it and set
-   the weight to 0 on the decision date one session before it. The rest of the
-   capital is cash earning nothing.
-6. The position is expected to be in the market roughly 20% of the time.
+1. Trade a single instrument, AFK, as a proxy for the Tunisian stock index. The
+   position is either 100% of NAV long or entirely cash, never short.
+2. Hold AFK only for the Friday session's return, measured from the close of the
+   previous session to Friday's close. Stay in cash for all other sessions, so
+   the strategy is out of the market about 80% of the time (long-only, one day a
+   week: our choice of how to trade the Friday result).
+3. Decide every day (D). On decision date t, find the second NYSE session after
+   t using the exchange's holiday calendar known in advance. Set the target
+   weight to 1.0 if that session is a Friday and to 0.0 otherwise. Because orders
+   fill at the next session's close, this buys at the close before Friday and
+   sells at Friday's close (our choice of implementation).
+4. In a week where Friday is an exchange holiday, take no position. Where
+   Thursday is a holiday, the purchase is made at Wednesday's close and the
+   position is still sold at Friday's close (our choice).
 
 Implementation notes
-* The general rule (5) is implemented: on decision date t, count the NYSE
-  sessions left after t in t's calendar week (Monday-Friday). If exactly two
-  remain, t is F-2 and the weight is 1.0; otherwise the weight is 0 (this
-  covers the exit at F-1 and every other day). In a normal week this is
-  "Wednesday enters, Thursday exits". A week with fewer than 3 sessions has no
-  F-2 inside the week and is skipped.
-* Future sessions are not in ``prices``, so the NYSE holiday calendar (which is
-  published in advance) is computed from the exchange's standing rules: New
-  Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Good Friday,
-  Memorial Day, Juneteenth (from 2022), Independence Day, Labor Day,
-  Thanksgiving and Christmas, with NYSE weekend observance (Saturday holidays
-  move to Friday, except New Year's Day which is then not observed; Sunday
-  holidays move to Monday). The two unscheduled closures in the backtest
-  period (2018-12-05 and 2025-01-09, both announced days ahead) are listed as
-  constants. Early-close days are full sessions.
-* Explicit 0 is returned on non-entry days; when already flat this trades
-  nothing.
+* NYSE sessions are weekdays that are not holidays. Holidays are computed from
+  the date alone, never from the price index: New Year's Day (Monday 2 Jan if
+  1 Jan is a Sunday; no closure if it is a Saturday), Martin Luther King Day,
+  Washington's Birthday, Good Friday, Memorial Day, Juneteenth (from 2022),
+  Independence Day, Labor Day, Thanksgiving and Christmas. Juneteenth,
+  Independence Day and Christmas move to Friday if on a Saturday and to Monday
+  if on a Sunday.
+* The one-off closures 2018-12-05 and 2025-01-09 are also treated as holidays.
+* Rule 4 follows directly from rule 3 once holidays are skipped.
+* An explicit weight is returned every day. No price history is needed, so
+  lookback is 1.
 """
 from __future__ import annotations
 
@@ -48,26 +39,39 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKER = "SPY"
-ENTRY_WEIGHT = 1.0
-SESSIONS_LEFT_AT_ENTRY = 2  # decision on F-2: two sessions left in the week
-SPECIAL_CLOSURES = {pd.Timestamp("2018-12-05"), pd.Timestamp("2025-01-09")}
-ONE_DAY = pd.Timedelta(days=1)
+TICKER = "AFK"
+LONG_WEIGHT = 1.0
+SESSIONS_AHEAD = 2
+MONDAY = 0
+THURSDAY = 3
+FRIDAY = 4
+SATURDAY = 5
+SUNDAY = 6
+JUNETEENTH_FIRST_YEAR = 2022
+ONE_OFF_CLOSURES = ("2018-12-05", "2025-01-09")
+
+
+def _date(year: int, month: int, day: int) -> pd.Timestamp:
+    return pd.Timestamp(year=year, month=month, day=day)
 
 
 def _nth_weekday(year: int, month: int, weekday: int, n: int) -> pd.Timestamp:
-    first = pd.Timestamp(year=year, month=month, day=1)
-    offset = (weekday - first.day_of_week) % 7
-    return first + pd.Timedelta(days=offset + 7 * (n - 1))
+    first = _date(year, month, 1)
+    offset = (weekday - first.day_of_week) % 7 + 7 * (n - 1)
+    return first + pd.Timedelta(days=offset)
 
 
-def _last_weekday(year: int, month: int, weekday: int) -> pd.Timestamp:
-    last = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
-    offset = (last.day_of_week - weekday) % 7
-    return last - pd.Timedelta(days=offset)
+def _observed(holiday: pd.Timestamp) -> pd.Timestamp:
+    """Saturday holidays move to Friday, Sunday holidays to Monday."""
+    if holiday.day_of_week == SATURDAY:
+        return holiday - pd.Timedelta(days=1)
+    if holiday.day_of_week == SUNDAY:
+        return holiday + pd.Timedelta(days=1)
+    return holiday
 
 
-def _easter(year: int) -> pd.Timestamp:
+def _easter_sunday(year: int) -> pd.Timestamp:
+    """Gregorian computus."""
     a = year % 19
     b, c = divmod(year, 100)
     d, e = divmod(b, 4)
@@ -77,57 +81,55 @@ def _easter(year: int) -> pd.Timestamp:
     i, k = divmod(c, 4)
     l = (32 + 2 * e + 2 * i - h - k) % 7
     m = (a + 11 * h + 22 * l) // 451
-    month = (h + l - 7 * m + 114) // 31
-    day = (h + l - 7 * m + 114) % 31 + 1
-    return pd.Timestamp(year=year, month=month, day=day)
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    return _date(year, month, day + 1)
 
 
-def _observed(day: pd.Timestamp) -> pd.Timestamp:
-    if day.day_of_week == 5:
-        return day - ONE_DAY
-    if day.day_of_week == 6:
-        return day + ONE_DAY
+def _holidays(year: int) -> set[pd.Timestamp]:
+    new_year = _date(year, 1, 1)
+    if new_year.day_of_week == SUNDAY:
+        new_year = new_year + pd.Timedelta(days=1)
+    may_end = _date(year, 5, 31)
+    memorial_day = may_end - pd.Timedelta(days=(may_end.day_of_week - MONDAY) % 7)
+
+    holidays = {
+        new_year,
+        _nth_weekday(year, 1, MONDAY, 3),             # Martin Luther King Day
+        _nth_weekday(year, 2, MONDAY, 3),             # Washington's Birthday
+        _easter_sunday(year) - pd.Timedelta(days=2),  # Good Friday
+        memorial_day,
+        _observed(_date(year, 7, 4)),                 # Independence Day
+        _nth_weekday(year, 9, MONDAY, 1),             # Labor Day
+        _nth_weekday(year, 11, THURSDAY, 4),          # Thanksgiving
+        _observed(_date(year, 12, 25)),               # Christmas
+    }
+    if year >= JUNETEENTH_FIRST_YEAR:
+        holidays.add(_observed(_date(year, 6, 19)))
+    holidays.update(pd.Timestamp(d) for d in ONE_OFF_CLOSURES)
+    return holidays
+
+
+def _is_session(day: pd.Timestamp) -> bool:
+    return day.day_of_week < SATURDAY and day not in _holidays(day.year)
+
+
+def _session_after(date: pd.Timestamp, count: int) -> pd.Timestamp:
+    """The ``count``-th NYSE session after ``date``."""
+    day = date.normalize()
+    found = 0
+    while found < count:
+        day = day + pd.Timedelta(days=1)
+        if _is_session(day):
+            found += 1
     return day
 
 
-def _nyse_holidays(year: int) -> set[pd.Timestamp]:
-    hols = {
-        _nth_weekday(year, 1, 0, 3),   # Martin Luther King Jr. Day
-        _nth_weekday(year, 2, 0, 3),   # Washington's Birthday
-        _easter(year) - 2 * ONE_DAY,   # Good Friday
-        _last_weekday(year, 5, 0),     # Memorial Day
-        _observed(pd.Timestamp(year=year, month=7, day=4)),
-        _nth_weekday(year, 9, 0, 1),   # Labor Day
-        _nth_weekday(year, 11, 3, 4),  # Thanksgiving
-        _observed(pd.Timestamp(year=year, month=12, day=25)),
-    }
-    new_year = pd.Timestamp(year=year, month=1, day=1)
-    if new_year.day_of_week == 6:
-        hols.add(new_year + ONE_DAY)
-    elif new_year.day_of_week < 5:
-        hols.add(new_year)
-    if year >= 2022:
-        hols.add(_observed(pd.Timestamp(year=year, month=6, day=19)))
-    return hols | {d for d in SPECIAL_CLOSURES if d.year == year}
-
-
 class Strategy(BaseStrategy):
-    universe = [TICKER]
+    universe = ["AFK"]
     rebalance = "D"
-    lookback = 5
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        today = ctx.date.normalize()
-        dow = today.day_of_week
-        if dow > 4:
-            return {TICKER: 0.0}
-        friday = today + pd.Timedelta(days=4 - dow)
-        holidays = _nyse_holidays(today.year) | _nyse_holidays(friday.year)
-        sessions_left = sum(
-            1
-            for k in range(1, 5 - dow)
-            if (today + pd.Timedelta(days=k)) not in holidays
-        )
-        if sessions_left == SESSIONS_LEFT_AT_ENTRY:
-            return {TICKER: ENTRY_WEIGHT}
-        return {TICKER: 0.0}
+        held_session = _session_after(ctx.date, SESSIONS_AHEAD)
+        is_friday = held_session.day_of_week == FRIDAY
+        return {TICKER: LONG_WEIGHT if is_friday else 0.0}
