@@ -1,0 +1,80 @@
+{
+  "added": "2026-12-07",
+  "asset_class": [
+    "commodities"
+  ],
+  "category": "reversal",
+  "cost_bps": null,
+  "id": "commodity-etf-session-reversal-wu-2026",
+  "instrument_description": "Nine US-listed commodity products: agriculture, base metals, a broad commodity index, energy, two crude oil funds, precious metals, gold and silver.",
+  "instruments": [
+    "DBA",
+    "DBB",
+    "DBC",
+    "DBE",
+    "DBO",
+    "DBP",
+    "GLD",
+    "SLV",
+    "USO"
+  ],
+  "is_benchmark": false,
+  "name": "Same-Session Reversal in Commodity ETFs",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Zhefan Wu",
+      "Eugene Pinsky"
+    ],
+    "citation_verified": false,
+    "doi": "10.3390/commodities5040026",
+    "first_public": "2026-11",
+    "journal": "Commodities",
+    "pages": "26",
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2025,
+    "sample_start": 2007,
+    "ssrn_id": null,
+    "title": "Overnight and Daytime Returns in Commodity ETFs: Do Session Anomalies Survive Trading Costs and Multiple Testing?",
+    "url": "https://doi.org/10.3390/commodities5040026",
+    "volume": "5",
+    "year": 2026
+  },
+  "rationale": "A move made during one part of the trading day may partly reflect temporary order pressure, and those who take the other side could be paid for supplying liquidity when the same part of the day comes round again. Overnight and daytime trading differ in who is active and how information arrives, so the authors compare each session only with its own previous occurrence.\n\nThe paper itself finds little statistical support for this: the daytime relation leans towards reversal but is not significant, the overnight relation is mixed, and the heavy trading makes the rule very sensitive to costs.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "high",
+    "data_needed": [
+      "Intraday open and close prices for DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV, USO"
+    ],
+    "deviations": [
+      "The paper evaluates the rule on each ETF separately. We combine the nine into one portfolio with equal one-ninth slices (our choice).",
+      "Trades fill on minute-bar prices at the open and close, not on the daily open and close fields from Yahoo Finance that the paper uses."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Trade nine ETFs: DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV and USO, each with its own signals.",
+    "Split each NYSE session t into an overnight return (open of session t divided by the close of session t-1, minus 1, adjusted for distributions and splits) and a daytime return (close of session t divided by open of session t, minus 1), using regular trading hours.",
+    "Overnight position: one minute before the close of session t (the order fills at the close), set each ETF's position to minus the sign of its overnight return of session t, the one that ended at that morning's open. Hold it until the next open. Long after a negative overnight return, short after a positive one.",
+    "Daytime position: at the close of session t (the order fills at the open of session t+1), set each ETF's position to minus the sign of its daytime return of session t. Hold it until the close of session t+1, when the overnight position replaces it.",
+    "If the signal return is exactly zero, or cannot be computed because a price is missing, the ETF is held in cash for that session.",
+    "Each ETF has a fixed slice of one ninth of NAV (our choice): its weight is +1/9, -1/9 or 0. Every order restores these target weights, including when the direction is unchanged. Gross exposure is at most 100% and unused capital stays in cash."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the data_coverage check could not download any intraday data for DBP, which the rules require trading, and no change to strategy.py can supply it (dropping or replacing DBP would change the strategy and break the match with meta.instruments); check DBP's availability on Alpaca and rerun the previous code if the data can be restored, otherwise meta.json needs a documented decision to change the uni",
+  "summary": "In nine commodity ETFs, bet each night against the direction of the previous night's move, and each trading day against the direction of the previous day's open-to-close move.",
+  "tags": [
+    "overnight returns",
+    "intraday",
+    "short-term reversal",
+    "commodity ETFs"
+  ],
+  "verified": false
+}

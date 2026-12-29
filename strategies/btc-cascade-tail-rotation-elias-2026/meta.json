@@ -6,7 +6,7 @@
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "trend",
+  "category": "momentum",
   "asset_class": [
     "crypto"
   ],
@@ -14,24 +14,27 @@
     "BTC-USD",
     "ETH-USD",
     "XRP-USD",
+    "BCH-USD",
     "LTC-USD",
     "ADA-USD",
     "XLM-USD",
-    "DOGE-USD",
-    "ETC-USD",
+    "BNB-USD",
+    "LINK-USD",
     "TRX-USD"
   ],
-  "instrument_description": "BTC-USD is used only as the regime signal (the head of the cascade, never held). The traded basket is eight large altcoins standing for the cascade's lower tiers.",
+  "instrument_description": "Tier 0 is bitcoin, tier 1 is ether and tier 2 is an equal-weight group of eight established large coins.",
   "rebalance": "D",
-  "summary": "Hold an equal-weight basket of altcoins while bitcoin is in an uptrend regime, because rallies are argued to spread from bitcoin to the tail with a lag, and move fully to cash as soon as the bitcoin regime turns, because declines hit the tail immediately and harder.",
-  "rationale": "The authors argue that crypto capital moves in a cascade. In expansions, gains spread from bitcoin to larger altcoins and then to the smaller tail, with longer lags further down. A directional view can therefore be expressed down the cascade once the head has turned up, capturing the delayed and amplified move in the tail.\n\nIn contractions the same cascade has no lag: the tail falls at the same time as bitcoin and by more. The rule therefore leaves the tail entirely as soon as bitcoin's regime turns adverse instead of waiting for confirmation from the alts.",
+  "summary": "In a bitcoin uptrend, hold bitcoin, and switch to the next crypto tier only when ether looks cheap against bitcoin, the rotation is still advancing and that tier is lagging bitcoin; outside an uptrend, hold cash.",
+  "rationale": "The author argues that in rising markets money moves from bitcoin to ether and then to smaller coins with a delay, because investors with gains take time to look for the next asset. A tier the rotation has not yet reached may therefore still have some of the move ahead of it.\n\nFalling markets are argued to work differently. Forced deleveraging hits all coins at once, and smaller ones harder, so holding them instead of bitcoin only adds loss. That is why the move down the tiers is allowed only in an expansion and only while the delayed pattern is visible. The paper proposes this without any empirical test.",
   "rules": [
-    "The calendar is crypto daily (UTC days, 365 per year). The strategy is evaluated every day on the daily closes.",
-    "Regime signal on BTC-USD only: compute the 50-day simple moving average of the daily closes (the current close and the 49 before it), and the 20-day return (today's close divided by the close 20 days earlier, minus 1).",
-    "Expansion holds when BTC's close is above its 50-day SMA AND its 20-day return is positive. Otherwise the regime is contraction.",
-    "On a day when the regime switches from contraction to expansion (and on the first decision date if the regime is expansion), set weights of 1/8 (12.5% of NAV) in each of ETH-USD, XRP-USD, LTC-USD, ADA-USD, XLM-USD, DOGE-USD, ETC-USD and TRX-USD. BTC-USD weight is always 0.",
-    "On a day when the regime switches from expansion to contraction, set all weights to 0 (all cash, earning nothing).",
-    "While in expansion, also reset the basket to equal 1/8 weights on the last day of each calendar month. On all other days, return no change. There is no leverage and no shorting."
+    "Coins are split into tiers: tier 0 is BTC-USD; tier 1 is ETH-USD; tier 2 is XRP-USD, BCH-USD, LTC-USD, ADA-USD, XLM-USD, BNB-USD, LINK-USD and TRX-USD in equal weight (tier members and equal weighting are our choice). Decisions are made daily on UTC closes.",
+    "Expansion regime: U = 1 if today's BTC close is above the BTC close 90 calendar days earlier (the one-quarter confirmation scale is the paper's; this trend measure is our choice), otherwise U = 0.",
+    "Ratio stretch: x = ln(BTC close) - ln(ETH close). The axis is the mean of x over the last 365 daily closes, including today (our choice). The stretch condition holds if x minus the axis is at least ln(1.30).",
+    "Rotation depth: for each tier, take the 30-day return (our choice; for tier 2, the mean of its members' 30-day returns) and subtract BTC's 30-day return. A tier is active if this excess is above 0 (threshold is our choice). Depth D = 0 if tier 1 is not active, 1 if tier 1 is active and tier 2 is not, and 2 if both are active.",
+    "Lag test for tier k (1 or 2): use non-overlapping 7-day log returns ending today, today-7, and so on (weekly sampling is our choice; tier 2's return is the mean of its members' log returns). For each lag L from 0 to 4 weeks, correlate BTC's return in week t with tier k's return in week t+L, over the 26 most recent weeks t+L (window and lag range are our choice). The test passes if the L with the highest correlation is greater than 0.",
+    "Move down the cascade: the target tier is k = D + 1, the first tier not yet reached (only when D is 0 or 1). Hold tier k with 100% of NAV (tier 2 split equally) if all of these hold: U = 1; the stretch condition holds; depth today is at least the depth 7 days earlier (the 7-day comparison is our choice); and tier k passes the lag test.",
+    "If U = 1 but any other condition fails, or D = 2 (no further tier is available), hold 100% BTC-USD: the paper does not allow lower tiers to replace bitcoin outside these conditions.",
+    "If U = 0, hold 100% cash (our choice: the paper gives a constructive view only in expansion). The strategy is expected to be in cash roughly 40% of the time, and moves into ether or the tier-2 group are expected to be rare. Trade only when the target holding (cash, BTC, ETH or tier 2) changes (our choice)."
   ],
   "paper": {
     "title": "Timing the Window: A gated regime engine for issuance and rotation in crypto-asset markets — architecture, calibration from operator heuristics, and conditional derivations for cascade rotation and treasury-levered equity exposure",
@@ -40,7 +43,7 @@
       "Marcos Eduardo Elias Eliashberg Elias"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (working paper)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24284380",
@@ -61,15 +64,18 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's regime gate is a latent-factor engine fed by primary equity-issuance data (small-deal IPO counts and receptivity) together with readiness and veto gates. This data is unavailable, so the regime is replaced by a simple bitcoin price trend rule (close above its 50-day SMA and positive 20-day return).",
-      "The paper's cascade tiers are not specified in the abstract. They are proxied by an equal-weight basket of eight large, long-listed altcoins, with no separate tier-by-tier lag timing.",
-      "Today's coin list contains only survivors, so the altcoin basket is chosen with hindsight (survivorship bias).",
-      "The lookback lengths (50-day SMA, 20-day return), equal weighting, full exit to cash in contraction and month-end weight resets are our choices.",
-      "The issuance-window clock, the carry-buffer result and the treasury-levered equity (e.g. MSTR) derivation are not tested."
+      "The paper reports no backtest and publishes no definition of the expansion regime, activation thresholds, horizons or lag-estimation method; all of these are our choices.",
+      "Expansion is measured as a positive 90-day bitcoin return; the paper only asks for at least three months of confirmed trend.",
+      "The historical axis of the bitcoin/ether ratio is a 365-day mean; the paper only calls it a slowly varying reference.",
+      "Tier indices are equal-weighted, not capitalisation-weighted, because we have no market-capitalisation data.",
+      "Tier 3 (coins in their first year of trading) is left out, so the tail the paper emphasises is not traded; when both higher tiers are active we hold bitcoin.",
+      "The tier-2 coin list is fixed and chosen with hindsight from coins that still trade, which introduces survivorship bias.",
+      "The lag test uses weekly returns over 26 weeks, because the paper describes the warning as lasting weeks.",
+      "Holding cash outside expansion, and bitcoin as the default inside it, is our reading of a derivation about where to express a bullish view.",
+      "The paper's other gates (readiness, veto, lockability, stability, access) concern token issuance and are not part of the D1 rotation rule, so they are not applied."
     ],
     "data_needed": [
-      "Daily closes for BTC-USD, ETH-USD, XRP-USD, LTC-USD, ADA-USD, XLM-USD, DOGE-USD, ETC-USD, TRX-USD"
+      "Daily closes for BTC-USD, ETH-USD and eight large altcoins"
     ],
     "free_data": true
   },
@@ -77,10 +83,9 @@
   "added": "2026-12-12",
   "tags": [
     "crypto",
+    "rotation",
+    "lead-lag",
     "altcoins",
-    "regime filter",
-    "rotation cascade",
-    "bitcoin trend",
-    "abstract only"
+    "regime filter"
   ]
 }

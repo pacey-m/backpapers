@@ -1,24 +1,28 @@
 {
   "id": "microarb-structural-arbitrage-audit-luo-2026",
-  "name": "MicroArb-Audit: Structural Arbitrage and Execution Decay Audit",
+  "name": "MicroArb-Audit: Structural Parity Arbitrage under Strict Execution",
   "status": "not_replicable",
-  "status_reason": "The strategies rely on millisecond-level cross-venue quotes and trade data from prediction and derivatives markets, which no free daily price series can provide.",
+  "status_reason": "The trades need dual-timestamped order-book snapshots, public trade prints, option and prediction-market quotes, redemption-queue data and on-chain pool states at second or millisecond resolution. Our data holds none of these.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
   "category": "other",
   "asset_class": [
+    "crypto",
     "multi-asset"
   ],
   "instruments": [],
-  "instrument_description": "Prediction-market and derivatives contracts observed at millisecond resolution across several venues.",
-  "rebalance": "I",
-  "summary": "Audits whether structural cross-venue arbitrage trades between prediction and derivatives markets survive execution latency and friction, using a strict trade-through detection algorithm.",
-  "rationale": "Price discrepancies between venues can exist for fractions of a second, so measured gross edges may vanish once latency, fees and slippage are included. The paper tests this by decomposing friction and cost sensitivity across a matrix of six strategies. Only the abstract was available, so the exact rules are unknown.",
+  "instrument_description": "Six anonymised market structures: a 13-outcome prediction market, 3-outcome live sports markets, options against futures, four-leg box spreads, a liquid-staking token against its redemption value and a four-pool on-chain AMM route.",
+  "rebalance": "D",
+  "summary": "Trades apparent no-arbitrage violations in six market structures only when they remain profitable after strict fill checks, fees and capital costs, and finds that the gross spreads largely fail to survive realistic execution.",
+  "rationale": "Identities such as a complete set of outcomes paying exactly one, put-call-futures parity, box spreads and redemption values should pin related prices together. Short-lived gaps can appear when liquidity is split across legs or venues, order books update with delay, or capital has to stay locked until settlement.\n\nThe paper argues that these gaps mostly look profitable only on paper. Faster competitors, stale public books, adverse selection on the later legs, tick rounding, fees, network charges and financing costs remove the profit, so the result is evidence against capturing these edges from a non-colocated setup.",
   "rules": [
-    "The paper's strategies detect structural arbitrage opportunities across venues using a three-observation strict trade-through algorithm on millisecond data.",
-    "Six strategies are compared across venues in an audit matrix, and returns are decomposed into friction and cost components.",
-    "Exact entry, exit and sizing rules are not available from the abstract; the strategies need tick-level quote and trade data that this engine does not have."
+    "Watch six parity relations: the whole set of a 13-outcome prediction market, 3-outcome live sports markets, options against futures, four-leg box spreads, a liquid-staking token against its redemption value, and a cyclic route through four on-chain pools.",
+    "At a first observation t0, compute the gross spread over all legs and subtract exchange fees, network or gas costs and a 4% annual charge on locked capital. Do nothing unless the net spread is positive, and never fill at t0.",
+    "At a strictly later order-book snapshot t1, check that every leg still has at least the minimum quantity available after rounding to the venue's size steps.",
+    "If the lead leg is a passive limit order, count it as filled only when later public trades cross strictly through its price before it expires. The filled quantity is limited to a participation share of those trades (10% or 100%) and to the minimum quantity. With no such trade, the order expires unfilled.",
+    "After the lead fill, hedge the remaining legs against the next order-book snapshot with a slippage protection limit.",
+    "If any hedge leg fails, keep the unhedged inventory on the books and stop opening new trades. Otherwise book the net cash after all fees, gas and capital lock-up interest."
   ],
   "paper": {
     "title": "MicroArb-Audit: Millisecond-Level Empirical Audit of Structural Arbitrage and Execution Decay Across Prediction and Derivatives Markets",
@@ -46,11 +50,15 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; no code is written because the data is unavailable."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Millisecond order-book and trade data from prediction markets and derivatives venues"
+      "Order-book snapshots with exchange and collector timestamps for every leg",
+      "Public trade prints",
+      "Prediction-market and live sports market quotes",
+      "Options and futures quotes",
+      "Liquid-staking redemption queue and spot trade data",
+      "Block-by-block on-chain AMM pool states and gas costs",
+      "Venue fee schedules and contract size steps"
     ],
     "free_data": false
   },
@@ -58,8 +66,9 @@
   "added": "2026-12-23",
   "tags": [
     "arbitrage",
-    "microstructure",
+    "market microstructure",
     "prediction markets",
-    "execution decay"
+    "execution",
+    "derivatives parity"
   ]
 }

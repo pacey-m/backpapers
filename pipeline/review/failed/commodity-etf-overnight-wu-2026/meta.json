@@ -1,0 +1,81 @@
+{
+  "added": "2026-12-07",
+  "asset_class": [
+    "commodities"
+  ],
+  "category": "seasonality",
+  "cost_bps": null,
+  "id": "commodity-etf-overnight-wu-2026",
+  "instrument_description": "Nine US-listed commodity products: agriculture, base metals, broad commodities, energy, oil (two funds), precious metals, gold and silver.",
+  "instruments": [
+    "DBA",
+    "DBB",
+    "DBC",
+    "DBE",
+    "DBO",
+    "DBP",
+    "GLD",
+    "SLV",
+    "USO"
+  ],
+  "is_benchmark": false,
+  "name": "Commodity ETFs: Long Overnight, Daytime Reversal",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Zhefan Wu",
+      "Eugene Pinsky"
+    ],
+    "citation_verified": false,
+    "doi": "10.3390/commodities5040026",
+    "first_public": "2026-11",
+    "journal": "Commodities",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2025,
+    "sample_start": 2007,
+    "ssrn_id": null,
+    "title": "Overnight and Daytime Returns in Commodity ETFs: Do Session Anomalies Survive Trading Costs and Multiple Testing?",
+    "url": "https://doi.org/10.3390/commodities5040026",
+    "volume": "5",
+    "year": 2026
+  },
+  "rationale": "Commodity markets keep trading in other venues and time zones while US exchanges are closed, so news and compensation for bearing overnight risk may show up in the next opening price. In the paper's sample most of these funds gained on average overnight and lost or stayed flat during the day.\n\nThe daytime leg bets that one session's open-to-close move partly reverses in the next, for instance because liquidity providers are paid for absorbing order flow. The authors find this predictability statistically weak, and the large gross gains of the combined rule mostly disappear once trading costs are charged.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "high",
+    "data_needed": [
+      "Intraday (daily-bar open and close from 1-minute data) prices for DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV, USO"
+    ],
+    "deviations": [
+      "The paper compares 25 overnight/daytime rule pairs and names no single main strategy. We use Long overnight with same-session Reversal by day, which it uses as its illustrative comparison and which ranks first before costs for five of the nine funds.",
+      "The paper tests each fund as a separate account. We combine the nine in equal weights of one ninth each (our choice).",
+      "The paper fills at Yahoo's daily open and close prices. We take opens and closes from 1-minute regular-hours data, and orders fill at the engine's intraday fill prices, which may differ from the official auction prices, especially for thinly traded funds."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Universe: DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV and USO. Each fund is handled independently with its own signal.",
+    "Overnight leg: every trading day, decide one minute before the close (order fills at the close) to be long every fund, and hold that position until the next session's open.",
+    "Daytime leg: at each close, compute each fund's daytime return for that day (close divided by open, minus 1). Decide then, filling at the next session's open, to hold the opposite sign of that return during the next day's session: short after an up day, long after a down day. The position is held from that open to that close. The overnight return is not part of this signal.",
+    "If a fund's previous daytime return is exactly zero, or cannot be computed, its daytime position is zero (cash).",
+    "Sizing: each fund gets one ninth of NAV (our choice), so its weight is +1/9 or -1/9 (or 0), reset to target at every open and close. There is no volatility scaling, filter or stop. Gross exposure is at most 1."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The data_coverage failure cannot be fixed in strategy.py: the rules and meta.instruments require DBP, but no intraday data could be downloaded for it, and dropping or substituting it would change the strategy and break universe_matches_instruments, so either restore DBP's intraday data (check the symbol on Alpaca and retry, in case the failure was temporary) and re-validate the previous code, or r",
+  "summary": "Hold nine commodity ETFs long every night, and during each trading day take the side opposite to that fund's previous open-to-close move.",
+  "tags": [
+    "overnight returns",
+    "intraday",
+    "reversal",
+    "commodity ETFs",
+    "session anomaly"
+  ],
+  "verified": false
+}

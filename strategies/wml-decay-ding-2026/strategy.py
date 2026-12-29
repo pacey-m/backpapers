@@ -1,87 +1,104 @@
-"""Winners-minus-losers stock momentum (post-publication factor replication).
+"""Winners-minus-losers momentum in US, developed ex-US and emerging markets.
 
-Paper: Ding, M. (2026), "Post-Publication Decay of Classic Asset-Pricing
-Factors: An Updated International Replication through 2026", Zenodo.
+Paper: 丁铭扬 (2026), "Post-Publication Decay of Classic Asset-Pricing Factors:
+An Updated International Replication through 2026", Zenodo.
 doi:10.5281/zenodo.24852975
 
 Rules (meta.json "rules"):
-1. Universe: on each month-end decision date, the stocks that are members of
-   the S&P 500 on that date.
-2. Rebalance on the last NYSE session of each month.
-3. For each member, take month-end closing prices (the close on the last
-   session of each calendar month). The momentum score is the return from the
-   month-end 12 months before the current one to the month-end 1 month before
-   the current one: P(m-1) / P(m-12) - 1. The most recent month is skipped.
-4. Exclude members without a valid price at both of those month-ends, or with
-   missing prices at the current date.
-5. Rank the remaining stocks by momentum score. The top 30% (rounded down, at
-   least 1) are winners and the bottom 30% are losers.
-6. Long leg: total weight +0.5 of NAV, split equally across the winners. Short
-   leg: total weight -0.5 of NAV, split equally across the losers. The
-   portfolio is dollar-neutral with gross exposure 1.0.
-7. All other stocks get weight 0. The positions are held until the next
-   month-end rebalance, when the portfolio is fully rebuilt.
+1. Trade three regional groups separately: US (the S&P 500 members on the
+   decision date), developed ex-US (EWA, EWO, EWK, EWC, EWL, EWG, EDEN, EWP,
+   EFNL, EWQ, EWU, EWH, EIRL, EWI, EWJ, EWN, ENOR, ENZL, EWD, EWS) and emerging
+   (EWZ, ECH, MCHI, INDA, EIDO, EWM, EWW, EPU, EPHE, EPOL, EZA, EWY, EWT, THD,
+   TUR, GREK, KSA, QAT, UAE). The stock and ETF proxies are our choice. The
+   paper's Developed universe is represented by the US and developed ex-US
+   groups together.
+2. Decide on the last session of each month, using adjusted closes.
+3. For every instrument, the momentum score is its return from the month-end
+   close 12 months before the decision month-end to the month-end close 1 month
+   before it (close[m-1] / close[m-12] - 1), so the latest month is skipped.
+   This is the usual Kenneth French prior 2-12 definition; the paper only refers
+   to the library (our choice). An instrument is eligible if it has both closes
+   and a price on the decision date.
+4. Within each group separately, rank the eligible instruments by score.
+   Winners are the top 30% and losers the bottom 30%, with the count on each
+   side equal to 30% of the eligible number rounded down (the French library
+   breakpoints, our choice; no size split).
+5. Each group gets one third of the portfolio: +1/3 of NAV spread equally over
+   its winners and -1/3 of NAV spread equally over its losers. All other
+   instruments get zero weight. Total gross exposure is 2 and net exposure is
+   zero (equal weighting of stocks and of groups is our choice).
+6. Hold the weights until the next month-end, with no stops, filters or
+   volatility scaling. If a group has fewer than 10 eligible instruments, it
+   holds nothing and its third stays in cash (our choice).
 
 Implementation notes
-* Month-ends are the last session of each calendar month in the price window
-  (the session dates, not per-column last valid values). Every month group
-  except the latest ends on its true last session; the latest group ends on
-  the decision date, which is month-end m. On the engine's forced first
-  decision (not a month-end) the decision date stands in for month-end m.
-* P(m-1) is the close on the 2nd-to-last month-end in the window and P(m-12)
-  the close on the 13th-to-last. If the window holds fewer than 13 month-ends,
-  or fewer than 2 stocks have valid scores, the strategy holds nothing.
-* A score is valid only if both month-end prices and the current price are
-  finite and P(m-12) > 0.
-* n = max(1, floor(0.3 * N)) per leg. Ties are broken by ticker (ascending)
-  so results are deterministic; with N >= 2 no stock can be in both legs.
-* lookback = 300 sessions (about 14 months) always contains 13 month-ends.
+* The US group is every column of ``prices`` that is in neither ETF list.
+* A month-end close is the last available close of each calendar month in the
+  window. The decision month is m (the last row), so close[m-1] is the second
+  last month and close[m-12] is the thirteenth from the end.
+* The engine's forced initial decision is not a month-end; there the current,
+  incomplete month stands in for month m.
+* Ties in the score are broken by ticker: instruments are ordered by
+  (score, ticker), losers are taken from the start and winners from the end.
+* Weights are multiplied by 1 - 1e-9 so that floating-point error cannot push
+  gross exposure above 2.
+* lookback = 300 sessions (about 14 months) always contains the 13 month-ends.
 """
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SKIP_MONTHS = 1
-FORMATION_MONTHS = 12
-LEG_FRACTION = 0.30
-LEG_WEIGHT = 0.5
+DEVELOPED = [
+    "EWA", "EWO", "EWK", "EWC", "EWL", "EWG", "EDEN", "EWP", "EFNL", "EWQ",
+    "EWU", "EWH", "EIRL", "EWI", "EWJ", "EWN", "ENOR", "ENZL", "EWD", "EWS",
+]
+EMERGING = [
+    "EWZ", "ECH", "MCHI", "INDA", "EIDO", "EWM", "EWW", "EPU", "EPHE", "EPOL",
+    "EZA", "EWY", "EWT", "THD", "TUR", "GREK", "KSA", "QAT", "UAE",
+]
+
+MONTHS_BACK = 12
+MONTHS_SKIPPED = 1
+FRACTION = 0.30
+MIN_ELIGIBLE = 10
+GROUP_SHARE = 1.0 / 3.0
+SAFETY = 1.0 - 1e-9
 
 
 class Strategy(BaseStrategy):
-    universe = ["SP500"]
+    universe = ["SP500", *DEVELOPED, *EMERGING]
     rebalance = "M"
     lookback = 300
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        dates = pd.Series(prices.index, index=prices.index)
-        month_ends = dates.groupby(prices.index.to_period("M")).max()
-        if len(month_ends) < FORMATION_MONTHS + 1:
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+        if len(month_end) < MONTHS_BACK + 1:
             return {}
 
-        p_recent = prices.loc[month_ends.iloc[-1 - SKIP_MONTHS]]
-        p_old = prices.loc[month_ends.iloc[-1 - FORMATION_MONTHS]]
-        p_now = prices.iloc[-1]
+        recent = month_end.iloc[-1 - MONTHS_SKIPPED]
+        past = month_end.iloc[-1 - MONTHS_BACK]
+        score = recent / past - 1.0
+        score = score[np.isfinite(score) & prices.iloc[-1].notna()]
 
-        valid = p_recent.notna() & p_old.notna() & p_now.notna() & (p_old > 0)
-        score = (p_recent[valid] / p_old[valid] - 1.0)
-        score = score[score.map(math.isfinite)]
-        n_valid = len(score)
-        if n_valid < 2:
-            return {}
+        etfs = set(DEVELOPED) | set(EMERGING)
+        us = [t for t in prices.columns if t not in etfs]
 
-        n = max(1, int(math.floor(LEG_FRACTION * n_valid)))
-        frame = pd.DataFrame({"ticker": score.index.astype(str), "score": score.to_numpy()})
-
-        winners = frame.sort_values(["score", "ticker"], ascending=[False, True]).head(n)["ticker"]
-        losers = frame.sort_values(["score", "ticker"], ascending=[True, True]).head(n)["ticker"]
-
-        out: dict[str, float] = {}
-        for t in winners:
-            out[str(t)] = LEG_WEIGHT / n
-        for t in losers:
-            out[str(t)] = -LEG_WEIGHT / n
-        return out
+        target: dict[str, float] = {}
+        for group in (us, DEVELOPED, EMERGING):
+            eligible = score[score.index.isin(group)]
+            if len(eligible) < MIN_ELIGIBLE:
+                continue
+            count = int(math.floor(FRACTION * len(eligible) + 1e-9))
+            # Order by ticker first, then stably by score: ties go by ticker.
+            ranked = eligible.sort_index().sort_values(kind="stable")
+            size = GROUP_SHARE / count * SAFETY
+            for ticker in ranked.index[-count:]:
+                target[ticker] = float(size)
+            for ticker in ranked.index[:count]:
+                target[ticker] = float(-size)
+        return target

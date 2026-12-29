@@ -1,0 +1,84 @@
+{
+  "added": "2026-12-29",
+  "asset_class": [
+    "equity"
+  ],
+  "category": "reversal",
+  "cost_bps": null,
+  "id": "bellman-band-daily-salotra-2026",
+  "instrument_description": "Russell 1000 Growth (IWF) and Russell 1000 Value (IWD), fully invested and long only.",
+  "instruments": [
+    "IWF",
+    "IWD"
+  ],
+  "is_benchmark": false,
+  "name": "Daily Growth-Value Rotation with a Cost-Based No-Trade Band (Russell 1000)",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Gourav Salotra",
+      "Eugene Pinsky"
+    ],
+    "citation_verified": false,
+    "doi": "10.3390/risks14110262",
+    "first_public": "2026-11",
+    "journal": "Risks",
+    "noted": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": 0.5,
+      "source_note": "Table 5, p. 16: Russell 1000, daily DP band rule, Sharpe ratio at 2 bps one-way cost, evaluation from 2 October 2006 to 25 September 2026, long-only IWF/IWD."
+    },
+    "pages": "262",
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2026,
+    "sample_start": 2001,
+    "ssrn_id": null,
+    "title": "Inertia or Reversal? Cost-Aware Optimization of Growth–Value Rotation with Exchange-Traded Funds",
+    "url": "https://doi.org/10.3390/risks14110262",
+    "volume": "14",
+    "year": 2026
+  },
+  "rationale": "The daily return gap between large-cap value and growth has at times shown slight negative autocorrelation, so the style that just lagged tends to recover a little. The expected gain per day is tiny compared with the cost of switching the whole position.\n\nA band derived from the estimated persistence, volatility and trading cost lets only unusually large moves trigger a switch. The rule follows whichever sign the data show, so it behaves as reversal when the estimate is negative and as inertia when it is positive. The portfolio is always invested in large-cap stocks, so most of its return comes from the stock market. The evidence in the paper is historical and was not a pre-registered test.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "Daily bars (open and close) for IWF and IWD"
+    ],
+    "deviations": [
+      "The paper estimates rho and sigma on an expanding history starting in 2001. We use only the engine's history window (at most about 700 sessions), so the noisy daily autocorrelation can differ, including in sign.",
+      "Month-end parameter refresh takes effect from the first session of the new month, using data through the previous month's last session.",
+      "The band is computed with a fixed 2 bps one-way cost, the paper's base case, regardless of the actual cost of trading both ETFs.",
+      "Standard deviation convention and minimum sample of 250 spreads are our choices."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Daily signal: after each session's close, compute the spread x = (IWD adjusted close-to-close return) minus (IWF adjusted close-to-close return) for that session. Positive x means value beat growth.",
+    "Parameters are refreshed once a month and then held fixed. Use all daily spreads available up to the last session of the previous calendar month (our choice of window: the engine's history, at most about 700 sessions; require at least 250 spreads). rho is the OLS slope, with intercept, of x(k) on x(k-1). sigma is the sample standard deviation of x (our choice: ddof=1). If |rho| >= 1 or sigma is zero, make no change.",
+    "Set z = x / sigma for the latest session (the mean is not subtracted) and kappa = c / sigma, with a one-way cost c = 0.0002 (2 bps).",
+    "Solve for the function D(z) on 401 equally spaced points from -5 to 5: iterate D(z) = clip(rho*z + E[D(z') | z], -2*kappa, 2*kappa), starting from zero, until the largest absolute change is below 1e-11. Here z' is normal with mean rho*z and variance 1 - rho^2, discretised into cells centred on the grid points with both tails added to the end cells. Then H(z) = rho*z + E[D(z') | z], keeping the sign of rho.",
+    "Decision: if H(z) > 2*kappa, the desired style is value (IWD). If H(z) < -2*kappa, the desired style is growth (IWF). Otherwise keep the existing position. A negative rho therefore gives reversal and a positive rho gives inertia.",
+    "Positions: the portfolio is fully invested and long only. A desired style gets 100% of NAV and the other ETF 0%. Trade only when the desired style differs from the position held; otherwise return no change.",
+    "Start: at the first decision, hold 50% IWF and 50% IWD, unless the band is already crossed, in which case hold 100% of the desired style. Keep the 50/50 position, letting the weights drift, until the band is first crossed.",
+    "Timing: decide at the close of every session using the completed close-to-close spread. Orders fill at the next session's open."
+  ],
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: data_coverage: no intraday data loaded: set APCA_API_KEY_ID / APCA_API_SECRET_KEY (README, 'Intraday data') so it can be downloaded",
+  "summary": "Each day, switch between large-cap growth and value ETFs only when the latest relative return is large enough, given its estimated autocorrelation, to pay for trading.",
+  "tags": [
+    "style rotation",
+    "growth value",
+    "no-trade band",
+    "dynamic programming",
+    "reversal"
+  ],
+  "verified": false
+}
