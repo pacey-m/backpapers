@@ -1,8 +1,8 @@
 {
   "id": "odte-tail-stops-klein-2026",
-  "name": "Stop-Managed Selling of Far OTM 0DTE Options",
+  "name": "Stop-Managed Selling of Far Out-of-the-Money 0DTE Options",
   "status": "not_replicable",
-  "status_reason": "The core signal and P&L need 1-minute option quotes (NBBO) and option trade data for 0DTE QQQ/SPY/NDX/SPX/NQ options; free daily price series cannot provide them. The paper also withholds its exact parameters.",
+  "status_reason": "Needs 1-minute bid/ask quotes and trade prints for same-day-expiry options on QQQ, SPY, the Nasdaq-100, the S&P 500 and Nasdaq-100 futures, and our data has no option prices. The paper also withholds its exact strikes, entry times and day-rule thresholds.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,21 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Same-day-expiry far out-of-the-money options on QQQ, SPY, Nasdaq-100 and S&P 500 indexes and Nasdaq-100 futures (not available to the engine).",
+  "instrument_description": "Same-day-expiry options on QQQ (the main case) and SPY, Nasdaq-100 and S&P 500 index options, and CME Nasdaq-100 (NQ) futures options.",
   "rebalance": "I",
-  "summary": "Sell far out-of-the-money same-day-expiry index and ETF options, naked or as credit spreads, spread through the session with hard stops at a multiple of the credit.",
-  "rationale": "Far out-of-the-money 0DTE options work as short-dated crash insurance, and buyers may overpay for it, so sellers can earn a premium. A hard stop at a multiple of the credit limits the loss when the market moves against the position. The remaining risk sits in liquidity and regime: stops fail when option offers vanish in a fast fall or gap.",
+  "summary": "Sell far out-of-the-money same-day options on US large-cap indexes, naked or as credit spreads, at several fixed times of day, with a hard stop at a multiple of the premium and day-level rules that skip or resize risk.",
+  "rationale": "A far out-of-the-money option that expires the same day works like very short-term crash insurance. Buyers pay to be protected against sudden moves, and the seller collects a small premium in exchange for bearing a rare, large loss. The income is therefore best seen as payment for carrying tail risk, not as a free anomaly.\n\nThe author argues that plain near-the-money premium selling does not survive trading costs, while distant strikes, staggered and later entries, hard stops and simple rules based on implied and realised volatility do. The main weakness is liquidity: in a very fast fall or a gap, offers can vanish and the stop cannot be filled where intended.",
   "rules": [
-    "On each session, enter short positions in far out-of-the-money 0DTE calls and puts (naked, or as credit spreads with a further-out long wing) on QQQ, SPY, NDX, SPX or NQ options, spreading entries across the session.",
-    "Close any position with a hard stop when its option price reaches a fixed multiple of the credit received; otherwise hold it to expiry.",
-    "Apply four day-selection rules computed without look-ahead to decide which sessions to trade; the exact strike distances, stop multiples and day rules are withheld by the paper.",
-    "Pick the parameter sets (top ten books) using only data up to June 2025, then freeze them for the holdout."
+    "Markets: options expiring the same day on QQQ (the main case), SPY, the Nasdaq-100 (NDXP), the S&P 500 (SPXW) and Nasdaq-100 futures (NQ).",
+    "Structures: either sell out-of-the-money options naked (puts, calls or both), or sell them as credit spreads with a further out-of-the-money long wing. Short strikes are set by low delta, or for QQQ spreads by one of three multiples of the expected move, with the wing a fixed dollar distance further out.",
+    "Entries: sell at fixed scheduled times in up to five windows, three in the morning and two in the afternoon. The QQQ, SPY and index naked grids use the three morning windows, while the NQ and QQQ spread grids also use afternoon windows. Exact times, deltas and multiples are not disclosed.",
+    "Stop: each position has a hard stop at a multiple of the credit received (2, 3 or 4 times). It triggers on the first valid quote or trade print whose mid reaches that level, where valid means a spread no wider than the larger of $0.10 and half the mid. The short is bought back at the ask and any wing is sold at the bid. Positions that are not stopped settle at intrinsic value.",
+    "Size rule: the day's position size falls, within fixed bounds, as the straddle-implied move for the rest of the day rises relative to recent realised volatility, judged against that ratio's own history.",
+    "Skip rule: make no entries on days whose opening implied move is extreme compared with the past year.",
+    "Tilt rule: after the open, sell less on the side the index has moved towards since the open and more on the other side.",
+    "Calendar rules: on FOMC announcement days only the first entry window trades. On early-close sessions the last afternoon entry is not made. All day rules use only information available before the entry.",
+    "Selection: build full grids of side, strike distance, stop multiple, wing and window combinations (for example 441 naked strategies per ETF or index ticker, 450 on NQ and 1,080 QQQ spreads). Rank them by Sharpe ratio on data from June 2023 to June 2025 only, then evaluate the top ten of each family from July 2025 onward without changes.",
+    "Costs and settlement: sell at the bid and buy at the ask, with per-contract fees. NQ shorts at or near the money are bought back at 15:59. For physically settled ETF options, shorts within $1 of the money are delta-hedged with shares from 15:50 and the expected assignment is traded flat after the close."
   ],
   "paper": {
     "title": "Containing 0DTE Tail Risk: Stop-Managed Selling of Far Out-of-the-Money Options",
@@ -27,7 +33,7 @@
       "Joshua Klein"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (working paper)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24942066",
@@ -43,15 +49,21 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 4.28,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5 table and Section 8 family table: median holdout Sharpe (July 2025 to September 2026) of the top 10 QQQ credit spreads chosen by training Sharpe from 1,080 candidates, with all four day rules, filled at bid and ask with fees. The naked QQQ top 10 is reported at 6.83."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "1-minute NBBO option quotes",
-      "OPRA option trade tape",
-      "0DTE option chains for QQQ, SPY, NDX, SPX and NQ"
+      "1-minute bid/ask quotes and trade prints for same-day-expiry QQQ, SPY, NDXP and SPXW options",
+      "1-minute bid/ask quotes for CME Nasdaq-100 futures options",
+      "Intraday underlying prices and FOMC announcement dates"
     ],
     "free_data": false
   },
@@ -59,9 +71,10 @@
   "added": "2026-12-14",
   "tags": [
     "0DTE",
-    "options selling",
-    "tail risk",
+    "option selling",
+    "variance risk premium",
+    "stop-loss",
     "credit spreads",
-    "stop-loss"
+    "tail risk"
   ]
 }

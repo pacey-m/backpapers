@@ -1,6 +1,6 @@
 {
   "id": "five-etf-dual-momentum-elangovan-2026",
-  "name": "Five-ETF Dual-Momentum Rotation",
+  "name": "Five-ETF Dual-Momentum Rotation (Top Two, 6-9 Months)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,26 +8,28 @@
   "is_benchmark": false,
   "category": "momentum",
   "asset_class": [
-    "multi-asset"
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
   ],
   "instruments": [
     "SPY",
-    "EFA",
+    "QQQ",
+    "GLD",
     "IEF",
-    "VNQ",
-    "GLD"
+    "DBC",
+    "BIL"
   ],
-  "instrument_description": "Five liquid ETFs: US large-cap equities, developed ex-US equities, 7-10 year Treasuries, US REITs and gold.",
+  "instrument_description": "Five ranked ETFs (US large caps, Nasdaq-100, gold, 7-10 year Treasuries, broad commodities) and a T-bill ETF that serves as both the hurdle and the safe holding.",
   "rebalance": "M",
-  "summary": "Each month, hold the one of five ETFs with the best 12-month return if that return is positive; otherwise stay in cash.",
-  "rationale": "Relative momentum ranks assets by recent winners and absolute momentum steps aside when the winner itself is falling. Both are trend effects that persist because investors under-react to information and flows are slow. The abstract says this rotation was the one strategy to pass every check on 2017-2026, but failed on 2008-2016, so out-of-sample behaviour is uncertain.",
+  "summary": "Each month, split the portfolio between the two of five ETFs with the strongest 6-9-month returns, and move either half into T-bills if its ETF has not beaten them.",
+  "rationale": "The strategy combines two forms of momentum. Ranking the ETFs against each other leans towards the asset classes that have recently led, which may persist because investors react slowly to news and capital moves between asset classes gradually. Requiring each selected ETF to beat T-bills acts as a trend filter that can step out of an asset during a long decline.\n\nThe author reports that this was the only strategy among many to pass all its checks on 2017-2026, but that it failed a second pre-registered check on 2008-2016. The five ETFs were also chosen knowing how these markets had behaved, so the result deserves caution.",
   "rules": [
-    "Universe: SPY, EFA, IEF, VNQ, GLD.",
-    "At each month-end, compute each ETF's total return over the last 12 months, using adjusted closes at the current month-end and at 12 month-ends earlier.",
-    "Relative momentum: rank the five ETFs by that 12-month return and pick the highest.",
-    "Absolute momentum: if the selected ETF's 12-month return is greater than 0, hold 100% in it. Otherwise hold 100% cash (all weights 0).",
-    "Hold until the next month-end. Trades execute at the next session's close.",
-    "Cash earns nothing. The strategy is expected to be fully in cash only in a minority of months, mainly in broad bear markets."
+    "The ranked universe is SPY, QQQ, GLD, IEF and DBC; BIL is the T-bill holding and is never ranked. Decide once a month, at the close of the last session of the month.",
+    "For each of the five ETFs and for BIL, compute a momentum score from month-end adjusted closes: the simple average of the total returns over the last 6, 7, 8 and 9 months, each being the current month-end close divided by the close k month-ends earlier, minus 1, with no skipped month (the averaging of the four horizons is our choice).",
+    "Select the two of the five ETFs with the highest scores and give each a slot of 50% of NAV.",
+    "For each slot separately, hold the selected ETF only if its score is strictly greater than BIL's score (comparing on the same score is our choice); otherwise put that 50% into BIL. If both slots fail, hold 100% BIL. The portfolio is long only and unleveraged, and weights are reset to these targets at every month-end."
   ],
   "paper": {
     "title": "Predictable but Not Tradeable: A Pre-Registered Test of Retail Trading Strategies on US Stocks, Futures and Options, 2016–2026",
@@ -43,7 +45,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 2016,
+    "sample_start": 2008,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -51,18 +53,24 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.02,
+      "annual_return": 0.11,
+      "annual_vol": null,
+      "source_note": "Section 5, 'The one pass' paragraph: first of the two reported periods, 2017-2021 (11.0% a year, Sharpe 1.02, worst drawdown -18.7%). For 2022-2026 the paper reports 15.1% a year and Sharpe 1.14. The 2008-2016 check failed and no figures are given for it."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The five ETFs are not named in the abstract. We chose SPY, EFA, IEF, VNQ and GLD.",
-      "Lookback (12 months), selection of a single top asset, absolute-momentum threshold (return > 0) and monthly rebalancing are standard choices, not taken from the paper.",
-      "Cash earns nothing, whereas the paper's version may hold a T-bill or bond ETF when out."
+      "The paper describes the ranking only as a 6-9-month return and leaves the exact formula to a rules file that is not in the text. We average the 6, 7, 8 and 9-month returns, which is our assumption.",
+      "The paper does not say how 'beating T-bills' is measured. We compare each selected ETF's score with BIL's score over the same horizons.",
+      "Month-end decision timing is our reading of 'monthly'; skipping no recent month is also our choice.",
+      "The paper's 2008-2016 check used a different, non-redistributable price source and failed; our test uses Yahoo data and only evaluates from 2018."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, EFA, IEF, VNQ, GLD"
+      "Daily adjusted closes for SPY, QQQ, GLD, IEF, DBC, BIL"
     ],
     "free_data": true
   },
@@ -70,8 +78,9 @@
   "added": "2026-12-22",
   "tags": [
     "dual momentum",
-    "rotation",
-    "ETF",
-    "absolute momentum"
+    "relative momentum",
+    "absolute momentum",
+    "ETF rotation",
+    "pre-registered"
   ]
 }

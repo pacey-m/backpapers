@@ -5,131 +5,194 @@ Out-of-Sample Evidence and the Same-Bar Ambiguity Bias in Intraday Backtests",
 Zenodo. doi:10.5281/zenodo.25252521
 
 Rules (meta.json "rules"):
-1. Use 5-minute bars of QQQ. Decision times are 10:00, then every 5 minutes
-   through 15:50 US Eastern, plus 'close-1' for the final exit.
-2. Opening box: the high and low of the 09:30-10:00 bars (the six 5-minute
-   bars). At the 10:00 decision, box height = high minus low.
-3. Narrow-box filter: trade the day only if box height is at or below 25% of
-   the average daily high-low range of the previous 20 sessions (computed from
-   the intraday bars). Otherwise stay flat all day.
-4. Entry: at a decision time from 10:00 to 15:30, if flat and no trade has been
-   taken yet today, go long with weight +1.0 when the latest 5-minute bar
-   closes above the box high. Go short with weight -1.0 when it closes below
-   the box low. The order fills one minute later. Take at most one trade per day.
-5. If a single bar's high is above the box high and its low is below the box
-   low, treat the day as ambiguous and skip it; stay flat and take no trade
-   that day.
-6. Stop: while in a trade, exit to flat if a decision-time bar closes back on
-   the opposite side of the box (long: close below the box low; short: close
-   above the box high).
-7. Exit: close any open position at the 'close-1' decision so the strategy is
-   flat overnight.
-8. No position is held overnight. Expected time in the market is well under
-   half of all days, because of the narrow-box filter.
+1. Trade QQQ only, long or short, with 1-minute regular-session bars and times in
+   US Eastern. Make at most one trade per day (our choice), never hold overnight,
+   and stay in cash on days without a trade.
+2. The box is the highest high and lowest low from 09:30 to 10:00, the first 30
+   minutes after the open. The paper's selected rule uses 09:00 to 09:30, before
+   the open, which our data does not include.
+3. The daily ATR(14) is the simple average (our choice) of the true range over
+   the 14 completed regular sessions before today. True range is the largest of
+   high minus low, |high minus previous close| and |low minus previous close|.
+4. Narrow-box filter: trade today only if the box width divided by the box
+   midpoint is below the median of the same measure over the previous 20 sessions
+   (our choice of definition).
+5. Stop-order entry: at every minute from 10:01 to 15:30 (cut-off is our choice),
+   look for the first 1-minute bar after 10:00 that reaches the box. A high at or
+   above the box high means go long with weight +1.0; a low at or below the box
+   low means go short with weight -1.0 (size is our choice). If that first bar
+   touches both edges, take the side whose edge is nearer to the bar's open (our
+   choice).
+6. Set levels from the box edge that triggered, E, with risk R = 0.25 times the
+   daily ATR(14). A long has its stop at E minus R and its target at E plus 4R; a
+   short has its stop at E plus R and its target at E minus 4R.
+7. Check each new 1-minute bar and close the position (weight 0) once the stop or
+   the target is touched, taking the stop first if one bar touches both. If the
+   entry trigger bar already reaches the stop level, the trade is treated as
+   stopped: enter and then exit at the very next decision. No re-entry that day.
+8. Any position still open is closed at the session close, using the decision one
+   minute before the close. The exit time for the selected rule is our choice
+   among the paper's time exits.
 
 Implementation notes
-* No state is kept between calls: on every decision the day's bars seen so far
-  are replayed bar by bar (each bar ending 10:00-15:50 is a decision bar) to
-  rebuild "trade taken", "ambiguous" and the position, then the current bar's
-  action is applied. Fills come one minute after each 5-minute decision, so the
-  replayed position matches the engine's.
-* The box needs all six bars ending 09:35-10:00; if any is missing, stay flat.
-* Daily range = max high - min low of each prior session's regular-hours bars.
-  The last 20 prior sessions in the window are used (the oldest, possibly
-  truncated, session is never among them); with fewer than 20, stay flat.
-* Ambiguity (rule 5) is checked on every decision bar after 10:00 (box bars
-  cannot exceed the box). Simplest reading: once an ambiguous bar appears the
-  day is skipped from then on - any open position is closed and no trade is
-  taken for the rest of the day.
-* Entries and stops are decided on 5-minute bar closes only (close-based stop).
-* The 'close-1' decision is recognised as the only decision whose minute is
-  not a multiple of 5 (15:59, or 12:59 on early-close days).
-* lookback = 1800 five-minute bars (about 23 sessions of 78 bars), enough for
-  today's bars plus 20 complete prior sessions.
-* Returns None when the target position equals the current one, so nothing is
-  re-traded.
+* Bars are indexed by their END time. The box is the bars ending 09:31 to 10:00.
+  The trigger search starts with the bar ending 10:01.
+* There is one decision per minute, so a trigger is acted on only at the decision
+  at its bar's end time. A later decision treats it as already used, which gives
+  "no re-entry" without keeping state.
+* Stop and target both mean "set the weight to 0", so their order within one bar
+  does not change the trade. The target is not checked on the trigger bar.
+* Early closes (13:00) are taken from the NYSE's regular calendar: the day after
+  Thanksgiving, and 3 July and 24 December when they fall Monday to Thursday.
+  On those days the last entry is at 12:30 and positions are closed at 12:59.
+* "Minor missing minutes": a session needs at least 25 of its 30 box bars.
+  Sessions with fewer have no box and are not counted among the previous 20.
+* The first session in the price window may be cut off, so it is not used.
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
 TICKER = "QQQ"
-BOX_END_MIN = 10 * 60            # box bars end at or before 10:00
-BOX_BARS = 6
-LAST_ENTRY_MIN = 15 * 60 + 30    # entries allowed through 15:30
-LAST_DECISION_MIN = 15 * 60 + 50 # regular decisions through 15:50
-RANGE_SESSIONS = 20
-NARROW_FRACTION = 0.25
-WEIGHT = 1.0
+OPEN_MINUTE = 9 * 60 + 30
+BOX_END_MINUTE = 10 * 60
+MIN_BOX_BARS = 25
+ATR_SESSIONS = 14
+FILTER_SESSIONS = 20
+RISK_ATR = 0.25
+TARGET_R = 4.0
+SIZE = 1.0
+FULL_CLOSE_MINUTE = 16 * 60
+EARLY_CLOSE_MINUTE = 13 * 60
+NO_ENTRY_MINUTES = 30
+# 23 full sessions of 1-minute bars: the current one, 20 prior boxes and a margin.
+LOOKBACK = 23 * 390
+# Every minute from 10:01 to 15:58, then one minute before the close.
+DECISION_TIMES = [f"{m // 60:02d}:{m % 60:02d}" for m in range(601, 959)] + ["close-1"]
 
-DECISION_TIMES = [
-    f"{m // 60:02d}:{m % 60:02d}" for m in range(BOX_END_MIN, LAST_DECISION_MIN + 1, 5)
-] + ["close-1"]
+
+def _close_minute(day: pd.Timestamp) -> int:
+    """Closing time of the session, in minutes after midnight."""
+    after_thanksgiving = day.month == 11 and day.day_of_week == 4 and 23 <= day.day <= 29
+    holiday_eve = (day.month, day.day) in ((7, 3), (12, 24)) and day.day_of_week <= 3
+    return EARLY_CLOSE_MINUTE if after_thanksgiving or holiday_eve else FULL_CLOSE_MINUTE
+
+
+def _minute_of_day(index: pd.DatetimeIndex) -> np.ndarray:
+    return np.asarray(index.hour * 60 + index.minute)
+
+
+def _field(prices: pd.DataFrame, name: str) -> np.ndarray:
+    return prices[(name, TICKER)].to_numpy()
+
+
+def _session_starts(index: pd.DatetimeIndex) -> np.ndarray:
+    """First row of each complete session in ``index`` (the first one is dropped)."""
+    days = index.normalize()
+    return np.flatnonzero(np.asarray(days[1:] != days[:-1])) + 1
+
+
+def _atr(prices: pd.DataFrame, end: int, starts: np.ndarray) -> float | None:
+    """Simple average true range of the 14 sessions before row ``end``."""
+    if len(starts) < ATR_SESSIONS + 1:
+        return None
+    high = np.maximum.reduceat(_field(prices, "high")[:end], starts)
+    low = np.minimum.reduceat(_field(prices, "low")[:end], starts)
+    close = _field(prices, "close")[np.append(starts[1:], end) - 1]
+    h = high[-ATR_SESSIONS:]
+    lo = low[-ATR_SESSIONS:]
+    previous = close[-ATR_SESSIONS - 1:-1]
+    true_range = np.maximum(h - lo, np.maximum(np.abs(h - previous), np.abs(lo - previous)))
+    atr = float(true_range.mean())
+    return atr if np.isfinite(atr) and atr > 0.0 else None
+
+
+def _median_box(prices: pd.DataFrame, end: int, starts: np.ndarray) -> float | None:
+    """Median box width / midpoint over the previous 20 sessions that have a box."""
+    if len(starts) < FILTER_SESSIONS:
+        return None
+    minutes = _minute_of_day(prices.index[:end])
+    in_box = (minutes > OPEN_MINUTE) & (minutes <= BOX_END_MINUTE)
+    count = np.add.reduceat(in_box.astype(int), starts)
+    high = np.maximum.reduceat(np.where(in_box, _field(prices, "high")[:end], -np.inf), starts)
+    low = np.minimum.reduceat(np.where(in_box, _field(prices, "low")[:end], np.inf), starts)
+    valid = count >= MIN_BOX_BARS
+    high, low = high[valid], low[valid]
+    if len(high) < FILTER_SESSIONS:
+        return None
+    high, low = high[-FILTER_SESSIONS:], low[-FILTER_SESSIONS:]
+    return float(np.median((high - low) / ((high + low) / 2.0)))
 
 
 class Strategy(BaseStrategy):
-    universe = [TICKER]
+    universe = ["QQQ"]
     rebalance = "I"
     decision_times = DECISION_TIMES
-    bar = "5Min"
-    fields = ["high", "low", "close"]
-    lookback = 1800
+    bar = "1Min"
+    fields = ["open", "high", "low", "close"]
+    lookback = LOOKBACK
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        current = float(ctx.holdings.get(TICKER, 0.0))
-        is_final = ctx.time is None or ctx.time.minute % 5 != 0
-        target = 0.0 if is_final else self._target(prices)
-        if (target == 0.0 and current == 0.0) or (target * current > 0.0):
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        day = ctx.time.normalize()
+        minute = ctx.time.hour * 60 + ctx.time.minute
+        close_minute = _close_minute(day)
+        held = ctx.holdings.get(TICKER, 0.0)
+
+        if held:
+            if ctx.entry_date[TICKER].normalize() < day or minute >= close_minute - 1:
+                return {TICKER: 0.0}
+        elif minute > close_minute - NO_ENTRY_MINUTES:
             return None
-        return {TICKER: float(target)}
 
-    def _target(self, prices: pd.DataFrame) -> float:
-        high = prices["high"][TICKER]
-        low = prices["low"][TICKER]
-        close = prices["close"][TICKER]
-        if len(close) == 0:
-            return 0.0
-        dates = prices.index.normalize()
-        today = dates[-1]
-        is_today = dates == today
-        minutes = prices.index.hour * 60 + prices.index.minute
+        # Current session: the box and the first bar after 10:00 that reaches it.
+        start = int(prices.index.searchsorted(day))
+        minutes = _minute_of_day(prices.index[start:])
+        high = _field(prices, "high")[start:]
+        low = _field(prices, "low")[start:]
+        in_box = (minutes > OPEN_MINUTE) & (minutes <= BOX_END_MINUTE)
+        if in_box.sum() < MIN_BOX_BARS:
+            return None
+        box_high = float(high[in_box].max())
+        box_low = float(low[in_box].min())
+        hits = np.flatnonzero((minutes > BOX_END_MINUTE) & ((high >= box_high) | (low <= box_low)))
+        if hits.size == 0:
+            return None
+        first = int(hits[0])
+        if not held and minutes[first] != minute:
+            return None  # the day's only trigger has already passed
 
-        # Opening box from the six bars ending 09:35-10:00.
-        box_mask = is_today & (minutes <= BOX_END_MIN)
-        if int(box_mask.sum()) != BOX_BARS:
-            return 0.0
-        box_hi = float(high[box_mask].max())
-        box_lo = float(low[box_mask].min())
-        if not (box_hi == box_hi and box_lo == box_lo):  # NaN check
-            return 0.0
+        starts = _session_starts(prices.index[:start])
+        atr = _atr(prices, start, starts)
+        if atr is None:
+            return None
 
-        # Narrow-box filter against the previous 20 sessions' average range.
-        prior = ~is_today
-        day_hi = high[prior].groupby(dates[prior]).max()
-        day_lo = low[prior].groupby(dates[prior]).min()
-        ranges = (day_hi - day_lo).dropna()
-        if len(ranges) < RANGE_SESSIONS:
-            return 0.0
-        avg_range = float(ranges.iloc[-RANGE_SESSIONS:].mean())
-        if not avg_range > 0.0 or (box_hi - box_lo) > NARROW_FRACTION * avg_range:
-            return 0.0
+        if held:
+            side = 1.0 if held > 0.0 else -1.0
+        else:
+            median = _median_box(prices, start, starts)
+            width = (box_high - box_low) / ((box_high + box_low) / 2.0)
+            if median is None or not width < median:
+                return None
+            up = high[first] >= box_high
+            down = low[first] <= box_low
+            if up and down:
+                bar_open = _field(prices, "open")[start + first]
+                side = 1.0 if abs(box_high - bar_open) <= abs(bar_open - box_low) else -1.0
+            else:
+                side = 1.0 if up else -1.0
+            return {TICKER: side * SIZE}
 
-        # Replay today's decision bars to rebuild the day's state.
-        dec_mask = is_today & (minutes >= BOX_END_MIN) & (minutes <= LAST_DECISION_MIN)
-        pos = 0.0
-        taken = False
-        for m, h, l, c in zip(minutes[dec_mask], high[dec_mask], low[dec_mask], close[dec_mask]):
-            if h > box_hi and l < box_lo:
-                return 0.0  # ambiguous day: flat, no trade for the rest of the day
-            if pos > 0.0 and c < box_lo:
-                pos = 0.0
-            elif pos < 0.0 and c > box_hi:
-                pos = 0.0
-            elif pos == 0.0 and not taken and m <= LAST_ENTRY_MIN:
-                if c > box_hi:
-                    pos, taken = WEIGHT, True
-                elif c < box_lo:
-                    pos, taken = -WEIGHT, True
-        return pos
+        edge = box_high if side > 0.0 else box_low
+        risk = RISK_ATR * atr
+        stop = edge - side * risk
+        target = edge + side * TARGET_R * risk
+        if side > 0.0:
+            stopped = bool((low[first:] <= stop).any())
+            reached = bool((high[first + 1:] >= target).any())
+        else:
+            stopped = bool((high[first:] >= stop).any())
+            reached = bool((low[first + 1:] <= target).any())
+        return {TICKER: 0.0} if stopped or reached else None

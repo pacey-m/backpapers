@@ -1,6 +1,6 @@
 {
   "id": "narrow-orb-qqq-klinger-2026",
-  "name": "Narrow-Box Opening-Range Breakout on the Nasdaq 100 (QQQ)",
+  "name": "Narrow-Box Opening-Range Breakout on the Nasdaq 100",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,19 +13,19 @@
   "instruments": [
     "QQQ"
   ],
-  "instrument_description": "QQQ (Nasdaq 100 ETF) as a proxy for Nasdaq 100 futures, traded intraday.",
+  "instrument_description": "QQQ, an ETF tracking the Nasdaq 100, traded long or short within the day.",
   "rebalance": "I",
-  "summary": "On days when the first 30-minute range of QQQ is unusually narrow, trade a breakout of that range in the direction of the break, with the opposite side of the range as the stop, and exit before the close.",
-  "rationale": "A narrow opening range signals compressed volatility, and a break out of it may start an intraday trend as stop orders cluster beyond the range edges. The paper finds that most ORB variants lose after costs out of sample. The narrow-box Nasdaq 100 variant was its one partial survivor, with a small edge that shrinks at finer data resolution. This entry tests whether that thin edge persists.",
+  "summary": "On days with an unusually narrow 30-minute opening box, follow the first break of the box in QQQ with a stop of a quarter of the daily ATR, a target of four times that risk and an exit by the close.",
+  "rationale": "A tight range around the open suggests that buyers and sellers have not yet settled on a price. A break of that range may then start a directional move as resting orders trigger and traders chase it. A small stop with a distant target aims to earn from the few large trend days while losing little on the many failed breaks.\n\nThe paper finds that most opening-range rules lose after costs and that this one keeps only a small edge. The edge was about half as large when fills were replayed at 1-minute resolution as in a 5-minute bar backtest, so it is sensitive to execution.",
   "rules": [
-    "Use 5-minute bars of QQQ. Decision times are 10:00, then every 5 minutes through 15:50 US Eastern, plus 'close-1' for the final exit.",
-    "Opening box: the high and low of the 09:30-10:00 bars (the six 5-minute bars). At the 10:00 decision, box height = high minus low.",
-    "Narrow-box filter: trade the day only if box height is at or below 25% of the average daily high-low range of the previous 20 sessions (computed from the intraday bars). Otherwise stay flat all day.",
-    "Entry: at a decision time from 10:00 to 15:30, if flat and no trade has been taken yet today, go long with weight +1.0 when the latest 5-minute bar closes above the box high. Go short with weight -1.0 when it closes below the box low. The order fills one minute later. Take at most one trade per day.",
-    "If a single bar's high is above the box high and its low is below the box low, treat the day as ambiguous and skip it; stay flat and take no trade that day.",
-    "Stop: while in a trade, exit to flat if a decision-time bar closes back on the opposite side of the box (long: close below the box low; short: close above the box high).",
-    "Exit: close any open position at the 'close-1' decision so the strategy is flat overnight.",
-    "No position is held overnight. Expected time in the market is well under half of all days, because of the narrow-box filter."
+    "Trade QQQ only, long or short, with 1-minute regular-session bars and times in US Eastern. Make at most one trade per day (our choice), never hold overnight, and stay in cash on days without a trade.",
+    "The box is the highest high and lowest low from 09:30 to 10:00, the first 30 minutes after the open. The paper's selected rule uses 09:00 to 09:30, before the open, which our data does not include.",
+    "The daily ATR(14) is the simple average (our choice) of the true range over the 14 completed regular sessions before today. True range is the largest of high minus low, |high minus previous close| and |low minus previous close|.",
+    "Narrow-box filter: trade today only if the box width divided by the box midpoint is below the median of the same measure over the previous 20 sessions (our choice of definition).",
+    "Stop-order entry: at every minute from 10:01 to 15:30 (cut-off is our choice), look for the first 1-minute bar after 10:00 that reaches the box. A high at or above the box high means go long with weight +1.0; a low at or below the box low means go short with weight -1.0 (size is our choice). If that first bar touches both edges, take the side whose edge is nearer to the bar's open (our choice).",
+    "Set levels from the box edge that triggered, E, with risk R = 0.25 times the daily ATR(14). A long has its stop at E minus R and its target at E plus 4R; a short has its stop at E plus R and its target at E minus 4R.",
+    "Check each new 1-minute bar and close the position (weight 0) once the stop or the target is touched, taking the stop first if one bar touches both. If the entry trigger bar already reaches the stop level, the trade is treated as stopped: enter and then exit at the very next decision. No re-entry that day.",
+    "Any position still open is closed at the session close, using the decision one minute before the close. The exit time for the selected rule is our choice among the paper's time exits."
   ],
   "paper": {
     "title": "Opening-Range Breakouts Across 29 Markets: Out-of-Sample Evidence and the Same-Bar Ambiguity Bias in Intraday Backtests",
@@ -42,7 +42,7 @@
     "arxiv_id": null,
     "first_public": "2026-12",
     "sample_start": 2011,
-    "sample_end": 2024,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -54,15 +54,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Box length (30 minutes), the narrow-box threshold (25% of the 20-day average range), the stop at the opposite box edge and the exit at the close are our assumptions.",
-      "QQQ ETF instead of Nasdaq 100 futures.",
-      "The paper uses intraday stop orders; here entries and stops are decided on 5-minute bar closes and fill one minute later, so entry prices are worse than with a stop order.",
-      "Days where one bar touches both box edges are skipped. The paper shows this choice can bias results, so it is a documented assumption.",
-      "No position sizing in R units; fixed weight of 1.0 of NAV."
+      "The box is 09:30-10:00 instead of the paper's 09:00-09:30 pre-open box, because our intraday data covers regular hours only. This changes a core part of the signal.",
+      "QQQ instead of the paper's Nasdaq 100 CFD, index data and E-mini Nasdaq futures.",
+      "The paper does not define the narrow-box filter. We use a box width below the median of the previous 20 sessions.",
+      "The paper does not state the selected rule's time exit. We hold to the session close.",
+      "ATR is a simple 14-session average of regular-session true ranges. The paper does not say how it is computed.",
+      "Stop orders are imitated by checking every minute and filling one minute later, so fills differ from the box edge, stop and target levels.",
+      "When one bar touches both box edges, we take the edge nearer to the bar's open. The paper's multi-market sweep counts such trades as losses, and its Nasdaq tests use a trend rule or a tick replay.",
+      "One trade per day, a position of 100% of NAV and a last entry at 15:30 are our choices."
     ],
     "data_needed": [
-      "QQQ 1-minute/5-minute intraday bars"
+      "1-minute regular-session open, high, low and close for QQQ from 2016"
     ],
     "free_data": true
   },
@@ -70,9 +72,8 @@
   "added": "2026-12-16",
   "tags": [
     "opening range breakout",
-    "intraday",
-    "Nasdaq 100",
-    "narrow range",
-    "QQQ"
+    "intraday momentum",
+    "stop order",
+    "Nasdaq 100"
   ]
 }
