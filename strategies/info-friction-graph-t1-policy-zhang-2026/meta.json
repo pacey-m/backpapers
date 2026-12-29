@@ -1,26 +1,33 @@
 {
   "id": "info-friction-graph-t1-policy-zhang-2026",
-  "name": "Information Friction Graph State Evolution under T+1 Constraints",
+  "name": "Information Friction Graph Policy under T+1 Trading Constraints",
   "status": "not_replicable",
-  "status_reason": "The strategy needs high-frequency order book data, trade records and event texts (semantic embeddings) to build a stock relationship graph. None of these are available as free daily prices.",
+  "status_reason": "The signal needs Level-2 order books, trade-by-trade orders and transactions, timestamped announcement, news and regulatory texts, and sellable and locked inventory records. Our free price data holds none of these, and the paper does not give enough of the fitted model to rebuild the policy.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
   "category": "other",
   "asset_class": [
-    "equity"
+    "equity",
+    "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Individual stocks in a T+1 market, evaluated through simulation. The paper's exact universe is not stated in the abstract.",
+  "instrument_description": "Mainly Chinese A-shares (a local live-trading research dataset, CSI 300 and Shanghai/Shenzhen snapshots), with US and UK equity order-book data and Binance crypto trades as comparison samples.",
   "rebalance": "I",
-  "summary": "A simulated risk-sensitive trading policy where event semantics and order book states update a stock relationship graph, with locked-inventory (T+1) constraints shaping order choice and risk compensation.",
-  "rationale": "When a position bought today cannot be sold until tomorrow, intraday shocks and liquidity changes become overnight risk. Traders should therefore demand extra compensation. Differences in how investors read the same event can spread through related stocks and generate a high-frequency risk premium when exit is blocked. The paper models this propagation with a graph that evolves over time.",
+  "summary": "A simulated, risk-sensitive order policy for stocks that cannot be sold on the day they are bought, driven by a stock relationship graph built from news events and order-book pressure.",
+  "rationale": "When shares bought today cannot be sold until the next session, bad news or thinning liquidity after a purchase turns into overnight risk that the holder cannot remove. The authors argue that traders should therefore ask for extra compensation when they disagree about what an event means and their ability to exit is restricted.\n\nThey also argue that this friction spreads between related stocks through order flow, shared events, industry ties and co-moving returns. The paper is mainly a modelling and simulation framework: its policy environment compares scenarios with and without the same-day selling ban and is stated not to issue real trading instructions.",
   "rules": [
-    "Inject event-text semantics into high-frequency market states built from order books and trades.",
-    "Update an information friction graph over stocks through temporal heterogeneous relations.",
-    "Embed the graph state in a risk-sensitive policy environment where newly bought shares are locked until the next day.",
-    "Simulate order choices, inventory risk and price-impact exposure under different market rules, and read the resulting institutional risk compensation.",
-    "These steps cannot be implemented from free daily prices, so no executable rule is given."
+    "Work in short intraday windows for each stock. Turn announcements, financial news, regulatory inquiries and investor-interaction texts into an event vector covering direction, uncertainty, persistence, source reliability and time validity.",
+    "Weight each event by the reliability of its source and by how far in trading time it is from the current window, giving it more weight as the close approaches.",
+    "Measure the market state from order-book depth, bid-ask spread, cancellation pressure, aggressive trade direction and short-window price change.",
+    "Compute a locking pressure for each stock from the share of its inventory that was bought today and cannot yet be sold, adjusted for the time left to the close.",
+    "Combine the market state, the event vector and the locking pressure into each stock's starting node state.",
+    "Link stocks through four relation types: return linkage, order-flow transmission, common event exposure and industry. Update edge weights from node states, relation evidence and differences in locking pressure.",
+    "Propagate node states over the graph for several layers, with time-dependent gates that let stale events fade. Form a friction state from the node state, its disagreement with neighbours and its locking pressure.",
+    "In each window a learned policy chooses to buy, sell, adjust a limit order, cancel or wait, using the order book, friction state, local graph representation, sellable and locked inventory and time to the close.",
+    "Sales are limited to sellable inventory; shares bought today are added to locked inventory and become sellable only later.",
+    "The policy maximises cumulative reward: change in position value less trading cost, price impact, tail risk (CVaR) and a penalty for overnight price moves on locked inventory, subject to limits on risk and feasible actions.",
+    "Run the same events, starting order book and graph again with immediate selling allowed. Regress a conditional risk premium on the friction state, its interaction with locking pressure, the difference in policy value between the two scenarios and liquidity and volatility controls."
   ],
   "paper": {
     "title": "Information Friction Graph State Evolution and High-Frequency Risk Premium Policy Simulation Under T+1 Market Constraints",
@@ -29,7 +36,7 @@
       "Muyang Cui"
     ],
     "year": 2026,
-    "journal": "Research Square (preprint)",
+    "journal": "Research Square",
     "volume": null,
     "pages": null,
     "doi": "10.21203/rs.3.rs-10927832/v1",
@@ -51,9 +58,11 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "High-frequency limit order books",
-      "Trade records",
-      "Event texts and news"
+      "Level-2 five-level quotes, trade-by-trade orders, transactions and cancellations",
+      "Timestamped corporate announcements, financial news, regulatory inquiry and investor-interaction texts",
+      "A language model to extract event attributes from the texts",
+      "Sellable and locked inventory records",
+      "Chinese A-share intraday data (CSI 300, Shanghai and Shenzhen)"
     ],
     "free_data": false
   },
@@ -61,9 +70,10 @@
   "added": "2026-12-20",
   "tags": [
     "T+1",
-    "graph",
-    "order book",
-    "event text",
-    "risk premium"
+    "market microstructure",
+    "graph model",
+    "event-driven",
+    "reinforcement learning",
+    "China A-shares"
   ]
 }

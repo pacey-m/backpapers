@@ -1,6 +1,6 @@
 {
   "id": "momentum-quintile-ls-sp500-aslan-2026",
-  "name": "Quintile Winner-Minus-Loser Momentum on S&P 500 Stocks",
+  "name": "Annual Winner-Minus-Loser Quintile Momentum (12-Month Formation, 12-Month Holding)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,17 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long the top 20% of past performers and short the bottom 20%.",
+  "instrument_description": "Point-in-time S&P 500 members, used in place of the BIST 100 stocks studied in the paper.",
   "rebalance": "M",
-  "summary": "Each month, go long the top quintile and short the bottom quintile of S&P 500 stocks ranked by trailing 6-month return, in equal weights.",
-  "rationale": "Investors may underreact to news, so past winners keep outperforming past losers over the following 3 to 12 months. The paper finds this momentum effect in Borsa Istanbul across several crisis periods, as against the overreaction (contrarian) view, which predicts reversals. A dollar-neutral long-short portfolio isolates the cross-sectional effect from market direction.",
+  "summary": "Once a year, buy the fifth of stocks with the best market-adjusted return over the past 12 months, short the worst fifth, and hold both for the next 12 months.",
+  "rationale": "The paper frames the question as underreaction against overreaction. If investors absorb information slowly, recent winners keep outperforming recent losers, which is momentum. If they push prices too far, the ranking reverses.\n\nThe authors study Turkish stocks around the 2008 crisis, the 2018 currency crisis and the COVID-19 period. They conclude that results consistent with momentum appear in many of these windows, including over 24 months, although the outcome varies by period and test horizon.",
   "rules": [
-    "At each month-end, using adjusted daily closes of that day's S&P 500 members, compute each stock's total return over the past 126 sessions (about 6 months). Do not skip the latest month.",
-    "Drop stocks with missing data in the window. Rank the rest by that return.",
-    "Winners are the top 20% of stocks; losers are the bottom 20%.",
-    "Set equal weights: each winner gets +0.5/N_w and each loser gets -0.5/N_l, where N_w and N_l are the counts in each group. Net exposure is zero and gross exposure is 1.0.",
-    "All other stocks get weight 0. Rebalance fully at each month-end (a holding period of about 1 month, with overlapping 6-month formation windows)."
+    "Universe: on the formation date, take every S&P 500 member on that date that has a valid adjusted close at each of the last 13 month-ends.",
+    "Portfolios are formed once a year, at the close of the last session of December, from the calendar year just ended (12-month formation period). At all other month-ends, make no change. If no positions are held yet (start of the backtest), form at once using the window that ended at the most recent December month-end (our choice).",
+    "For each stock, compute the 12 monthly simple returns of the formation year from month-end closes, subtract the market's return in each month, and add up the 12 differences. This is the cumulative abnormal return; no month is skipped. The market return is the same for all stocks, so ranking on the sum of the 12 raw monthly returns gives the identical order.",
+    "Rank the stocks from highest to lowest cumulative abnormal return. Winners are the top 20% and losers are the bottom 20%, each with floor(0.2 x N) stocks (the rounding is our choice).",
+    "Momentum position: go long the winners in equal weights totalling +100% of NAV and short the losers in equal weights totalling -100% of NAV (the size of each leg is our choice). The remaining capital stays in cash.",
+    "Hold the positions for the 12-month test period, until the next December formation, without resetting the weights in between (buy-and-hold within the year is our choice)."
   ],
   "paper": {
     "title": "Borsa İstanbul Hisse Senedi Piyasasında Momentum ve Zıtlık Stratejilerinin Kriz Dönemlerinde İncelenmesi",
@@ -32,13 +33,13 @@
     ],
     "year": 2026,
     "journal": "Journal of Business Research - Turk",
-    "volume": null,
-    "pages": null,
+    "volume": "18(4)",
+    "pages": "3009-3025",
     "doi": "10.20491/isarder.2026.2331",
     "url": "https://doi.org/10.20491/isarder.2026.2331",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026-12",
+    "first_public": null,
     "sample_start": 2005,
     "sample_end": 2022,
     "reported": {
@@ -50,16 +51,19 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The formation period (6 months), monthly rebalancing and equal weights are assumed from Jegadeesh-Titman conventions; the paper tests 3, 6, 9, 12 and 24 month test periods.",
-      "The paper uses Borsa Istanbul stocks and measures cumulative average abnormal returns around crisis periods (2008, 2018, COVID); here S&P 500 stocks are traded continuously.",
-      "The paper's strategy is an event-study comparison of winner and loser portfolios, not a traded long-short portfolio.",
-      "The S&P 500 is large-cap only, unlike the paper's BIST universe."
+      "The paper uses 172 stocks traded continuously on the BIST 100 from January 2005 to June 2022. Turkish stocks are not in our data, so we use the point-in-time S&P 500 members, a developed large-cap market.",
+      "The paper's sample keeps only stocks that traded throughout the whole period, which introduces survivorship bias. We use the members as they were at each formation date.",
+      "The paper reports both momentum and contrarian readings, period by period. We trade the momentum direction (winners minus losers), which its conclusions emphasise, in every year.",
+      "The paper's main test is the 12-month formation and 12-month holding table. Its 24-month and 3, 6 and 9-month results are not traded.",
+      "Each leg is sized at 100% of NAV. The paper compares average cumulative abnormal returns and does not set position sizes.",
+      "The paper does not say how weights evolve within the test year. We buy and hold, although summing average abnormal returns would imply monthly re-weighting.",
+      "The number of stocks in each 20% group is rounded down.",
+      "If the backtest starts between formation dates, the first portfolio is built from the latest December window."
     ],
     "data_needed": [
-      "Adjusted daily closes of point-in-time S&P 500 members"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -67,9 +71,10 @@
   "added": "2026-12-21",
   "tags": [
     "momentum",
-    "winners minus losers",
+    "contrarian",
+    "cross-sectional",
     "long-short",
-    "overreaction",
-    "crisis"
+    "Borsa Istanbul",
+    "crisis periods"
   ]
 }

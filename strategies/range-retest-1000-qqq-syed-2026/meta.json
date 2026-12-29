@@ -1,34 +1,31 @@
 {
   "id": "range-retest-1000-qqq-syed-2026",
-  "name": "10:00 Range Retest on the Nasdaq-100 (QQQ)",
+  "name": "10:00 Range Retest on the Nasdaq-100",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "trend",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "QQQ"
   ],
-  "instrument_description": "Invesco QQQ Trust, used as a proxy for the Nasdaq-100 index CFD (NAS100); traded long or short intraday.",
+  "instrument_description": "QQQ (Nasdaq-100 ETF) as a proxy for the NAS100 CFD the author trades; long or short, intraday only.",
   "rebalance": "I",
-  "summary": "Mark the high and low of the 10:00-10:30 New York half hour on QQQ, take the first close outside that range as the day's direction, enter when price comes back to the broken edge, and exit at a stop, at a 2R target or before the close.",
-  "rationale": "The first hour of the US session sets a reference range. A clean break of that range may show where order flow is heading for the rest of the day. Waiting for price to come back and test the broken edge gives a better entry and a tight, well-defined risk.\n\nThe author's mechanical test found no reliable edge overall. The break alone did not predict the direction of the close, but price came back to retest the broken edge on most break days. Results depended heavily on the market regime. The idea is included as a testable intraday breakout-retest rule rather than as a proven effect.",
+  "summary": "Trade the first one-minute break of the 10:00-10:30 New York range on the Nasdaq-100 by entering on a return to the broken edge, with a structure-based stop, a target at a nearby prior high or low and an exit by the close.",
+  "rationale": "The first half hour after the open and the 10:00 data releases are noisy, so the range of the following half hour is taken as the day's reference balance, and a move out of it is read as a sign of direction. Waiting for price to come back to the broken edge gives a better entry and a smaller risk per trade than chasing the break. Targets sit at earlier highs and lows, where resting orders are likely to cluster.\n\nThe author's own mechanical test over most of 2026 found no reliable edge, and also found that the break by itself did not predict continuation. The very strong results of his hand-marked trades cover a few weeks and may reflect hindsight.",
   "rules": [
-    "Instrument: QQQ, using 5-minute bars of regular-hours data (09:30-16:00 New York time). At most one trade per day.",
-    "Range: once the 10:30 decision is reached, set range high H to the highest high and range low L to the lowest low of the six 5-minute bars covering 10:00-10:30. Set the range midpoint M = (H + L) / 2.",
-    "Decision times are every 5 minutes from 10:35 to 15:55, plus 'close-1'.",
-    "Break detection: at each decision time from 10:35 onwards, until a break has been found, check the close of the latest completed 5-minute bar. If it is above H, the day's direction is long. If it is below L, the day's direction is short. Only the first close outside the range counts. If no break occurs by 15:30, there is no trade that day.",
-    "Retest entry for a long day: at a later decision time (no earlier than the bar after the break bar), if the latest completed bar's low is at or below H and its close is still above M, buy QQQ at weight +1.0. For a short day: if the bar's high is at or above L and its close is still below M, sell short at weight -1.0. The order fills one minute later.",
-    "If the setup is invalidated before entry, cancel the day. On a long day this means a bar close at or below M; on a short day, a bar close at or above M.",
-    "No new entries after 15:30.",
-    "Stop: for a long position the stop is M, and for a short position it is also M (the range midpoint, standing in for 'behind market structure'). Risk R = |entry price - M|, using the entry price recorded by the engine.",
-    "Target: 2R from the entry price. For a long, the target is entry + 2R; for a short, entry - 2R.",
-    "Exit checks: at each decision time while in a position, close the position (weight 0) if the latest bar's close has crossed the stop or reached the target.",
-    "Any open position is closed at 'close-1' (15:59), so nothing is held overnight. On all other days and times, stay flat (weight 0). There is no leverage beyond 1.0 gross."
+    "Trade QQQ on 1-minute regular-session bars (New York time). Take at most one trade per session, long or short, and never hold a position overnight. Decide after each completed 1-minute bar from 10:31 up to one minute before the close; each order fills one minute later.",
+    "The range is made of the bars from 10:00 up to 10:30: H is their highest high, L their lowest low, W = H - L and M = (H + L) / 2. If W is zero or the bars are missing, do not trade that day.",
+    "The break is the first 1-minute bar starting at or after 10:30 that closes above H (direction D = +1) or below L (D = -1). The entry level E is H for a long and L for a short. The first break fixes the direction for the whole day.",
+    "The entry signal is the first bar after the break bar that trades back to E (low <= H for a long, high >= L for a short) and ends no later than 15:30. Enter in direction D at that decision. If an earlier bar after the break closed beyond the opposite edge (below L for a long, above H for a short), cancel the setup and do not trade that day.",
+    "Stop S: among two-bar fractal swing points formed since 9:30, take the most recent one at least 0.1 W beyond E (for a long, a swing low <= E - 0.1 W; for a short, a swing high >= E + 0.1 W). A swing low is a bar whose low is below the lows of the two bars before and the two bars after it, and a swing high is the mirror image (our choice of definition), confirmed by bars completed before the retest bar (our choice). If there is none, S = M. S is never placed beyond the opposite edge (not below L for a long, not above H for a short). Risk per unit is r = |E - S|.",
+    "Target T: the candidate levels are the high and low of 9:30-10:00 today, the previous regular session's high and low, and today's high and low from 9:30 through the retest bar. Take the nearest candidate in the trade direction that satisfies D x (level - E) >= 2 r. If none does, T = E + D x 3 r.",
+    "Position weight is D x min(2, 0.0025 x E / r), so that a move from E to the stop loses about 0.25% of NAV, with gross exposure capped at 200%. Keep the weight unchanged while the trade is open; all other capital stays in cash.",
+    "Exit to zero at the first decision where the stop has been touched (long: a low <= S; short: a high >= S, counting bars from the retest bar onward) or the target has been touched (long: a high >= T; short: a low <= T, counting only bars after the retest bar). Otherwise exit at the decision one minute before the close, so the order fills at the close. No re-entry that day."
   ],
   "paper": {
     "title": "The 10:00 Range Retest: An Original Intraday NAS100 Strategy - Definition and Quantitative Evaluation",
@@ -36,7 +33,7 @@
       "Abdul Rasheed Syed"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (working paper)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24435864",
@@ -57,30 +54,26 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "QQQ ETF instead of the NAS100 index CFD.",
-      "The break is detected on 5-minute bar closes checked every 5 minutes, instead of the paper's first 1-minute close outside the range.",
-      "The retest is defined as a bar touching the broken edge while still closing on the break side of the range midpoint. The paper's exact retest criterion is not stated.",
-      "The stop is fixed at the range midpoint instead of the author's discretionary stop behind market structure.",
-      "The target is a fixed 2R instead of the paper's 'resting liquidity' target.",
-      "Stops and targets are checked only at 5-minute decision times on bar closes, not continuously.",
-      "No new entries after 15:30, and all positions are closed one minute before the close. These cut-off times are assumed.",
-      "The author's discretionary day selection is not reproduced: every break day is traded.",
-      "The test runs from 2018, while the paper's sample is January to November 2026 only."
+      "QQQ regular-session bars instead of the Capital.com NAS100 CFD.",
+      "The overnight (00:00-9:30) high and low are left out of the target levels because only regular-hours data is available. The previous session's high and low and today's extreme also use regular hours only.",
+      "The paper uses a resting limit order filled exactly at the broken edge. We send a market order after the 1-minute bar that touches the edge, filled one minute later. Stop and target levels are still measured from the edge.",
+      "Stops and targets are checked on completed 1-minute bars and filled one minute later, not filled at the exact level.",
+      "The one-minute break rule is applied as defined, with swing points also taken from 1-minute bars. The paper's full-year mechanical test used 30-minute bars because of data limits.",
+      "The definition of the two-bar fractal and the timing of its confirmation are our choices.",
+      "Position size follows the paper's suggested 0.25% account risk per trade, with a cap of 200% gross exposure added for the engine's limit.",
+      "The author's discretionary stop placement and day selection cannot be coded. This follows the paper's mechanical approximation, not the hand-marked trades."
     ],
     "data_needed": [
-      "QQQ 5-minute regular-hours bars (open, high, low, close) from 2016"
+      "1-minute regular-session bars for QQQ"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-12",
   "tags": [
+    "opening range breakout",
     "intraday",
-    "opening range",
-    "breakout",
-    "retest",
-    "Nasdaq-100",
-    "QQQ"
+    "retest entry",
+    "Nasdaq-100"
   ]
 }

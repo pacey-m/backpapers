@@ -1,59 +1,62 @@
-"""10:00 Range Retest on the Nasdaq-100 (QQQ).
+"""10:00 range retest on the Nasdaq-100 (QQQ), intraday.
 
 Paper: Syed, A. R. (2026), "The 10:00 Range Retest: An Original Intraday NAS100
-Strategy - Definition and Quantitative Evaluation", Zenodo.
+Strategy - Definition and Quantitative Evaluation", Zenodo (working paper).
 doi:10.5281/zenodo.24435864
 
 Rules (meta.json "rules"):
-1. Instrument: QQQ, using 5-minute bars of regular-hours data (09:30-16:00 New
-   York time). At most one trade per day.
-2. Range: once the 10:30 decision is reached, set range high H to the highest
-   high and range low L to the lowest low of the six 5-minute bars covering
-   10:00-10:30. Set the range midpoint M = (H + L) / 2.
-3. Decision times are every 5 minutes from 10:35 to 15:55, plus 'close-1'.
-4. Break detection: at each decision time from 10:35 onwards, until a break has
-   been found, check the close of the latest completed 5-minute bar. If it is
-   above H, the day's direction is long. If it is below L, the day's direction
-   is short. Only the first close outside the range counts. If no break occurs
-   by 15:30, there is no trade that day.
-5. Retest entry for a long day: at a later decision time (no earlier than the
-   bar after the break bar), if the latest completed bar's low is at or below H
-   and its close is still above M, buy QQQ at weight +1.0. For a short day: if
-   the bar's high is at or above L and its close is still below M, sell short
-   at weight -1.0. The order fills one minute later.
-6. If the setup is invalidated before entry, cancel the day. On a long day this
-   means a bar close at or below M; on a short day, a bar close at or above M.
-7. No new entries after 15:30.
-8. Stop: for a long position the stop is M, and for a short position it is also
-   M. Risk R = |entry price - M|, using the entry price recorded by the engine.
-9. Target: 2R from the entry price (long: entry + 2R; short: entry - 2R).
-10. Exit checks: at each decision time while in a position, close the position
-    (weight 0) if the latest bar's close has crossed the stop or reached the
-    target.
-11. Any open position is closed at 'close-1' (15:59), so nothing is held
-    overnight. Otherwise stay flat. No leverage beyond 1.0 gross.
+1. Trade QQQ on 1-minute regular-session bars (New York time). Take at most one
+   trade per session, long or short, and never hold a position overnight. Decide
+   after each completed 1-minute bar from 10:31 up to one minute before the
+   close; each order fills one minute later.
+2. The range is made of the bars from 10:00 up to 10:30: H is their highest
+   high, L their lowest low, W = H - L and M = (H + L) / 2. If W is zero or the
+   bars are missing, do not trade that day.
+3. The break is the first 1-minute bar starting at or after 10:30 that closes
+   above H (direction D = +1) or below L (D = -1). The entry level E is H for a
+   long and L for a short. The first break fixes the direction for the whole day.
+4. The entry signal is the first bar after the break bar that trades back to E
+   (low <= H for a long, high >= L for a short) and ends no later than 15:30.
+   Enter in direction D at that decision. If an earlier bar after the break
+   closed beyond the opposite edge (below L for a long, above H for a short),
+   cancel the setup and do not trade that day.
+5. Stop S: among two-bar fractal swing points formed since 9:30, take the most
+   recent one at least 0.1 W beyond E (for a long, a swing low <= E - 0.1 W; for
+   a short, a swing high >= E + 0.1 W). A swing low is a bar whose low is below
+   the lows of the two bars before and the two bars after it, and a swing high is
+   the mirror image, confirmed by bars completed before the retest bar. If there
+   is none, S = M. S is never placed beyond the opposite edge (not below L for a
+   long, not above H for a short). Risk per unit is r = |E - S|.
+6. Target T: the candidate levels are the high and low of 9:30-10:00 today, the
+   previous regular session's high and low, and today's high and low from 9:30
+   through the retest bar. Take the nearest candidate in the trade direction
+   that satisfies D x (level - E) >= 2 r. If none does, T = E + D x 3 r.
+7. Position weight is D x min(2, 0.0025 x E / r), so that a move from E to the
+   stop loses about 0.25% of NAV, with gross exposure capped at 200%. Keep the
+   weight unchanged while the trade is open; all other capital stays in cash.
+8. Exit to zero at the first decision where the stop has been touched (long: a
+   low <= S; short: a high >= S, counting bars from the retest bar onward) or
+   the target has been touched (long: a high >= T; short: a low <= T, counting
+   only bars after the retest bar). Otherwise exit at the decision one minute
+   before the close, so the order fills at the close. No re-entry that day.
 
 Implementation notes
-* No state is kept between calls: the day's state (H, L, M, direction, break
-  bar, entry signal, cancellation) is rebuilt on every call by replaying today's
-  completed 5-minute bars. Whether a position is open comes from ctx.holdings.
-* Bars are indexed by their END time, so the range bars are those ending
-  10:05-10:30 (exactly six are required; otherwise no trade that day). The bar
-  ending 10:35 is the first one checked for a break.
-* "By 15:30" / "no entries after 15:30": the break bar and the entry bar must
-  end at or before 15:30 (decision at 15:30 at the latest).
-* The replay stops at the first entry signal of the day. An entry order is sent
-  only when that signal is on the latest bar; if the signal lies on an earlier
-  bar and we are flat, the day's single trade has already happened (or was
-  missed), so nothing more is done.
-* Stop and target are close-based (checked on the latest bar close at each
-  decision): long exits if close <= M or close >= entry + 2R; short exits if
-  close >= M or close <= entry - 2R. If R <= 0 (fill on the wrong side of M),
-  the position is closed at the next decision.
-* 'close-1' is recognised as the only decision time not on a 5-minute grid
-  (15:59, or 12:59 on half days); any position is closed there and no entry is
-  made there.
-* A position somehow carried from an earlier day is closed at once.
+* Bars are indexed by their END time. The range is the bars ending 10:01 to
+  10:30, the break bar ends 10:31 or later and the 9:30-10:00 levels come from
+  the bars ending 9:31 to 10:00.
+* The day's whole state (break, retest, stop, target) is recomputed from the
+  bars at every decision, so no state is kept. An entry is sent only at the
+  decision at which the retest bar completes, which gives one trade per day.
+* Stops and targets are checked on completed 1-minute bars and filled one minute
+  later. If the retest bar has itself touched S, the trade is still entered and
+  is closed at the next decision.
+* "The bars are missing" is read as no bar at all between 10:00 and 10:30.
+* No entry is made at or after one minute before the close. Early (13:00) closes
+  are identified from the published NYSE calendar: 3 July and 24 December when
+  they fall Monday to Thursday, and the Friday after Thanksgiving.
+* lookback = 780 one-minute bars (two full sessions), so the previous session's
+  high and low are complete at every decision. If the window holds no earlier
+  session, those two levels are omitted.
 """
 from __future__ import annotations
 
@@ -63,95 +66,159 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "QQQ"
-RANGE_START_MIN = 10 * 60          # 10:00
-RANGE_END_MIN = 10 * 60 + 30       # 10:30
-LAST_ENTRY_MIN = 15 * 60 + 30      # 15:30
-RANGE_BARS = 6
-TARGET_R = 2.0
-WEIGHT = 1.0
+
+# Times are minutes after midnight, New York; bar times are bar END times.
+OPEN = 9 * 60 + 30
+RANGE_START = 10 * 60
+RANGE_END = 10 * 60 + 30
+FIRST_DECISION = 10 * 60 + 31
+LAST_RETEST = 15 * 60 + 30
+FULL_CLOSE = 16 * 60
+EARLY_CLOSE = 13 * 60
+
+SWING_BARS = 2
+MIN_STOP_DISTANCE = 0.1      # in range widths W
+MIN_TARGET_R = 2.0
+FALLBACK_TARGET_R = 3.0
+RISK_PER_TRADE = 0.0025
+MAX_WEIGHT = 2.0
 
 
-def _replay(mins: np.ndarray, high: np.ndarray, low: np.ndarray,
-            close: np.ndarray, h: float, l: float, m: float) -> tuple[int, int] | None:
-    """Return (bar index, direction) of the day's entry signal, or None."""
-    direction = 0
-    for i in range(len(mins)):
-        if mins[i] <= RANGE_END_MIN:
+def _is_early_close(day: pd.Timestamp) -> bool:
+    """True on the NYSE's scheduled 13:00 closes."""
+    if (day.month == 7 and day.day == 3) or (day.month == 12 and day.day == 24):
+        return day.day_of_week <= 3
+    return day.month == 11 and day.day_of_week == 4 and 23 <= day.day <= 29
+
+
+def _setup(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    minute: np.ndarray,
+    previous_levels: list[float],
+) -> tuple[int, int, float, float, float] | None:
+    """Today's trade as (retest bar, D, E, S, T), or None if there is none yet."""
+    in_range = (minute > RANGE_START) & (minute <= RANGE_END)
+    if not in_range.any():
+        return None
+    top = float(high[in_range].max())
+    bottom = float(low[in_range].min())
+    width = top - bottom
+    if width <= 0.0:
+        return None
+
+    breaks = np.flatnonzero((minute > RANGE_END) & ((close > top) | (close < bottom)))
+    if len(breaks) == 0:
+        return None
+    first_break = int(breaks[0])
+    direction = 1 if close[first_break] > top else -1
+    entry = top if direction == 1 else bottom
+    opposite = bottom if direction == 1 else top
+
+    after = first_break + 1
+    touched = low[after:] <= entry if direction == 1 else high[after:] >= entry
+    hits = np.flatnonzero(touched)
+    if len(hits) == 0:
+        return None
+    retest = after + int(hits[0])
+    if minute[retest] > LAST_RETEST:
+        return None
+    if np.any(direction * (close[after:retest] - opposite) < 0.0):
+        return None
+
+    # Stop: most recent swing low (long) or swing high (short). Multiplying by the
+    # direction turns both into "a local minimum of x".
+    x = low if direction == 1 else -high
+    limit = direction * entry - MIN_STOP_DISTANCE * width
+    stop = (top + bottom) / 2.0
+    # The last confirming bar, j + SWING_BARS, must come before the retest bar.
+    for j in range(retest - SWING_BARS - 1, SWING_BARS - 1, -1):
+        if x[j] > limit:
             continue
-        if mins[i] > LAST_ENTRY_MIN:
-            return None
-        c = close[i]
-        if direction == 0:
-            if c > h:
-                direction = 1
-            elif c < l:
-                direction = -1
-            continue  # the break bar cannot also be the retest bar
-        if direction == 1:
-            if c <= m:
-                return None
-            if low[i] <= h and c > m:
-                return i, 1
-        else:
-            if c >= m:
-                return None
-            if high[i] >= l and c < m:
-                return i, -1
-    return None
+        before = x[j - SWING_BARS:j]
+        following = x[j + 1:j + SWING_BARS + 1]
+        if x[j] < before.min() and x[j] < following.min():
+            stop = direction * float(x[j])
+            break
+    stop = max(stop, bottom) if direction == 1 else min(stop, top)
+    risk = abs(entry - stop)
+    if risk <= 0.0:
+        return None
+
+    levels = list(previous_levels)
+    opening = (minute > OPEN) & (minute <= RANGE_START)
+    if opening.any():
+        levels += [float(high[opening].max()), float(low[opening].min())]
+    levels += [float(high[:retest + 1].max()), float(low[:retest + 1].min())]
+    reachable = [v for v in levels if direction * (v - entry) >= MIN_TARGET_R * risk]
+    if reachable:
+        target = min(reachable, key=lambda v: direction * (v - entry))
+    else:
+        target = entry + direction * FALLBACK_TARGET_R * risk
+
+    return retest, direction, entry, stop, target
 
 
 class Strategy(BaseStrategy):
     universe = ["QQQ"]
     rebalance = "I"
-    decision_times = [f"{x // 60:02d}:{x % 60:02d}" for x in range(635, 956, 5)] + ["close-1"]
-    bar = "5Min"
+    decision_times = [
+        f"{m // 60:02d}:{m % 60:02d}" for m in range(FIRST_DECISION, FULL_CLOSE - 1)
+    ] + ["close-1"]
+    bar = "1Min"
     fields = ["high", "low", "close"]
-    lookback = 100
+    lookback = 780
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        t = ctx.time
-        if t is None:
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        now = ctx.time
+        now_minute = now.hour * 60 + now.minute
+        close_minute = EARLY_CLOSE if _is_early_close(now) else FULL_CLOSE
+        held = ctx.holdings.get(TICKER, 0.0) != 0.0
+
+        if now_minute >= close_minute - 1:
+            return {TICKER: 0.0} if held else None
+        if not held and now_minute > LAST_RETEST:
             return None
-        pos = float(ctx.holdings.get(TICKER, 0.0))
-        is_close1 = ctx.is_close or (t.hour * 60 + t.minute) % 5 != 0
 
-        today = prices.loc[prices.index.normalize() == t.normalize()]
-        mins = np.asarray(today.index.hour * 60 + today.index.minute)
-        high = today["high"][TICKER].to_numpy(dtype=float)
-        low = today["low"][TICKER].to_numpy(dtype=float)
-        close = today["close"][TICKER].to_numpy(dtype=float)
+        days = prices.index.normalize()
+        is_today = np.asarray(days == days[-1])
+        if days[-1].date() != now.date():
+            return {TICKER: 0.0} if held else None
 
-        in_range = (mins > RANGE_START_MIN) & (mins <= RANGE_END_MIN)
-        rng = None
-        if int(in_range.sum()) == RANGE_BARS:
-            h = float(np.max(high[in_range]))
-            l = float(np.min(low[in_range]))
-            if np.isfinite(h) and np.isfinite(l):
-                rng = (h, l, (h + l) / 2.0)
+        all_high = prices["high"][TICKER].to_numpy(dtype=float)
+        all_low = prices["low"][TICKER].to_numpy(dtype=float)
+        high = all_high[is_today]
+        low = all_low[is_today]
+        close = prices["close"][TICKER].to_numpy(dtype=float)[is_today]
+        today_index = prices.index[is_today]
+        minute = np.asarray(today_index.hour * 60 + today_index.minute)
 
-        if pos != 0.0:
-            entered = ctx.entry_date.get(TICKER)
-            entry = ctx.entry_price.get(TICKER)
-            if (is_close1 or rng is None or len(close) == 0 or entry is None
-                    or entered is None or pd.Timestamp(entered).normalize() != t.normalize()):
-                return {TICKER: 0.0}
-            m = rng[2]
-            c = close[-1]
-            if not np.isfinite(c):
+        previous_levels: list[float] = []
+        earlier = np.asarray(days < days[-1])
+        if earlier.any():
+            is_previous = np.asarray(days == days[earlier][-1])
+            previous_levels = [
+                float(np.nanmax(all_high[is_previous])),
+                float(np.nanmin(all_low[is_previous])),
+            ]
+
+        setup = _setup(high, low, close, minute, previous_levels)
+        if setup is None:
+            return {TICKER: 0.0} if held else None
+        retest, direction, entry, stop, target = setup
+
+        if not held:
+            # Enter only as the retest bar completes: never a second trade.
+            if minute[retest] != now_minute:
                 return None
-            if pos > 0:
-                r = entry - m
-                if r <= 0 or c <= m or c >= entry + TARGET_R * r:
-                    return {TICKER: 0.0}
-            else:
-                r = m - entry
-                if r <= 0 or c >= m or c <= entry - TARGET_R * r:
-                    return {TICKER: 0.0}
-            return None
+            size = min(MAX_WEIGHT, RISK_PER_TRADE * entry / abs(entry - stop))
+            return {TICKER: float(direction * size)}
 
-        if is_close1 or rng is None or len(close) == 0:
-            return None
-        signal = _replay(mins, high, low, close, *rng)
-        if signal is not None and signal[0] == len(close) - 1:
-            return {TICKER: float(signal[1] * WEIGHT)}
-        return None
+        if direction == 1:
+            stopped = np.any(low[retest:] <= stop)
+            reached = np.any(high[retest + 1:] >= target)
+        else:
+            stopped = np.any(high[retest:] >= stop)
+            reached = np.any(low[retest + 1:] <= target)
+        return {TICKER: 0.0} if stopped or reached else None
