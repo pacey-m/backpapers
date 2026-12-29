@@ -1,10 +1,11 @@
-# December-January Seasonality in Major Currencies (`fx-december-january-li-2011`)
+# September Seasonality in the Euro, Swiss Franc and Swedish Krona (`fx-december-january-li-2011`)
 
 - Outcome: **published** on 2026-12-29 (AI-generated, unverified)
 - Paper: Monthly seasonality in currency returns: 1972-2010 (Bin Li, Benjamín Liu, Robert J. Bianchi, Jen‐Je Su, 2011). http://hdl.handle.net/10072/42725
-- Found by: openalex (`title:monthly seasonality in currency returns 1972 2010`); text used: full text (https://research-repository.griffith.edu.au/server/api/core/bitstreams/f039add3-114b-5cfa-a668-e7753eea6792/content), read in memory, references and proofs removed (1,533 characters)
+- Found by: openalex (`title:monthly seasonality in currency returns 1972 2010#september-currency-seasonality`); text used: full text (https://research-repository.griffith.edu.au/server/api/core/bitstreams/f039add3-114b-5cfa-a668-e7753eea6792/content), read in memory, references and proofs removed (1,533 characters)
+- One of several strategies in this paper: September Currency Seasonality: Hold the euro, Swiss franc and Swedish krona (the currencies whose September return is significantly above other months) long against the US dollar in equal weight during September only, and stay flat otherwise. Trades EUR_USD, USD_CHF and USD_SEK with month-end entry and exit.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper proposes a clear calendar trade: long foreign currencies against the US dollar in December and short them in January. It can be tested directly on daily G10 spot rates.
+- Decision: replicate. The paper reports a September effect: the euro, Swiss franc and Swedish krona earn significantly more against the dollar in September than in other months. This is a calendar rule that daily currency prices can test, although the authors' explicit trading suggestion concerns December and January.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,15 +16,13 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Analysis and results, Table 3 discussion, p. 9)
-- Rule 2: our own choice: Equal 20% notional per currency, 100% gross.
-- Rule 3: found in the paper (Analysis and results, p. 10)
-- Rule 4: found in the paper (Analysis and results, p. 10)
-- Rule 5: found in the paper (Analysis and results, p. 9); our own choice: Holding no position from February to November.
-- Rule 6: found in the paper (Data section, p. 7); our own choice: Daily decision timing so that trades fill at month-end closes.
+- Rule 1: found in the paper (Analysis and results, discussion of Table 3, p. 9)
+- Rule 2: found in the paper (Data section, p. 7); our own choice: Equal weights of one third and gross exposure of 1; trading the finding as a long position.
+- Rule 3: found in the paper (Data section, equation (1), p. 7); our own choice: The order timing needed to hold exactly over the calendar month.
+- Rule 4: our own choice: Staying flat outside September.
 
 ## Notes from extraction to coding
-Sessions are weekdays. Compute t+1 and t+2 with pandas BDay (or by skipping weekends) from the decision date; do not use future price data. The target state is determined by the month of t+2: 12 = long foreign, 1 = short foreign, else flat. The previous session's state is determined the same way from the month of t+1 (the second weekday after t-1). Return weights only when the two states differ, otherwise 'no change'. On the very first call, if the state is December or January and no position is held, set the weights. USD_CHF and USD_SEK have inverted signs because the foreign currency is the quote currency.
+Forex sessions are all weekdays. From the decision date d, compute the second weekday strictly after d (for example with pandas BDay(2), without holiday adjustments); invested if its month is 9. When the target is invested and the positions are already open, return 'no change' so the weights drift over the month as in the paper's monthly return. When the target is flat and there are no positions, return zero weights or no change. Note the signs: USD_CHF and USD_SEK are shorted to be long the franc and krona.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
