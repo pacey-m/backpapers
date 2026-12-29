@@ -1,6 +1,6 @@
 {
   "id": "contrarian-1m-ls-sp500-li-2010",
-  "name": "Short-Horizon Contrarian Long-Short on S&P 500 Stocks (China-Inspired)",
+  "name": "Beta-Adjusted One-Month Contrarian Spread (China A-share Study, on S&P 500 Stocks)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,18 +11,21 @@
     "equity"
   ],
   "instruments": [
-    "SP500"
+    "SP500",
+    "SPY"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, ranked on trailing 1-month return.",
+  "instrument_description": "Point-in-time members of the S&P 500, long the decile with the weakest market-adjusted return last month and short the strongest decile, with SPY as the market measure and beta hedge. The paper uses all Shanghai and Shenzhen A shares.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks with the worst past-month return and short those with the best, holding for one month.",
-  "rationale": "In Chinese stocks the paper finds that past winners and losers swap places over the next 1 to 3 months, instead of continuing as in US momentum. Retail-dominated markets overreact to recent news and then correct, so short-term losers rebound and winners fade. We test the same short-horizon contrarian rule on S&P 500 stocks out of sample.",
+  "summary": "Each month, buy the tenth of stocks that did worst last month after removing their market-beta component, short the tenth that did best, and hedge the remaining beta for one month.",
+  "rationale": "Investors may overreact to company-specific news, pushing prices too far so that part of the move is undone soon afterwards. Removing the market-driven part of each stock's return helps isolate that company-specific move.\n\nThe authors studied China's A-share market and found no momentum there. Short-horizon reversal appeared, statistically clear mainly in returns adjusted for market risk rather than in raw returns. They leave the cause open.",
   "rules": [
-    "On the last session of each month, take the adjusted closes of the current S&P 500 members and compute each stock's return over the previous 21 sessions (formation period J=1 month).",
-    "Drop stocks with missing prices over the window.",
-    "Rank stocks by that return. Long the bottom decile (losers) and short the top decile (winners).",
-    "Weights: +0.5 split equally across the long decile and -0.5 split equally across the short decile (gross 1.0, dollar-neutral).",
-    "Hold for one month (K=1), then recompute and fully rebalance at the next month-end. Trades fill at the next session's close."
+    "Universe and data: on the last session of each month, take the S&P 500 members of that date. Build month-end adjusted closes (last session of each calendar month) and simple monthly returns for each member and for SPY, which stands for the market. A member is eligible if it has a return for the month just ended and at least 22 monthly returns in the estimation window of rule 2 (our choice of minimum).",
+    "Beta: for each eligible stock, regress its monthly returns on SPY's monthly returns with an intercept (ordinary least squares), over the most recent 48 monthly returns ending with the month just ended, or as many as the supplied history holds (about 23 to 32), using the months where both returns exist.",
+    "Signal (formation period of 1 month): the risk-adjusted return is the stock's return in the month just ended minus its beta times SPY's return in that month. The regression intercept is not subtracted. No day or month is skipped.",
+    "Rank eligible stocks by the risk-adjusted return in ascending order. With N eligible stocks and n = floor(N/10) (rounding is our choice), the loser decile is the n lowest and the winner decile the n highest.",
+    "Buy the losers and short the winners, equal-weighted: before scaling, each loser has weight +1/n and each winner -1/n. All other stocks have zero.",
+    "Market hedge, so that the position earns the risk-adjusted spread: compute h = minus the sum over held stocks of weight times beta, and the scale k = 2 / (2 + |h|) (scaling is our choice, to respect the gross limit of 2). Each loser gets +k/n, each winner -k/n, and SPY gets k times h.",
+    "Holding period of 1 month: rebalance fully at every month-end, replacing all previous positions, with no overlapping portfolios."
   ],
   "paper": {
     "title": "Momentum and seasonality in Chinese stock markets",
@@ -32,14 +35,14 @@
       "Yanhui Wu"
     ],
     "year": 2010,
-    "journal": null,
-    "volume": null,
+    "journal": "Journal of Money, Investment and Banking",
+    "volume": "17",
     "pages": null,
     "doi": null,
     "url": "https://research-repository.uwa.edu.au/en/publications/3a26e17a-6bbf-4b9d-a99a-02a6ed228a5c",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010-09",
+    "first_public": null,
     "sample_start": 1994,
     "sample_end": 2007,
     "reported": {
@@ -48,29 +51,40 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.12,
+      "annual_vol": null,
+      "source_note": "Abstract and Section 4.1: contrarian strategies earn about 12% a year, the figure quoted for the 1-1 raw-return spread (Table 1, Panel A, K=1). The specification closest to our rules is Table 2, Panel A, K=1 (risk-adjusted), which reports a spread of 1.15% a month, not annualised in the paper. Gross of costs, Chinese A shares 1994-2007. No Sharpe ratio is reported."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "S&P 500 members instead of Chinese A-shares; the market is much more efficient and has no retail dominance or price limits.",
-      "Decile sorting, a 1-month formation and 1-month holding period, and equal weights are our assumptions.",
-      "The paper uses overlapping Jegadeesh-Titman portfolios; we use one non-overlapping monthly portfolio.",
-      "Seasonality tests (Heston-Sadka) are not implemented."
+      "Market: the paper uses all A shares listed in Shanghai and Shenzhen; we use point-in-time S&P 500 members, which are large US companies. Chinese A shares are not in our data.",
+      "Market index: the paper builds its market return from the Shanghai and Shenzhen composite indices (equal-weighted before February 1997, value-weighted after); we use SPY.",
+      "Beta window: the paper uses the past 48 monthly returns with at least 36 observations. Our history holds only about 23 to 32 monthly returns, so we use what is available, with at least 22. This also replaces the paper's requirement of about four years of listing.",
+      "Version: the paper tests 25 formation and holding combinations, on raw and on risk-adjusted returns. We use formation 1 month and holding 1 month on risk-adjusted returns, where the authors report significance. The raw-return spread is not significant in the paper, and its step-by-step example uses a 3-month formation.",
+      "Hedge: the paper's risk-adjusted tables subtract beta times the market return from stock returns. We trade this with an SPY position offsetting the net beta of the two deciles, and scale all weights down so gross exposure stays at 2.",
+      "Trades execute at the close of the session after the month-end signal; the paper measures returns from the start of the month.",
+      "Decile sizes are rounded down when the number of stocks is not a multiple of 10 (our choice).",
+      "The paper does not discuss trading costs or short-selling limits; our results are net of costs and assume the winner decile can be shorted."
     ],
     "data_needed": [
-      "Adjusted daily closes of S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
-    "contrarian",
     "short-term reversal",
+    "contrarian",
+    "cross-sectional",
     "long-short",
-    "China",
-    "Jegadeesh-Titman"
+    "beta-adjusted",
+    "China"
   ]
 }

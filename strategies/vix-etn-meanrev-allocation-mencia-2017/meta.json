@@ -1,6 +1,6 @@
 {
   "id": "vix-etn-meanrev-allocation-mencia-2017",
-  "name": "VIX ETN Allocation from a Mean-Reverting VIX Signal",
+  "name": "Daily Long/Short Allocation between Short- and Mid-Term VIX Futures from a Component VIX Model",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -15,17 +15,19 @@
     "VIXM",
     "^VIX"
   ],
-  "instrument_description": "VIXY (short-term VIX futures ETF) and VIXM (mid-term VIX futures ETF) are traded. The VIX index is used only as a signal and never held.",
-  "rebalance": "W",
-  "summary": "When the VIX is far above its long-run average and so expected to mean-revert, short short-term VIX futures and hold a smaller long in mid-term VIX futures; otherwise stay in cash.",
-  "rationale": "Volatility is persistent but mean-reverting, and the paper builds a positive-valued time-series model whose conditional mean reverts slowly. Forecasts of VIX feed the allocation between short- and mid-term VIX futures ETNs. When VIX is high, short-term futures are expected to fall back by more than mid-term ones, which react less. The short-term ETN is also hurt by the roll cost in contango.\n\nThe abstract gives no detail of the model, so we use a transparent mean-reversion proxy based on the VIX level against its own long-run average.",
+  "instrument_description": "VIXY (short-term VIX futures) and VIXM (mid-term VIX futures), each held long or short. The VIX index is used only as the model's input.",
+  "rebalance": "D",
+  "summary": "Each day, forecast the returns and risk of short- and mid-term VIX futures from a two-speed mean-reversion model of the VIX plus the latest pricing error, and hold the long/short mix of the two with the highest expected Sharpe ratio.",
+  "rationale": "The VIX reverts towards a long-run level at two speeds: short shocks fade quickly, while the slower level moves gradually. Investors pay a premium to be long volatility, so VIX futures are priced as if the VIX will revert more slowly, and to a higher level, than it does in practice.\n\nComparing the pricing view with the real-world forecast gives an expected return for each futures maturity that changes with the state of volatility. The model also assumes that the gap between actual and model-implied returns persists from one day to the next. The two maturities react differently to the same VIX move, so a long/short mix can take the premium while offsetting part of the risk of a volatility spike.",
   "rules": [
-    "Decide on the last session of each week using adjusted daily closes.",
-    "Compute s = ln(VIX close today) minus the mean of ln(VIX close) over the previous 500 sessions (use at least 250 if fewer are available).",
-    "If s > 0.15 (VIX clearly above its long-run mean, with expected reversion down): target weight -0.40 in VIXY and +0.20 in VIXM.",
-    "Otherwise hold nothing (cash, no interest). The ^VIX weight is always 0.",
-    "Gross exposure is at most 0.60. The strategy is expected to be in cash roughly 60-70% of the time.",
-    "Trades execute at the next session's close under the engine's standard cost."
+    "Trade two assets: VIXY stands for the S&P 500 VIX short-term futures index and VIXM for the mid-term index. Each can be long or short. ^VIX is a signal only, with weight 0. Let V be the ^VIX close and X = V - 5.386.",
+    "Component multiplicative error model for X: the conditional mean is mu_t = q_t + s_t, with long-run part q_t = 0.025 + 0.998*q_(t-1) + 0.224*(X_(t-1) - mu_(t-1)) and short-run part s_t = (0.666 + 0.282)*s_(t-1) + 0.666*(X_(t-1) - mu_(t-1)). Run the recursion over all available VIX history up to the decision date d, starting from q = 0.025/(1 - 0.998) and s = 0 (our choice), to obtain q_(d+1), s_(d+1) and mu_(d+1).",
+    "These mean parameters, the shift 5.386, the risk premium -0.248 and the pricing-error figures below are the authors' GSNP(2) estimates, held fixed. The distribution of the unit-mean error e = X/mu is a second-order semi-nonparametric Gamma: density proportional to Gamma(nu, psi) times (1 + d1*(e/psi) + d2*(e/psi)^2)^2, with psi set so that E[e] = 1. Each day, re-estimate nu, d1 and d2 by maximum likelihood on the past values e_t = X_t/mu_t in the window, leaving out the first 100 sessions (our choice). Compute Var(e) from the closed-form moments.",
+    "Price futures under the risk-neutral measure with premium a = -0.248. Set psiQ = psi/(1 + a*psi) and dQ_i = d_i*(1 + a*psi)^i, and let k be the mean of the error under the resulting GSNP(2) distribution (about 1.002). With A0 = (0.025, 0) and A1 = [[0.998 + 0.224*(k-1), 0.224*(k-1)], [0.666*(k-1), 0.666*k + 0.282]], the price at t of a future expiring n sessions later is 5.386 + k times the sum of the two elements of (I - A1)^-1 (I - A1^(n-1)) A0 + A1^(n-1) (q_(t+1), s_(t+1)).",
+    "Build each index from model futures prices with daily rolling. VIX futures settle on the Wednesday 30 days before the third Friday of the following month (our choice of calendar rule). At decision date d, contract 1 is the first one settling after session d+1. Let dr be the sessions strictly after d and before that settlement, and dt the sessions from the previous settlement (included) to it (excluded). The short-term index holds dr/dt of contract 1 and 1 - dr/dt of contract 2. The mid-term index holds dr/dt of contract 4, one unit each of contracts 5 and 6, and 1 - dr/dt of contract 7.",
+    "The model return of index i from d to d+1 is g_i = (holdings times model prices at d+1) / (the same holdings times model prices at d) - 1. Prices at d+1 depend on X_(d+1) = mu_(d+1)*e, so g is linear in e. Today's pricing error is eps_i = the realised close-to-close return of the ETF (VIXY or VIXM) from d-1 to d minus the model return g_i built at d-1, evaluated at the observed e_d = X_d/mu_d. The expected return vector is m = g evaluated at e = 1, plus 0.990*eps. With h = g(e=2) - g(e=1), the covariance is O = Sf + Var(e)*h*h'. Sf is the pricing-error covariance, with daily standard deviations 0.019 (short) and 0.012 (mid) and correlation 0.689.",
+    "Choose the weights that maximise the conditional Sharpe ratio w'm / sqrt(w'Ow), subject to |w_short| + |w_mid| = 1. Compute z = O^-1 m and w = z / (|z_short| + |z_mid|). VIXY gets w_short and VIXM gets w_mid. A negative weight is a short position. There is no cash filter, threshold or stop.",
+    "Recompute and rebalance every session. The portfolio is always invested, with gross exposure of 100% of NAV."
   ],
   "paper": {
     "title": "Volatility-Related Exchange Traded Assets: An Econometric Investigation",
@@ -41,37 +43,50 @@
     "url": "https://doi.org/10.1080/07350015.2016.1216852",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2017-06",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2015-02",
+    "sample_start": 1990,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.868,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, row GSNP-SR, column SR (annualised ex-post), 1 January 2008 to 27 February 2014, working paper p. 27. Daily re-estimated model; no trading costs mentioned."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's semi-nonparametric component multiplicative error model is replaced by a log-VIX deviation from its 500-session mean.",
-      "VIXY and VIXM replace the VXX and VXZ ETNs (the original VXX series was delisted in 2019); the thresholds and weights are our choices.",
-      "No portfolio optimisation over forecast moments is done; fixed weights are used instead.",
-      "Shorting these ETFs involves borrow costs and squeeze risk that the engine does not model."
+      "Implemented from the February 2015 working paper (CEMFI 1501), which may differ from the journal version.",
+      "The paper re-estimates the whole model every day on all past data (VIX from 1990, futures indices from 2005). We fix the mean parameters, shift, risk premium, pricing-error persistence and pricing-error covariance at its full-sample estimates through February 2014, because the engine supplies at most about 700 sessions and no VIX futures prices.",
+      "The GSNP shape parameters are re-estimated on the roughly 700-session window instead of taken from Table 1, because the printed three-decimal values are too coarse to reproduce the distribution.",
+      "The published parameters are rounded to three decimals. This affects in particular the long-run level implied by 0.025/(1 - 0.998).",
+      "The pricing error is measured on VIXY and VIXM returns against the model return, following the paper's definition of the error on index returns. The ETFs' fees, interest income and tracking differences are therefore part of the error.",
+      "Index returns are forecast from model futures prices at both d and d+1, not from observed futures prices.",
+      "VIXY and VIXM ETFs stand in for the futures indices and the ETNs, so their fees and interest income are included in their returns.",
+      "Trades execute at the next session's close, one day later than in the paper, where the weights earn the return of the day right after the information date. This matters because the forecast relies on the latest pricing error.",
+      "The VIX futures settlement calendar and roll weights follow the exchange and index conventions, which the paper only cites.",
+      "Initial values of the recursion and the burn-in for the shape estimation are our choices."
     ],
     "data_needed": [
-      "Daily adjusted closes for VIXY, VIXM, ^VIX"
+      "Daily adjusted closes for VIXY and VIXM",
+      "Daily closes of ^VIX"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "VIX",
-    "volatility ETN",
-    "mean reversion",
-    "VIX futures"
+    "VIX futures",
+    "volatility risk premium",
+    "multiplicative error model",
+    "term structure",
+    "long-short"
   ]
 }

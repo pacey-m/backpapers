@@ -1,19 +1,28 @@
-# G10 Currency Carry and Momentum Combined Slope Portfolio (`carry-momentum-combo-g10-nucera-2021`)
+# G10 Currency Carry Spread Portfolio (`carry-momentum-combo-g10-nucera-2021`)
 
-- Outcome: **published** on 2026-12-25 (AI-generated, unverified)
-- Paper: Currency Risk Premia Redux (Federico Nucera, Lucio Sarno, Gabriele Zinna, 2021). https://doi.org/10.1093/rfs/hhad049
-- Found by: openalex (`doi:10.1093/rfs/hhad049`); text used: abstract only (open-access PDF: HTTP 403 for https://academic.oup.com/rfs/advance-article-pdf/doi/10.1093/rfs/hhad049/50513543/hhad049.pdf)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: replicate. Only the abstract was available. It identifies tradable carry and momentum slope factors (plus a dollar factor) in a large currency cross-section, so I implemented a long-short G10 currency strategy that combines carry and momentum ranks.
+- Outcome: **published** on 2026-12-29 (AI-generated, unverified)
+- Paper: Currency Risk Premia Redux (Federico Nucera, Lucio Sarno, Gabriele Zinna, 2024). https://doi.org/10.1093/rfs/hhad049
+- Found by: openalex (`doi:10.1093/rfs/hhad049`); text used: full text (https://www.repository.cam.ac.uk/bitstreams/9a6c78e9-f99e-47c8-842a-9d2568e1857c/download), read in memory, references and proofs removed (8,624 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: replicate. The paper's tradable strategies are single-sort currency spread portfolios, and carry, which it treats as the dominant one, can be built from daily G10 prices and interest rates. Its three-factor pricing kernel is estimated on the full sample from 46 portfolios, many needing macro data, so it is not a real-time rule.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: None, annual return: 0.073, annual vol: None
+- Where: Section 3.1, p. 17: carry high-minus-low portfolio, 49 currencies, November 1983 to December 2017, average excess return per year. The main text gives no Sharpe ratio for this portfolio.
+
+## Where each rule comes from
+Checked: a rule marked as found has a passage in the paper's text.
+
+- Rule 1: found in the paper (Introduction, p. 4); our own choice: Restriction to the nine G10 currencies
+- Rule 2: found in the paper (Section 2.1, p. 14); our own choice: Using interest rates in place of forward rates
+- Rule 3: found in the paper (Section 2.2, p. 15); our own choice: Two currencies in each of P1 and P5
+- Rule 4: found in the paper (Section 3.1, p. 17)
+- Rule 5: found in the paper (Section 2.2, footnote 13, p. 15)
 
 ## Notes from extraction to coding
-The pair interest-rate difference is base minus quote. Convert to a per-currency carry versus USD (no sign change for c_USD pairs, flip the sign for USD_c pairs). Skip a rebalance if fewer than 64 weekdays of history are available. Break ties in combined score by carry rank.
+Check the engine's sign convention for the pair rate difference: the signal must be foreign rate minus US rate for every currency, so flip the sign for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. Then flip the weight sign for those pairs too (long JPY = negative USD_JPY). Break ties by the order in the universe list. If a currency has no rate on the decision date, leave it out of the ranking. If fewer than four currencies are available, return zero weights. No warm-up is needed beyond a valid rate.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
