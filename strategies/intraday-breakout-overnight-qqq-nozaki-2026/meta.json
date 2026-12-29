@@ -1,6 +1,6 @@
 {
   "id": "intraday-breakout-overnight-qqq-nozaki-2026",
-  "name": "QQQ Opening-Range Breakout Combined with Overnight Holding",
+  "name": "Time-Shared Nasdaq-100 Intraday Breakout and Overnight Trades",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,19 +11,33 @@
     "equity"
   ],
   "instruments": [
-    "QQQ"
+    "QQQ",
+    "SMH"
   ],
-  "instrument_description": "Invesco QQQ, the Nasdaq-100 ETF, traded with 5-minute bars.",
+  "instrument_description": "QQQ (Nasdaq-100 ETF) gives every intraday signal and most swing trades. SMH (semiconductor ETF) is used for two overnight trades and, when it has recently done better, to execute the intraday breakout.",
   "rebalance": "I",
-  "summary": "Trade QQQ with a daytime opening-range breakout (long or short) and hold it long overnight, a simplified version of a time-sharing intraday-plus-overnight scheme.",
-  "rationale": "Intraday momentum tends to continue in the direction of an early-session breakout. Much of the equity premium also accrues overnight, between the close and the next open. Splitting the 24 hours into a daytime breakout trade and an overnight long trade lets capital serve two different effects, and the daytime leg is often short or flat when the overnight leg is not.",
+  "summary": "One pool of capital alternates between a long-short intraday breakout on QQQ and four overnight or multi-day long trades: an RSI(2) pullback, pre-holiday, pre-FOMC and last-hour-drop reversal.",
+  "rationale": "A move beyond the usual intraday range around the open may show persistent one-sided order flow, for instance from hedgers who must trade with the market, so it tends to continue during the day.\n\nThe overnight trades rest on separate effects: short-term rebounds after sharp dips in an uptrend, drift ahead of holidays and Federal Reserve statements, positive average overnight returns, and partial reversal of late-day selling. Sharing one capital pool lets these use money that the day trade leaves idle. The author tuned the rules heavily on recent data, so much of the reported performance may come from selection.",
   "rules": [
-    "Use 5-minute QQQ bars. Decisions are made at 09:35, 10:00, 10:30, 11:30, 12:30, 13:30, 14:30, 15:30 and close-1 (15:59) US Eastern; each order fills one minute later.",
-    "At 09:35: set the target weight to 0. This exits the overnight long position carried from the previous day.",
-    "Opening range: the high and low of the 09:30-10:00 bars of the current day. From the 10:00 decision onward, compute the signal at each decision time. If the latest close is above the range high, the target is +1.0. If it is below the range low, the target is -1.0. If it is inside the range, keep the current position unchanged. The first signal is at the 10:00 decision.",
-    "At close-1 (15:59): set the target weight to +1.0 (long overnight). This replaces any intraday position, so the daytime position is always closed at the close and the overnight position is always long.",
-    "The sum of absolute weights is at most 1. Cash earns nothing.",
-    "The strategy is out of the market or short during part of the day, and is long during the overnight session."
+    "Trade QQQ and SMH with one capital pool; weights are fractions of NAV. Call the strategy every 5 minutes from 10:00 to 15:55 ET, and also at 09:31, close-1 and close. If QQQ is held as an RSI(2) or pre-holiday position at the start of a session, no intraday breakout trade is taken that whole day, even if the position is sold at the open. Overnight pre-FOMC and last-hour positions are sold at the open and do not block intraday trading. O is today's 09:30 opening price, C the previous session's last regular-hours minute close, and a daily close or volume is the last minute close or the summed regular-hours volume of the session.",
+    "Noise area (QQQ): for the current minute of the day, w is the mean of |price at that minute / that session's open - 1| over the preceding 14 sessions, needing at least 10 of them. Upper band = max(O, C) x (1 + w); lower band = min(O, C) x (1 - w). VWAP is the cumulative volume-weighted average of (high + low + close) / 3 since 09:30. P is the last completed minute close at the decision time.",
+    "Entry checks are every 30 minutes from 10:00 to 14:30 ET (15:00 and 15:30 are also scheduled checks but allow no new entry). Go long if P is strictly above the upper band and the gap g = O/C - 1 is at least -0.003. Go short if P is strictly below the lower band and |g| is greater than 0.003. Re-entry after an exit is allowed. Let s = +1 for long and -1 for short.",
+    "Base exposure: sigma is the sample standard deviation (divisor 13) of the last 14 QQQ daily close-to-close returns ending yesterday (all 14 required). L0 = min(2, 0.02 x R / sigma). R = 0.5 if today is a US CPI release date or an Employment Situation (nonfarm payroll) release date, applied once even if both fall on the same day, and R = 1 otherwise. CPI release dates (MM-DD): 2016: 01-20,02-19,03-16,04-14,05-17,06-16,07-15,08-16,09-16,10-18,11-17,12-15; 2017: 01-18,02-15,03-15,04-14,05-12,06-14,07-14,08-11,09-14,10-13,11-15,12-13; 2018: 01-12,02-14,03-13,04-11,05-10,06-12,07-12,08-10,09-13,10-11,11-14,12-12; 2019: 01-11,02-13,03-12,04-10,05-10,06-12,07-11,08-13,09-12,10-10,11-13,12-11; 2020: 01-14,02-13,03-11,04-10,05-12,06-10,07-14,08-12,09-11,10-13,11-12,12-10; 2021: 01-13,02-10,03-10,04-13,05-12,06-10,07-13,08-11,09-14,10-13,11-10,12-10; 2022: 01-12,02-10,03-10,04-12,05-11,06-10,07-13,08-10,09-13,10-13,11-10,12-13; 2023: 01-12,02-14,03-14,04-12,05-10,06-13,07-12,08-10,09-13,10-12,11-14,12-12; 2024: 01-11,02-13,03-12,04-10,05-15,06-12,07-11,08-14,09-11,10-10,11-13,12-11; 2025: 01-15,02-12,03-12,04-10,05-13,06-11,07-15,08-12,09-11,10-24,12-18; 2026: 01-13,02-13,03-11,04-10,05-12,06-10,07-14,08-12,09-11,10-14,11-10,12-10. Payroll release dates (MM-DD): 2016: 01-08,02-05,03-04,04-01,05-06,06-03,07-08,08-05,09-02,10-07,11-04,12-02; 2017: 01-06,02-03,03-10,04-07,05-05,06-02,07-07,08-04,09-01,10-06,11-03,12-08; 2018: 01-05,02-02,03-09,04-06,05-04,06-01,07-06,08-03,09-07,10-05,11-02,12-07; 2019: 01-04,02-01,03-08,04-05,05-03,06-07,07-05,08-02,09-06,10-04,11-01,12-06; 2020: 01-10,02-07,03-06,04-03,05-08,06-05,07-02,08-07,09-04,10-02,11-06,12-04; 2021: 01-08,02-05,03-05,04-02,05-07,06-04,07-02,08-06,09-03,10-08,11-05,12-03; 2022: 01-07,02-04,03-04,04-01,05-06,06-03,07-08,08-05,09-02,10-07,11-04,12-02; 2023: 01-06,02-03,03-10,04-07,05-05,06-02,07-07,08-04,09-01,10-06,11-03,12-08; 2024: 01-05,02-02,03-08,04-05,05-03,06-07,07-05,08-02,09-06,10-04,11-01,12-06; 2025: 01-10,02-07,03-07,04-04,05-02,06-06,07-03,08-01,09-05,11-20,12-16; 2026: 01-09,02-11,03-06,04-03,05-08,06-05,07-02,08-07,09-04,10-02,11-06,12-04. A date that is not an NYSE session has no effect. After 2026 the lists must be extended; until then R = 1 (our choice).",
+    "Trend multiplier T = 0.75 + 0.50 x p. Let x = 10000 x s x (P / P30 - 1), where P30 is the minute close 30 minutes earlier. p is the percentile of x, linearly interpolated between knots (x, i/100) for i = 0..100 and clamped to [0, 1]. Knot values in basis points, ten per group: i 0-9: -261.1,-85.0,-66.6,-56.5,-49.9,-45.1,-41.2,-37.6,-34.9,-32.4; 10-19: -29.9,-28.0,-26.4,-24.6,-23.2,-21.7,-20.3,-19.2,-18.1,-17.0; 20-29: -16.0,-15.2,-14.3,-13.5,-12.6,-11.8,-11.0,-10.3,-9.7,-9.1; 30-39: -8.5,-7.9,-7.2,-6.7,-6.2,-5.6,-5.1,-4.7,-4.2,-3.7; 40-49: -3.3,-2.8,-2.3,-1.8,-1.4,-0.9,-0.5,0.0,0.4,0.8; 50-59: 1.2,1.6,2.1,2.5,2.9,3.3,3.8,4.2,4.7,5.2; 60-69: 5.6,6.1,6.6,7.0,7.5,7.9,8.4,8.9,9.4,9.9; 70-79: 10.5,11.1,11.7,12.4,13.0,13.6,14.3,14.9,15.6,16.4; 80-89: 17.1,18.0,18.7,19.6,20.7,21.8,23.0,24.3,25.6,26.9; 90-99: 28.3,30.2,32.1,34.7,37.4,40.9,44.9,50.5,59.0,77.2; i = 100: 495.2. T = 1 at 10:00 or if P30 is missing.",
+    "Prior-loss multiplier D = 0.5 if yesterday's QQQ close-to-close return is -0.020 or lower, else 1. Alignment multiplier G = 1.5 if both s x (O - C) > 0 and s x (first half-hour close - O) > 0, else 1; a zero move fails. The first half-hour close is the latest minute close available by 10:00.",
+    "Volume multiplier V: for each date j, ratio_j = mean QQQ daily volume over sessions j-4..j divided by mean volume over sessions j-60..j-1. v is the rank of yesterday's ratio among the ratios of the last 252 dates ending yesterday (average 1-based rank for ties, divided by the number of valid ratios, at least 100 required), rounded to 4 decimals. V = 1.25 if v >= 0.75, 0.50 if v <= 0.25, else 1; V = 1 if the rank is missing.",
+    "Intraday exposure L = min(2, L0 x 2 x T x D x G x V); the forecast multiplier is 1. The position weight is s x L, fixed at entry and left unchanged until it is exited or reversed.",
+    "Hard stop: at every 5-minute check after entry, including during an exit wait, exit if s x (price / entry price - 1) <= -0.003, using the price of the instrument actually held. At a scheduled 30-minute check, apply the stop first and then allow a new signal at the same check.",
+    "Scheduled checks: the exit reference is max(upper band, VWAP) for a long and min(lower band, VWAP) for a short, on QQQ. Keep the position unless P is strictly beyond the reference on the adverse side (below it for a long, above it for a short). A breakout in the same direction keeps the position. An eligible opposite entry signal reverses it at once, with a newly computed size. For an exit alone, do not sell yet: wait for the first later 5-minute check where s x (QQQ close now - QQQ close 5 minutes earlier) > 0, then exit. At the next scheduled check reassess, cancelling the wait if the exit condition has gone and continuing it otherwise (our choice).",
+    "Other 5-minute checks, when not waiting: exit at once if QQQ is strictly beyond the exit reference on the adverse side and s x (P / entry - 1) - k >= 0.001. Here k = 2 x fee(q, E) / (q x E) + 0.02 / E, with E the QQQ price at entry, q = floor(14800 x L / E) and fee(q, E) = min(max(0.00539q, 1.08), 0.0055qE) + min(max(0.0055q, 1.10), 0.0055qE) + 0.006q. This uses QQQ price and quantity even when SMH is held.",
+    "Close any remaining intraday position with the close-1 decision (fills at the close; 12:59 decision on a 13:00 early close). There are no entries at or after 15:00.",
+    "Vehicle switch: for each of the preceding 60 sessions, simulate the intraday rules above on QQQ with QQQ stops. Each trade's net profit is s x q x (exit - entry) - fee(q, entry) - fee(q, exit) - 0.02q. Reprice the same entry and exit times in SMH on the pre-split share scale: for dates before 2023-05-05, double the split-adjusted SMH prices (entry and exit) before computing anything. Use q_S = floor(q x round(E, 3) / S), S being the SMH entry price on that scale rounded to 4 decimals, and the same profit formula with q_S. If the 60-session sum of SMH net profit minus QQQ net profit is strictly positive, today's intraday position is held in SMH at weight s x L, with signals still from QQQ and the hard stop on SMH; otherwise use QQQ. Days without a trade count as zero, and missing SMH prices give a zero difference.",
+    "Swing trades are chosen at close-1 (fill at the close). Take the first eligible of: (1) RSI(2) in QQQ, (2) pre-holiday in QQQ, (3) pre-FOMC in SMH, (4) last-hour reversal in SMH. If none qualifies, close any swing position. An existing RSI position is assessed before any new one; once QQQ closes above its 3-session mean, the other rules are considered in order. Moving from RSI to pre-holiday or back in QQQ keeps the same position size and entry price. A change of instrument closes the old position and opens the new one.",
+    "RSI(2): smooth gains and absolute losses of daily QQQ close changes separately, new = 0.5 x latest + 0.5 x previous, seeded with the first observation; RSI = 100 x gain / (gain + loss), or 50 if both are zero. Require 200 closes, today included. Buy if RSI < 10 and close > its 200-session mean; keep while close <= its 3-session mean, exit when above. Weight = min(2, 0.02 / (h x a)), where a and b are the sample standard deviations of the last 14 and 60 QQQ daily returns through entry and h = 2 if b > 0 and a/b >= 1.15, else 1. The weight is 1 if a is invalid or not positive.",
+    "RSI gap stop: at 09:31, except on a pre-holiday session, sell the RSI position if O <= C x (1 - u), u being the mean of |close/open - 1| over the previous 14 sessions; do not re-enter RSI at that day's close. At the close of the first session after purchase only, if the original RSI trade continues and price is strictly below 99% of the entry price, halve the position (not for positions switched from another label).",
+    "Pre-holiday: a pre-holiday session is one whose next trading date is at least 2 calendar days later, excluding an ordinary Friday-to-Monday weekend. At the close before a pre-holiday session, buy QQQ at weight 1 if today's close is above its 200-session mean. Reassess at the next close (the close of the pre-holiday session). Use the NYSE holiday calendar known in advance.",
+    "Pre-FOMC: if the next session is a scheduled FOMC statement date, buy SMH at weight 2 at the close and sell at the next open (set the SMH target to 0 at the close decision). Statement dates (MM-DD): 2015: 01-28,03-18,04-29,06-17,07-29,09-17,10-28,12-16; 2016: 01-27,03-16,04-27,06-15,07-27,09-21,11-02,12-14; 2017: 02-01,03-15,05-03,06-14,07-26,09-20,11-01,12-13; 2018: 01-31,03-21,05-02,06-13,08-01,09-26,11-08,12-19; 2019: 01-30,03-20,05-01,06-19,07-31,09-18,10-30,12-11; 2020: 01-29,04-29,06-10,07-29,09-16,11-05,12-16; 2021: 01-27,03-17,04-28,06-16,07-28,09-22,11-03,12-15; 2022: 01-26,03-16,05-04,06-15,07-27,09-21,11-02,12-14; 2023: 02-01,03-22,05-03,06-14,07-26,09-20,11-01,12-13; 2024: 01-31,03-20,05-01,06-12,07-31,09-18,11-07,12-18; 2025: 01-29,03-19,05-07,06-18,07-30,09-17,10-29,12-10; 2026: 01-28,03-18,04-29,06-17,07-29,09-16,10-28,12-09; 2027: 01-27,03-17,04-28,06-09,07-28,09-15,10-27,12-08.",
+    "Last-hour reversal: if the QQQ minute close one minute before the bell divided by the close 60 minutes before the bell is 0.995 or lower (15:59 against 15:00 on a full day), buy SMH at weight 1 at the close and sell at the next open (set the SMH target to 0 at the close decision). Fridays count."
   ],
   "paper": {
     "title": "Time-Sharing Intraday Momentum and Overnight Anomalies on the Nasdaq-100: An Evaluation on Pre-2019 Data",
@@ -31,35 +45,50 @@
       "Akihiro Nozaki"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (preprint)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25528851",
     "url": "https://doi.org/10.5281/zenodo.25528851",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026-12",
-    "sample_start": 2015,
-    "sample_end": 2018,
+    "first_public": null,
+    "sample_start": 2010,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.09,
+      "annual_return": 0.1801,
+      "annual_vol": null,
+      "source_note": "Table 1, replay B (Aug 2015 - Dec 2018, v12, no morning forecast, costs at 2019-2026 price levels), the version closest to these rules. Return is arithmetic on fixed capital and Sharpe is not net of the risk-free rate. Table 4 gives Sharpe 0.32 and 5.30% a year at historical price levels. The in-sample development period (2019-2026) shows Sharpe 2.07 and 41.69%."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's position-sizing equations, fixed return percentiles and four overnight or multi-day trades are not available; we use a fixed +1/-1 sizing and a single overnight long leg.",
-      "The 30-minute opening range and the decision times are our own standard choices.",
-      "SMH is not used, and no futures approximation is used.",
-      "The paper's pre-holiday filter and reconstructed forecasts are omitted."
+      "The paper tests stops and early exits on every minute; we check them every 5 minutes.",
+      "The morning range forecast (its size multiplier and forecast-based hold) and the ten-second-early decision price are not used, as in the paper's own 2015-2018 replay.",
+      "CPI and payroll release dates are written into the code from the BLS release schedule as recalled, not downloaded from the FRED release calendar the paper uses, so they should be checked. The lists end in 2026; later dates have no halving until added.",
+      "FOMC statement dates are written into the code from the public schedule from 2015 through 2027. The cancelled March 2020 meeting is excluded, and later years need the list extended.",
+      "Closing-price signals for swing trades are evaluated on the price one minute before the close, with the fill at the close. The paper evaluates and fills them at the close.",
+      "The RSI opening gap stop is decided at 09:31 and filled a minute later instead of at the open.",
+      "Positions are exact fractions of NAV, not whole shares on a fixed USD 14,800 account, and profits are compounded.",
+      "Data source, VWAP and volume come from our one-minute bars, not the author's broker feed.",
+      "The per-share fee estimates used in the early exit and vehicle switch use our data's price levels; the paper's main pre-2019 results first scale prices up to 2019-2026 levels.",
+      "The trend lookup table was calibrated by the author on 2019-2026 data, so it looks ahead over our earlier backtest years.",
+      "Continuing an exit wait when the exit condition persists at the next scheduled check is our reading."
     ],
     "data_needed": [
-      "QQQ 1-minute bars aggregated to 5 minutes, 2016 onward"
+      "One-minute regular-hours OHLCV bars for QQQ and SMH",
+      "NYSE holiday calendar",
+      "Scheduled FOMC statement dates",
+      "US CPI and Employment Situation release dates"
     ],
     "free_data": true
   },
@@ -67,9 +96,12 @@
   "added": "2026-12-23",
   "tags": [
     "intraday momentum",
-    "opening range breakout",
-    "overnight drift",
-    "QQQ",
+    "noise area",
+    "overnight",
+    "RSI(2)",
+    "pre-holiday",
+    "pre-FOMC drift",
+    "reversal",
     "Nasdaq-100"
   ]
 }

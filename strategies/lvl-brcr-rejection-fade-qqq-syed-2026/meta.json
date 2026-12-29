@@ -1,6 +1,6 @@
 {
   "id": "lvl-brcr-rejection-fade-qqq-syed-2026",
-  "name": "Key Daily Level Sweep-and-Reject Fade on QQQ (15-minute)",
+  "name": "Lvl BRCR Rejection: Sweep and Reclaim of Key Daily Levels (15-Minute QQQ and SPY)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,30 +11,28 @@
     "equity"
   ],
   "instruments": [
-    "QQQ"
+    "QQQ",
+    "SPY"
   ],
-  "instrument_description": "Invesco QQQ (Nasdaq-100 ETF) as a proxy for the NAS100 CFD, traded intraday on 15-minute regular-hours bars and flat at the close.",
+  "instrument_description": "QQQ stands in for the NAS100 index CFD and SPY for the S&P 500 index CFD. Each is traded on its own signals, long or short, on 15-minute regular-hours bars.",
   "rebalance": "I",
-  "summary": "Fade a 15-minute bar that pokes through a key daily level (prior 1-3 day highs and lows, today's open, weekly gap edges) but closes back on its original side. The stop sits beyond the sweep extreme and targets are the next key levels, with every position closed by the end of the day.",
-  "rationale": "Obvious reference prices such as yesterday's high or low attract resting stop orders and breakout entries. When price runs through such a level and buyers or sellers fail to follow through, the move may be a liquidity sweep: stops are triggered and then absorbed. Price then tends to snap back toward the opposite side of the range.\n\nTrading against these failed breaks gives a clearly defined risk point, the sweep extreme. The opposing key levels act as natural targets, which offers an asymmetric payoff if failed breaks reverse often enough. The paper reports that rejection trades did worse than breakout trades on NAS100. This entry tests whether the fade carries any return of its own out of sample.",
+  "summary": "When price pushes through a key daily level and then closes back on the side it came from within ten 15-minute bars, trade the reversal with a stop beyond the sweep and partial targets at other key levels.",
+  "rationale": "Widely watched prices, such as recent daily highs and lows, the day's open and the weekly opening gap, tend to gather stop and limit orders just beyond them. A push through such a level can trigger those orders without attracting further follow-through, after which price returns and traders caught on the wrong side add to the reversal.\n\nThe author's own evidence for this setup is mixed: it lost on the Nasdaq index at several timeframes but made money on the S&P 500 at 15 minutes.",
   "rules": [
-    "Bars: QQQ 15-minute regular-hours bars (09:30-16:00 ET). The strategy decides at the close of each 15-minute bar, from 09:45 to 15:45, and at close-1 (15:59). Orders fill one minute after the decision.",
-    "Key levels for the current day, computed from regular-hours daily bars of QQQ.",
-    "Daily levels: the high and low of each of the previous three sessions (PDH, PDL, D2H, D2L, D3H, D3L) and today's opening price (the 09:30 open).",
-    "Weekly gap levels: last week's final-session close and this week's first-session open. These two levels apply on every day of the current week.",
-    "This gives nine levels. Duplicate levels are merged when they lie within 0.01% of each other.",
-    "Bearish rejection signal: at a bar close, some level L satisfies bar open < L, bar high > L and bar close < L. In words, the bar swept above L from below and closed back below it.",
-    "Bullish rejection signal: the mirror case, with bar open > L, bar low < L and bar close > L.",
-    "The opening level counts only for bars after the first bar of the day.",
-    "Entry: if flat and exactly one direction is signalled (by any level), enter at the decision. Short QQQ at weight -1.0 on a bearish signal; long QQQ at weight +1.0 on a bullish signal. If both directions are signalled on the same bar, do nothing.",
-    "No new entries are made at the 15:45 decision. At most one position is open at a time; after an exit, a new signal on a later bar may open a new trade.",
-    "Stop: for a short, the high of the signal bar; for a long, the low of the signal bar. At each subsequent 15-minute decision, if the just-completed bar's close is at or beyond the stop, close the whole remaining position.",
-    "Targets for a short: TP1, TP2 and TP3 are the first three distinct key levels strictly below the entry price, nearest first.",
-    "Targets for a long: TP1, TP2 and TP3 are the first three distinct key levels strictly above the entry price, nearest first.",
-    "Scaling out: the position is split into three equal thirds. At each decision, if the completed bar's close has reached TPk, close one third (reduce |weight| by 1/3) for each target reached that has not yet been taken.",
-    "Missing targets: if fewer than three levels exist in the trade's direction, the thirds without a target stay open until the stop or the end of the day.",
-    "Break-even: after TP1 is taken, the stop for the remaining position moves to the entry price, still checked on 15-minute closes.",
-    "End of day: at close-1 (15:59), close any open position. No position is ever held overnight. Capital not in a position sits in cash earning nothing."
+    "Run the strategy separately on QQQ and on SPY, using 15-minute regular-hours bars. Decide at the close of each bar from 09:45 to 15:45 US Eastern, using only completed bars. Each instrument has its own setups, trade and daily counters. Trade both long and short.",
+    "There are ten key levels, rebuilt each day: the high and low of each of the previous three sessions (six levels); the daily open (today's 09:30 open, our choice for regular hours); and the new-week opening gap's upper edge, lower edge and midpoint, formed by the previous week's last close and the current week's first 09:30 open (our choice of regular-hours prices).",
+    "ATR is the 14-period Wilder average true range of the 15-minute bars, computed continuously across sessions (our choice) and taken at the current bar.",
+    "Arm a long sweep at a level L when the previous bar closed above L and the current bar's low goes below L. Arm a short sweep when the previous bar closed below L and the current high goes above L. Setups are tracked separately for every level and direction and are cleared at the start of each day (our choice). For the first bar of a day the previous close is the last bar of the prior session (our choice).",
+    "A long signal occurs when, on the sweep bar itself or one of the next 10 bars (our choice of counting), a bar closes above L and also closes above its own open. A short signal is the mirror case: a close below L and below the bar's open. If 10 bars after the sweep bar pass without a signal, drop the setup.",
+    "Drop a long setup, with no signal, if any low since arming is more than 2.5 ATR below L; drop a short setup if any high is more than 2.5 ATR above L. A dropped or used setup needs a fresh sweep, meeting the arming condition again, before it can signal (our choice).",
+    "Entry E is the signal bar's close. The long stop S is the lowest low from the sweep bar through the signal bar, minus 0.3 ATR. The short stop is the highest high over those bars, plus 0.3 ATR. The risk is rho = |E - S|.",
+    "Take a signal only if that instrument has no open trade, has made fewer than 3 trades today and has not already traded from that level today. If several signals occur on one bar, take the first in this level order: previous day high, low, two days back high, low, three days back high, low, daily open, gap upper edge, gap lower edge, gap midpoint; discard the others (our choice). Signals that arrive while a trade is open are lost.",
+    "Skip the trade if rho is greater than 2.5 ATR.",
+    "Targets: among the other nine key levels in the trade direction, consider those between 1R and 8R from E (R = rho). Going outward from the nearest, keep up to three that are each at least 0.25R from the previously kept one.",
+    "If no level qualifies, the targets are E plus 1R, 2R and 3R in the trade direction. If the furthest level target is closer than 2R, add a 2R target; if there are already three targets, or the furthest one is within 0.25R of 2R, replace the furthest with the 2R target instead (our choice of when to replace or add).",
+    "Split the position equally among the targets. From the first bar after entry, at each bar close check the stop first: if the bar's low (long) or high (short) reached the stop, close what remains. Otherwise close one portion for every target the bar's high (long) or low (short) reached. After the first target is hit, move the stop to E; the new stop applies from the following bar (our choice).",
+    "All positions are closed at the end of the day: at one minute before the close, set both instruments to zero so the order fills at the close. Nothing is held overnight.",
+    "Size each trade to risk 1% of NAV: the absolute weight is 0.01 x E / rho, capped at 1.0 per instrument (our choice of cap), with a positive sign for long and negative for short. After a partial exit the weight is the original weight times the share of portions still open. Cash is idle when there is no trade."
   ],
   "paper": {
     "title": "Lvl BRCR: Breakout, Retest, Continuation and Rejection at Key Daily Levels - An Original Intraday Strategy and Indicator: Definition and Multi-Timeframe Evaluation on NAS100",
@@ -42,7 +40,7 @@
       "Abdul Rasheed Syed"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24500635",
@@ -50,8 +48,8 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2026,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -63,17 +61,19 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "QQQ ETF in regular trading hours instead of the NAS100 CFD, which trades almost around the clock. Levels and trades use regular-hours data only, so the paper's evening and overnight trades are absent.",
-      "The abstract cites ten key levels; we use nine (three prior days' highs and lows, today's open, and two weekly gap edges) because the tenth is not identifiable.",
-      "Stops, targets and break-even are checked only on 15-minute bar closes, not intrabar, and fills come one minute after the bar close.",
-      "The rejection definition (bar opens on one side, wicks through the level and closes back) is our formalisation of the paper's 'sweep and close back'.",
-      "Position sizing at 100% of NAV per trade with three equal take-profit thirds is assumed; the paper measures results in R multiples.",
-      "Only the rejection setup is traded here; breakouts, retests and continuations are excluded."
+      "QQQ and SPY replace the NAS100 and S&P 500 index CFDs.",
+      "The CFDs trade almost around the clock. We use regular US hours only, so prior-day highs and lows, ATR, sweeps and the weekly gap differ from the author's.",
+      "The daily open is the 09:30 open instead of 18:00 New York, and the weekly gap uses regular-session prices instead of the Friday close and Sunday reopening.",
+      "Positions are closed at 16:00 instead of 23:45, and there are no evening or overnight trades.",
+      "Only the Rejection setup is traded. The paper reports it as part of the four-setup system and did not run it alone, so trades that other setups would have blocked can now occur.",
+      "The 15-minute timeframe is used; the paper also tests 1, 3, 5 and 30 minutes.",
+      "Stops and targets are checked at each 15-minute bar close and filled a minute later, not at their price levels inside the bar.",
+      "The 15:45 to 16:00 bar is not used for signals or exits, since positions are closed one minute before the close.",
+      "Position size is capped at 100% of NAV per instrument, so the risk on a tight-stop trade is often below the author's 1%.",
+      "Details the paper leaves open are our choices: how a sweep is armed and re-armed, bar counting, priority among simultaneous signals, the 2R target adjustment and when the break-even stop takes effect."
     ],
     "data_needed": [
-      "QQQ 15-minute regular-hours OHLC bars",
-      "QQQ daily regular-hours open, high, low, close (derived from intraday bars)"
+      "1-minute regular-hours OHLC bars for QQQ and SPY, resampled to 15 minutes"
     ],
     "free_data": true
   },
@@ -81,11 +81,10 @@
   "added": "2026-12-11",
   "tags": [
     "intraday",
-    "liquidity sweep",
-    "failed breakout",
-    "support resistance",
-    "key levels",
-    "QQQ",
-    "mean reversion"
+    "sweep and reclaim",
+    "false breakout",
+    "previous day high and low",
+    "daily open",
+    "opening gap"
   ]
 }

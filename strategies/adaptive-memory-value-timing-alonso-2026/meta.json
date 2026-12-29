@@ -1,6 +1,6 @@
 {
   "id": "adaptive-memory-value-timing-alonso-2026",
-  "name": "Adaptive-Memory Value Factor Timing (IWD minus IWF)",
+  "name": "Changepoint-Filter Timing of the Value Factor",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,17 +12,23 @@
   ],
   "instruments": [
     "IWD",
-    "IWF"
+    "IWN",
+    "IWF",
+    "IWO"
   ],
-  "instrument_description": "iShares Russell 1000 Value (IWD) and Russell 1000 Growth (IWF) ETFs, used as a long-short value-minus-growth spread.",
+  "instrument_description": "A proxy for the HML value factor: large and small value ETFs (IWD, IWN) against large and small growth ETFs (IWF, IWO), in equal halves.",
   "rebalance": "M",
-  "summary": "Each month, go long or short the value-minus-growth spread according to the sign of an exponentially discounted mean of past monthly spread returns.",
-  "rationale": "Factor returns drift between regimes, so a forecast that forgets stale data quickly can track the current regime better than a long window. The paper compares changepoint filters with short rolling windows and smooth discounting. This test uses smooth discounting as a tradable proxy and takes the side of the factor forecast to have a positive or negative mean.\n\nIf factor premia persist within regimes, positioning with the adaptive forecast should add value over always holding the factor. This is a loose proxy: the paper evaluates density forecasts, not trading returns.",
+  "summary": "Each month, go long or short value against growth, sized by a Bayesian changepoint filter's forecast of the spread's mean and second moment, with a no-trade band.",
+  "rationale": "The premium of value over growth stocks appears to shift between regimes, so old observations can mislead. A changepoint filter assigns probabilities to how long the current regime has lasted and mixes the forecasts from each possible starting point. It can therefore shorten its memory quickly after a break while using more history when conditions look stable.\n\nThe position is larger when the expected spread return is high relative to its uncertainty, including disagreement between regime ages. The author notes that better density forecasts do not by themselves establish a persistent trading edge.",
   "rules": [
-    "Universe: IWD (value) and IWF (growth). The monthly factor return is r_t = (IWD month return) - (IWF month return), using month-end adjusted closes.",
-    "At each month-end, compute the forecast mean m as an exponentially weighted average of the last 60 monthly factor returns (the current month's return included), with weights proportional to 0.5^(age/12), where age is 0 for the latest month and the half-life is 12 months. Require at least 36 months of history, otherwise hold cash.",
-    "If m > 0, set weights IWD = +0.5 and IWF = -0.5. If m < 0, set IWD = -0.5 and IWF = +0.5. If m == 0, hold cash. Gross exposure is 1.",
-    "Rebalance at each month-end and hold until the next month-end. Trades execute at the next session's close as per the engine."
+    "At each month-end, take the month-end adjusted closes of IWD, IWN, IWF and IWO in the available history. For each month compute the value-minus-growth return y = 0.5*(r_IWD + r_IWN) - 0.5*(r_IWF + r_IWO), using simple monthly returns in decimals (ETF proxy for HML, our choice). Use every monthly return available in the window, oldest first.",
+    "Run a Bayesian online changepoint filter over the y series with constant hazard h = 1/24. The first observation has all mass on segment age 0. Before each later observation, age 0 (a new segment) gets weight h and each existing age r >= 1 gets p(r)*(1-h), where p(r) is the posterior after the previous month. After observing y, multiply each weight by that component's predictive density, normalise, and increase every age by one.",
+    "A component of age r is a conjugate Normal / inverse-gamma model of the mean fitted to the last r observations (age 0 is the prior alone), with m0 = 0, K0 = 4, a0 = 4, b0 = 0.0027. With n = r, S = sum of y and Q = sum of y^2: K = 4 + n, m = S/K, a = 4 + n/2, b = 0.0027 + (Q - K*m^2)/2. Its predictive is Student-t with 2a degrees of freedom, location m and squared scale b*(1 + 1/K)/a. Its predictive variance is v = b*(1 + 1/K)/(a - 1).",
+    "To forecast the next month after observing month t, form weights q(0) = h and q(r) = p_t(r)*(1-h) for r >= 1. Compute the mixture mean mbar = sum of q(r)*m_r and the second moment M2 = sum of q(r)*(v_r + m_r^2).",
+    "With risk aversion gamma = 5 and decision cost c = 0.001 (10 basis points), the frictionless target is mbar/(gamma*M2), and the no-trade band around it has half-width c/(gamma*M2).",
+    "The new exposure f is the previous month's exposure clipped into [target - half-width, target + half-width], then clipped into [-1, 1].",
+    "Rebuild the exposure path at every decision by running the forecast and clipping steps month by month through the whole window, starting from f = 0 before the first return (our choice). The last value is the current exposure f. Each forecast uses only returns up to its own decision month.",
+    "Target weights are IWD = +0.5*f, IWN = +0.5*f, IWF = -0.5*f and IWO = -0.5*f. A positive f is long value and short growth, and a negative f is the reverse. Gross exposure is 2*|f|, at most 2. Rebalance monthly; the rest of the capital is uninvested cash."
   ],
   "paper": {
     "title": "When Does a Changepoint Filter Improve Factor Forecasts?",
@@ -38,7 +44,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 2010,
+    "sample_start": 1960,
     "sample_end": 2025,
     "reported": {
       "sharpe": null,
@@ -46,28 +52,36 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.378,
+      "annual_return": 0.0334,
+      "annual_vol": null,
+      "source_note": "Table 1, row BOCPD 24: monthly U.S. HML exposure decisions, 1990-2025, net of a 10 bp one-way cost on the overlay (excluding the cost of maintaining the underlying HML portfolios)."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper forecasts the predictive density of factor returns (log score in nats) and does not trade. The trading rule (sign of the discounted mean) is our own derivation.",
-      "The changepoint filter is replaced by the smooth-discounting forecast, with an assumed half-life of 12 months and a 60-month window.",
-      "The paper's factors (Fama-French style value, profitability, investment, momentum, regional) are replaced by the IWD-IWF value spread ETF proxy; only the US value factor is tested.",
-      "Equal 0.5/-0.5 weights, with no volatility scaling."
+      "The paper trades the Kenneth French HML factor. We proxy it with Russell value and growth ETFs (IWD and IWN long, IWF and IWO short, equal halves), which have much less value-growth separation than the academic portfolios.",
+      "The paper's filter is unpruned and starts in 1960. Ours sees only about 700 sessions (roughly 32 monthly returns), so segments older than that cannot be represented.",
+      "The exposure path is recomputed from a zero position at the start of the rolling window at each decision, so the no-trade band can differ slightly from a continuously carried position.",
+      "The prior, which the paper calibrated for HML, is applied unchanged to the ETF spread.",
+      "Uninvested cash earns nothing. The paper also treats cash as earning zero excess return.",
+      "The paper's 10 basis point cost is kept only as the parameter of the no-trade band."
     ],
     "data_needed": [
-      "Daily adjusted closes for IWD, IWF"
+      "Daily adjusted closes for IWD, IWN, IWF, IWO"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-14",
   "tags": [
+    "changepoint detection",
+    "value factor",
     "factor timing",
-    "value",
-    "adaptive forecast",
-    "changepoint"
+    "Bayesian",
+    "long-short"
   ]
 }

@@ -1,4 +1,4 @@
-"""Lvl BRCR: breakouts through key daily levels on 15-minute QQQ bars.
+"""Lvl BRCR: four price reactions at key daily levels (15-minute QQQ and SPY).
 
 Paper: Syed, A. R. (2026), "Lvl BRCR: Breakout, Retest, Continuation and
 Rejection at Key Daily Levels - An Original Intraday Strategy and Indicator:
@@ -6,228 +6,394 @@ Definition and Multi-Timeframe Evaluation on NAS100", Zenodo.
 doi:10.5281/zenodo.24500635
 
 Rules (meta.json "rules"):
-1. Data: QQQ 15-minute bars (open, high, low, close), regular hours 09:30-16:00
-   US Eastern; daily bars built from the regular session.
-2. Key levels for day t (computed before the session): previous session high and
-   low (D1H, D1L), high and low of two sessions back (D2H, D2L), high and low of
-   three sessions back (D3H, D3L), today's 09:30 open price (DO, available from
-   the first bar), and the new-week gap edges: the last close of the previous
-   week (WC) and the first open of the current week (WO). That gives nine levels;
-   duplicates within 0.01% are merged.
-3. Decision times: at every 15-minute bar close from 09:45 to 15:45 (each fill
-   is one minute later), plus 'close-1' (15:59) to flatten.
-4. Long breakout signal on a just-completed 15-minute bar: there is a level L
-   with bar open < L < bar close, the body |close-open| is at least 60% of the
-   bar range (high-low), and the range is greater than zero. Short breakout is
-   the mirror case: open > L > close with the same body condition. If several
-   levels are crossed, use the farthest one crossed (closest to the close).
-5. Entry: only when flat, and no new entries at or after the 15:30 bar close.
-   Long gets weight +1.0 and short gets weight -1.0 (100% of NAV). Entry price
-   is the signal bar close.
-6. Stop: the signal bar's low for a long (high for a short). Risk
-   R = |entry - stop|; skip the trade if R < 0.05% of the entry price.
-7. Targets: TP1, TP2 and TP3 are the next three distinct key levels beyond entry
-   in the trade direction that are at least 0.5R away. Missing targets are
-   filled with entry +/- 1R, 2R, 3R (the first unused multiple greater than the
-   last target).
-8. Management at each 15-minute decision, using the just-completed bar's close
-   C. If C is through the stop (C <= stop for a long, C >= stop for a short),
-   exit everything. Otherwise, when C reaches TP1, cut the position to 2/3 of
-   its size and move the stop to the entry price (break-even). When C reaches
-   TP2, cut to 1/3. When C reaches TP3, exit fully. Several targets may be hit
-   on the same bar.
-9. At 15:59 ('close-1') close any open position; no overnight holding. One trade
-   at a time; after an exit, a new signal can be taken on a later bar of the
-   same day.
-10. Uninvested capital stays in cash at zero return.
+1. Trade QQQ and SPY independently, each with its own levels, setup states,
+   trade counter and position. All prices are from regular hours (09:30-16:00
+   US Eastern), and a day means one regular session.
+2. Build everything on 15-minute bars. Decide at the close of each completed bar
+   (09:45, ..., 15:45), with orders filling one minute later. Decide once more at
+   close-1 only to flatten positions.
+3. Ten levels: the high and low of the previous session and of the sessions two
+   and three days back; today's open; and the high, low and midpoint of the
+   new-week opening gap (last close of the previous week, first open of this
+   week).
+4. ATR is Wilder's 14-bar ATR on the 15-minute bars, including the signal bar.
+   One tick is 0.01 USD. All setups are judged on completed bars. Shorts mirror
+   every long rule.
+5. Breakout (long): close more than 2 ticks above a level, previous close at or
+   below it, range at least 1.0 ATR, close - open at least 60% of the range.
+   Stop = low - 0.3 ATR. It arms the level for the next 36 bars for Retest and
+   Continuation, whether or not it was traded.
+6. Failed breakout: if, after a long breakout, a bar closes at least 2 ticks
+   below the level, cancel its follow-ups and block new breakouts at that level,
+   in either direction, for the next 12 bars.
+7. Retest (long): breakout armed, at least two closes above the level (breakout
+   bar included) before the current bar, current low within 4 ticks above the
+   level or lower, close above the level and above the open.
+   Stop = min(low, level) - 0.3 ATR.
+8. Continuation (long): breakout armed. Track the highest high since the
+   breakout bar. A pullback is one or more later bars that do not exceed that
+   high and whose lows all stay more than 4 ticks above the level. Signal when a
+   bar closes above that high and above its open.
+   Stop = lowest low of the pullback - 0.3 ATR.
+9. Rejection (long): with the previous close at or above a level, a bar trades
+   below it (a sweep). Within that bar or the next 10, a bar closes back above
+   the level and above its open. Stop = lowest low of the sweep - 0.3 ATR.
+   Abandon the sweep if price falls more than 2.5 ATR below the level or the
+   10 bars pass.
+10. One open trade per symbol, at most 3 trades per symbol per day, one trade per
+    level per day. Skip a signal whose stop distance from the signal close
+    exceeds 2.5 ATR or is not positive. Priority on one bar: Breakout, Retest,
+    Continuation, Rejection, then levels in the order listed.
+11. Entry at the signal bar's close. |weight| = 0.01 x entry / |entry - stop|,
+    capped at 1.0 per symbol; positive long, negative short.
+12. R = |entry - stop|. Targets are the other key levels in the trade direction
+    between 1R and 8R, nearest first, up to three at least 0.25R apart. If none,
+    use 1R, 2R, 3R. If the furthest is closer than 2R, add a 2R target, or
+    replace the furthest with it if there are already three.
+13. Split the position equally across the targets. On each later completed bar,
+    check the stop first (close everything); otherwise close one part for each
+    target reached. After the first target, move the stop to the entry price
+    from the next bar.
+14. Close any open position at close-1. Reset all setup states, blocks, used
+    levels and trade counts at the start of each session.
 
-Implementation notes
-* No state is kept between calls. The open trade is rebuilt from ctx: the signal
-  bar is the last 15-minute bar ending at or before ctx.entry_date (the fill one
-  minute after the signal bar close); entry = that bar's close, stop = its low
-  (long) or high (short), and targets come from the same day's levels. The bars
-  after the signal bar are replayed through rule 8 to find the size before and
-  after the current bar; a change is traded, otherwise None ("no change").
-  Weights are therefore +/-1, +/-2/3, +/-1/3 or 0 of NAV.
-* Stops and targets are close-based (checked on 15-minute bar closes only).
-* Sessions are grouped by calendar date; at least three prior sessions and the
-  previous week's last close must be in the window, otherwise no entry.
-  A week starts on Monday; WO is the open of the current week's first session.
-* Merging duplicates: levels are sorted and a level within 0.01% of the last
-  kept (lower) level is dropped. The crossed level L only gates the signal; it
-  does not change the stop or targets.
-* "Beyond entry ... at least 0.5R away" is read as |L - entry| >= 0.5R on the
-  trade's side. Fallback multiple k is the smallest integer with k*R greater than
-  the last target's distance from entry.
-* The 'close-1' decision is the only one not on a 15-minute boundary; there any
-  position is closed. On early-close days 'close-1' flattens before the close.
-* A position whose signal bar is not in today's session is closed.
+Implementation notes and choices where the rules are silent
+* No state is kept between calls: today's bars are replayed from the open, which
+  rebuilds setups, trades, stops and targets. Orders are sent only for events on
+  the latest bar. A position that the replay does not have is closed.
+* Stops and targets are judged on the 15-minute bar's range and filled one minute
+  after the bar closes, not at the stop or target price.
+* Shorts are computed by negating prices (high and low swap) and applying the
+  long rules.
+* A failed breakout is detected only while that breakout is armed. The block
+  covers the 12 bars after the failure bar, not the failure bar itself.
+* A pullback that comes within 4 ticks of the level stays invalid until a new
+  extreme is made.
+* "One trade per level" covers both directions. "Other key levels" excludes the
+  level that gave the signal. If a signal is skipped, the next one in priority
+  order can be taken.
+* ATR is seeded at the first bar of the session eight sessions back, so it is the
+  same at every decision of a day.
+* close-1 is recognised by its minute (59). On early-close days (3 July,
+  24 December, the day after Thanksgiving) any decision from 13:00 on also only
+  flattens.
+* A kept position can drift above its cap; a new order in the other symbol is
+  trimmed if needed to keep gross exposure at most 2.
 """
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKER = "QQQ"
-BODY_FRAC = 0.60
-MIN_RISK_FRAC = 0.0005       # 0.05% of entry price
-TARGET_MIN_R = 0.5
-MERGE_TOL = 0.0001           # 0.01%
-LAST_ENTRY_MINUTE = 15 * 60 + 30   # no entries at or after the 15:30 bar close
-N_PRIOR_DAYS = 3
+FIELDS = ["open", "high", "low", "close"]
+DECISION_TIMES = [f"{m // 60:02d}:{m % 60:02d}" for m in range(9 * 60 + 45, 15 * 60 + 46, 15)]
 
-DECISION_TIMES = [f"{h:02d}:{m:02d}" for h in range(9, 16) for m in (0, 15, 30, 45)
-                  if (9 * 60 + 45) <= h * 60 + m <= (15 * 60 + 45)] + ["close-1"]
+TICK = 0.01
+ATR_BARS = 14
+ATR_SESSIONS = 8          # prior sessions used to seed and run the ATR
+LEVEL_SESSIONS = 3
+
+MIN_RANGE_ATR = 1.0
+MIN_BODY = 0.60
+BREAK_TICKS = 2
+FAIL_TICKS = 2
+TOUCH_TICKS = 4
+ARMED_BARS = 36
+BLOCK_BARS = 12
+RETEST_CLOSES = 2
+SWEEP_BARS = 10
+SWEEP_MAX_ATR = 2.5
+STOP_ATR = 0.3
+
+MAX_TRADES = 3
+MAX_RISK_ATR = 2.5
+RISK_PER_TRADE = 0.01
+MAX_WEIGHT = 1.0
+MAX_GROSS = 2.0
+
+MIN_TARGET_R = 1.0
+MAX_TARGET_R = 8.0
+TARGET_GAP_R = 0.25
+FAR_TARGET_R = 2.0
+MAX_TARGETS = 3
+
+BREAKOUT, RETEST, CONTINUATION, REJECTION = 0, 1, 2, 3
 
 
-def _align(ts, idx: pd.DatetimeIndex) -> pd.Timestamp:
-    """Express a timestamp on the same timezone basis as the bar index."""
-    ts = pd.Timestamp(ts)
-    if idx.tz is None:
-        if ts.tz is not None:
-            ts = ts.tz_convert("America/New_York").tz_localize(None)
-    elif ts.tz is None:
-        ts = ts.tz_localize(idx.tz)
-    else:
-        ts = ts.tz_convert(idx.tz)
-    return ts
+class _Armed:
+    """An armed breakout, in direction-adjusted prices (long logic)."""
+
+    def __init__(self, bar: int, high: float) -> None:
+        self.bar = bar
+        self.closes = 1          # closes beyond the level, breakout bar included
+        self.high = high         # highest high since the breakout bar
+        self.pull_low = math.inf
+        self.pull_bars = 0
+        self.pull_ok = True
 
 
-def _levels(bars: pd.DataFrame, day: pd.DatetimeIndex, today: pd.Timestamp) -> list[float] | None:
-    """Rule 2: the nine key levels for today, sorted, duplicates merged."""
-    grouped = bars.groupby(day)
-    daily = pd.DataFrame({
-        "o": grouped["o"].first(),
-        "h": grouped["h"].max(),
-        "l": grouped["l"].min(),
-        "c": grouped["c"].last(),
-    }).sort_index()
-    prior = daily[daily.index < today]
-    if len(prior) < N_PRIOR_DAYS or today not in daily.index:
-        return None
-    week_start = daily.index - pd.to_timedelta(daily.index.day_of_week, unit="D")
-    cur_week = week_start[daily.index == today][0]
-    prev_week = daily[(daily.index < today) & (week_start < cur_week)]
-    this_week = daily[week_start == cur_week]
-    if prev_week.empty or this_week.empty:
-        return None
-    vals = [prior["h"].iloc[-k] for k in (1, 2, 3)] + [prior["l"].iloc[-k] for k in (1, 2, 3)]
-    vals += [daily.loc[today, "o"], prev_week["c"].iloc[-1], this_week["o"].iloc[0]]
-    vals = [float(v) for v in vals]
-    if not all(math.isfinite(v) for v in vals):
-        return None
+class _Trade:
+    """An open trade; entry, stop and targets are direction-adjusted."""
+
+    def __init__(self, side: int, weight: float, entry: float, stop: float,
+                 targets: list[float]) -> None:
+        self.side = side
+        self.weight = weight
+        self.entry = entry
+        self.stop = stop
+        self.targets = targets
+        self.parts = len(targets)
+
+    def signed_weight(self) -> float:
+        return self.side * self.weight * len(self.targets) / self.parts
+
+
+def _is_early_close(when: pd.Timestamp) -> bool:
+    if (when.month, when.day) in ((7, 3), (12, 24)):
+        return True
+    return when.month == 11 and when.day_of_week == 4 and 23 <= when.day <= 29
+
+
+def _wilder_atr(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> list[float]:
+    previous = np.concatenate(([np.nan], close[:-1]))
+    true_range = np.fmax(high - low, np.fmax(np.abs(high - previous), np.abs(low - previous)))
+    atr = [math.nan] * len(true_range)
+    value = float(true_range[:ATR_BARS].mean())
+    atr[ATR_BARS - 1] = value
+    for k in range(ATR_BARS, len(true_range)):
+        value = (value * (ATR_BARS - 1) + float(true_range[k])) / ATR_BARS
+        atr[k] = value
+    return atr
+
+
+def _targets(entry: float, risk: float, side: int, levels: list[float], used_level: int) -> list[float]:
+    distances = sorted(
+        side * level - entry
+        for j, level in enumerate(levels)
+        if j != used_level and MIN_TARGET_R * risk <= side * level - entry <= MAX_TARGET_R * risk
+    )
     kept: list[float] = []
-    for v in sorted(vals):
-        if not kept or v - kept[-1] > MERGE_TOL * abs(kept[-1]):
-            kept.append(v)
-    return kept
+    for distance in distances:
+        if len(kept) < MAX_TARGETS and (not kept or distance - kept[-1] >= TARGET_GAP_R * risk):
+            kept.append(distance)
+    if not kept:
+        kept = [1.0 * risk, 2.0 * risk, 3.0 * risk]
+    elif kept[-1] < FAR_TARGET_R * risk:
+        if len(kept) < MAX_TARGETS:
+            kept.append(FAR_TARGET_R * risk)
+        else:
+            kept[-1] = FAR_TARGET_R * risk
+    return [entry + distance for distance in kept]
 
 
-def _targets(levels: list[float], entry: float, risk: float, d: int) -> list[float]:
-    """Rule 7: next three key levels at least 0.5R beyond entry, R-multiple fallbacks."""
-    if d > 0:
-        cands = sorted(v for v in levels if v - entry >= TARGET_MIN_R * risk)
-    else:
-        cands = sorted((v for v in levels if entry - v >= TARGET_MIN_R * risk), reverse=True)
-    tps = cands[:3]
-    while len(tps) < 3:
-        last_dist = abs(tps[-1] - entry) if tps else 0.0
-        k = math.floor(last_dist / risk + 1e-9) + 1
-        tps.append(entry + d * k * risk)
-    return tps
+def _replay(bars: list[list[float]], previous_close: list[float], atr: list[float],
+            levels: list[float]) -> tuple[_Trade | None, bool, bool]:
+    """Run today's bars; return the open trade and whether the last bar entered or exited."""
+    armed: dict[tuple[int, int], _Armed] = {}
+    sweeps: dict[tuple[int, int], tuple[int, float]] = {}
+    failed: dict[int, int] = {}
+    used: set[int] = set()
+    trades = 0
+    trade: _Trade | None = None
+    entered = False
+    exited = False
+
+    for k, (open_, high, low, close) in enumerate(bars):
+        entered = False
+        exited = False
+        band = atr[k]
+
+        # Exits first: stop, then targets.
+        if trade is not None:
+            top = high if trade.side == 1 else -low
+            bottom = low if trade.side == 1 else -high
+            if bottom <= trade.stop:
+                trade = None
+                exited = True
+            else:
+                remaining = [t for t in trade.targets if top < t]
+                if len(remaining) < len(trade.targets):
+                    exited = True
+                    trade.targets = remaining
+                    trade.stop = trade.entry
+                    if not remaining:
+                        trade = None
+
+        # Setup states and signals: (setup, level index, side, direction-adjusted stop).
+        signals: list[tuple[int, int, int, float]] = []
+        for i, level in enumerate(levels):
+            blocked = i in failed and k - failed[i] <= BLOCK_BARS
+            for side in (1, -1):
+                key = (i, side)
+                lv = side * level
+                o = side * open_
+                c = side * close
+                pc = side * previous_close[k]
+                h = high if side == 1 else -low
+                lo = low if side == 1 else -high
+
+                state = armed.get(key)
+                if state is not None and k - state.bar > ARMED_BARS:
+                    del armed[key]
+                    state = None
+                if state is not None and c <= lv - FAIL_TICKS * TICK:
+                    failed[i] = k
+                    del armed[key]
+                    state = None
+
+                if state is not None:
+                    if (state.closes >= RETEST_CLOSES and lo <= lv + TOUCH_TICKS * TICK
+                            and c > lv and c > o):
+                        signals.append((RETEST, i, side, min(lo, lv) - STOP_ATR * band))
+                    if state.pull_bars > 0 and state.pull_ok and c > state.high and c > o:
+                        signals.append((CONTINUATION, i, side, state.pull_low - STOP_ATR * band))
+                    if c > lv:
+                        state.closes += 1
+                    if h > state.high:
+                        state.high = h
+                        state.pull_low = math.inf
+                        state.pull_bars = 0
+                        state.pull_ok = True
+                    else:
+                        state.pull_bars += 1
+                        state.pull_low = min(state.pull_low, lo)
+                        if lo <= lv + TOUCH_TICKS * TICK:
+                            state.pull_ok = False
+
+                span = h - lo
+                if (not blocked and c > lv + BREAK_TICKS * TICK and pc <= lv
+                        and span >= MIN_RANGE_ATR * band and c - o >= MIN_BODY * span):
+                    signals.append((BREAKOUT, i, side, lo - STOP_ATR * band))
+                    armed[key] = _Armed(k, h)
+
+                sweep = sweeps.get(key)
+                if sweep is not None and k - sweep[0] > SWEEP_BARS:
+                    del sweeps[key]
+                    sweep = None
+                if sweep is None and pc >= lv and lo < lv:
+                    sweep = (k, lo)
+                if sweep is not None:
+                    extreme = min(sweep[1], lo)
+                    if lo < lv - SWEEP_MAX_ATR * band:
+                        sweeps.pop(key, None)
+                    elif c > lv and c > o:
+                        signals.append((REJECTION, i, side, extreme - STOP_ATR * band))
+                        sweeps.pop(key, None)
+                    else:
+                        sweeps[key] = (sweep[0], extreme)
+
+        # Entry: the first acceptable signal in priority order.
+        if trade is None and trades < MAX_TRADES:
+            for _, i, side, stop in sorted(signals):
+                if i in used:
+                    continue
+                entry = side * close
+                risk = entry - stop
+                if not 0.0 < risk <= MAX_RISK_ATR * band:
+                    continue
+                weight = min(RISK_PER_TRADE * close / risk, MAX_WEIGHT)
+                trade = _Trade(side, weight, entry, stop, _targets(entry, risk, side, levels, i))
+                trades += 1
+                used.add(i)
+                entered = True
+                break
+
+    return trade, entered, exited
 
 
 class Strategy(BaseStrategy):
-    universe = ["QQQ"]
+    universe = ["QQQ", "SPY"]
     rebalance = "I"
-    decision_times = DECISION_TIMES
+    lookback = 300
+    decision_times = DECISION_TIMES + ["close-1"]
     bar = "15Min"
     fields = ["open", "high", "low", "close"]
-    lookback = 300  # about 11 sessions of 15-minute bars
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        held = float(ctx.holdings.get(TICKER, 0.0) or 0.0)
-        idx = prices.index
-        if ctx.time is None or len(idx) == 0:
+        now = ctx.time
+        if now is None:
             return None
-        now = _align(ctx.time, idx)
-        if now.minute % 15 != 0:  # 'close-1': flatten (rule 9)
-            return {TICKER: 0.0} if held != 0.0 else None
-        if idx[-1] != now:
-            return None
-        bars = pd.DataFrame({
-            "o": prices["open"][TICKER], "h": prices["high"][TICKER],
-            "l": prices["low"][TICKER], "c": prices["close"][TICKER],
-        }).astype(float)
-        if bars.iloc[-1].isna().any():
-            return None
-        day = idx.normalize()
-        today = day[-1]
-        levels = _levels(bars, day, today)
+        if now.minute == 59 or (_is_early_close(now) and now.hour >= 13):
+            return {s: 0.0 for s in self.universe} if ctx.holdings else None
 
-        if held != 0.0:
-            return self._manage(bars, day, today, levels, held, ctx)
+        codes, days = pd.factorize(prices.index.normalize())
+        mondays = days - pd.to_timedelta(days.day_of_week, unit="D")
+        week_of_row = np.asarray(mondays.to_numpy())[codes]
 
-        # Entry (rules 4-6)
-        if levels is None or now.hour * 60 + now.minute >= LAST_ENTRY_MINUTE:
+        changes: dict[str, float] = {}
+        for symbol in self.universe:
+            target = self._target(symbol, prices, ctx, codes, week_of_row)
+            if target is not None:
+                changes[symbol] = target
+        if not changes:
             return None
-        o, h, l, c = (float(bars[k].iloc[-1]) for k in ("o", "h", "l", "c"))
-        rng = h - l
-        if not rng > 0.0 or abs(c - o) < BODY_FRAC * rng:
-            return None
-        if c > o and any(o < v < c for v in levels):
-            d, stop = 1, l
-        elif c < o and any(o > v > c for v in levels):
-            d, stop = -1, h
-        else:
-            return None
-        if abs(c - stop) < MIN_RISK_FRAC * c:
-            return None
-        return {TICKER: float(d)}
 
-    def _manage(self, bars: pd.DataFrame, day: pd.DatetimeIndex, today: pd.Timestamp,
-                levels: list[float] | None, held: float, ctx: Context) -> dict[str, float] | None:
-        exit_all = {TICKER: 0.0}
-        entered = ctx.entry_date.get(TICKER)
-        if entered is None or levels is None:
-            return exit_all
-        idx = bars.index
-        pos = int(idx.searchsorted(_align(entered, idx), side="right")) - 1
-        if pos < 0 or day[pos] != today:
-            return exit_all
-        if pos >= len(idx) - 1:
-            return None
-        d = 1 if held > 0 else -1
-        entry = float(bars["c"].iloc[pos])
-        stop = float(bars["l"].iloc[pos] if d > 0 else bars["h"].iloc[pos])
-        risk = abs(entry - stop)
-        if not (risk > 0.0 and math.isfinite(risk)):
-            return exit_all
-        tps = _targets(levels, entry, risk, d)
+        kept = sum(abs(ctx.holdings.get(s, 0.0)) for s in self.universe if s not in changes)
+        room = max(MAX_GROSS - kept, 0.0)
+        result: dict[str, float | None] = {s: None for s in self.universe}
+        for symbol, target in changes.items():
+            result[symbol] = float(math.copysign(min(abs(target), room), target))
+        return result
 
-        thirds = 3
-        history: list[int] = []
-        for i in range(pos + 1, len(idx)):
-            c = float(bars["c"].iloc[i])
-            if thirds > 0 and math.isfinite(c):
-                if d * (c - stop) <= 0.0:
-                    thirds = 0
-                else:
-                    if thirds > 2 and d * (c - tps[0]) >= 0.0:
-                        thirds, stop = 2, entry
-                    if thirds > 1 and d * (c - tps[1]) >= 0.0:
-                        thirds = 1
-                    if d * (c - tps[2]) >= 0.0:
-                        thirds = 0
-            history.append(thirds)
-
-        before = history[-2] if len(history) >= 2 else 3
-        after = history[-1]
-        if before == 0 or after == 0:
-            return exit_all
-        if after == before:
+    def _target(self, symbol: str, prices: pd.DataFrame, ctx: Context,
+                codes: np.ndarray, week_of_row: np.ndarray) -> float | None:
+        """New target weight for ``symbol``, or None to keep its position."""
+        values = np.column_stack([prices[f][symbol].to_numpy(dtype=float) for f in FIELDS])
+        valid = np.isfinite(values).all(axis=1)
+        if not valid.any():
             return None
-        return {TICKER: float(d * after / 3.0)}
+        values = values[valid]
+        codes = codes[valid]
+        week_of_row = week_of_row[valid]
+
+        # Act only if the symbol has the bar that has just completed.
+        last = prices.index[valid][-1]
+        now = ctx.time
+        if (last.date(), last.hour, last.minute) != (now.date(), now.hour, now.minute):
+            return None
+
+        sessions = np.unique(codes)
+        if len(sessions) <= LEVEL_SESSIONS:
+            return None
+
+        levels: list[float] = []
+        for code in sessions[-LEVEL_SESSIONS - 1:-1][::-1]:
+            session = values[codes == code]
+            levels += [float(session[:, 1].max()), float(session[:, 2].min())]
+        today_start = int(np.argmax(codes == sessions[-1]))
+        levels.append(float(values[today_start, 0]))
+
+        this_week = week_of_row == week_of_row[-1]
+        week_start = int(np.argmax(this_week))
+        if week_start > 0:
+            last_close = float(values[week_start - 1, 3])
+            first_open = float(values[week_start, 0])
+            gap_high = max(last_close, first_open)
+            gap_low = min(last_close, first_open)
+            levels += [gap_high, gap_low, (gap_high + gap_low) / 2.0]
+
+        first_session = sessions[max(len(sessions) - ATR_SESSIONS - 1, 0)]
+        atr_start = int(np.argmax(codes == first_session))
+        atr = _wilder_atr(values[atr_start:, 1], values[atr_start:, 2], values[atr_start:, 3])
+
+        trade, entered, exited = _replay(
+            values[today_start:].tolist(),
+            values[today_start - 1:-1, 3].tolist(),
+            atr[today_start - atr_start:],
+            levels,
+        )
+
+        held = ctx.holdings.get(symbol, 0.0)
+        if entered and trade is not None:
+            return float(trade.signed_weight())
+        if exited:
+            if trade is not None and held * trade.side > 0.0:
+                return float(trade.signed_weight())
+            return 0.0
+        if trade is None and held != 0.0:
+            return 0.0
+        return None

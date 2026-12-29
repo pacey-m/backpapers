@@ -1,86 +1,84 @@
-"""Overnight gap reversal in US sector ETFs (long-short, -OVN 126d).
+"""Overnight gap reversal in US sector ETFs (long-short, 126 days).
 
-Paper: Zhao, S. (2026), "The Overnight Gap Reversal Anomaly in US Equity
-Sectors: Microstructure Evidence, Multi-Factor Alpha, and Portable Alpha
-Integration with Multi-Asset Risk Parity (2000-2026)", Zenodo.
+Paper: Zhao, S. (2026), "The Overnight Gap Reversal Anomaly in US Equity Sectors:
+Microstructure Evidence, Multi-Factor Alpha, and Portable Alpha Integration with
+Multi-Asset Risk Parity (2000–2026)", Zenodo (working paper).
 doi:10.5281/zenodo.25434509
 
 Rules (meta.json "rules"):
-1. Use daily bars (one bar per day: open and close) for the nine sector ETFs.
-   The overnight return of day t is open_t / close_(t-1) - 1.
-2. Decision times: the function is called at the close (last bar) of each
-   session but acts only on the last US trading session of each month; on
-   other days it returns no change.
-3. On a decision day, compute for each ETF the cumulative overnight return over
-   the last 126 sessions (the sum of the daily overnight log-returns, or
-   equivalently the product of 1 + overnight return, minus 1), using the 126
-   overnight returns up to and including that day.
-4. Rank the nine ETFs by this value. Go long the 3 with the lowest values
-   (overnight laggards), each at weight +1/6. Go short the 3 with the highest
-   values (overnight winners), each at weight -1/6. Net exposure is zero and
-   gross exposure is 1.0.
-5. Orders fill at the next session's open (the engine's fill after a close
-   decision). Hold until the next month-end decision, then re-rank and
-   re-weight fully.
-6. No cash earns interest; the long and short legs are self-financing.
+1. Universe: the nine sector ETFs XLK, XLF, XLE, XLV, XLI, XLY, XLP, XLU and XLB.
+2. For each ETF and session k, split the split- and dividend-adjusted
+   close-to-close return into an intraday part, r_itd(k) = close(k) / open(k) - 1
+   (unadjusted prices of the same day), and an overnight part,
+   r_ovn(k) = (1 + r_tot(k)) / (1 + r_itd(k)) - 1, where r_tot(k) is the adjusted
+   close of k over the adjusted close of k-1, minus 1.
+3. The signal date is the last session of each calendar month. For each ETF,
+   compound the 126 daily overnight returns ending on and including that session:
+   C = product of (1 + r_ovn) - 1. The score is S = -C.
+4. Rank the ETFs by S from highest to lowest (lowest trailing overnight return
+   first). Give +1/3 of NAV to each of the top three, -1/3 to each of the bottom
+   three (the highest overnight returns) and 0 to the middle three, for 100% long
+   and 100% short. Break exact ties by the order of the universe list (our choice).
+5. Trade with a one-session lag: on the first session of the following month,
+   decide at close-1 using only the signal computed through the previous
+   month-end, so that the orders fill at that session's close. On all other
+   sessions return no change and hold the positions until the next monthly trade.
 
 Implementation notes
-* Intraday mode with 1-day bars, fields open and close, one decision at
-  "close" (which the engine fills at the next session's open). At that
-  decision the day's bar is complete, so it is the last row of ``prices``.
-* The month-end test uses ``ctx.is_month_end``. The engine's forced first
-  decision is not a month-end, so it returns no change like any other day.
-* The ranking uses the sum of overnight log-returns (same ordering as the
-  compounded return). 126 overnight returns need 127 daily bars; if fewer
-  bars are available, or any value in the window is missing, the decision
-  is skipped (no change).
-* Ties are broken by ticker order (alphabetical universe order) in both legs.
+* One daily bar per session with a decision at "close-1". The current day's bar
+  is still in progress then, so on the first session of a month the last row of
+  ``prices`` is the previous month-end.
+* The engine's bars are split- and dividend-adjusted. r_itd is a ratio of two
+  prices from the same day, so the adjustment cancels and it equals the
+  unadjusted intraday return.
+* 126 overnight returns need 127 daily bars. If any ETF lacks them, nothing is
+  traded.
+* The engine's forced initial decision is not the first session of a month, so
+  it returns no change; the portfolio stays in cash until the first monthly trade.
+* Positions drift between monthly trades and are not reset.
 """
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-WINDOW = 126
-N_LEG = 3
-LEG_WEIGHT = 1.0 / 6.0
+SECTORS = ["XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB"]
+SIGNAL_SESSIONS = 126
+LEG_SIZE = 3
+LEG_WEIGHT = 1.0 / 3.0
 
 
 class Strategy(BaseStrategy):
-    universe = ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"]
+    universe = ["XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB"]
     rebalance = "I"
-    decision_times = ["close"]
+    decision_times = ["close-1"]
     bar = "1Day"
     fields = ["open", "close"]
-    lookback = 150
+    lookback = SIGNAL_SESSIONS + 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        if not ctx.is_month_end:
-            return None
-        if len(prices) < WINDOW + 1:
+        if ctx.session_of_month != 1 or len(prices) < SIGNAL_SESSIONS + 1:
             return None
 
-        opens = prices["open"][self.universe]
-        closes = prices["close"][self.universe]
-        overnight = np.log(opens / closes.shift(1)).iloc[-WINDOW:]
-        if overnight.isna().to_numpy().any():
-            return None
-        score = overnight.sum()
+        opens = prices["open"][SECTORS].iloc[-(SIGNAL_SESSIONS + 1):]
+        closes = prices["close"][SECTORS].iloc[-(SIGNAL_SESSIONS + 1):]
 
-        values = {t: float(score[t]) for t in self.universe}
-        if not all(math.isfinite(v) for v in values.values()):
+        total = closes / closes.shift(1) - 1.0
+        intraday = closes / opens - 1.0
+        overnight = ((1.0 + total) / (1.0 + intraday) - 1.0).iloc[1:]
+        if not np.isfinite(overnight.to_numpy()).all():
             return None
 
-        longs = sorted(self.universe, key=lambda t: (values[t], t))[:N_LEG]
-        shorts = sorted(self.universe, key=lambda t: (-values[t], t))[:N_LEG]
+        compounded = (1.0 + overnight).prod() - 1.0
+        score = -compounded
+        # sorted() is stable, so exact ties keep the universe order.
+        ranked = sorted(SECTORS, key=lambda ticker: -float(score[ticker]))
 
-        out = {t: 0.0 for t in self.universe}
-        for t in longs:
-            out[t] = LEG_WEIGHT
-        for t in shorts:
-            out[t] = -LEG_WEIGHT
-        return out
+        target = {ticker: 0.0 for ticker in SECTORS}
+        for ticker in ranked[:LEG_SIZE]:
+            target[ticker] = LEG_WEIGHT
+        for ticker in ranked[-LEG_SIZE:]:
+            target[ticker] = -LEG_WEIGHT
+        return target

@@ -13,17 +13,20 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members (proxy for the paper's delisting-inclusive NSE stock panel); long-only book of the 20 strongest 12-1 month momentum stocks.",
+  "instrument_description": "Point-in-time members of the S&P 500, standing in for the liquid Indian (NSE) shares used in the paper.",
   "rebalance": "M",
-  "summary": "Each month hold the 20 S&P 500 stocks with the highest 12-1 month momentum in equal weight, and cut total exposure below 100% when the book's trailing volatility exceeds a fixed target.",
-  "rationale": "Stock momentum earns a premium, but its returns fall sharply in high-volatility periods, and volatility is predictable while returns in those periods are not proportionally higher. Scaling exposure by the inverse of recent volatility should therefore keep most of the premium while avoiding part of the crash risk, which raises the Sharpe ratio. The paper tests this for a long-only book capped at full exposure. In its Indian sample the cap was binding most months, so the managed and unmanaged books ended with nearly identical Sharpe ratios.",
+  "summary": "Hold the 20 stocks with the strongest 12-1 month momentum, trading only the names that enter or leave the list, and reduce total exposure (never below 25%) when the book's own 126-day volatility is well above a fixed target.",
+  "rationale": "Momentum is usually explained by investors reacting slowly to news and then chasing trends. The strategy is exposed to sharp reversals, which tend to cluster in volatile periods. Holding less when the book's recent volatility is high is meant to limit those losses and improve return per unit of risk.\n\nThe paper's own evidence is weak. Its simulation check found the test had too little power. Its single exploratory run on Indian data found almost the same Sharpe ratio with and without the scaling, because exposure was rarely cut.",
   "rules": [
-    "Rebalance on the last session of each month, using the current S&P 500 members that have at least 253 sessions of price history in the window.",
-    "Momentum signal for each stock: total return from the close 252 sessions ago to the close 21 sessions ago (12-month return skipping the most recent month).",
-    "Select the 20 stocks with the highest momentum; each gets a base weight of 1/20 (unscaled book fully invested, long only).",
-    "Book volatility: compute the daily returns of an equal-weighted portfolio of the 20 selected stocks over the last 126 sessions (using each stock's own daily close-to-close returns, rebalanced daily to equal weights), take their standard deviation and annualise it by multiplying by sqrt(252).",
-    "Exposure multiplier = min(1, 0.20 / annualised book volatility). If the volatility cannot be computed or is zero, use a multiplier of 1.",
-    "Final weight of each selected stock = (1/20) x multiplier; all other stocks get weight 0. Any capital not invested stays in cash, which earns nothing. There is no leverage and no short position."
+    "Decide at the last session of each month using closes up to and including that day; trades execute at the next session's close.",
+    "Eligible stocks are the S&P 500 members on the decision date that, over the last 252 sessions (our choice of window), have at least 200 valid daily returns and no daily return larger than 40% in absolute value.",
+    "Rank eligible stocks by 12-1 momentum: the close at the previous month-end divided by the close at the month-end 12 months before the decision date, minus 1 (month-end measurement is our choice). Select the 20 highest.",
+    "Trade only the changes in the list (our choice, inferred from the paper's sales count). Sell in full every held stock that is no longer among the 20. A stock that stays in the 20 is not traded and keeps the weight it has drifted to. The new entrants share equally the total weight freed by the stocks sold (our choice). When the book is first formed, each of the 20 stocks gets an equal weight.",
+    "For the volatility estimate, rebuild the unmanaged book (always fully invested, no costs) from the price window: apply the same eligibility, ranking and trading rule at each past month-end, starting with 20 equal weights at the earliest possible month-end. Changes take effect at the close of the first session after each month-end, and weights drift with prices in between. Let sigma_hat be the standard deviation of this book's last 126 daily returns up to the decision date, times the square root of 252.",
+    "The volatility target sigma_star is fixed at 0.268 (26.8% a year), the value the paper obtained as the median of sigma_hat over its 2006-2010 design period.",
+    "Target exposure is sigma_star / sigma_hat, limited to the range 0.25 to 1.",
+    "The held exposure starts at 1 (our choice). At each month-end it changes to the target only if the target differs from the held exposure by at least 0.20, or if the target equals 1 and the held exposure is below 1; otherwise the held exposure is kept.",
+    "When the held exposure does not change, the weights are those of rule 4, so retained stocks are not resized. When it changes, and when the book is first formed, scale the weights of all 20 stocks proportionally so that they sum to the new held exposure (our choice of proportional scaling). The rest stays in cash, which earns nothing. The book is long-only and is expected to be fully invested most of the time."
   ],
   "paper": {
     "title": "A Simulation Gate Fails for Variance-Managed Long-Only Momentum on NSE Data",
@@ -39,25 +42,37 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 2011,
-    "sample_end": 2021,
+    "sample_start": 2004,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.84,
+      "annual_return": 0.215,
+      "annual_vol": 0.282,
+      "source_note": "Table 2 and Section 5: managed book, lane C (2011-01 to 2021-12), exploratory run on Indian NSE stocks, net of costs and before tax. The annual return is the CAGR. The unmanaged book also had a Sharpe ratio of 0.84."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "S&P 500 point-in-time members instead of the paper's delisting-inclusive NSE (India) stock panel.",
-      "Momentum lookback assumed to be 12-1 months (252 sessions, skipping the last 21) with monthly rebalancing.",
-      "Book volatility is estimated from the 126-session daily returns of the currently selected 20 stocks, not from the realised history of the past books.",
-      "Volatility target assumed to be 20% a year, with exposure capped at 1 (long-only, no leverage); the paper's target and scaling constant are unknown.",
-      "Cash earns nothing."
+      "The paper trades Indian NSE shares, which our data does not hold; we use point-in-time S&P 500 members.",
+      "The paper keeps the 300 most-traded shares by 126-session mean traded value. We have no volume data, so all S&P 500 members that pass the other filters are eligible.",
+      "The paper's price limit of INR 5,000 a share is tied to its small rupee account and is not applied.",
+      "The volatility target of 0.268 is the paper's value, fitted on Indian data for 2006-2010, a span that includes 2008. It cannot be re-estimated on the same span with our data. US large-cap momentum is likely less volatile, so exposure may be cut less often than a locally fitted target would imply.",
+      "The paper does not state the windows for the return-count and 40% move filters; we use the last 252 sessions.",
+      "The paper does not state the stock weighting or the exact month boundaries of 12-1 momentum; we use equal weights at first formation and month-end closes.",
+      "The paper does not say how retained names are treated or how new entrants are sized. Its sales count (about six a month for 20 names) points to trading only entries and exits, so retained names drift and entrants share the weight freed by the exits.",
+      "The paper does not say how holdings are resized when exposure changes; we scale all 20 proportionally.",
+      "The paper fills trades at the next open; we fill at the next session's close.",
+      "The book used for the volatility estimate is rebuilt without costs, from the stocks visible on the decision date, so former index members may be missing from the estimate.",
+      "The held exposure is rebuilt from the price window, starting at 1 at the earliest month that can be computed.",
+      "The paper's handling of stale quotes, locked sessions and write-offs is left to the engine."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -68,10 +83,9 @@
   "added": "2026-12-12",
   "tags": [
     "momentum",
-    "volatility management",
     "volatility scaling",
+    "variance managed",
     "long-only",
-    "India",
-    "S&P 500"
+    "stocks"
   ]
 }

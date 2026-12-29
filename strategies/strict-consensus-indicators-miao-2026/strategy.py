@@ -1,40 +1,34 @@
-"""Strict intersection of default app indicators (multi-asset ETFs).
+"""5/20-day moving average crossover on US, China, Hong Kong and European equities.
 
 Paper: Miao, X. (2026), "Accessibility-Driven Consensus in Trading Signals: A
 Strict Intersection Approach from Global Financial Apps", Modern Economics &
 Management Forum 7(6). doi:10.32629/memf.v7i6.5722
 
 Rules (meta.json "rules"):
-1. Universe: SPY, QQQ, EFA, EEM, TLT, IEF, GLD, DBC, VNQ. Decisions are made on
-   each daily close (D).
-2. For each ETF compute four daily-close indicators.
-   (1) Trend: SMA20 against SMA50. Bullish if SMA20 > SMA50, bearish if
-       SMA20 < SMA50.
-   (2) MACD: EMA12 minus EMA26 of the close, with a 9-session EMA signal line.
-       Bullish if MACD > signal, bearish if MACD < signal.
-   (3) RSI: 14-session RSI with Wilder smoothing. Bullish if RSI > 50,
-       bearish if RSI < 50.
-   (4) Bollinger: 20-session SMA of the close. Bullish if close > SMA20,
-       bearish if close < SMA20.
-3. Consensus: bullish if all four indicators are bullish, bearish if all four
-   are bearish, otherwise neutral.
-4. Target weight per ETF: +1/9 if bullish, -1/9 if bearish, 0 if neutral.
-   Gross exposure is at most 1.0; the rest is cash earning nothing.
-5. Positions are re-evaluated every day. Orders execute at the next session's
-   close under the engine's standard cost.
-6. The strategy is expected to be flat in a large share of ETF-days.
+1. Trade four ETFs, one per market studied: SPY (United States), ASHR (Mainland
+   China), EWH (Hong Kong) and VGK (Europe). Each has its own slice of 25% of
+   NAV (equal slices are our choice).
+2. At every daily close, compute for each ETF the simple moving average of the
+   last 5 daily closes and of the last 20 daily closes, both including the
+   current close.
+3. Enter a long position of 25% in an ETF when its 5-day average crosses above
+   its 20-day average.
+4. Exit that ETF to cash when its 5-day average crosses below its 20-day
+   average. There are no short positions, stops or other filters. So each ETF is
+   held while the last cross was upward, which is expected to leave a slice out
+   of the market roughly 40% of the time.
 
 Implementation notes
-* Indicators are computed from the adjusted closes in the window. EMAs use
-  ewm(span=..., adjust=False); Wilder RSI uses ewm(alpha=1/14, adjust=False) on
-  gains and losses. If the average loss is zero, RSI is 100 (bullish).
-* lookback = 300 sessions so the recursive EMAs (MACD, RSI) are well converged
-  regardless of where the window starts.
-* An exact tie in any indicator (e.g. SMA20 == SMA50) is neither bullish nor
-  bearish, so the ETF is neutral.
-* An ETF with fewer than 60 valid closes in the window gets weight 0.
-* Explicit target weights are returned every day, as the rules re-evaluate
-  positions daily (unchanged weights still rebalance drifted holdings).
+* An ETF's state is set by the most recent day in the window on which the two
+  averages differed: long if SMA5 > SMA20, flat if SMA5 < SMA20. Equal averages
+  therefore keep the previous state. On the first decision this opens every ETF
+  whose last cross was upward.
+* A trade is sent only when that state differs from ctx.holdings. Each ETF is
+  traded on its own: the others are kept (None) and not rebalanced to 25%. If no
+  state changes, the method returns None.
+* Averages within a relative 1e-12 of each other count as equal, to absorb
+  floating-point noise.
+* lookback = 40 sessions gives 21 daily comparisons of the two averages.
 """
 from __future__ import annotations
 
@@ -42,58 +36,34 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_FAST = 20
-SMA_SLOW = 50
-EMA_FAST = 12
-EMA_SLOW = 26
-EMA_SIGNAL = 9
-RSI_LEN = 14
-MIN_HISTORY = 60
-WEIGHT = 1.0 / 9.0
-
-
-def _signal(close: pd.Series) -> int:
-    """+1 if all four indicators are bullish, -1 if all bearish, else 0."""
-    sma20 = float(close.iloc[-SMA_FAST:].mean())
-    sma50 = float(close.iloc[-SMA_SLOW:].mean())
-    last = float(close.iloc[-1])
-
-    macd = (close.ewm(span=EMA_FAST, adjust=False).mean()
-            - close.ewm(span=EMA_SLOW, adjust=False).mean())
-    signal = macd.ewm(span=EMA_SIGNAL, adjust=False).mean()
-    macd_diff = float(macd.iloc[-1] - signal.iloc[-1])
-
-    delta = close.diff().iloc[1:]
-    avg_gain = float(delta.clip(lower=0.0).ewm(alpha=1.0 / RSI_LEN, adjust=False).mean().iloc[-1])
-    avg_loss = float((-delta.clip(upper=0.0)).ewm(alpha=1.0 / RSI_LEN, adjust=False).mean().iloc[-1])
-    if avg_loss == 0.0:
-        rsi = 100.0 if avg_gain > 0.0 else 50.0
-    else:
-        rsi = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
-
-    bull = [sma20 > sma50, macd_diff > 0.0, rsi > 50.0, last > sma20]
-    bear = [sma20 < sma50, macd_diff < 0.0, rsi < 50.0, last < sma20]
-    if all(bull):
-        return 1
-    if all(bear):
-        return -1
-    return 0
+FAST_DAYS = 5
+SLOW_DAYS = 20
+SLICE = 0.25
+TIE_TOL = 1e-12
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "QQQ", "EFA", "EEM", "TLT", "IEF", "GLD", "DBC", "VNQ"]
+    universe = ["SPY", "ASHR", "EWH", "VGK"]
     rebalance = "D"
-    lookback = 300
+    lookback = 40
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out: dict[str, float] = {}
-        for t in self.universe:
-            if t not in prices.columns:
-                out[t] = 0.0
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
+        fast = prices.rolling(FAST_DAYS).mean()
+        slow = prices.rolling(SLOW_DAYS).mean()
+        gap = fast - slow
+
+        target: dict[str, float | None] = {}
+        changed = False
+        for ticker in self.universe:
+            target[ticker] = None
+            # Rows without a full slow average are NaN and drop out here too.
+            decided = gap[ticker][gap[ticker].abs() > TIE_TOL * slow[ticker]]
+            if decided.empty:
                 continue
-            close = prices[t].dropna()
-            if len(close) < MIN_HISTORY or not bool(pd.notna(prices[t].iloc[-1])):
-                out[t] = 0.0
-                continue
-            out[t] = float(_signal(close)) * WEIGHT
-        return out
+            is_long = bool(decided.iloc[-1] > 0.0)
+            is_held = ctx.holdings.get(ticker, 0.0) > 0.0
+            if is_long != is_held:
+                target[ticker] = SLICE if is_long else 0.0
+                changed = True
+
+        return target if changed else None

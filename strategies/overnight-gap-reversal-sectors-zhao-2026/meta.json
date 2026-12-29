@@ -1,6 +1,6 @@
 {
   "id": "overnight-gap-reversal-sectors-zhao-2026",
-  "name": "Overnight Gap Reversal in US Sector ETFs (long-short -OVN 126d)",
+  "name": "Overnight Gap Reversal in US Sector ETFs (long-short, 126 days)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,27 +11,26 @@
     "equity"
   ],
   "instruments": [
-    "XLB",
-    "XLE",
-    "XLF",
-    "XLI",
     "XLK",
+    "XLF",
+    "XLE",
+    "XLV",
+    "XLI",
+    "XLY",
     "XLP",
     "XLU",
-    "XLV",
-    "XLY"
+    "XLB"
   ],
-  "instrument_description": "The nine original Select Sector SPDR ETFs (materials, energy, financials, industrials, technology, staples, utilities, health care, discretionary).",
+  "instrument_description": "The nine original US Select Sector SPDR ETFs.",
   "rebalance": "I",
-  "summary": "Each month, buy the sector ETFs with the weakest trailing 6-month cumulative overnight return and short those with the strongest, as a market-neutral spread.",
-  "rationale": "Sectors whose prices gap up overnight most persistently tend to give those gains back during regular trading hours, while overnight laggards tend to recover. The paper attributes this to institutional order flow in regular hours reversing overnight gaps. Ranking inversely on past overnight returns therefore earns a market-neutral premium that differs from classical sector momentum.",
+  "summary": "Each month, buy the three US sector ETFs with the weakest compounded overnight return over the past 126 sessions and short the three with the strongest, trading at the close one session after the signal.",
+  "rationale": "The author argues that attention-driven and passive orders cluster around the market open and push favoured sectors too high in the overnight gap, while institutions trading during regular hours gradually sell those sectors and buy the neglected ones. Sectors that gained the most overnight over the past months should therefore lag, and the overnight laggards should lead.\n\nIn the paper the short side keeps rising overnight, and the profit comes from a larger reversal during the trading day. The same rule showed essentially no effect on single-country ETFs of foreign markets, which the author reads as support for a US opening-hours explanation.",
   "rules": [
-    "Use daily bars (one bar per day: open and close) for the nine sector ETFs. The overnight return of day t is open_t / close_(t-1) - 1.",
-    "Decision times: the function is called at the close (last bar) of each session but acts only on the last US trading session of each month; on other days it returns no change.",
-    "On a decision day, compute for each ETF the cumulative overnight return over the last 126 sessions (the sum of the daily overnight log-returns, or equivalently the product of 1 + overnight return, minus 1), using the 126 overnight returns up to and including that day.",
-    "Rank the nine ETFs by this value. Go long the 3 with the lowest values (overnight laggards), each at weight +1/6. Go short the 3 with the highest values (overnight winners), each at weight -1/6. Net exposure is zero and gross exposure is 1.0.",
-    "Orders fill at the next session's open (the engine's fill after a close decision). Hold until the next month-end decision, then re-rank and re-weight fully.",
-    "No cash earns interest; the long and short legs are self-financing."
+    "Universe: the nine sector ETFs XLK, XLF, XLE, XLV, XLI, XLY, XLP, XLU and XLB.",
+    "For each ETF and session k, split the split- and dividend-adjusted close-to-close return into an intraday part, r_itd(k) = close(k) / open(k) - 1 (unadjusted prices of the same day), and an overnight part, r_ovn(k) = (1 + r_tot(k)) / (1 + r_itd(k)) - 1, where r_tot(k) is the adjusted close of k over the adjusted close of k-1, minus 1.",
+    "The signal date is the last session of each calendar month. For each ETF, compound the 126 daily overnight returns ending on and including that session: C = product of (1 + r_ovn) - 1. The score is S = -C.",
+    "Rank the ETFs by S from highest to lowest (lowest trailing overnight return first). Give +1/3 of NAV to each of the top three, -1/3 to each of the bottom three (the highest overnight returns) and 0 to the middle three, for 100% long and 100% short. Break exact ties by the order of the universe list (our choice).",
+    "Trade with a one-session lag: on the first session of the following month, decide at close-1 using only the signal computed through the previous month-end, so that the orders fill at that session's close. On all other sessions return no change and hold the positions until the next monthly trade."
   ],
   "paper": {
     "title": "The Overnight Gap Reversal Anomaly in US Equity Sectors: Microstructure Evidence, Multi-Factor Alpha, and Portable Alpha Integration with Multi-Asset Risk Parity (2000–2026)",
@@ -39,7 +38,7 @@
       "Shaofeng Zhao"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (working paper)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25434509",
@@ -55,29 +54,34 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.355,
+      "annual_return": 0.0584,
+      "annual_vol": 0.115,
+      "source_note": "Table 2, p. 5: -OVN 126d, long-short market-neutral, 2000-2026, 1-day lag, net of 10 bps one-way, including T-bill interest on collateral (Sharpe and CAGR). Volatility of about 11.5% is from the text of Section 5.1, p. 9."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Monthly rebalancing, top and bottom 3 of 9 sectors, equal weights and gross exposure 1.0 are our assumptions; the paper may use a different rebalance frequency or leg size.",
-      "Only the nine original sectors are used. XLRE and XLC are excluded because they are too young for the backtest window.",
-      "Execution is at the next open via the intraday engine, not the paper's own 1-day execution lag, and costs are the engine's default instead of 10 bps per way.",
-      "The 6-month lookback is taken as 126 sessions, the paper's best-documented lookback."
+      "Opening and closing prices come from regular-hours 1-minute data rather than Yahoo's daily open and close, so the split between overnight and intraday returns can differ slightly from the paper's.",
+      "The paper adds 13-week Treasury bill interest on the collateral of the long-short portfolio; our uninvested cash earns nothing.",
+      "Exact ties in the ranking are broken by the order of the ticker list (our choice; the paper does not say)."
     ],
     "data_needed": [
-      "Daily open and close bars for nine Select Sector SPDR ETFs"
+      "Daily open and close for XLK, XLF, XLE, XLV, XLI, XLY, XLP, XLU, XLB from 1-minute data since 2016",
+      "Split- and dividend-adjusted daily closes for the same ETFs"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-24",
   "tags": [
-    "overnight",
-    "gap reversal",
+    "overnight returns",
+    "intraday reversal",
     "sector rotation",
     "market neutral",
-    "intraday"
+    "long-short"
   ]
 }

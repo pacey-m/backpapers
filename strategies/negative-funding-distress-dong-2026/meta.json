@@ -1,8 +1,8 @@
 {
   "id": "negative-funding-distress-dong-2026",
-  "name": "Negative-Funding Crypto Carry with a Distress Filter",
+  "name": "Buying Extreme Negative Funding Only Where No Distress Flags Show",
   "status": "not_replicable",
-  "status_reason": "The trade is triggered by hourly and settlement funding rates of Binance USDT-margined perpetual futures, including delisted contracts, and earns those funding payments. The engine has only prices and no crypto funding-rate history, so neither the signal nor the carry can be computed.",
+  "status_reason": "The trigger needs perpetual funding rates, and the screen needs hourly mark and index prices, trading volume, taker-buy share and funding-interval changes on several hundred Binance contracts, including delisted ones. Our data has none of the funding or order-flow series.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,18 +11,22 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Liquid Binance USDT-margined crypto perpetual futures, including contracts later delisted.",
+  "instrument_description": "All Binance USDT-margined crypto perpetual futures, both active and terminated (682 contracts in the paper).",
   "rebalance": "I",
-  "summary": "Go long crypto perpetuals whose funding rate has turned deeply negative, to collect funding and any short squeeze, while screening out coins that show signs of distress.",
-  "rationale": "A deeply negative funding rate means short sellers are paying long holders, which can signal a crowded short position that is prone to a squeeze and pays the buyer to wait.\n\nThe same signal can also mark a coin in real trouble, heading for a collapse or an exchange delisting. The paper argues that a recent sharp price fall is the main observable warning of this downside, and that large positions are hard to fill because liquidity is limited.",
+  "summary": "Buy a liquid crypto perpetual an hour after its funding turns deeply negative, but only if none of four distress warnings is present, so as to earn the funding paid by shorts and any price rebound.",
+  "rationale": "When a perpetual trades well below spot, short sellers pay holders of long positions, so a buyer is compensated for taking the other side of a crowded short and may also gain if the shorts are squeezed. The same funding signal can instead mark a token in real trouble that keeps falling or is delisted.\n\nThe paper's argument is that signs of stress visible at the time, above all a sharp fall over the previous day, separate the two cases. Much of the funding on offer is payment for that distress risk, and thin liquidity limits how much money can be put to work.",
   "rules": [
-    "Universe: Binance USDT-margined crypto perpetual futures, including terminated contracts, that are at least 30 days old and have at least USD 10 million of 24-hour volume.",
-    "Event trigger: the funding rate, expressed per 8 hours, is -30 basis points or lower. The position is entered long with a one-hour lag.",
-    "Each event receives a distress score from 0 to 4, built from four warning signals, one of which is the price drawdown over the previous 24 hours. The abstract does not define the other signals or the thresholds.",
-    "The filtered version takes only events with a distress score of 0. The unfiltered benchmark takes every event.",
-    "No entry is made once a contract is under the exchange's pre-delisting restriction on opening positions.",
-    "Returns include price changes and funding payments, compounded in an hourly ledger with a 5 basis point fee. The abstract reports event outcomes over 24, 72 and 168 hours, but does not state the exact exit rule of the ledger.",
-    "Capacity tests limit fills to a share of hourly volume (1%, 5% or 10%) and add a square-root price-impact cost."
+    "Universe: every Binance USDT-margined crypto perpetual listed at the time, including contracts later delisted. TradFi, non-USDT and index contracts are excluded.",
+    "Trigger: the 8-hour funding rate is -0.30% (-30 bps) or lower, the contract has been listed for at least 30 days and its 24-hour quote volume is at least USD 10 million. After a trigger, further triggers are skipped for a 168-hour cooldown.",
+    "Do not open a position at or after the time the exchange has stopped new openings ahead of a delisting.",
+    "Distress flag 1: the contract's funding interval was shortened within the past 24 hours.",
+    "Distress flag 2: on the last completed hour, mark price divided by index price minus 1 is -0.50% or lower.",
+    "Distress flag 3: the last completed close is at least 15% below the highest price of the trailing 24 hours.",
+    "Distress flag 4: the taker-buy share of quote volume over the trailing 4 hours is 40% or less.",
+    "Enter long only when none of the four flags is set (score 0). The paper calls this filter exploratory; its baseline version also accepts a score of 1.",
+    "Buy at the open one hour after the trigger. Each trade is 5% of NAV, total gross exposure is capped at 100%, and positions are unleveraged.",
+    "Hold for 72 hours, the paper's primary event horizon (our reading: the exit rule of the portfolio is not spelled out). A contract terminated while held is settled at the index close of the last full hour before settlement.",
+    "Collect or pay every funding settlement after entry on the mark value of the position, and charge a fee of 5 bps each way."
   ],
   "paper": {
     "title": "When Negative Funding Traps You: Distress Signals, Funding-Interval Compression, and the Limits of Crypto Carry — Evidence from Active and Delisted Perpetual Futures, 2020–2026",
@@ -30,14 +34,14 @@
       "Xia Dong"
     ],
     "year": 2026,
-    "journal": "Zenodo (working paper)",
+    "journal": "Zenodo",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25588406",
     "url": "https://doi.org/10.5281/zenodo.25588406",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026",
+    "first_public": "2026-12",
     "sample_start": 2020,
     "sample_end": 2026,
     "reported": {
@@ -49,31 +53,29 @@
     "citation_verified": false,
     "noted": {
       "sharpe": 1.12,
-      "annual_return": null,
-      "annual_vol": null,
-      "source_note": "Abstract, fourth finding: the exploratory distress-score-0 specification in the compounded hourly ledger with a 5 bps fee and no capacity cap (the unfiltered version has a Sharpe of 0.34)."
+      "annual_return": 0.3196,
+      "annual_vol": 0.2792,
+      "source_note": "Table 4, Panel A (January 2020 to November 2026), Strategy A 'Exploratory Zero-Distress Filter (D = 0)', 1x, 5 bps one-way, uncapped: CAGR 31.96%, volatility 27.92%, Sharpe 1.12 (p. 6)."
     }
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Not implemented. The description is based on the abstract only."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Funding-rate history and funding-interval changes for Binance USDT-margined perpetuals",
-      "Hourly prices and volume for active and delisted perpetual contracts",
-      "Exchange delisting and trading-restriction notices"
+      "Funding-rate and funding-interval history for Binance USDT-margined perpetuals, including delisted contracts",
+      "Hourly trade, mark and index price bars for the same contracts",
+      "Hourly quote volume and taker-buy quote volume",
+      "Listing dates, delisting notices and opening-restriction times"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-26",
   "tags": [
-    "crypto",
-    "perpetual futures",
     "funding rate",
-    "carry",
-    "short squeeze",
-    "delisting risk"
+    "perpetual futures",
+    "crypto carry",
+    "distress filter",
+    "short squeeze"
   ]
 }
