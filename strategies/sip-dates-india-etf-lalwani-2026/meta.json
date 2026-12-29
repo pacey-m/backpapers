@@ -1,6 +1,6 @@
 {
   "id": "sip-dates-india-etf-lalwani-2026",
-  "name": "SIP-Date Effect on Indian Equities (INDA)",
+  "name": "SIP-Date Effect on the NIFTY 50",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,19 +11,19 @@
     "equity"
   ],
   "instruments": [
-    "INDA"
+    "INDY"
   ],
-  "instrument_description": "iShares MSCI India ETF, used as a US-listed proxy for the NIFTY 50.",
+  "instrument_description": "INDY, a US-listed ETF tracking India's NIFTY 50 index, in US dollars and unhedged.",
   "rebalance": "D",
-  "summary": "Hold an India equity ETF only over the sessions that land on the common SIP instalment dates (1st, 5th, 10th, 15th of the month) and stay in cash otherwise.",
-  "rationale": "Indian retail investors invest monthly through SIPs, and instalments cluster on a few calendar dates. The paper argues this scheduled buying creates price pressure that lifts index returns on those days. The effect is said to appear only after flows grew, from 2023 onward.\n\nThe rule holds the market only on about a fifth of sessions, so its returns should differ from buy-and-hold.",
+  "summary": "Hold Indian large-cap stocks only over the sessions on which the 1st, 5th, 10th and 15th of each month fall (or roll forward to), and stay in cash otherwise.",
+  "rationale": "Many Indian households invest in equity mutual funds through monthly standing instructions that debit a fixed sum on a chosen date, and these dates are thought to bunch around the start and middle of the month. If funds put this money to work on or just after those dates, the predictable and price-insensitive buying could push the index up on a few known sessions.\n\nThe author finds the pattern only from 2023, when monthly contributions had grown large, and not in 2016-2022. The effect was found in the same data used to describe it, the fund buying is not observed directly, the short forward window is not significant, and a visible calendar pattern may be traded away.",
   "rules": [
-    "Target sessions: for each calendar month and each day-of-month in {1, 5, 10, 15}, the target session T is the first NYSE session on or after that date. This follows the paper's NSE rule, using the NYSE calendar because the engine trades on NYSE sessions.",
-    "The return to capture is INDA's close-to-close return on session T, i.e. from the close of session T-1 to the close of session T.",
-    "Because trades fill at the next session's close, the decision is made two sessions ahead: on a decision date d, set INDA weight = 1.0 if the session two sessions after d is a target session, otherwise weight = 0. The position is filled at the close of the session before T and exited at the close of T.",
-    "If target sessions are consecutive or overlapping, the union applies: stay at 1.0 across them and do not exit and re-enter.",
-    "Never short and never use leverage. Cash earns nothing.",
-    "Expected time in the market is roughly 15-20% of sessions."
+    "The portfolio is either 100% long INDY (weight 1.0) or entirely in cash (weight 0). There are no short positions, leverage or other instruments.",
+    "An NSE trading session is taken to be any Monday-to-Friday date except 26 January, 14 April, 1 May, 15 August, 2 October, 25 December and Good Friday. These computable holidays stand in for the official NSE holiday list (our choice).",
+    "For every calendar month and each target day 1, 5, 10 and 15, the SIP session is the first NSE trading session on or after that day of the month. If two targets map to the same session, it counts once.",
+    "The holding session for a SIP session is the first NYSE session on or after its date (the same date unless New York is closed). If two SIP sessions map to the same NYSE session, it counts once (our choice).",
+    "Each holding session is held from the close of the NYSE session before it to its own close. Because orders fill at the next session's close, at the close of each NYSE session d set the weight to 1.0 if the second NYSE session after d is a holding session, and to 0 otherwise. Consecutive holding sessions keep the position open.",
+    "No trend filter, stop, volatility scaling or starting-year condition is applied: the calendar rule runs every month. It is expected to be invested on about one session in five and in cash about 80% of the time."
   ],
   "paper": {
     "title": "Scheduled Retail Flows and Index Returns: The SIP-Date Effect on the NIFTY 50, 2016–2026",
@@ -47,28 +47,36 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": 0.061,
+      "source_note": "Section 4.7: long the NIFTY 50 over SIP sessions, otherwise cash, effect era January 2023 to 17 July 2026, net of 0.04% per round trip, in-sample. The paper gives annualised volatility of 6.1% and a compounded total return of +34.2%, but no Sharpe ratio or annualised return."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "INDA (MSCI India, US-listed) replaces the NIFTY 50, and the US session calendar replaces the NSE one, so the day mapping and the close-to-close window differ. INDA's US-hours return also includes the India overnight move.",
-      "Trades fill at the next session's close, so the position is entered two sessions ahead of the target session.",
-      "The paper reports the effect only from 2023 onward, so most of the 2018-2022 test window likely shows no effect."
+      "The paper holds the NIFTY 50 index itself (or an index-futures position). We trade INDY, a US-listed NIFTY 50 ETF, so returns are in US dollars, include rupee moves and fund fees, and are measured at the New York close rather than the Indian close.",
+      "The paper maps dates with NSE's official holiday list. We treat only fixed-date holidays and Good Friday as NSE closures, so movable holidays (such as Holi or Diwali) do not roll a SIP session forward.",
+      "Weekend special sessions and Muhurat sessions on the NSE are ignored.",
+      "When the NSE is open but New York is closed, the SIP session's return is captured in the next New York session, together with the following Indian session.",
+      "The paper treats the effect as present only from 2023, when flows were large, and found none in 2016-2022. We apply the calendar over the whole backtest.",
+      "The author presents the holding rule as an illustration of economic size, not as a trading proposal."
     ],
     "data_needed": [
-      "Daily adjusted closes for INDA"
+      "Daily adjusted closes for INDY"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "SIP",
-    "India",
     "calendar effect",
-    "retail flows",
-    "NIFTY 50"
+    "India",
+    "NIFTY 50",
+    "fund flows",
+    "price pressure"
   ]
 }
