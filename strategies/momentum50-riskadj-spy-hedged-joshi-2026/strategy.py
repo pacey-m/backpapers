@@ -1,127 +1,131 @@
-"""Momentum 50 (risk-adjusted) versus parent index, SPY-hedged.
+"""Momentum 50 (BSE 500 construction), applied to S&P 500 members.
 
-Paper: Joshi, A. (2026), "Nifty500 Momentum 50 versus BSE 500 Momentum 50 - a
+Paper: Joshi Ajay (2026), "Nifty500 Momentum 50 versus BSE 500 Momentum 50 - a
 comparative study", Zenodo. doi:10.5281/zenodo.25487788
 
 Rules (meta.json "rules"):
-1. At each month-end, take the current S&P 500 members that have at least 273
-   sessions of history.
-2. For each stock compute the 6-month return (close 21 sessions ago divided by
-   close 147 sessions ago, minus 1) and the 12-month return (close 21 sessions
-   ago divided by close 252 sessions ago, minus 1). The last month is skipped.
-3. Compute the stock's daily return standard deviation over the last 252
-   sessions, annualised.
-4. Risk-adjusted momentum score for each of the 6- and 12-month horizons =
-   return divided by annualised volatility. Z-score each horizon across stocks
-   and average the two z-scores.
-5. Select the 50 stocks with the highest average z-score.
-6. Weight each selected stock in proportion to max(z,0)+1, using the stock's own
-   average z-score, normalised so the long weights sum to 1.0 and no single
-   stock exceeds 5%. Redistribute any excess proportionally.
-7. Hold SPY at weight -1.0 as a hedge, giving gross exposure of 2.0 and net
-   exposure near 0.
-8. Rebalance monthly to these target weights. The strategy is never out of the
-   market.
+1. Universe and timing: the candidates are the S&P 500 members on the decision
+   date, and the portfolio holds 50 of them. Reviews take place at the last
+   session of March, June, September and December, with trades at the next
+   session's close. In all other months return no change. The first portfolio is
+   formed at the first month-end decision of the backtest, whatever the month
+   (our choice).
+2. Momentum value: for each member, take the price return over the 12 months from
+   the month-end close 13 months before the decision to the month-end close 1
+   month before it, so the most recent month is skipped (our choice). Divide it
+   by the sample standard deviation of the daily simple price returns over that
+   same window. Members without a complete price history over the window are
+   excluded (our choice).
+3. Standardisation and score: convert the momentum values of all eligible members
+   into cross-sectional z-scores and limit them to the range -3 to +3 (our
+   choice). The momentum score is 1 + z if z is zero or positive, and
+   1 / (1 - z) if z is negative (our choice). Rank members by score, highest
+   first.
+4. Selection with rank buffer: first include every member ranked in the top 30.
+   Then keep currently held stocks ranked 31 to 70, best rank first, until there
+   are 50 names. If places remain, fill them with the highest-ranked members not
+   yet selected.
+5. Weighting: weight the 50 selected stocks in proportion to their momentum score
+   (market capitalisation is not available), so that the weights sum to 100% of
+   NAV. Cap each stock at 4% at the review, passing the excess to the uncapped
+   stocks in proportion to their scores and repeating until none exceeds 4%.
+   Weights then drift until the next review.
+6. Long only: hold the selected stocks with no short position, no index hedge and
+   no market timing. The parent index is only a yardstick for performance and is
+   not traded. The portfolio is always invested.
 
 Implementation notes
-* "N sessions ago" counts back from the decision date's close (the last row),
-  so "close 21 sessions ago" is prices.iloc[-22] and "close 252 sessions ago"
-  is prices.iloc[-253].
-* Eligibility: a stock column (SPY excluded) with a price on every one of the
-  last 273 sessions. Volatility uses the 252 daily returns ending at the
-  decision date (sample std, ddof=1) times sqrt(252); stocks with zero
-  volatility are skipped.
-* Z-scores use the cross-sectional mean and sample std (ddof=1); a horizon
-  with zero dispersion gives z = 0.
-* Ties in the average z-score are broken by ticker (alphabetical).
-* If fewer than 50 stocks are eligible, all eligible stocks are held. The 5% cap
-  is applied by iterative water-filling: capped stocks are fixed at 5% and the
-  rest of the 100% is shared among the others in proportion to max(z,0)+1. If
-  fewer than 20 stocks are held, every one sits at 5% and the long side sums to
-  less than 1 (the cap takes precedence); SPY is still -1.0 as rule 7 says.
-* The SPY weight is -1.0, trimmed only by floating-point dust if the long
-  weights sum a hair above 1.0, so gross exposure never exceeds 2.0.
-* The engine's forced first decision is not a month-end; it is treated the
-  same way, using the latest close.
+* A month-end close is the close of the last session of a calendar month. With
+  the decision in month M, the window runs from the month-end of M-13 to that of
+  M-1. Daily returns are those after the M-13 close up to and including the M-1
+  close. Missing prices are not filled.
+* A stock is eligible if it has every price in the window, a price on the
+  decision date and a positive standard deviation of daily returns.
+* The cross-sectional z-score uses the sample standard deviation. Ties in score
+  are broken by ticker name.
+* The first portfolio is formed on the first call with no holdings (this includes
+  the engine's forced initial decision, which is not a month-end).
+* Incumbents are stocks with a positive current weight that are still members and
+  eligible.
+* If fewer than 50 stocks are eligible, those available are held under the 4% cap
+  and any remainder stays in cash.
 """
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-HEDGE = "SPY"
-SKIP = 21
-SHORT_H = 147
-LONG_H = 252
-VOL_WINDOW = 252
-MIN_HISTORY = 273
-TOP_N = 50
-CAP = 0.05
-HEDGE_WEIGHT = -1.0
-
-
-def _zscore(s: pd.Series) -> pd.Series:
-    sd = float(s.std(ddof=1)) if len(s) > 1 else 0.0
-    if not math.isfinite(sd) or sd <= 0.0:
-        return pd.Series(0.0, index=s.index)
-    return (s - s.mean()) / sd
-
-
-def _cap_weights(raw: np.ndarray, cap: float) -> np.ndarray:
-    n = len(raw)
-    capped = np.zeros(n, dtype=bool)
-    w = raw / raw.sum()
-    for _ in range(n + 1):
-        free = ~capped
-        remaining = 1.0 - cap * capped.sum()
-        if not free.any() or remaining <= 0.0:
-            break
-        w = np.where(capped, cap, 0.0)
-        w[free] = raw[free] / raw[free].sum() * remaining
-        new = free & (w > cap)
-        if not new.any():
-            break
-        capped |= new
-    w = np.where(capped, cap, w)
-    return w
+REVIEW_MONTHS = (3, 6, 9, 12)
+START_MONTHS_BACK = 13
+END_MONTHS_BACK = 1
+Z_LIMIT = 3.0
+HOLDINGS = 50
+AUTO_RANK = 30
+BUFFER_RANK = 70
+MAX_WEIGHT = 0.04
 
 
 class Strategy(BaseStrategy):
-    universe = ["SP500", "SPY"]
+    universe = ["SP500"]
     rebalance = "M"
     lookback = 300
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if len(prices) < MIN_HISTORY:
-            return {HEDGE: HEDGE_WEIGHT} if HEDGE in prices.columns else {}
-        stocks = prices.drop(columns=[HEDGE], errors="ignore")
-        recent = stocks.iloc[-MIN_HISTORY:]
-        eligible = recent.columns[recent.notna().all().to_numpy()]
-        px = recent[eligible]
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        review = ctx.is_month_end and ctx.date.month in REVIEW_MONTHS
+        if ctx.holdings and not review:
+            return None
 
-        p_skip = px.iloc[-1 - SKIP]
-        ret6 = p_skip / px.iloc[-1 - SHORT_H] - 1.0
-        ret12 = p_skip / px.iloc[-1 - LONG_H] - 1.0
-        daily = px.iloc[-(VOL_WINDOW + 1):].pct_change().iloc[1:]
-        vol = daily.std(ddof=1) * math.sqrt(252.0)
+        months = prices.index.to_period("M")
+        current = ctx.date.to_period("M")
+        start_days = prices.index[months == current - START_MONTHS_BACK]
+        end_days = prices.index[months == current - END_MONTHS_BACK]
+        if len(start_days) == 0 or len(end_days) == 0:
+            return None
 
-        ok = (vol > 0.0) & np.isfinite(vol) & np.isfinite(ret6) & np.isfinite(ret12)
-        ret6, ret12, vol = ret6[ok], ret12[ok], vol[ok]
+        score = self._scores(prices, start_days[-1], end_days[-1])
+        ranked = list(score.sort_index().sort_values(ascending=False, kind="stable").index)
+        selected = self._select(ranked, ctx)
+        return self._capped_weights(score.loc[selected])
 
-        out: dict[str, float] = {}
-        if len(vol) > 0:
-            score = (_zscore(ret6 / vol) + _zscore(ret12 / vol)) / 2.0
-            table = pd.DataFrame({"ticker": score.index.astype(str), "z": score.to_numpy()})
-            table = table.sort_values(["z", "ticker"], ascending=[False, True]).head(TOP_N)
-            raw = np.maximum(table["z"].to_numpy(dtype=float), 0.0) + 1.0
-            w = _cap_weights(raw, CAP)
-            out = {t: float(x) for t, x in zip(table["ticker"], w) if x > 0.0}
+    def _scores(self, prices: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+        window = prices.loc[start:end]
+        complete = window.notna().all() & prices.iloc[-1].notna()
+        window = window.loc[:, complete]
 
-        long_gross = sum(out.values())
-        if HEDGE in prices.columns:
-            out[HEDGE] = -min(-HEDGE_WEIGHT, 2.0 - long_gross)
-        return out
+        daily = (window / window.shift(1) - 1.0).iloc[1:]
+        vol = daily.std(ddof=1)
+        momentum = (window.iloc[-1] / window.iloc[0] - 1.0) / vol
+        momentum = momentum[(vol > 0.0) & np.isfinite(momentum)]
+
+        spread = momentum.std(ddof=1)
+        if spread > 0.0:
+            z = ((momentum - momentum.mean()) / spread).clip(-Z_LIMIT, Z_LIMIT)
+        else:
+            z = momentum * 0.0
+        values = np.where(z >= 0.0, 1.0 + z, 1.0 / (1.0 - np.minimum(z, 0.0)))
+        return pd.Series(values, index=z.index, dtype=float)
+
+    def _select(self, ranked: list[str], ctx: Context) -> list[str]:
+        held = {ticker for ticker, weight in ctx.holdings.items() if weight > 0.0}
+        selected = ranked[:AUTO_RANK]
+        kept = [ticker for ticker in ranked[AUTO_RANK:BUFFER_RANK] if ticker in held]
+        selected = selected + kept[:HOLDINGS - len(selected)]
+        chosen = set(selected)
+        rest = [ticker for ticker in ranked if ticker not in chosen]
+        return selected + rest[:HOLDINGS - len(selected)]
+
+    def _capped_weights(self, score: pd.Series) -> dict[str, float]:
+        weights = pd.Series(MAX_WEIGHT, index=score.index, dtype=float)
+        capped = pd.Series(False, index=score.index)
+        while not capped.all():
+            free = score[~capped]
+            budget = 1.0 - MAX_WEIGHT * int(capped.sum())
+            share = free / free.sum() * budget
+            over = share > MAX_WEIGHT + 1e-12
+            if not over.any():
+                weights.loc[share.index] = share
+                break
+            capped.loc[share.index[over]] = True
+        return {ticker: float(min(weight, MAX_WEIGHT)) for ticker, weight in weights.items()}

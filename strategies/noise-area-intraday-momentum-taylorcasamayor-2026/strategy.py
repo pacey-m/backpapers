@@ -1,44 +1,52 @@
-"""Nasdaq noise-area intraday momentum (QQQ, 30-minute bars).
+"""Nasdaq noise-band intraday momentum with a fixed stop and target (QQQ).
 
 Paper: Taylor-Casamayor (2026), "Do Popular Day-Trading Strategies Work",
 Zenodo. doi:10.5281/zenodo.25508780
 
 Rules (meta.json "rules"):
-1. Decision times: every 30 minutes from 10:00 to 15:30 US Eastern, using
-   30-minute bars. Orders fill one minute later, per the engine. Positions are
-   flat overnight.
-2. At each decision time t, compute the day's move m = |price_t / open_today - 1|,
-   where open_today is the 09:30 open and price_t is the latest bar close.
-3. Compute sigma_t as the mean, over the previous 14 sessions, of
-   |close at time t / open on that day - 1|, taken at the same time of day t.
-4. Noise-area boundaries: upper = open_today * (1 + sigma_t) and
-   lower = open_today * (1 - sigma_t).
-5. If price_t > upper, target weight +1.0 (long QQQ). If price_t < lower, target
-   weight -1.0 (short QQQ). If price_t is inside the area, go flat (weight 0).
-   Re-evaluate at every decision time, so a position can reverse or exit when
-   price re-enters the area.
-6. At the 'close-1' decision all positions are flattened (weight 0). No new
-   entries are made after 15:30.
-7. Expected to be out of the market a large part of the day, since price is
-   often inside the noise area.
+1. Trade QQQ only, in the regular session, on 1-minute bars. The strategy is
+   evaluated at every minute from 10:00 US Eastern to one minute before the
+   close, and no position is ever held overnight.
+2. For each entry check time T, measure the typical move: for each of the
+   previous 20 sessions take |price at T / that session's opening price - 1|,
+   and average the 20 values (today is excluded). The band width is 1.5 times
+   this average. The price at T is the close of the 1-minute bar ending at T,
+   and the opening price is the open of the 09:30 bar.
+3. Upper line at T = max(today's open, previous session's close) x (1 + band
+   width). Lower line at T = min(today's open, previous session's close) x
+   (1 - band width).
+4. Entry checks happen only every half hour from 10:00 to 15:30. If flat, go
+   long when the price is above the upper line and short when it is below the
+   lower line. Otherwise stay flat.
+5. Each trade is a constant size of 100% of NAV (weight +1 long, -1 short). Only
+   one position is open at a time, and entry signals are ignored while a
+   position is open.
+6. Every trade has a fixed stop 0.17% from the entry price against the position
+   and a target 0.255% in its favour. At each minute, if the latest 1-minute
+   bar's low or high has reached either level, set the weight to 0. After an
+   exit, a new entry is allowed from the next half-hour check, including in the
+   same direction.
+7. No more than 4 entries are allowed per session.
+8. Close any open position before the session ends: at one minute before the
+   close, set the weight to 0 so that it fills at the close.
 
 Implementation notes
-* Bars are indexed by their end time, so at decision time t the latest bar is
-  the one ending at t; its close is price_t. open_today is the open of the
-  day's first bar (the 09:30 open). A day's "close at time t" is the close of
-  its bar ending at t.
-* sigma_t uses the 14 completed sessions before today (today excluded). If the
-  window holds fewer than 14 prior sessions, stay flat. A prior session without
-  a bar ending at t (an early-close day) is skipped in the mean, the simplest
-  reading; if none of the 14 has one, stay flat.
-* If the latest bar is not today's bar ending at t (should not happen), stay flat.
-* When the target has the same direction as the position already held, the
-  position is kept (None) rather than re-sized to exactly +/-1.0 every 30
-  minutes, so drift is not traded. A change of direction or an exit trades.
-* "close-1" (15:59, or one minute before an early close) flattens; any decision
-  time other than the 10:00-15:30 grid is treated as that flattening decision.
-* lookback = 260 bars (20 regular sessions of 13 bars) covers today plus 14
-  prior sessions.
+* The entry price is the engine's fill price (one minute after the signal). The
+  stop and target are tested only on bars after the fill bar. No new position is
+  opened on the decision that closes one.
+* The strategy keeps no state, so the number of entries made earlier in the
+  session is found by replaying rules 2-6 over the session's bars, taking the
+  close of the bar one minute after each signal as the fill price.
+* Early closes (13:00) follow the standard NYSE calendar: the day after
+  Thanksgiving, and 3 July and 24 December when they fall Monday to Thursday.
+  On those days, check times at or after the close are skipped and the position
+  is closed at 12:59.
+* The average for time T uses the last 20 earlier sessions that were still open
+  at T. A missing bar at T is replaced by the last bar before it. There is no
+  trade until 20 such sessions are available. The oldest session in the window
+  is not used, because the window may cut off its opening bars.
+* The previous close is the last bar of the previous session. All prices are on
+  the same adjusted basis.
 """
 from __future__ import annotations
 
@@ -48,73 +56,140 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "QQQ"
-SIGMA_DAYS = 14
-LONG_WEIGHT = 1.0
-SHORT_WEIGHT = -1.0
-ENTRY_TIMES = [
-    "10:00", "10:30", "11:00", "11:30", "12:00", "12:30",
-    "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
-]
-ENTRY_MINUTES = {int(s[:2]) * 60 + int(s[3:]) for s in ENTRY_TIMES}
+BAND_SESSIONS = 20
+BAND_MULTIPLIER = 1.5
+STOP = 0.0017
+TARGET = 1.5 * STOP
+MAX_ENTRIES = 4
+SIZE = 1.0
+
+FIRST_MINUTE = 10 * 60                                   # 10:00
+CHECK_MINUTES = list(range(FIRST_MINUTE, 15 * 60 + 31, 30))  # 10:00, ..., 15:30
+# Every minute from 10:00 to 15:58, then one minute before the close.
+DECISION_TIMES = [f"{m // 60:02d}:{m % 60:02d}" for m in range(FIRST_MINUTE, 15 * 60 + 59)] + ["close-1"]
+
+
+def _close_minute(day: pd.Timestamp) -> int:
+    """Scheduled NYSE close of ``day``, in minutes after midnight."""
+    after_thanksgiving = day.month == 11 and day.day_of_week == 4 and 23 <= day.day <= 29
+    holiday_eve = (day.month, day.day) in ((7, 3), (12, 24)) and day.day_of_week <= 3
+    return 13 * 60 if after_thanksgiving or holiday_eve else 16 * 60
+
+
+def _exit_hit(side: int, entry: float, high: np.ndarray, low: np.ndarray) -> np.ndarray:
+    """True where a bar has reached the stop or the target of a position."""
+    stop = entry * (1.0 - side * STOP)
+    target = entry * (1.0 + side * TARGET)
+    if side > 0:
+        return (low <= stop) | (high >= target)
+    return (high >= stop) | (low <= target)
+
+
+def _signal(
+    check: int,
+    days: pd.DatetimeIndex,
+    starts: np.ndarray,
+    minutes: np.ndarray,
+    opens: np.ndarray,
+    closes: np.ndarray,
+) -> int:
+    """+1 (above the upper line), -1 (below the lower line) or 0 at minute ``check``."""
+    moves: list[float] = []
+    # Earlier sessions, newest first; session 0 of the window may be incomplete.
+    for k in range(len(starts) - 2, 0, -1):
+        first, end = starts[k], starts[k + 1]
+        if _close_minute(days[first]) < check:
+            continue
+        pos = first + np.searchsorted(minutes[first:end], check, side="right") - 1
+        if pos < first:
+            continue
+        moves.append(abs(closes[pos] / opens[first] - 1.0))
+        if len(moves) == BAND_SESSIONS:
+            break
+    if len(moves) < BAND_SESSIONS:
+        return 0
+
+    first = starts[-1]
+    pos = first + np.searchsorted(minutes[first:], check, side="right") - 1
+    if pos < first:
+        return 0
+    width = BAND_MULTIPLIER * float(np.mean(moves))
+    previous_close = closes[first - 1]
+    upper = max(opens[first], previous_close) * (1.0 + width)
+    lower = min(opens[first], previous_close) * (1.0 - width)
+    if closes[pos] > upper:
+        return 1
+    if closes[pos] < lower:
+        return -1
+    return 0
 
 
 class Strategy(BaseStrategy):
     universe = [TICKER]
     rebalance = "I"
-    lookback = 260
-    decision_times = ENTRY_TIMES + ["close-1"]
-    bar = "30Min"
-    fields = ["open", "close"]
+    decision_times = DECISION_TIMES
+    bar = "1Min"
+    fields = ["open", "high", "low", "close"]
+    lookback = 9400  # today plus more than 20 earlier sessions of 1-minute bars
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        t = ctx.time
-        tod = t.hour * 60 + t.minute
-        target = self._signal(prices, t, tod) if tod in ENTRY_MINUTES else 0.0
+        clock = ctx.time
+        minute = clock.hour * 60 + clock.minute
+        held = ctx.holdings.get(TICKER, 0.0)
 
-        current = float(ctx.holdings.get(TICKER, 0.0))
-        if np.sign(current) == np.sign(target):
+        # Rule 8: flat from one minute before the close.
+        if minute >= _close_minute(clock) - 1:
+            return {TICKER: 0.0} if held else None
+
+        # Rule 6: stop and target, on bars after the fill bar only.
+        if held:
+            if ctx.sessions_held(TICKER, prices) == 0:
+                return None
+            side = 1 if held > 0 else -1
+            high = prices["high"][TICKER].iloc[-1]
+            low = prices["low"][TICKER].iloc[-1]
+            if _exit_hit(side, ctx.entry_price[TICKER], high, low):
+                return {TICKER: 0.0}
             return None
-        return {TICKER: float(target)}
 
-    def _signal(self, prices: pd.DataFrame, t: pd.Timestamp, tod: int) -> float:
-        if len(prices) == 0:
-            return 0.0
-        opens = prices["open"][TICKER]
-        closes = prices["close"][TICKER]
-        idx = prices.index
-        days = idx.normalize()
-        bar_min = np.asarray(idx.hour * 60 + idx.minute)
+        # Rule 4: entries at the half-hour checks only.
+        if minute not in CHECK_MINUTES or prices.index[-1].date() != clock.date():
+            return None
 
-        today = days[-1]
-        if today.date() != t.date() or bar_min[-1] != tod:
-            return 0.0
+        index = prices.index
+        days = index.normalize()
+        starts = np.flatnonzero(np.concatenate(([True], days[1:] != days[:-1])))
+        minutes = np.asarray(index.hour * 60 + index.minute)
+        opens = prices["open"][TICKER].to_numpy(dtype=float)
+        highs = prices["high"][TICKER].to_numpy(dtype=float)
+        lows = prices["low"][TICKER].to_numpy(dtype=float)
+        closes = prices["close"][TICKER].to_numpy(dtype=float)
 
-        day_open = opens.groupby(days).first()
-        at_t = closes[bar_min == tod]
-        close_at_t = at_t.groupby(days[bar_min == tod]).last()
+        side = _signal(minute, days, starts, minutes, opens, closes)
+        if side == 0:
+            return None
 
-        unique_days = pd.DatetimeIndex(day_open.index)
-        prev_days = unique_days[unique_days < today][-SIGMA_DAYS:]
-        if len(prev_days) < SIGMA_DAYS:
-            return 0.0
+        # Rule 7: count the entries made earlier in this session.
+        first = starts[-1]
+        entries = 0
+        exit_minute = 0
+        for check in CHECK_MINUTES:
+            if check >= minute:
+                break
+            if check <= exit_minute:
+                continue  # a position was still open at this check
+            past_side = _signal(check, days, starts, minutes, opens, closes)
+            if past_side == 0:
+                continue
+            entries += 1
+            fill = first + np.searchsorted(minutes[first:], check + 1, side="left")
+            if fill >= len(closes):
+                break
+            hit = _exit_hit(past_side, closes[fill], highs[fill + 1:], lows[fill + 1:])
+            if not hit.any():
+                break
+            exit_minute = minutes[fill + 1 + int(np.argmax(hit))]
 
-        moves = (close_at_t.reindex(prev_days) / day_open.reindex(prev_days) - 1.0).abs()
-        moves = moves.replace([np.inf, -np.inf], np.nan).dropna()
-        if len(moves) == 0:
-            return 0.0
-        sigma = float(moves.mean())
-
-        open_today = float(day_open[today])
-        price_t = float(closes.iloc[-1])
-        if not (np.isfinite(sigma) and np.isfinite(open_today) and np.isfinite(price_t)):
-            return 0.0
-        if open_today <= 0.0:
-            return 0.0
-
-        upper = open_today * (1.0 + sigma)
-        lower = open_today * (1.0 - sigma)
-        if price_t > upper:
-            return LONG_WEIGHT
-        if price_t < lower:
-            return SHORT_WEIGHT
-        return 0.0
+        if entries >= MAX_ENTRIES:
+            return None
+        return {TICKER: SIZE * side}

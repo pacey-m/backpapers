@@ -14,24 +14,24 @@
     "SPY",
     "EFA",
     "EEM",
-    "IEF",
-    "TLT",
+    "VNQ",
     "GLD",
     "DBC",
-    "VNQ"
+    "IEF",
+    "TLT"
   ],
-  "instrument_description": "Eight liquid US-listed ETFs covering US, developed ex-US and emerging-market equities, intermediate and long Treasuries, gold, broad commodities and US REITs.",
+  "instrument_description": "Eight US-listed ETFs: US, developed ex-US and emerging-market equities, US REITs, gold, broad commodities, and intermediate and long US Treasuries.",
   "rebalance": "M",
-  "summary": "Each month, hold only the ETFs trading above their 200-day moving average, sized by inverse volatility so each contributes roughly equal risk, and keep the rest in cash.",
-  "rationale": "Trend filters on broad asset classes keep much of the long-run return while stepping aside during prolonged declines, because large bear markets tend to unfold over months. Risk parity stops the most volatile assets, such as equities and commodities, from dominating portfolio risk, which gives a more balanced mix of return sources.\n\nThe paper froze this combination as one of three retail strategy candidates after a broad search on data up to March 2026. It then ran it once on unseen data. That run was too short to say whether the strategy works, which is why a longer independent out-of-sample record is useful.",
+  "summary": "Each month, give each of eight asset-class ETFs an inverse-volatility weight, hold it only if it trades above its 200-day average (otherwise that share stays in cash), cap portfolio volatility at 10% and skip small adjustments.",
+  "rationale": "Large declines in an asset class often develop over months, so a long moving-average filter can step aside for part of a bear market. Sizing by inverse volatility keeps the calmer assets from being swamped by the more volatile ones, and a volatility cap cuts exposure when the held assets become turbulent together.\n\nThe author presents the portfolio as a way to limit risk, not as a source of excess return, and reports that its results are not statistically distinguishable from luck after allowing for the number of variants tried.",
   "rules": [
-    "Universe: SPY, EFA, EEM, IEF, TLT, GLD, DBC, VNQ.",
-    "On the last session of each month, compute for each ETF its 200-session simple moving average of daily adjusted closes, including the current close.",
-    "An ETF is 'in trend' if its current close is strictly above its 200-session moving average.",
-    "For each ETF, compute the annualised volatility as the standard deviation of its last 60 daily simple returns times sqrt(252).",
-    "Raw risk-parity weights: inverse volatility, 1/vol_i, for all eight ETFs, normalised so that the eight weights sum to 1.",
-    "Final weight = raw weight if the ETF is in trend, otherwise 0. Do not renormalise: the weight of out-of-trend ETFs stays in cash, which earns nothing.",
-    "Long-only, no leverage: total weight is at most 1. Weights are held until the next month-end rebalance."
+    "Universe: SPY, EFA, EEM, VNQ, GLD, DBC, IEF and TLT. Decisions are made at the close of the last session of each month, using adjusted closes in US dollars up to and including that day.",
+    "Inverse-volatility base weights: for each ETF with data, take the sample standard deviation of its last 63 daily simple returns (window is our choice). Its base weight is 1/volatility divided by the sum of 1/volatility over all ETFs with data, whether or not they pass the trend filter.",
+    "Trend filter: an ETF's target is its base weight if its close is above the simple average of its last 200 daily closes, including today's (our choice to include today); otherwise the target is 0. The weight of excluded ETFs is not redistributed and stays in cash. On average roughly 30% to 40% of the portfolio is expected to be uninvested.",
+    "Volatility cap: apply the filtered target weights, held constant, to the last 63 daily returns of the ETFs and annualise the standard deviation of that series with the square root of 252. If it exceeds 10%, multiply every weight by 10% divided by that volatility. Never scale weights up.",
+    "Monthly rebalance with a 5-percentage-point no-trade band, applied to each ETF: if both its current weight and its new target are non-zero and they differ by 0.05 or less, keep the current weight. Entries from zero and exits to zero are always carried out.",
+    "No leverage: apply reductions and exits first. Then apply increases and entries in alphabetical ticker order, limiting each increase to the free cash left (1 minus the sum of weights at that moment). Skip an increase if free cash is 0.000001 or less. The remaining cash earns nothing.",
+    "Current weights (our choice of method): rebuild them by replaying the rules above over the previous 12 month-ends, starting from all cash. Between consecutive month-ends each held weight drifts as w_i × (1 + r_i) / (1 + sum over j of w_j × r_j), where r is the ETF's return over that month. Drift the last result to the current month-end before applying the band."
   ],
   "paper": {
     "title": "Three Pre-Registered Bets: A One-Shot Out-of-Sample Test of Retail Strategy Candidates",
@@ -47,7 +47,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-10",
-    "sample_start": null,
+    "sample_start": 2005,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -55,20 +55,28 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.64,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, row A, validation period January 2016 to February 2026: euro-based, net of the paper's costs, excess over euro cash. This period was used for selection. Table 3 gives 0.08 for the 165-day out-of-sample window (March to October 2026)."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "ETF universe chosen by us (SPY, EFA, EEM, IEF, TLT, GLD, DBC, VNQ); the paper's own ETF list is in its appendix, which we could not read.",
-      "Trend filter assumed to be close above the 200-session simple moving average; volatility assumed to be the 60-session standard deviation of daily returns; inverse-volatility weights used instead of full equal-risk-contribution weights.",
-      "Monthly rebalancing at the month-end close, with execution at the next session's close; the paper executes at the next open.",
-      "Returns in US dollars; the paper measures performance in euros for a European retail investor, with its own transaction-cost model.",
-      "Out-of-trend capital is held as uninvested cash with no interest."
+      "The volatility window for the inverse-volatility weights is not given in the text we have; we use 63 sessions, the same length as the paper's volatility cap.",
+      "The eight tickers are inferred from the paper's data catalogue and its description of the six-ETF variant (the eight without VNQ and DBC).",
+      "Returns are measured in US dollars. The paper reports in euros, with non-bond ETFs unhedged and Treasury ETFs treated as euro-hedged.",
+      "Trend signal and inverse-volatility estimates use US-dollar adjusted closes; the moving average includes the decision day.",
+      "Trades execute at the next session's close instead of the next open.",
+      "Uninvested cash earns nothing, while the paper credits it with the ECB deposit rate less 0.25 points.",
+      "The engine's cost model replaces the paper's German retail broker fees and half-spread.",
+      "Current weights for the no-trade band are rebuilt from a 12-month replay instead of being carried over from a continuous simulation."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, EFA, EEM, IEF, TLT, GLD, DBC, VNQ"
+      "Daily adjusted closes for SPY, EFA, EEM, VNQ, GLD, DBC, IEF, TLT"
     ],
     "free_data": true
   },
@@ -77,9 +85,8 @@
   "tags": [
     "trend following",
     "risk parity",
-    "inverse volatility",
     "moving average",
-    "pre-registration",
-    "ETF"
+    "volatility cap",
+    "tactical asset allocation"
   ]
 }

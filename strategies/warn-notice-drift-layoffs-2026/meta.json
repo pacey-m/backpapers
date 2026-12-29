@@ -2,7 +2,7 @@
   "id": "warn-notice-drift-layoffs-2026",
   "name": "Post-Filing Drift After WARN Act Layoff Notices",
   "status": "not_replicable",
-  "status_reason": "The signal is the date on which a listed company files a WARN mass-layoff notice, taken from a licensed dataset of notices matched to tickers. No free daily price data carries this event, and the paper reports no post-filing alpha, so a price-only proxy would not test its idea.",
+  "status_reason": "The trade is triggered by WARN layoff notices matched to listed companies, including the day each notice first became public. Daily prices do not contain this, and the authors license the matched data rather than publishing it freely.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,18 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "US-listed stocks that have filed a WARN layoff notice; the set of stocks and the event dates depend on licensed data.",
+  "instrument_description": "Shares of NYSE, Nasdaq and NYSE American companies that file a mass-layoff or plant-closing notice, directly or through a subsidiary.",
   "rebalance": "D",
-  "summary": "Hold US-listed companies from two trading days after they file a WARN layoff notice until day 60, as a calendar-time portfolio, and measure its alpha against the Fama-French five factors and momentum.",
-  "rationale": "Mass-layoff filings signal operating distress at a company. If the market underreacted to them, the shares would keep drifting after the filing. The paper finds the opposite: filers lag the market in the 60 days before the notice, the move around the filing is near zero, and the post-filing portfolio earns no significant alpha (2.2% a year, t = 0.73). The market therefore seems to have priced the distress already, and the notices are a record of that distress rather than a trading signal.",
+  "summary": "Hold an equal-weighted basket of US-listed companies from shortly after a new WARN layoff episode becomes public until 60 trading days after it; the paper finds no significant factor-adjusted return from doing so.",
+  "rationale": "A layoff notice is a compulsory, dated sign of operating stress. If investors were slow to absorb it, filers' shares would keep drifting after it became public.\n\nThe paper finds little support for this. Filers lag the market mainly before the notice, the reaction when it becomes public is small, and the later portfolio alpha cannot be told apart from zero. This fits a market that has largely priced the distress already, and the authors do not present the notices as a stand-alone trading signal.",
   "rules": [
-    "Collect every WARN notice filed by a US-listed company since January 2019 and match it to its ticker (licensed data, not available here).",
-    "Group each company's notices into episodes: an episode starts with its first notice after at least 90 days with none.",
-    "For each episode, hold the stock in an equal-weighted calendar-time portfolio from trading day +2 to trading day +60 after the notice date.",
-    "Evaluate the portfolio's return against the Fama-French five factors and momentum to get the alpha. The paper finds it is not significant."
+    "Universe: every company listed on NYSE, Nasdaq or NYSE American that owned an employer named on a WARN notice on the notice date, including notices filed under subsidiaries or plant names.",
+    "Group each company's notices into episodes. A new episode starts with the first notice after 90 days without any; later notices in the same cluster do not create new signals.",
+    "Tradable (point-in-time) dating, available from June 2022: day 0 is the first trading day strictly after the day the notice first appeared on a state's list. Drop notices read from a state's own file and notices first seen more than 45 days after their notice date.",
+    "The paper's headline full-sample test (from 2019) instead sets day 0 to the first trading day on or after the notice date. That date is not necessarily public then, so it is not a tradable timing.",
+    "Hold each episode's stock for the returns of days +2 to +60, that is, from the close of day +1 to the close of day +60.",
+    "Each trading day, give equal weight to every stock that is inside the holding window of one of its episodes. The portfolio is long only.",
+    "Evaluate the daily portfolio return in excess of the risk-free rate by regressing it on the Fama-French five factors plus momentum, and separately on the market alone, using Newey-West standard errors with five lags. The factor exposures are used for measurement and are not traded as hedges."
   ],
   "paper": {
     "title": "Do Mass-Layoff Notices Move Stock Prices? Evidence from WARN Act Filings at US-Listed Companies, 2019 to 2026",
@@ -27,7 +30,7 @@
       "AI Layoffs"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (working paper)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25153957",
@@ -49,7 +52,10 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "WARN Act notice filings matched to listed tickers (licensed dataset)"
+      "WARN notices since 2019 matched to the listed parent company and ticker (licensed from AI Layoffs)",
+      "The date each notice first appeared on a state's list (collected from June 2022)",
+      "Daily adjusted closes for all filing companies, including delisted ones",
+      "Daily Fama-French five-factor and momentum returns, to reproduce the alpha"
     ],
     "free_data": false
   },
@@ -59,6 +65,7 @@
     "WARN Act",
     "layoffs",
     "event study",
-    "post-event drift"
+    "post-event drift",
+    "alternative data"
   ]
 }

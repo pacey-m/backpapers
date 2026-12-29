@@ -2,7 +2,7 @@
   "id": "btc-etf-flow-surprise-session-zhou-2026",
   "name": "Spot Bitcoin ETF Flow Surprises and Overnight Bitcoin Returns",
   "status": "not_replicable",
-  "status_reason": "The core signal is the unexpected part of the daily net flows into the 11 US spot Bitcoin ETFs. Flow data (shares outstanding or creations/redemptions) is not available from free daily price series, and the ETFs only exist since January 2024.",
+  "status_reason": "The signal needs daily net creation and redemption flows for the 11 US spot Bitcoin ETFs, which daily or intraday prices do not contain. The expected-flow model also uses trading volume and intraday realized volatility, and no price-only substitute would measure unexpected ETF demand.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,17 +11,18 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Bitcoin traded around the clock. The signal comes from aggregate daily net flows of the 11 US spot Bitcoin ETFs.",
+  "instrument_description": "Spot Bitcoin against the US dollar, with the signal built from the combined net flows of 11 US spot Bitcoin ETFs.",
   "rebalance": "I",
-  "summary": "Buy Bitcoin for the session after the US close (21:00 to 14:30 UTC) when the day's spot Bitcoin ETF net flow is above what an autoregressive model expected, to capture delayed price adjustment outside US trading hours.",
-  "rationale": "Spot ETF creations and redemptions carry information about institutional demand, but they are only reported after the US trading session ends. Global crypto venues that trade outside US hours appear to absorb this news only gradually. Bitcoin therefore keeps drifting in the direction of the flow surprise during the following non-US sessions, without reversing over several days.\n\nThe authors read this as regulated institutional demand leading price discovery on the 24/7 international market.",
+  "summary": "Unexpectedly strong net flows into US spot Bitcoin ETFs are followed by higher Bitcoin returns in the next session outside US ETF trading hours, but not in the next US session.",
+  "rationale": "Spot Bitcoin ETFs trade only during US stock market hours, while Bitcoin trades around the clock. Creations and redemptions are set at the US close, and authorized participants and other traders may keep buying or selling the coin afterwards, so demand that was not anticipated could be absorbed gradually.\n\nThe authors find no later reversal over five trading days and read this as information being priced rather than temporary price pressure. The evidence comes from about two and a half years of data and is a set of regressions, not a tested trading rule.",
   "rules": [
-    "Each US trading day, sum the net flows (creations minus redemptions, in dollars) of the 11 US spot Bitcoin ETFs.",
-    "Estimate the expected flow with an autoregression of daily aggregate net flow on its own recent lags. Re-estimate it each day on an expanding window that uses only past data. The paper's lag order is unknown; assume 5 lags.",
-    "The flow surprise is that day's actual aggregate flow minus the model's one-step-ahead forecast.",
-    "If the surprise is positive, go long Bitcoin at 21:00 UTC, the end of the US ETF session. If it is negative, go short, or stay flat in a long-only version.",
-    "Hold the position through the non-ETF session and close it at 14:30 UTC the next US trading day, the start of the US ETF session.",
-    "Stay flat during US ETF trading hours and on days with no ETF flow observation."
+    "The paper states no trading rule, position size, threshold or costs. It reports predictive regressions, and the trading reading in the last rule is ours.",
+    "On each regular US trading day from 11 January 2024, add up the net dollar flows of the 11 US spot Bitcoin ETFs (IBIT, FBTC, ARKB, BITB, BTCO, HODL, BRRR, EZBC, BTCW, DEFI, GBTC). Transform the total, scaled to millions of dollars, with the inverse hyperbolic sine.",
+    "Forecast this transformed flow one day ahead with an autoregression re-estimated on an expanding window, after an initial 60 trading days. The regressors are lagged flows, lagged Bitcoin returns, lagged intraday realized volatility, the previous day's trading volume, and Monday, holiday and early-close indicators. The paper does not state the number of lags.",
+    "The flow surprise is the actual transformed flow minus its forecast, using only earlier data to fit the model.",
+    "Split Bitcoin's daily return, in New York time, into the ETF session (09:30 to 16:00) and the non-ETF session (16:00 on the previous trading day to 09:30, including weekends and holidays).",
+    "The main finding is that day t's flow surprise is positively related to the return of the non-ETF session that follows day t's close, controlling for Wikipedia attention, the Fear and Greed Index, market and calendar variables. It does not significantly predict the next ETF session.",
+    "Trading reading (our choice): hold Bitcoin from the US close to the next US open when the day's flow surprise is positive, and stay in cash otherwise. This would be valid only from the time the day's flows are actually published, which is after the close."
   ],
   "paper": {
     "title": "Spot Bitcoin ETF Flow Surprises and Bitcoin Price Adjustment Across Trading Sessions",
@@ -32,13 +33,13 @@
     ],
     "year": 2026,
     "journal": "Indonesian Journal of Accounting and Financial Technology",
-    "volume": null,
-    "pages": null,
+    "volume": "5(2)",
+    "pages": "185-198",
     "doi": "10.55927/crypto.v5i2.10",
     "url": "https://doi.org/10.55927/crypto.v5i2.10",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026-11",
+    "first_public": null,
     "sample_start": 2024,
     "sample_end": 2026,
     "reported": {
@@ -51,13 +52,12 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper reports predictive regressions and local projections, not a trading rule. The session-timing rule above is our translation of its main finding."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Daily net flows (creations/redemptions or changes in shares outstanding) of the 11 US spot Bitcoin ETFs",
-      "Intraday Bitcoin prices at 14:30 and 21:00 UTC"
+      "Daily net flows of the 11 US spot Bitcoin ETFs, with their publication times",
+      "Intraday (5-minute) Bitcoin prices for session returns and realized volatility",
+      "Bitcoin trading volume",
+      "Daily Wikipedia 'Bitcoin' pageviews, Crypto Fear and Greed Index, VIX and US Dollar Index (regression controls)"
     ],
     "free_data": false
   },
@@ -65,10 +65,9 @@
   "added": "2026-12-09",
   "tags": [
     "bitcoin",
-    "spot ETF",
-    "fund flows",
-    "flow surprise",
+    "ETF flows",
+    "overnight returns",
     "trading sessions",
-    "overnight"
+    "price discovery"
   ]
 }

@@ -1,45 +1,47 @@
-"""Short-hold weekly moving-average breakouts in 3X leveraged ETFs.
+"""30-week average breakouts in 3X ETFs with a 5-day average exit.
 
 Paper: 韩英善 (2026), "FHAT Technical Note 066: Impulse Duration and Post-Peak
 Drawdowns After Weekly Moving-Average Breakouts in 3X ETFs", Zenodo.
 doi:10.5281/zenodo.24036762
 
 Rules (meta.json "rules"):
-1. Universe: SOXL, SOXS, TQQQ, SQQQ, UPRO, SPXU. The strategy is called every
-   session (D).
-2. Weekly series: for each ETF, take the adjusted close of the last session of
-   each calendar week. The current week counts only when today is the last
-   session of the week (the next session falls in a new ISO week).
-3. Breakout signal, checked only on the last session of each week: the ETF has
-   a breakout if this week's close is strictly above its 20-week simple moving
-   average (the current weekly close and the 19 before it), and the previous
-   week's close was at or below the 20-week SMA computed one week earlier.
-4. Entry: each ETF with a breakout that is not already held is bought; the order
-   fills at the next session's close, which becomes its entry date.
-5. Exit by time: sell a position on the decision date that is 3 sessions after
-   its entry date (it fills one session later, so about 4 trading days are held).
-6. Exit by stop: also sell a position early if today's close is at least 20%
-   below the highest close since its entry date.
-7. A new breakout on an ETF that is already held does not extend its holding
-   period.
-8. Sizing: with n open positions (after today's entries and exits), each gets
-   weight 1/3 of NAV when n <= 3, otherwise 1/n each. The total is therefore at
-   most 100% of NAV and long only. The rest is held in cash, which earns nothing.
-9. On sessions with no entry and no exit, return 'no change' so weights drift.
-   On sessions with a change, reset all open positions to the sizing rule.
+1. Six ETFs are followed independently: SOXL, SOXS, TQQQ, SQQQ, UPRO and SPXU.
+   Positions are long only, including in the inverse funds (our choice).
+2. Each session, compute each ETF's dynamic 30-week moving average: the simple
+   mean of today's close (standing for the current week) and the weekly closes
+   of the 29 preceding calendar weeks. A weekly close is the close on the last
+   session of that week.
+3. Entry: an ETF without a position is bought when today's close is above
+   today's 30-week average and yesterday's close was at or below the 30-week
+   average as computed yesterday. The paper uses this kind of breakout as the
+   start of its measurements; buying on it, and this exact definition of the
+   first day above, are our choices.
+4. Exit: a held ETF is sold at the first daily close, after the breakout day,
+   that is below its 5-day simple moving average (the mean of the last five
+   daily closes, today included). The paper uses this event to mark the end of
+   the impulse; selling on it is our choice. There is no fixed holding period,
+   stop-loss or profit target. A later position needs a new breakout.
+5. Each held ETF gets a weight of 1/6 of NAV and each unheld slice stays in
+   cash (our choice). Decisions use the close and trade at the next session's
+   close. On days with no entry or exit the function returns no change. The
+   strategy is expected to be out of any given ETF most of the time.
 
 Implementation notes
-* The last session of the week is ctx.is_week_end (the engine knows the NYSE
-  calendar). Signals are only computed on those sessions, so the latest weekly
-  row is always a complete week. Weeks are Monday-Sunday periods ("W"), which
-  match ISO weeks.
-* "Already held" means present in ctx.holdings at the decision. An ETF that is
-  held and exits today is not re-bought on a breakout the same day (simplest
-  reading of rules 4 and 7).
-* Time exit: sessions_held >= 3 (normally exactly 3). The stop is close-based:
-  peak = highest close from the entry date to today inclusive.
-* lookback = 160 sessions (~32 weeks) gives at least the 21 weekly closes the
-  two SMAs need; with fewer, no breakout is signalled.
+* Each ETF's held/flat state is rebuilt from the price window on every call:
+  walking forward, a flat ETF becomes held on a breakout and a held ETF becomes
+  flat on the first later close below its 5-day mean. The exit therefore also
+  applies on the fill day, and a signal is not lost while its order is pending.
+  An ETF cannot exit and re-enter on the same day.
+* An order is sent only when the set of ETFs that should be held differs from
+  the set in ctx.holdings. With next-session execution this happens on entry
+  and exit days, and on the first decision if any ETF should already be held.
+* On such a day every held ETF is set to 1/6, so positions that have drifted
+  are reset to that weight. On all other days they are left to drift.
+* Weeks run Monday to Sunday. No signal is given until 29 earlier weeks are in
+  the window.
+* The exit is checked on daily closes only.
+* lookback = 400 sessions: about 145 for the 29 earlier weeks and the rest for
+  rebuilding the positions.
 """
 from __future__ import annotations
 
@@ -47,55 +49,38 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_WEEKS = 20
-HOLD_SESSIONS = 3
-STOP_DRAWDOWN = 0.20
-MIN_SLOTS = 3
+PRIOR_WEEKS = 29
+EXIT_DAYS = 5
+SLICE = 1.0 / 6.0
 
 
 class Strategy(BaseStrategy):
     universe = ["SOXL", "SOXS", "TQQQ", "SQQQ", "UPRO", "SPXU"]
     rebalance = "D"
-    lookback = 160
-
-    def _breakouts(self, prices: pd.DataFrame) -> set[str]:
-        weekly = prices.groupby(prices.index.to_period("W")).last()
-        if len(weekly) < SMA_WEEKS + 1:
-            return set()
-        sma = weekly.rolling(SMA_WEEKS).mean()
-        out = set()
-        for t in self.universe:
-            cur, cur_sma = weekly[t].iloc[-1], sma[t].iloc[-1]
-            prev, prev_sma = weekly[t].iloc[-2], sma[t].iloc[-2]
-            if pd.isna(cur) or pd.isna(cur_sma) or pd.isna(prev) or pd.isna(prev_sma):
-                continue
-            if cur > cur_sma and prev <= prev_sma:
-                out.add(t)
-        return out
+    lookback = 400
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        held = [t for t in self.universe if ctx.holdings.get(t, 0.0) != 0.0]
+        weeks = prices.index.to_period("W")
+        weekly = prices.groupby(weeks).last()
+        # For each week, the sum of the weekly closes of the 29 weeks before it.
+        prior_sum = weekly.shift(1).rolling(PRIOR_WEEKS).sum().reindex(weeks)
+        prior_sum.index = prices.index
+        average = (prices + prior_sum) / (PRIOR_WEEKS + 1)
 
-        exits = set()
-        for t in held:
-            if ctx.sessions_held(t, prices) >= HOLD_SESSIONS:
-                exits.add(t)
-                continue
-            entered = ctx.entry_date.get(t)
-            since = prices.loc[prices.index >= entered, t] if entered is not None else prices[t].iloc[-1:]
-            peak = float(since.max())
-            close = float(prices[t].iloc[-1])
-            if peak > 0.0 and close <= (1.0 - STOP_DRAWDOWN) * peak:
-                exits.add(t)
+        entries = (prices > average) & (prices.shift(1) <= average.shift(1))
+        exits = prices < prices.rolling(EXIT_DAYS).mean()
 
-        entries = set()
-        if ctx.is_week_end:
-            entries = {t for t in self._breakouts(prices) if t not in held}
+        target = set()
+        for ticker in self.universe:
+            held = False
+            for entry, leave in zip(entries[ticker].to_numpy(), exits[ticker].to_numpy()):
+                if held:
+                    held = not leave
+                else:
+                    held = bool(entry)
+            if held:
+                target.add(ticker)
 
-        if not exits and not entries:
+        if target == set(ctx.holdings):
             return None
-
-        open_pos = [t for t in self.universe if (t in held and t not in exits) or t in entries]
-        n = len(open_pos)
-        w = 1.0 / max(n, MIN_SLOTS) if n > 0 else 0.0
-        return {t: (float(w) if t in open_pos else 0.0) for t in self.universe}
+        return {t: (SLICE if t in target else 0.0) for t in self.universe}

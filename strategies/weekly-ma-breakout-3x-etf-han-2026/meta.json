@@ -1,12 +1,12 @@
 {
   "id": "weekly-ma-breakout-3x-etf-han-2026",
-  "name": "Short-Hold Weekly Moving-Average Breakouts in 3X Leveraged ETFs",
+  "name": "30-Week Average Breakouts in 3X ETFs with a 5-Day Average Exit",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "trend",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
@@ -18,20 +18,16 @@
     "UPRO",
     "SPXU"
   ],
-  "instrument_description": "Six 3X leveraged ETFs: bull and bear semiconductors (SOXL, SOXS), Nasdaq-100 (TQQQ, SQQQ) and S&P 500 (UPRO, SPXU).",
+  "instrument_description": "Triple-leveraged bull and inverse ETFs on semiconductors (SOXL, SOXS), the Nasdaq-100 (TQQQ, SQQQ) and the S&P 500 (UPRO, SPXU). All are bought long only.",
   "rebalance": "D",
-  "summary": "Buy a 3X leveraged ETF when its weekly close breaks above its 20-week moving average, then sell after four trading days, because the paper finds the momentum burst after such breakouts usually fades within 3-4 days.",
-  "rationale": "Breakouts above a weekly moving average attract trend followers and short-term momentum traders. Leveraged ETFs amplify that burst, but daily rebalancing decay and fast mean reversion make it short-lived. The note reports median impulse durations of only 3-4 trading days and quick drawdowns from the peak afterwards, especially for inverse ETFs.\n\nCapturing only the first few days after the breakout aims to harvest the impulse while avoiding the decay and the deep post-peak drawdowns typical of holding 3X products for longer.",
+  "summary": "Our trading version of an event study: buy a 3X leveraged or inverse ETF when its daily close first moves above its 30-week moving average, and sell at its first daily close below its 5-day moving average.",
+  "rationale": "A move back above a long weekly average can draw in trend followers, and in leveraged funds it can be reinforced by their daily rebalancing, which buys after rises and sells after falls. This may produce a short burst of follow-through.\n\nThe paper finds the burst is typically only a few sessions long, with a long right tail, and that large falls after the peak arrive especially fast in the inverse funds. The author reports these as historical statistics, not as a trading strategy. Buying at the breakout and leaving on the short moving average is our way of testing whether the pattern can be traded.",
   "rules": [
-    "Universe: SOXL, SOXS, TQQQ, SQQQ, UPRO, SPXU. The strategy is called every session (D).",
-    "Weekly series: for each ETF, take the adjusted close of the last session of each calendar week. The current week counts only when today is the last session of the week (the next session falls in a new ISO week).",
-    "Breakout signal, checked only on the last session of each week: the ETF has a breakout if this week's close is strictly above its 20-week simple moving average (the current weekly close and the 19 before it), and the previous week's close was at or below the 20-week SMA computed one week earlier.",
-    "Entry: each ETF with a breakout that is not already held is bought; the order fills at the next session's close, which becomes its entry date.",
-    "Exit by time: sell a position on the decision date that is 3 sessions after its entry date (it fills one session later, so about 4 trading days are held).",
-    "Exit by stop: also sell a position early if today's close is at least 20% below the highest close since its entry date.",
-    "A new breakout on an ETF that is already held does not extend its holding period.",
-    "Sizing: with n open positions (after today's entries and exits), each gets weight 1/3 of NAV when n <= 3, otherwise 1/n each. The total is therefore at most 100% of NAV and long only. The rest is held in cash, which earns nothing.",
-    "On sessions with no entry and no exit, return 'no change' so weights drift. On sessions with a change, reset all open positions to the sizing rule."
+    "Six ETFs are followed independently: SOXL, SOXS, TQQQ, SQQQ, UPRO and SPXU. Positions are long only, including in the inverse funds (our choice).",
+    "Each session, compute each ETF's dynamic 30-week moving average: the simple mean of today's close (standing for the current week) and the weekly closes of the 29 preceding calendar weeks. A weekly close is the close on the last session of that week.",
+    "Entry: an ETF without a position is bought when today's close is above today's 30-week average and yesterday's close was at or below the 30-week average as computed yesterday. The paper uses this kind of breakout as the start of its measurements; buying on it, and this exact definition of the first day above, are our choices.",
+    "Exit: a held ETF is sold at the first daily close, after the breakout day, that is below its 5-day simple moving average (the mean of the last five daily closes, today included). The paper uses this event to mark the end of the impulse; selling on it is our choice. There is no fixed holding period, stop-loss or profit target. A later position needs a new breakout.",
+    "Each held ETF gets a weight of 1/6 of NAV and each unheld slice stays in cash (our choice). Decisions use the close and trade at the next session's close. On days with no entry or exit the function returns no change. The strategy is expected to be out of any given ETF most of the time."
   ],
   "paper": {
     "title": "FHAT Technical Note 066: Impulse Duration and Post-Peak Drawdowns After Weekly Moving-Average Breakouts in 3X ETFs",
@@ -60,14 +56,13 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper is an event study of impulse duration and drawdowns, not a backtested strategy; we turned its finding into a trading rule.",
-      "The moving-average length is assumed to be 20 weeks of weekly closes.",
-      "A breakout is assumed to be a weekly close crossing from at or below to strictly above the moving average, checked at the end of each week.",
-      "The holding period is assumed to be about 4 trading days, based on the median impulse of 3-4 days reported in the abstract.",
-      "The 20% stop below the highest close since entry is our assumption, inspired by the paper's 20% post-peak drawdown threshold.",
-      "Position sizing (1/3 of NAV per position, total capped at 100%) is our assumption.",
-      "Entries fill at the next session's close rather than at the breakout bar."
+      "The paper presents no trading strategy: it is a descriptive event study with no orders, position sizing or strategy returns, and the author states it is not a basis for trading. The portfolio tested here is our construction.",
+      "Using the 30-week average breakout as the entry and the end of the measured impulse (first close below the 5-day average) as the exit is our interpretation.",
+      "Long-only positions in equal 1/6 slices per ETF, with idle slices in cash, are our choice.",
+      "Orders fill at the close after the signal day, so part of an impulse with a median of 3-4 days is missed.",
+      "The definition of a first day above the 30-week average (previous close at or below the previous day's average) and ignoring new breakouts while a position is open are our choices.",
+      "The paper measures impulse duration only on SOXL, SOXS, TQQQ and SQQQ. We apply the same rule to UPRO and SPXU, which it includes in its breakout statistics.",
+      "Yahoo adjusted closes instead of the paper's moomoo forward-adjusted daily bars."
     ],
     "data_needed": [
       "Daily adjusted closes for SOXL, SOXS, TQQQ, SQQQ, UPRO, SPXU"
@@ -77,11 +72,10 @@
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
-    "leveraged ETF",
     "breakout",
-    "weekly moving average",
-    "short-term momentum",
-    "event study",
-    "inverse ETF"
+    "moving average",
+    "leveraged ETFs",
+    "inverse ETFs",
+    "short-term momentum"
   ]
 }

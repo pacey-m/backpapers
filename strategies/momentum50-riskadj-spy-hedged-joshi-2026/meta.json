@@ -1,6 +1,6 @@
 {
   "id": "momentum50-riskadj-spy-hedged-joshi-2026",
-  "name": "Momentum 50 (risk-adjusted) versus parent index, SPY-hedged",
+  "name": "Momentum 50 (BSE 500 construction)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,22 +11,19 @@
     "equity"
   ],
   "instruments": [
-    "SP500",
-    "SPY"
+    "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members (momentum basket of 50 stocks) and SPY as the parent-index short hedge.",
+  "instrument_description": "Long-only portfolio of 50 S&P 500 members chosen by volatility-adjusted 12-month momentum.",
   "rebalance": "M",
-  "summary": "Hold the 50 S&P 500 stocks with the best volatility-adjusted 6- and 12-month momentum and short SPY by the same amount, so the result is the momentum index's excess return over its parent index.",
-  "rationale": "Momentum indices pick the strongest recent performers of a broad parent index, scaled by volatility. Their edge over the parent comes from the persistence of winners (underreaction and herding). Shorting the parent removes most market exposure and leaves the momentum tilt, which is what the paper's comparison of momentum index against parent index measures.",
+  "summary": "Each quarter, hold the 50 index members with the strongest volatility-adjusted 12-month momentum, weighted by momentum score with a cap per stock.",
+  "rationale": "Stocks that have risen steadily relative to their own volatility have tended to keep outperforming for some months. The usual explanations are slow reaction to news and investors chasing trends, along with compensation for the risk of sharp momentum reversals.\n\nThe note compares two Indian momentum indices with their broad parent indices and prefers the BSE construction for typical risk-adjusted outcomes, while finding no winner on every measure. The portfolio is still equity exposure, so much of its return moves with the market and it can lag the parent for long stretches.",
   "rules": [
-    "At each month-end, take the current S&P 500 members that have at least 273 sessions of history.",
-    "For each stock compute the 6-month return (close 21 sessions ago divided by close 147 sessions ago, minus 1) and the 12-month return (close 21 sessions ago divided by close 252 sessions ago, minus 1). The last month is skipped.",
-    "Compute the stock's daily return standard deviation over the last 252 sessions, annualised.",
-    "Risk-adjusted momentum score for each of the 6- and 12-month horizons = return divided by annualised volatility. Z-score each horizon across stocks and average the two z-scores.",
-    "Select the 50 stocks with the highest average z-score.",
-    "Weight each selected stock in proportion to max(z,0)+1, using the stock's own average z-score, normalised so the long weights sum to 1.0 and no single stock exceeds 5%. Redistribute any excess proportionally.",
-    "Hold SPY at weight -1.0 as a hedge, giving gross exposure of 2.0 and net exposure near 0.",
-    "Rebalance monthly to these target weights. The strategy is never out of the market."
+    "Universe and timing: the candidates are the S&P 500 members on the decision date, and the portfolio holds 50 of them. Reviews take place at the last session of March, June, September and December, with trades at the next session's close. In all other months return no change. The first portfolio is formed at the first month-end decision of the backtest, whatever the month (our choice).",
+    "Momentum value: for each member, take the price return over the 12 months from the month-end close 13 months before the decision to the month-end close 1 month before it, so the most recent month is skipped (our choice). Divide it by the sample standard deviation of the daily simple price returns over that same window. Members without a complete price history over the window are excluded (our choice).",
+    "Standardisation and score: convert the momentum values of all eligible members into cross-sectional z-scores and limit them to the range -3 to +3 (our choice). The momentum score is 1 + z if z is zero or positive, and 1 / (1 - z) if z is negative (our choice). Rank members by score, highest first.",
+    "Selection with rank buffer: first include every member ranked in the top 30. Then keep currently held stocks ranked 31 to 70, best rank first, until there are 50 names. If places remain, fill them with the highest-ranked members not yet selected.",
+    "Weighting: weight the 50 selected stocks in proportion to their momentum score (market capitalisation is not available), so that the weights sum to 100% of NAV. Cap each stock at 4% at the review, passing the excess to the uncapped stocks in proportion to their scores and repeating until none exceeds 4%. Weights then drift until the next review.",
+    "Long only: hold the selected stocks with no short position, no index hedge and no market timing. The parent index is only a yardstick for performance and is not traded. The portfolio is always invested."
   ],
   "paper": {
     "title": "Nifty500 Momentum 50 versus BSE 500 Momentum 50 – a comparative study",
@@ -42,27 +39,35 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2005,
+    "sample_end": 2026,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.613,
+      "annual_return": 0.1859,
+      "annual_vol": 0.2151,
+      "source_note": "Sharpe: Table 8.3, p. 25, BSE momentum row (excess over Indian 91-day T-bill yields). Return (CAGR) and volatility: Table 8.1, p. 24, BSE momentum row. All cover the long-only BSE 500 Momentum 50 total return index from 1 August 2006 to 15 December 2026, gross of costs and mostly backtested."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Indian indices (Nifty500 Momentum 50, BSE 500 Momentum 50) are not available, so the S&P 500 and SPY stand in for the parent index and the momentum index.",
-      "The Momentum 50 construction (6- and 12-month risk-adjusted momentum, top 50, semi-annual rebalance) is assumed from the standard index methodology; we rebalance monthly.",
-      "Long-short hedge against SPY added so the test shows the excess return over the parent rather than the market return.",
-      "The paper compares two providers and uses SIP outcomes, which we do not test."
+      "The note studies Indian equities (BSE 500 universe). We use point-in-time S&P 500 members, a large-cap universe in a different market, because Indian stock data is not available.",
+      "The note compares two constructions. We implement BSE 500 Momentum 50, which the authors shortlist. The Nifty500 version (blended 6- and 12-month signal, June and December reviews, buffer 25/75, cap of 5% or 5 times free-float weight) is not implemented.",
+      "The index weights by free-float market capitalisation times momentum score. We weight by momentum score only, so the portfolio tilts much more towards smaller members.",
+      "The note does not say whether the latest month is skipped, or give the z-score limits, the score transformation or the history requirement. These are our choices.",
+      "The index's listing and liquidity screens are not applied beyond S&P 500 membership and a complete price history.",
+      "Adjusted closes (dividends reinvested) are used for the signal, whereas the index uses price returns.",
+      "Review months follow the note. The exact selection and effective dates within the month are our choice (month-end decision, next close)."
     ],
     "data_needed": [
-      "Daily adjusted closes of S&P 500 members (point-in-time) and SPY"
+      "Daily adjusted closes of point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -70,9 +75,9 @@
   "added": "2026-12-23",
   "tags": [
     "momentum",
-    "risk-adjusted momentum",
-    "momentum index",
-    "long-short",
-    "S&P 500"
+    "cross-sectional",
+    "volatility-adjusted",
+    "long-only",
+    "index construction"
   ]
 }
