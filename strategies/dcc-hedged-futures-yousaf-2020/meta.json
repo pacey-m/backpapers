@@ -1,0 +1,83 @@
+{
+  "id": "dcc-hedged-futures-yousaf-2020",
+  "name": "DCC-GARCH Hedged Pairs on Equity, Treasury and Gold Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "ZN=F",
+    "GC=F"
+  ],
+  "instrument_description": "E-mini S&P 500, 10-year Treasury note and gold futures, traded as three hedged pairs: ES against ZN, ES against GC and ZN against GC.",
+  "rebalance": "D",
+  "summary": "Hold the first market of each futures pair long and hedge it with a short position in the second, sized daily by a minimum-variance hedge ratio from a VAR-DCC-GARCH model.",
+  "rationale": "Volatilities and correlations change over time and tend to persist, so a model that updates them can size a hedge to current conditions better than a fixed ratio. The paper uses this to cut the risk of a long position in one cryptocurrency by shorting another, and reports that the hedge ratios rose during the COVID-19 crisis.\n\nThe aim is risk reduction rather than a return premium. Any profit comes from the long legs and from how the relative returns of the two markets behave, so applying the rule to stocks, bonds and gold is a test of the method on new markets, not of an effect the authors documented there.",
+  "rules": [
+    "Markets, in this order: 1 = ES=F, 2 = ZN=F, 3 = GC=F. Use daily simple returns of the back-adjusted futures, taken on dates where all three have prices. The estimation and filtering use returns only up to the decision date.",
+    "Mean equation: a three-variable VAR with one lag and a constant, r_t = m + Phi r_(t-1) + e_t, so each market's return depends on the previous day's returns of all three. It is fitted by least squares (our choice of a separate first step).",
+    "Variance equations, estimated together: h_i,t = c_i + sum over j of a_ij e_j,t-1^2 + sum over j of b_ij h_j,t-1, for i and j = 1..3. This is a GARCH(1,1) with shock and volatility spillovers between all markets.",
+    "Correlations follow Engle's DCC(1,1) on the standardised residuals z_i,t = e_i,t / sqrt(h_i,t): Q_t = (1 - th1 - th2) Qbar + th1 z_(t-1) z_(t-1)' + th2 Q_(t-1), with th1 >= 0, th2 >= 0 and th1 + th2 < 1. Qbar is the unconditional correlation matrix of z, and R_t is Q_t rescaled to have a unit diagonal. The conditional covariance is H_t = D_t R_t D_t with D_t = diag(sqrt(h_i,t)).",
+    "Estimation is by Gaussian quasi-maximum likelihood in two steps (variance parameters first, then the correlation parameters). It uses the latest 500 daily returns ending on the last session of the previous month (our choice of window). Parameters are re-estimated monthly, and the variances and correlations are updated daily with them (our choice).",
+    "Each day after the close, compute the one-step-ahead covariance H_(t+1) from data through day t (our choice of the forecast as the tradeable value). For a pair (x, y) the hedge ratio is beta = h_xy / h_yy. The pair is long 1 unit of notional in x and short beta units in y; a negative beta means y is bought.",
+    "Pairs are (ES, ZN), (ES, GC) and (ZN, GC), the first market being the long one. Each pair gets one third of NAV (our choice). Net weights are: ES = 2/3; ZN = (1 - beta_ES,ZN)/3; GC = -(beta_ES,GC + beta_ZN,GC)/3.",
+    "If the sum of absolute net weights exceeds 2, scale all weights down proportionally so that it equals 2 (our choice, engine limit). Rebalance daily to the new target weights."
+  ],
+  "paper": {
+    "title": "The COVID-19 outbreak and high frequency information transmission between major cryptocurrencies: Evidence from the VAR-DCC-GARCH approach",
+    "authors": [
+      "Imran Yousaf",
+      "Shoaib Ali"
+    ],
+    "year": 2020,
+    "journal": "Borsa Istanbul Review",
+    "volume": "20",
+    "pages": "S1-S10",
+    "doi": "10.1016/j.bir.2020.10.003",
+    "url": "https://doi.org/10.1016/j.bir.2020.10.003",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-10",
+    "sample_start": 2019,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies Bitcoin, Ethereum and Litecoin; we apply its hedging rule to E-mini S&P 500, 10-year T-note and gold futures.",
+      "The paper uses hourly prices from Bittrex; we use daily futures settlement prices, so the model and hedge work at a daily horizon.",
+      "The paper estimates over two fixed samples (2019, and January to April 2020); we use a rolling 500-day window, re-estimated monthly with daily filtering.",
+      "The VAR is fitted by least squares before the variance equations, and the optimiser is our own numpy routine rather than BFGS in statistical software.",
+      "The printed model equations were not readable in the text we had; the variance form with cross-market terms is inferred from the reported coefficients, and the DCC recursion is Engle's standard one.",
+      "The hedge ratio uses the one-day-ahead covariance forecast, and trades execute at the next session's close.",
+      "The paper reports each pair separately; we combine the three in equal thirds, net the positions and cap gross exposure at 2.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ES=F, ZN=F and GC=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "DCC-GARCH",
+    "hedge ratio",
+    "futures",
+    "pairs",
+    "VAR"
+  ]
+}
