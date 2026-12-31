@@ -1,0 +1,83 @@
+{
+  "id": "crypto-dcc-hedge-yousaf-2020",
+  "name": "Bitcoin Hedged with Ethereum Using DCC-GARCH Hedge Ratios",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Intraday data starts on 2017-12-01, so `lookback` can be at most 744 hourly bars (31 days), but the rules estimate the model on 365 days of hourly returns (8,760 bars; the extraction notes allow no fewer than 180 days, or 4,320 bars); a shorter window would change the strategy, and collecting history across calls would break the stateless, deterministic contract, so this needs earlier intraday dat",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Long Bitcoin and short Ethereum. Litecoin is never traded and only enters the three-coin volatility model.",
+  "rebalance": "I",
+  "summary": "Hold Bitcoin long and hedge it with a short Ethereum position whose size is re-estimated every hour from a three-coin VAR-DCC-GARCH model.",
+  "rationale": "Major cryptocurrencies share a large common price factor, so a short position in one can remove much of the risk of a long position in another. Their volatilities and correlations change over time, which a conditional covariance model can track better than a fixed ratio.\n\nThe paper presents this as risk management rather than a source of return. What is left after hedging is the performance of Bitcoin relative to Ethereum, and nothing in the paper promises that it is positive.",
+  "rules": [
+    "Use hourly log returns of BTC-USD, ETH-USD and LTC-USD, taken from the closes of 60-minute bars on the 24/7 UTC calendar. Only bars completed at the decision time are used.",
+    "At the first decision of each calendar month, estimate the model parameters on the trailing 365 days of hourly returns ending at the last bar before that month began (our choice of window and refit frequency). Keep these parameters fixed for the rest of the month.",
+    "Mean equation: a VAR with one lag on the three returns (Bitcoin, Ethereum, Litecoin), with a constant and all own and cross lags, estimated by least squares (our choice of estimator). Its residuals e feed the volatility model.",
+    "Conditional variances: one three-equation system. For each coin i, h_i(t) = c_i + sum over the three coins j of a_ij * e_j(t-1)^2 + sum over the three coins j of b_ij * h_j(t-1), so that shock and volatility spillovers between coins are included. The lagged h_j are the values produced by this same system's recursion, not by separate single-coin models. Estimate all three equations jointly (3 constants, 9 ARCH and 9 GARCH terms) by Gaussian quasi-maximum likelihood, maximising the sum of the three coins' log-likelihoods in one optimisation. Cross terms may be negative; each h_i is floored at a small positive number (our choice).",
+    "Correlations: second step, Engle's DCC(1,1) on the standardised residuals z(t) = e(t) / sqrt(h(t)). Q(t) = (1 - theta1 - theta2) * Qbar + theta1 * z(t-1) z(t-1)' + theta2 * Q(t-1), with theta1 and theta2 non-negative and summing to less than 1. Qbar is the unconditional correlation of z in the estimation window. R(t) is Q(t) rescaled to a unit diagonal. theta1 and theta2 are estimated by quasi-maximum likelihood.",
+    "At each decision, run the recursions with the month's parameters through the latest completed hourly bar and forecast the covariance matrix for the next hour. The hedge ratio is beta = h_BTC,ETH / h_ETH,ETH, which equals rho_BTC,ETH * sqrt(h_BTC / h_ETH).",
+    "Target weights: BTC-USD = +1.0, ETH-USD = -beta, LTC-USD = 0. Limit beta to the range 0 to 1 so that gross exposure stays within 2 (our choice).",
+    "Decide and rebalance to the new target every hour, at 01:00, 02:00, ..., 23:00 and at the 24:00 UTC close (our choice: the hedge ratio varies with each hourly observation)."
+  ],
+  "paper": {
+    "title": "The COVID-19 outbreak and high frequency information transmission between major cryptocurrencies: Evidence from the VAR-DCC-GARCH approach",
+    "authors": [
+      "Imran Yousaf",
+      "Shoaib Ali"
+    ],
+    "year": 2020,
+    "journal": "Borsa Istanbul Review",
+    "volume": "20",
+    "pages": "S1-S10",
+    "doi": "10.1016/j.bir.2020.10.003",
+    "url": "https://doi.org/10.1016/j.bir.2020.10.003",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-10",
+    "sample_start": 2019,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper estimates the model once on each full sub-period (in sample). We re-estimate it monthly on the trailing 365 days, so that no future data is used.",
+      "The VAR mean equation is estimated by least squares, separately from the variance equations.",
+      "The variance equation is written as linear spillovers in all lagged squared residuals and lagged variances, following the terms reported in the paper's Table 4. A small positive floor keeps variances valid.",
+      "Prices come from Coinbase, while the paper uses Bittrex.",
+      "The hedge ratio is limited to the range 0 to 1 to respect the gross exposure limit.",
+      "The paper does not state a trading or rebalancing schedule. We rebalance hourly, matching the frequency of its data.",
+      "Of the three coin pairs in the paper, only the first, Bitcoin hedged with Ethereum, is traded.",
+      "The paper evaluates the hedge by variance reduction, not as a return-seeking strategy, and reports no Sharpe ratio."
+    ],
+    "data_needed": [
+      "Hourly bars for BTC-USD, ETH-USD and LTC-USD (built from Coinbase 1-minute data)"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "hedge ratio",
+    "DCC-GARCH",
+    "cryptocurrency",
+    "relative value",
+    "hourly"
+  ]
+}

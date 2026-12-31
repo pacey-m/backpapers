@@ -1,6 +1,6 @@
 {
   "id": "vine-copula-minrisk-alloc-gruber-2015",
-  "name": "Dependence-Aware Minimum-Risk Multi-Asset Allocation (Vine Copula Proxy)",
+  "name": "Daily Maximum-Sharpe Multi-Asset Portfolio with Copula Forecasts",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,28 +8,36 @@
   "is_benchmark": false,
   "category": "allocation",
   "asset_class": [
-    "multi-asset"
+    "equity",
+    "bonds",
+    "real-estate",
+    "commodities"
   ],
   "instruments": [
-    "SPY",
-    "EFA",
-    "EEM",
-    "VNQ",
-    "TLT",
-    "IEF",
+    "IVV",
+    "IJH",
+    "IJR",
+    "HYG",
     "LQD",
-    "GLD",
-    "DBC"
+    "IYR",
+    "REZ",
+    "SLV",
+    "IAU"
   ],
-  "instrument_description": "Nine liquid ETFs across US, developed and emerging equities, REITs, Treasuries, investment-grade credit, gold and commodities.",
-  "rebalance": "M",
-  "summary": "Each month, allocate long-only across nine multi-asset ETFs with weights that minimise portfolio variance estimated from recent daily returns, as a simple stand-in for copula-based portfolio risk allocation.",
-  "rationale": "The paper argues that flexible dependence models, such as vine copulas, give better joint return forecasts than Gaussian or Student-t copulas, and so better risk measurement and allocation. A full vine copula cannot be fitted with the available tools. As a proxy, the strategy uses a shrunk covariance estimate and minimises risk, so it reallocates toward assets whose joint behaviour is currently diversifying. Minimum-risk portfolios tend to hold a lot of bonds and so differ from an equity benchmark.",
+  "instrument_description": "Nine ETFs: US large, mid and small caps, high-yield and investment-grade corporate bonds, broad and residential US real estate, silver and gold.",
+  "rebalance": "D",
+  "summary": "Each day, forecast the returns and risks of nine ETFs with an adaptive Bayesian model joined by a copula, and hold the bounded long-only portfolio with the highest predicted Sharpe ratio.",
+  "rationale": "Expected returns and volatilities drift over time, so a forecasting model that discounts old observations can tilt towards assets with recent strength and low risk. Modelling how the assets move together should improve the estimate of portfolio risk and therefore the choice of weights.\n\nThe paper's own evidence is a short illustration of six months with no allowance for trading costs, mainly meant to compare dependence models. It is not proof of a persistent return premium.",
   "rules": [
-    "At each month-end, take the last 250 daily adjusted-close returns of the nine ETFs.",
-    "Estimate the covariance matrix as 0.7 times the sample covariance plus 0.3 times a diagonal matrix of the sample variances (shrinkage toward zero correlation).",
-    "Find the long-only weights that minimise w'Σw, with weights summing to 1 and each weight capped at 40%. Use projected gradient descent or a similar deterministic iteration, starting from equal weights, for a fixed 2000 iterations.",
-    "Hold these target weights until the next month-end. Trades execute at the next session's close. No leverage and no shorting."
+    "Universe: nine ETFs (IVV, IJH, IJR, HYG, LQD, IYR, REZ, SLV, IAU). The portfolio is long-only and fully invested, and it is recomputed at every daily close.",
+    "For each ETF, take daily log returns of the adjusted close, y_t = ln(P_t / P_(t-1)). Model each series separately, running forward through all the history available on the decision date.",
+    "Each series follows a local-level variance-discounting dynamic linear model with beta = 0.96 and delta = 0.975. Start with a = 0, R = 1e-6, r = 10, c = 1e-5. For each return: e = y - a; q = c + R; A = R/q; m = a + A*e; n = r + 1; z = (r + e*e/q)/n; C = (R - A*A*q)*z; s = z*c. Then set the next priors: a = m, R = C/delta, c = s, r = beta*n.",
+    "The one-step-ahead forecast of each return is a Student t with r degrees of freedom, location a and squared scale q = c + R, all taken from the priors before that return is seen. The probability transform of each observed return is u_t = T_r((y_t - a_t)/sqrt(q_t)), where T_r is the Student t distribution function.",
+    "Dependence is a Gaussian copula. Map each u_t to a normal score x_t = inverse normal CDF of u_t (u_t clipped to [1e-10, 1 - 1e-10]). The copula correlation matrix rho is the Pearson correlation of the nine score series over the estimation window (our choice of estimator).",
+    "The estimation window is the 252 daily returns ending on the last session of the most recent completed calendar half-year (June or December) before the decision date's half-year. rho is held fixed for the following six months (the half-yearly refresh is our choice, following the paper's one-year training and six-month test).",
+    "Joint forecast for the next session: mean mu_i = a_i and covariance Sigma_ij = rho_ij * sqrt(q_i * q_j) * r/(r - 2), with rho_ii = 1. Here a, q and r are the priors obtained after updating with the decision date's return. This closed form stands in for the sample moments of simulated joint draws (our choice).",
+    "Choose the weights w that maximise the predicted annualised Sharpe ratio 252*w'mu / sqrt(252*w'Sigma*w), with a zero risk-free rate. Recompute them every day and trade to them.",
+    "Constraints: the weights sum to 1 and each lies between 0.05 and 0.25. The maximisation is applied even when every feasible portfolio has a negative predicted Sharpe ratio (our choice)."
   ],
   "paper": {
     "title": "Sequential Bayesian Model Selection of Regular Vine Copulas",
@@ -39,43 +47,52 @@
     ],
     "year": 2015,
     "journal": "Bayesian Analysis",
-    "volume": null,
-    "pages": null,
+    "volume": "10(4)",
+    "pages": "937-963",
     "doi": "10.1214/14-ba930",
     "url": "https://doi.org/10.1214/14-ba930",
     "ssrn_id": null,
-    "arxiv_id": null,
+    "arxiv_id": "1512.00976",
     "first_public": "2015-02",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2013,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.67,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5.4, Out-of-Sample Analysis: realized annualised Sharpe ratio of the daily maximum-Sharpe portfolio with the multivariate Gaussian copula, January to June 2014, no trading costs stated. The paper's headline vine copula version reports 1.95, and the frequentist vine version 1.53."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "No vine copula is fitted: a shrunk-covariance minimum-variance allocation stands in for copula-based forecasting and allocation.",
-      "The asset universe (nine ETFs), 250-day window, 0.3 shrinkage, 40% cap and monthly rebalancing are our own choices.",
-      "The paper's allocation criterion is not known; minimum variance is used.",
-      "The paper's application is a forecasting and risk-measurement example, not a trading strategy, so this is a loose proxy."
+      "The paper's main model is a regular vine copula selected tree by tree with reversible jump MCMC, which takes up to a day per fit. We use the Gaussian copula, which the paper runs on the same portfolio as a reference. Tail and asymmetric dependence are therefore not modelled.",
+      "The paper's retail real estate ETF (RTL) is no longer available under that ticker, so the broad US real estate ETF IYR replaces it.",
+      "The joint forecast mean and covariance are computed in closed form, using the copula correlation as the return correlation, instead of from 10,000 simulated draws.",
+      "The paper estimates the copula once on 2013 and tests on the first half of 2014. We re-estimate it every half-year on the latest 252 returns.",
+      "The correlation matrix is estimated from the correlation of normal scores; the paper states a maximum likelihood estimate without further detail.",
+      "Trades execute at the close of the session after the decision, one day later than the forecast assumes.",
+      "The weight bounds are treated as inclusive, and the case where all predicted Sharpe ratios are negative (not discussed in the paper) is handled by the same maximisation."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, EFA, EEM, VNQ, TLT, IEF, LQD, GLD, DBC"
+      "Daily adjusted closes for IVV, IJH, IJR, HYG, LQD, IYR, REZ, SLV, IAU"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
+    "copula",
     "vine copula",
-    "minimum variance",
-    "allocation",
-    "dependence"
+    "dynamic linear model",
+    "maximum Sharpe",
+    "multi-asset"
   ]
 }

@@ -1,31 +1,41 @@
-"""Sorted-returns momentum long-short on S&P 500 stocks (JSE anomaly study).
+"""Quintile momentum long-short on S&P 500 stocks (JSE anomaly study).
 
 Paper: Hoffman, A. J. (2012), "Stock return anomalies: Evidence from the
 Johannesburg Stock Exchange", Investment Analysts Journal.
 doi:10.1080/10293523.2012.11082542
 
 Rules (meta.json "rules"):
-1. At each month-end, take the S&P 500 members on that date that have at least
-   253 sessions of adjusted closing prices.
-2. Compute each stock's momentum as close(t-21 sessions) / close(t-252 sessions)
-   - 1, which is the roughly 12-month return skipping the most recent month.
-3. Rank stocks by momentum and form quintiles. Go long the top quintile and
-   short the bottom quintile.
-4. Weights are equal within each leg: +0.5/N_long per long stock and
-   -0.5/N_short per short stock, so gross exposure is 1.0 and net exposure is 0.
-5. Rebalance at every month-end and hold until the next one. Stocks with
-   missing data are excluded.
+1. Universe: the members of the S&P 500 as of each decision date, including
+   companies that later left the index, were acquired or failed.
+2. Decide on the last session of each month, using only closes up to that date,
+   and hold the new portfolio until the next month-end decision.
+3. A stock is eligible only if it has at least 24 months of price history:
+   month-end closes exist for the current month-end and each of the 23 before it
+   (the paper's 24-month minimum listing period, applied at each decision date,
+   our choice).
+4. Momentum signal for each eligible stock: the adjusted close at the month-end
+   one month ago divided by the adjusted close at the month-end twelve months
+   ago, minus 1. The latest month is skipped, so the signal covers eleven
+   monthly returns.
+5. Rank the eligible stocks by the signal and split them into five groups with
+   the same number of stocks (group size = number of eligible stocks divided by
+   5, rounded down). If fewer than 100 stocks are eligible, hold no positions
+   (our choice).
+6. Go long the top group (highest momentum) with equal weights adding to +100%
+   of NAV, and short the bottom group (lowest momentum) with equal weights
+   adding to -100% of NAV. All other stocks have zero weight.
 
 Implementation notes
-* Offsets are relative to the decision date's last row: close(t-21) is row -22
-  and close(t-252) is row -253 of the window.
-* "At least 253 sessions" is read as: all of the last 253 rows of the window
-  are priced (no NaN). Stocks with a NaN in either price, a non-positive
-  starting price or a non-finite momentum are dropped.
-* If fewer than 50 stocks are eligible, no positions are held (empty dict).
-* Quintile size is floor(N / 5). Ties in momentum are broken by ticker
-  (ascending), so the result is deterministic.
-* The engine's forced first decision (not a month-end) applies the same rule.
+* A month-end close is the close on the last session of a calendar month in the
+  window. A stock with no price on that session has no month-end close (an
+  earlier close is not substituted).
+* The decision date's row is the current month-end. (At the engine's one forced
+  initial decision, which is not a month-end, the latest close stands in for it.)
+* The index members are the columns of ``prices``.
+* Ties in the signal are broken by ticker name (alphabetical order, then a
+  stable sort on the signal).
+* lookback = 500 sessions, enough to contain 24 month-ends. With fewer than 24
+  month-ends in the window, no positions are held.
 """
 from __future__ import annotations
 
@@ -34,49 +44,39 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SKIP = 21
-FORMATION = 252
-MIN_HISTORY = 253
-MIN_STOCKS = 50
-N_QUANTILES = 5
-LEG_GROSS = 0.5
+HISTORY_MONTHS = 24
+FORMATION_MONTHS = 12
+SKIP_MONTHS = 1
+GROUPS = 5
+MIN_ELIGIBLE = 100
+LEG_GROSS = 1.0
 
 
 class Strategy(BaseStrategy):
     universe = ["SP500"]
     rebalance = "M"
-    lookback = 260
+    lookback = 500
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if len(prices) < MIN_HISTORY:
-            return {}
-        window = prices.iloc[-MIN_HISTORY:]
-        full_history = window.notna().all(axis=0)
-
-        recent = prices.iloc[-(SKIP + 1)]
-        start = prices.iloc[-(FORMATION + 1)]
-        momentum = recent / start - 1.0
-
-        valid = full_history & recent.notna() & start.notna() & (start > 0.0)
-        momentum = momentum[valid]
-        momentum = momentum[np.isfinite(momentum.to_numpy(dtype=float))]
-
-        n = len(momentum)
-        if n < MIN_STOCKS:
-            return {}
-        q = n // N_QUANTILES
-        if q == 0:
+        months = prices.index.to_period("M")
+        month_end = prices.loc[~months.duplicated(keep="last")]
+        if len(month_end) < HISTORY_MONTHS:
             return {}
 
-        frame = pd.DataFrame({"ticker": momentum.index.astype(str),
-                              "mom": momentum.to_numpy(dtype=float)})
-        ordered = frame.sort_values(["mom", "ticker"], ascending=[True, True], kind="mergesort")
-        shorts = list(ordered["ticker"].iloc[:q])
-        longs = list(ordered["ticker"].iloc[-q:])
+        history = month_end.iloc[-HISTORY_MONTHS:]
+        eligible = history.columns[history.notna().all(axis=0)]
 
-        out: dict[str, float] = {}
-        for t in longs:
-            out[t] = LEG_GROSS / len(longs)
-        for t in shorts:
-            out[t] = -LEG_GROSS / len(shorts)
-        return out
+        recent = history[eligible].iloc[-1 - SKIP_MONTHS]
+        past = history[eligible].iloc[-1 - FORMATION_MONTHS]
+        signal = recent / past - 1.0
+        signal = signal[np.isfinite(signal)]
+        if len(signal) < MIN_ELIGIBLE:
+            return {}
+
+        ranked = signal.sort_index().sort_values(kind="stable")
+        size = len(ranked) // GROUPS
+        weight = LEG_GROSS / size
+
+        target = {ticker: -weight for ticker in ranked.index[:size]}
+        target.update({ticker: weight for ticker in ranked.index[-size:]})
+        return target

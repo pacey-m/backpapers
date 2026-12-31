@@ -1,0 +1,82 @@
+{
+  "id": "btc-hourly-leadlag-eth-ltc-yousaf-2020",
+  "name": "Hourly DCC-GARCH Hedged Pairs of Bitcoin, Ethereum and Litecoin",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need up to 8,760 hourly bars of history and at least 4,380 complete observations before any trade, but the failed check shows only 744 bars of warm-up (intraday data starts 2017-12-01, and late start applies only to daily strategies), and state cannot be kept between calls to build up more; a shorter lookback would change the estimation window or never trade, so this needs earlier intrad",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum and Litecoin against the US dollar, combined into three hedged pairs (long one coin, short another) on hourly bars.",
+  "rebalance": "I",
+  "summary": "Hold three hedged crypto pairs (Bitcoin against Ethereum, Bitcoin against Litecoin, Ethereum against Litecoin), resizing each short leg every hour to a time-varying minimum-variance hedge ratio from a VAR-DCC-GARCH model.",
+  "rationale": "Large cryptocurrencies share a strong common factor, so shorting one coin against a long position in another removes much of the risk. Their volatilities and correlations change over time and tend to rise in crises, so the amount needed for the hedge changes too, and a conditional model aims to follow it.\n\nThe hedge is a risk-management device rather than a forecast of returns. What is left is the difference in performance between the coins, and there is no strong reason to expect that difference to earn a premium, especially after trading and shorting costs.",
+  "rules": [
+    "Use hourly (60-minute) bars of BTC-USD, ETH-USD and LTC-USD. Decide at every full hour UTC (01:00 to 23:00 and at the 24:00 close). Hourly returns are log changes between consecutive hourly closes (log returns are our choice).",
+    "Mean equation: model the three hourly returns as a first-order vector autoregression, each coin's return being a constant plus one lag of all three coins' returns. Its residuals are the inputs to the volatility model. Estimate it by ordinary least squares (our choice).",
+    "Variances: for each coin, fit a GARCH(1,1) to its residuals: h(t) = omega + alpha * e(t-1)^2 + beta * h(t-1), with alpha and beta non-negative and alpha + beta below 1, by Gaussian quasi-maximum likelihood with omega set by variance targeting (our choice; the paper's cross-coin spillover terms are left out).",
+    "Correlations: fit an Engle DCC(1,1) to the standardised residuals: Q(t) = (1 - a - b) * S + a * z(t-1) z(t-1)' + b * Q(t-1), where S is the unconditional correlation matrix of the standardised residuals, a and b are non-negative and a + b is below 1; rescale Q(t) to a correlation matrix. Estimate a and b by quasi-maximum likelihood in a second step.",
+    "Estimate all parameters on the 8,760 hourly observations (365 days) ending with the last bar of the previous UTC calendar month, and keep them fixed during the month (our choice). Do not trade until at least 4,380 complete observations are available (our choice). At every hour, update the conditional variances and correlations with all bars completed by then, giving the covariance matrix H forecast for the next hour.",
+    "Form three pairs (x, y): (BTC, ETH), (BTC, LTC) and (ETH, LTC). Each pair is long 1 unit of x and short k units of y, where the hedge ratio k = H[x,y] / H[y,y], with no cap or floor.",
+    "Give each pair one third of NAV as the size of its long leg (our choice) and net the legs by coin: BTC weight = 2/3; ETH weight = (1 - k of BTC/ETH) / 3; LTC weight = -(k of BTC/LTC + k of ETH/LTC) / 3. If the sum of absolute weights exceeds 2, scale all weights down to 2.",
+    "Set the positions again at every hourly decision. There is no return forecast, entry threshold, stop or volatility target; uninvested capital stays in cash."
+  ],
+  "paper": {
+    "title": "The COVID-19 outbreak and high frequency information transmission between major cryptocurrencies: Evidence from the VAR-DCC-GARCH approach",
+    "authors": [
+      "Imran Yousaf",
+      "Shoaib Ali"
+    ],
+    "year": 2020,
+    "journal": "Borsa Istanbul Review",
+    "volume": "20",
+    "pages": "S1-S10",
+    "doi": "10.1016/j.bir.2020.10.003",
+    "url": "https://doi.org/10.1016/j.bir.2020.10.003",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2020-10",
+    "sample_start": 2019,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's variance equation includes shock and volatility spillovers between coins. We fit a separate GARCH(1,1) to each coin with variance targeting, so those cross terms are left out and the hedge ratios can differ.",
+      "The paper estimates the model jointly for the mean and variance in two fixed samples (2019, and January to April 2020). We estimate in steps (least squares, then GARCH, then DCC) on a rolling 365-day window, refreshed monthly, so that no future data is used.",
+      "The paper evaluates each pair's hedge separately. Holding all three pairs together, with one third of NAV for each long leg and netting by coin, is our choice.",
+      "The paper judges the hedge by variance reduction and reports no trading returns. We test the returns of the hedged positions after costs.",
+      "The paper's second portfolio rule, long-only optimal weights for each pair, is not used; we take the hedged version.",
+      "Coinbase prices instead of the paper's Bittrex prices.",
+      "Log returns and the minimum of 4,380 observations are our choices."
+    ],
+    "data_needed": [
+      "Hourly bars for BTC-USD, ETH-USD and LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-23",
+  "tags": [
+    "hedge ratio",
+    "DCC-GARCH",
+    "pairs",
+    "intraday",
+    "cryptocurrency"
+  ]
+}

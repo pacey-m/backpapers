@@ -1,6 +1,6 @@
 {
   "id": "momentum-sorted-ls-sp500-hoffman-2012",
-  "name": "Sorted-Returns Momentum Long-Short on S&P 500 Stocks (JSE anomaly study)",
+  "name": "Quintile Momentum Long-Short on S&P 500 Stocks (JSE anomaly study)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,17 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, ranked on past returns and traded long-short.",
+  "instrument_description": "Point-in-time members of the S&P 500, held long and short (the paper uses all shares listed on the Johannesburg Stock Exchange).",
   "rebalance": "M",
-  "summary": "Each month go long the S&P 500 stocks with the best past 12-month return (skipping the latest month) and short those with the worst, equal-weighted within each leg.",
-  "rationale": "Stocks that have outperformed over the past year tend to keep outperforming for some months, probably because investors underreact to information and trends build slowly. The paper sorts stocks on several characteristics and finds momentum among the anomalies on the Johannesburg exchange, similar to the US findings. A long-short portfolio removes most of the market exposure.",
+  "summary": "Each month, buy the fifth of stocks with the highest return from twelve months ago to one month ago and short the fifth with the lowest, equal-weighted, for one month.",
+  "rationale": "Stocks that have done well over the past year tend to keep doing better than recent losers for a while. The usual explanations are that investors react slowly to news and then follow trends, so prices adjust gradually.\n\nThe paper finds this pattern on the Johannesburg exchange in small, medium and large stocks, and reports that neither company size, book-to-market nor its risk measures explain it away. It also finds that among the smallest stocks the worst past performers can bounce back, which suggests that reversal sets in sooner there.",
   "rules": [
-    "At each month-end, take the S&P 500 members on that date that have at least 253 sessions of adjusted closing prices.",
-    "Compute each stock's momentum as close(t-21 sessions) / close(t-252 sessions) - 1, which is the roughly 12-month return skipping the most recent month.",
-    "Rank stocks by momentum and form quintiles. Go long the top quintile and short the bottom quintile.",
-    "Weights are equal within each leg: +0.5/N_long per long stock and -0.5/N_short per short stock, so gross exposure is 1.0 and net exposure is 0.",
-    "Rebalance at every month-end and hold until the next one. Stocks with missing data are excluded."
+    "Universe: the members of the S&P 500 as of each decision date, including companies that later left the index, were acquired or failed.",
+    "Decide on the last session of each month, using only closes up to that date, and hold the new portfolio until the next month-end decision.",
+    "A stock is eligible only if it has at least 24 months of price history: month-end closes exist for the current month-end and each of the 23 before it (the paper's 24-month minimum listing period, applied at each decision date, our choice).",
+    "Momentum signal for each eligible stock: the adjusted close at the month-end one month ago divided by the adjusted close at the month-end twelve months ago, minus 1. The latest month is skipped, so the signal covers eleven monthly returns.",
+    "Rank the eligible stocks by the signal and split them into five groups with the same number of stocks (group size = number of eligible stocks divided by 5, rounded down). If fewer than 100 stocks are eligible, hold no positions (our choice).",
+    "Go long the top group (highest momentum) with equal weights adding to +100% of NAV, and short the bottom group (lowest momentum) with equal weights adding to -100% of NAV. All other stocks have zero weight."
   ],
   "paper": {
     "title": "Stock return anomalies: Evidence from the Johannesburg Stock Exchange",
@@ -49,15 +50,17 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Johannesburg Stock Exchange stocks replaced by S&P 500 members (large caps, a different market).",
-      "Only the momentum anomaly is tested; size, book-to-market, net share issues, yield-to-book, accruals and asset growth need data we do not have.",
-      "The 12-1 month formation window, quintile sorts, equal weights and monthly rebalancing are standard choices, not taken from the paper."
+      "Market: the paper uses all Johannesburg Stock Exchange shares, including very small ones. We use S&P 500 members, which are closest to the paper's large-stock (Big) group.",
+      "Weighting: the paper reports both equal-weighted and market-cap-weighted group returns. We use equal weights because market capitalisation is not available. In the paper's all-stock sample the momentum spread is positive only with cap weights; in its large-stock group it is positive with both.",
+      "The paper's 24-month minimum listing period is applied as a requirement of 24 month-end closes at each decision date. The paper does not say exactly how it was applied over time.",
+      "Delisted shares are given a price of zero in the paper. We use the engine's actual prices for companies that leave the index.",
+      "No positions are held if fewer than 100 stocks are eligible (our choice).",
+      "The paper's other sorts (size, book-to-market, net share issues, earnings yield on book, accruals, asset growth) need share counts or accounting data and are not tested."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -65,9 +68,9 @@
   "added": "2026-12-23",
   "tags": [
     "momentum",
-    "long-short",
     "cross-sectional",
-    "anomaly",
-    "JSE"
+    "long-short",
+    "quintile sort",
+    "Johannesburg Stock Exchange"
   ]
 }
