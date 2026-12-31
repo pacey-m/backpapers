@@ -1,30 +1,34 @@
 {
   "id": "vrp-beta-ls-sp500-bali-2016",
-  "name": "Long-Short on Stock Exposure to the Variance Risk Premium",
+  "name": "Long-Short on Stock Covariance with the Variance Risk Premium",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "volatility",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500",
-    "SPY",
-    "^VIX"
+    "^VIX",
+    "^GSPC"
   ],
-  "instrument_description": "Point-in-time S&P 500 members are traded. SPY and ^VIX are used only to build the market return and the variance risk premium proxy; their weights are always 0.",
+  "instrument_description": "Point-in-time S&P 500 stocks, traded long and short. ^VIX and ^GSPC are used only to build the variance risk premium.",
   "rebalance": "M",
-  "summary": "Each month, go long the S&P 500 stocks with the highest sensitivity to changes in a variance risk premium proxy and short those with the lowest.",
-  "rationale": "Economic uncertainty, proxied by the variance risk premium, is a priced factor. Stocks whose returns co-move strongly with it should earn a premium, because they pay off badly in uncertain times and so compensate investors for bearing that risk. Sorting on conditional exposure to the uncertainty factor, while controlling for market exposure, isolates this premium in a long-short spread.",
+  "summary": "Each month, buy the S&P 500 stocks whose forecast covariance with the market's variance risk premium is highest and short those where it is lowest.",
+  "rationale": "The variance risk premium, the gap between option-implied variance and the variance expected to occur, is read as a gauge of economic uncertainty. In the authors' consumption-based model, investors who prefer uncertainty to be resolved early require extra return for holding assets that move together with it.\n\nThe paper finds a positive price for this exposure, alongside the usual price of market risk, in US equity portfolios and in large individual stocks.",
   "rules": [
-    "Daily VRP proxy: VRP_t = VIX_t^2 minus the annualised realised variance of SPY, in the same percent-squared units. Realised variance is the sample variance of the last 21 daily SPY log returns times 252, times 10000. Define dVRP_t = VRP_t - VRP_{t-1}.",
-    "At each month-end, take the last 252 sessions of data for the stocks that are S&P 500 members on that date. Drop stocks with missing data in the window.",
-    "For each stock, run an OLS regression of its daily returns on a constant, the SPY daily return and dVRP. The stock's uncertainty exposure is the coefficient on dVRP.",
-    "Rank stocks by uncertainty exposure. Go long the top quintile with equal weights summing to +1.0, and short the bottom quintile with equal weights summing to -1.0.",
-    "All other stocks, SPY and ^VIX get weight 0. Hold until the next month-end rebalance, when the weights are recomputed."
+    "At the last session of each month t, take the S&P 500 members on that date that have at least 252 daily returns in the available price window (our choice). Every estimate below uses only data in that window, up to and including t.",
+    "For every session s, compute the implied variance of the market for one month as IV_s = (^VIX close on s)^2 / 12, in percent squared.",
+    "For every session s, compute the realized variance as the sum of the last 21 squared daily log returns of ^GSPC, each multiplied by 100 (our choice: daily closes and a 21-session month).",
+    "Fit by ordinary least squares the forecast RV_(s+21) = alpha + beta * IV_s + gamma * RV_s, using every session s in the window with s+21 <= t (our choice: overlapping daily observations).",
+    "The variance risk premium on each session s is VRP_s = IV_s - (alpha + beta * IV_s + gamma * RV_s), using the coefficients fitted at t.",
+    "Remove first-order autocorrelation: fit an AR(1) with intercept by least squares to the daily VRP series and, separately, to each eligible stock's daily simple returns. Keep the residuals.",
+    "Fit a GARCH(1,1) to each residual series (VRP and every stock): next variance = b0 + b1 * squared residual + b2 * current variance. Estimate it by Gaussian maximum likelihood with variance targeting and a parameter grid (our choice). Divide each residual by its conditional standard deviation.",
+    "For each stock, fit a mean-reverting DCC with the VRP series: q_(s+1) = rbar + a1 * (u_i,s * u_v,s - rbar) + a2 * (q_s - rbar), with rbar the sample correlation of the standardized residuals. The diagonal terms follow the same recursion with target 1, and a1, a2 are chosen by maximizing the bivariate correlation likelihood. The forecast covariance for the next period is q_iv / sqrt(q_ii * q_vv) times the GARCH standard deviation forecasts of the stock and of the VRP.",
+    "Rank the eligible stocks by this forecast covariance, keeping its sign. Go long the top 10% and short the bottom 10%, equally weighted, with +100% of NAV on the long side and -100% on the short side (our choice). Hold until the next month-end. ^VIX and ^GSPC always have weight 0."
   ],
   "paper": {
     "title": "Risk, Uncertainty, and Expected Returns",
@@ -32,36 +36,47 @@
       "Turan G. Bali",
       "Hao Zhou"
     ],
-    "year": 2016,
+    "year": 2017,
     "journal": "Journal of Financial and Quantitative Analysis",
-    "volume": null,
-    "pages": null,
+    "volume": "52(2)",
+    "pages": "707-742",
     "doi": "10.1017/s0022109016000417",
     "url": "https://doi.org/10.1017/s0022109016000417",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2012",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011-03",
+    "sample_start": 1990,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.08,
+      "annual_vol": null,
+      "source_note": "Journal abstract: annualised 8% premium of equity portfolios highly correlated with the VRP over those minimally correlated. It is an asset-pricing premium on portfolios, not the net return of a traded S&P 500 decile strategy. No Sharpe ratio is reported."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper sorts size, book-to-market, momentum and industry portfolios using conditional covariances (DCC-type). We use individual S&P 500 stocks and rolling OLS betas instead.",
-      "The VRP proxy is built from VIX squared minus trailing 21-day realised SPY variance, not the paper's high-frequency realised variance measure.",
-      "Quintile sorts, equal weights, a 252-day window and monthly rebalancing are our assumptions.",
-      "The S&P 500 universe differs from the paper's full CRSP portfolios."
+      "The rules come from the 2011 Federal Reserve working paper (FEDS 2011-45), not the final journal article, which also covers momentum portfolios.",
+      "The paper estimates the AR, GARCH and DCC models on monthly data starting in 1990. Our price window is about 700 sessions at most, so we estimate them on daily data, and the covariance is a next-day forecast held for a month.",
+      "Realized variance uses daily S&P 500 closes, not intraday five-minute returns plus the overnight move.",
+      "The variance forecast regression is re-fitted each month on overlapping daily observations inside the window.",
+      "Raw returns are used instead of returns in excess of the Treasury bill rate.",
+      "The paper is a panel asset-pricing test and forms no sorted portfolios on this covariance. The decile long-short, equal weighting and monthly holding are our construction.",
+      "Only the covariance with the variance risk premium is ranked. The model's other term, the covariance with the market, is not part of the signal.",
+      "GARCH and DCC parameters are chosen on a fixed grid, with variance targeting.",
+      "We trade point-in-time S&P 500 members. The paper's stock samples are the 500 largest US stocks and a fixed list of 318 S&P 500 names, and its main tests use size, book-to-market and industry portfolios."
     ],
     "data_needed": [
-      "Daily adjusted closes for S&P 500 members, SPY and ^VIX"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily closes of ^VIX and ^GSPC"
     ],
     "free_data": true
   },
@@ -69,8 +84,9 @@
   "added": "2026-12-22",
   "tags": [
     "variance risk premium",
-    "uncertainty",
-    "long-short",
-    "cross-section"
+    "economic uncertainty",
+    "DCC-GARCH",
+    "cross-section",
+    "long-short"
   ]
 }

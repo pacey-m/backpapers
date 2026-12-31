@@ -1,6 +1,6 @@
 {
   "id": "vrp-level-slope-timing-li-2017",
-  "name": "VRP Level and Term-Structure Slope Timing of SPY",
+  "name": "Variance Risk Premium Level and Slope Forecast of the S&P 500",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,21 +12,21 @@
   ],
   "instruments": [
     "SPY",
+    "BIL",
     "^VIX",
-    "^VIX3M"
+    "^VIX6M"
   ],
-  "instrument_description": "SPY is the only traded instrument. The VIX and VIX3M indices are signals only and always carry zero weight.",
-  "rebalance": "W",
-  "summary": "Hold SPY on weeks when the proxied variance risk premium is high relative to its own history and the VIX term structure is not inverted; otherwise stay in cash.",
-  "rationale": "The variance risk premium is the compensation investors pay to hedge variance. A high premium signals elevated risk aversion, which tends to be followed by higher short-run equity returns. An inverted volatility term structure signals acute stress and near-term fear, when the premium's response to extreme events is sharpest. Combining the premium's level with the slope of the volatility term structure gives a timing signal for short-horizon equity excess returns.",
+  "instrument_description": "SPY is traded long or short. BIL (short-term T-bills) and the 1-month and 6-month VIX indices are used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the next month's S&P 500 excess return from the level and term slope of the variance risk premium, then go long SPY if the forecast is positive and short if it is not.",
+  "rationale": "Investors pay to be protected against swings in volatility and against crashes, so variance swaps usually price more variance than later occurs. The size of this premium, and how it differs between short and long horizons, reflects how much compensation investors currently demand for risk, which may carry over into expected stock returns over the following months.\n\nThe authors find that short-dated jump-related premia react sharply and persistently to extreme events, like a gauge of crash fear, and that using both the level and the term structure of the premium improves short-horizon forecasts of equity excess returns.",
   "rules": [
-    "Decide on the last session of each week, using closes up to and including that day.",
-    "Variance risk premium proxy: VRP = (VIX/100)^2 - RV, where RV = (sum of squared SPY daily log returns over the last 21 sessions) * 252/21.",
-    "Slope proxy: S = VIX3M / VIX - 1. Positive means contango; negative means backwardation (inverted).",
-    "Compute the median of the weekly-sampled VRP values over the trailing 500 sessions (or all available history if shorter, with at least 250 sessions required).",
-    "Go long SPY with weight 1.0 if VRP is above that trailing median AND S >= 0. Otherwise hold cash (weight 0).",
-    "No shorting. Cash earns nothing. Expected to be out of the market roughly 40-50% of weeks.",
-    "^VIX and ^VIX3M always have weight 0."
+    "Decide on the last session of each month and hold the position until the next month-end. The forecast horizon is one month, using non-overlapping monthly observations.",
+    "The quantity forecast is the S&P 500's monthly excess return: SPY's month-end to month-end return minus BIL's return over the same month (BIL as the risk-free proxy is our choice).",
+    "1-month variance risk premium at a month-end: annualised realised variance of SPY over the last 21 sessions (252/21 times the sum of squared daily log returns) minus (^VIX close / 100) squared. It is usually negative. Using trailing realised variance as the expected variance, and VIX as the variance swap rate, is our choice.",
+    "The forecast uses both the level and the term slope of the premium. The 6-month premium is 252/126 times the sum of SPY's squared daily log returns over the last 126 sessions, minus (^VIX6M close / 100) squared. The level predictor is the 1-month premium and the slope predictor is the 6-month premium minus the 1-month premium (these exact definitions are our choice).",
+    "At each decision, run an ordinary least squares regression with an intercept of month s+1's excess return on the level and slope at month-end s (putting both in one regression is our choice). Use every completed pair in the available price history (about 700 sessions, at least 24 pairs required), with both predictors demeaned and standardised over that estimation sample. The rolling window and minimum count are our choice.",
+    "Apply the fitted coefficients to the current level and slope, standardised with the same means and standard deviations. If the forecast excess return is above zero, hold SPY at +100% of NAV; otherwise hold it at -100%. With fewer than 24 pairs, hold nothing. BIL, ^VIX and ^VIX6M always have zero weight (the trading rule is our choice)."
   ],
   "paper": {
     "title": "The Variance Risk Premium: Components, Term Structures, and Stock Return Predictability",
@@ -42,7 +42,7 @@
     "url": "https://doi.org/10.1080/07350015.2016.1191502",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2017-05",
+    "first_public": null,
     "sample_start": null,
     "sample_end": null,
     "reported": {
@@ -56,14 +56,18 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper estimates a structural jump model on variance swap rates and runs predictive regressions; we replace this with a VIX-based VRP proxy and a long-or-flat rule.",
-      "Slope is proxied by VIX3M/VIX instead of the variance swap term structure.",
-      "The jump and diffusive VRP components are not reproduced.",
-      "The 21-day realized variance, the trailing 500-session median threshold and the weekly rebalance are our choices."
+      "Only the abstract and the Internet Appendix were available, not the main text, so the exact main forecasting specification is our assumption.",
+      "The use of both the level and the slope of the premium follows the abstract. The Internet Appendix only shows regressions on total VRP, or on its diffusion and jump components, at single maturities. The joint level-and-slope regression is our construction.",
+      "The paper estimates the premium with a three-factor model with co-jumps and self-exciting jump intensity, fitted to variance swap rates. We use a model-free proxy: trailing realised variance minus squared VIX indices.",
+      "The paper's split of the premium into diffusive and jump components cannot be computed from our data and is left out.",
+      "VIX and VIX6M index levels stand in for over-the-counter variance swap rates. The long end of the slope is 6 months, although the paper also uses 1-year and 2-year maturities.",
+      "The definitions of the level and slope predictors are our choice, as the available text does not state them.",
+      "The paper reports in-sample predictive regressions and no trading rule. We re-estimate the regression on a rolling window of roughly 27 to 30 monthly observations and trade the sign of the forecast, long or short.",
+      "SPY stands in for the S&P 500 index and BIL's return for the risk-free rate."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, ^VIX, ^VIX3M"
+      "Daily adjusted closes for SPY and BIL",
+      "Daily closes of ^VIX and ^VIX6M"
     ],
     "free_data": true
   },
@@ -72,6 +76,7 @@
   "tags": [
     "variance risk premium",
     "VIX term structure",
+    "return predictability",
     "market timing"
   ]
 }

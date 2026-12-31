@@ -1,6 +1,6 @@
 {
   "id": "ma50-200-cross-g10-fx-biondo-2013",
-  "name": "50/200-Day SMA Crossover Long/Short on G10 Currency Pairs",
+  "name": "Daily MACD Long/Short on G10 Currency Pairs",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -18,16 +18,16 @@
     "USD_CAD",
     "USD_CHF"
   ],
-  "instrument_description": "Six liquid G10 currency pairs against the US dollar, equal-weighted.",
+  "instrument_description": "Six major G10 currency pairs against the US dollar, equally weighted.",
   "rebalance": "D",
-  "summary": "Go long each currency pair when its 50-day simple moving average is above its 200-day average and short otherwise, with equal weights across six G10 pairs.",
-  "rationale": "Currency prices often trend because of slow-moving central bank policy and gradual capital flows, so a moving-average crossover can capture persistent moves. The original paper tests this kind of technical rule on stock indexes against a random strategy; applying it to currencies tests whether the rule works in a different market, where trends have historically been more persistent.",
+  "summary": "Each day, go long each major currency pair whose 12/26-day MACD line is above its 9-day signal line and short each pair whose line is below it.",
+  "rationale": "MACD compares a fast and a slow exponential average of price and then asks whether that gap is widening or narrowing. It is a bet that recent price momentum carries into the next day, which could happen if information is absorbed gradually or if traders follow one another.\n\nThe paper is sceptical of this. It tested the rule on stock indexes, counted how often it called the next day's direction correctly, and found it did no better on average than guessing at random. Running the same rule on currencies checks it on a market the authors did not study.",
   "rules": [
-    "Universe: EUR_USD, GBP_USD, USD_JPY, AUD_USD, USD_CAD, USD_CHF. Decide each weekday session.",
-    "For each pair compute the 50-weekday and the 200-weekday simple moving average of the daily close, including the current day.",
-    "If the 50-day SMA is above the 200-day SMA, the pair's signal is +1 (long); if below, -1 (short). If fewer than 200 observations are available, the weight is 0.",
-    "Each pair gets weight signal/6, so gross exposure is at most 1 and the sum of absolute weights never exceeds 1.",
-    "Weights are updated daily; the position changes only when a crossover flips the sign. The engine adds the interest rate differential (carry) automatically."
+    "Trade six currency pairs: EUR_USD, GBP_USD, USD_JPY, AUD_USD, USD_CAD and USD_CHF, using daily closes, with each pair's signal computed on its own prices (our choice of market and pairs).",
+    "For each pair, compute a 12-session and a 26-session exponential moving average of the close, each with smoothing weight 2/(x+1) and the recursion EMA_t = EMA_(t-1) + w*(close_t - EMA_(t-1)), seeded with the simple average of the first x closes in the available history. MACD is the 12-session average minus the 26-session average.",
+    "Compute the signal line as the 9-session exponential moving average of the MACD series, with the same recursion (weight 2/10), seeded with the simple average of the first 9 MACD values.",
+    "On each day, take a long position in the pair if MACD minus the signal line is above zero and a short position if it is below zero. If it is exactly zero, hold no position in that pair (our choice).",
+    "Re-evaluate every weekday session. Each pair gets a weight of +1/6 or -1/6 of NAV, so gross exposure is at most 1 (our choice of sizing)."
   ],
   "paper": {
     "title": "Are Random Trading Strategies More Successful than Technical Ones?",
@@ -44,10 +44,10 @@
     "doi": "10.1371/journal.pone.0068344",
     "url": "https://doi.org/10.1371/journal.pone.0068344",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": "2013-07",
-    "sample_start": null,
-    "sample_end": null,
+    "arxiv_id": "1303.4351",
+    "first_public": "2013-03",
+    "sample_start": 1989,
+    "sample_end": 2012,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -57,24 +57,27 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests stock indexes (FTSE, FTSE-MIB, DAX, S&P 500); we apply the rule to G10 currency pairs.",
-      "The 50/200 window lengths, long/short signals and equal weights are the most standard choices, not taken from the paper.",
-      "The paper's comparison with a random strategy is not part of the test."
+      "The paper tests only four stock indexes (FTSE UK, FTSE MIB, DAX, S&P 500) and no currencies. This entry applies the authors' MACD signal unchanged to six G10 currency pairs, chosen by us, as a test on another market. The stock-index version is a separate library entry.",
+      "The paper has no 50/200-day simple moving-average crossover. Its moving-average crossover rule is the MACD, which is what is tested here.",
+      "The paper only scores whether the next day's direction was predicted correctly. We turn each prediction into a long or short position, equally weighted across pairs.",
+      "The paper predicts the move from today's close to the next close. Our trades execute at the next session's close, one day later.",
+      "The paper's formula for seeding the averages is ambiguous about the number of terms. We seed with the simple average of the first x values (our choice).",
+      "A zero difference between MACD and signal line, which the paper does not cover, means no position."
     ],
     "data_needed": [
-      "Daily G10 currency pair prices and interest rates"
+      "Daily rates for EUR_USD, GBP_USD, USD_JPY, AUD_USD, USD_CAD, USD_CHF"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
+    "MACD",
+    "technical analysis",
     "moving average",
-    "crossover",
-    "forex",
-    "trend following"
+    "trend following",
+    "forex"
   ]
 }

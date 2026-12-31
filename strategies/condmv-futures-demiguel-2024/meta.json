@@ -1,0 +1,103 @@
+{
+  "id": "condmv-futures-demiguel-2024",
+  "name": "Volatility-Conditional Market and Momentum Factor Portfolio on Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F"
+  ],
+  "instrument_description": "Front-month CME futures on US equity indices, Treasuries, energy, metals, grains and currencies. ES alone is the market factor, and all 14 markets form the long-short momentum factor.",
+  "rebalance": "M",
+  "summary": "Each month, set the weights of an equity-market factor and a futures momentum factor as cost-aware mean-variance optimal linear functions of the inverse of last month's stock market volatility.",
+  "rationale": "Factor returns have not risen in step with factor risk: after volatile months the reward per unit of variance has tended to be lower. An investor can therefore hold less when market volatility is high, and each factor can react by a different amount.\n\nOptimising the factors together lets opposing trades in the same instrument cancel, which lowers the cost of the extra turnover that volatility timing creates. The authors show this for US equity factors. Applying it to futures is a test on another market.",
+  "rules": [
+    "At the last session of each month, take month-end values of the back-adjusted price index of each of the 14 futures from all available history (up to about 700 sessions). Monthly futures returns are the ratios of consecutive month-end values minus one, and are treated as excess returns.",
+    "Market factor (MKT): a position of +1 in ES=F and zero elsewhere (our choice of futures proxy for the equity market).",
+    "Momentum factor (UMD): at month-end t, rank the 14 futures by their cumulative return from month-end t-12 to month-end t-1, skipping the latest month. Go long the top 30% (4 markets, each +1/4) and short the bottom 30% (4 markets, each -1/4), so each leg is 1 unit of notional. The 30% breakpoints, equal weighting within legs and the absence of a size sort are our choices.",
+    "Market volatility sigma_t is the sample standard deviation of the daily returns of ES=F within calendar month t. The same sigma_t conditions both factors.",
+    "Each factor's weight is theta_k,t = a_k + b_k / sigma_t, with separate a_k and b_k for MKT and UMD. The portfolio's net weight in each future is the sum over factors of theta_k,t times that factor's position in the future.",
+    "Build the estimation sample from all months in the available history for which the momentum positions at month-end t and the returns of month t+1 are both known. For each, the extended return vector is (MKT, UMD, MKT/sigma_t, UMD/sigma_t), where the factor returns are those of month t+1 earned by the positions formed at t. The authors use an expanding window of at least 120 months; we use what the history holds, and require at least 12 observations (our choice), otherwise all weights are zero.",
+    "Choose eta = (a_MKT, a_UMD, b_MKT, b_UMD) to maximise: sample mean of the extended returns times eta, minus the average monthly transaction cost, minus (5/2) times eta' Sigma eta, where Sigma is the sample covariance matrix of the extended returns. All four elements of eta are constrained to be non-negative.",
+    "The transaction cost in the optimisation is computed after netting across factors: for each pair of consecutive month-ends in the sample, including the step into the current month-end, take for each future |new net weight - previous net weight x (1 + that month's return)|. Multiply by a cost of 2 basis points (our choice), sum over futures and average over the pairs.",
+    "Apply the estimated eta to the current month-end's momentum positions and sigma_t to get the net futures weights. The authors' main portfolio has no leverage limit, but the engine allows a sum of absolute weights of at most 2: only if the optimised weights exceed it, scale them all down proportionally to 2 (our choice of method). Hold until the next month-end. If eta is zero, hold nothing."
+  ],
+  "paper": {
+    "title": "A Multifactor Perspective on Volatility‐Managed Portfolios",
+    "authors": [
+      "Victor DeMiguel",
+      "Alberto Martín-Utrera",
+      "Raman Uppal"
+    ],
+    "year": 2024,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13395",
+    "url": "https://doi.org/10.1111/jofi.13395",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1967,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.062,
+      "annual_return": 0.477,
+      "annual_vol": 0.449,
+      "source_note": "Table II, column CMV, p. 18: conditional mean-variance portfolio of nine US equity factors, out of sample 1977-2020, net of transaction costs with trading diversification. This is not the futures version tested here."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades US stock factors. We apply its weighting rule to futures, which the authors do not test.",
+      "Only two of the paper's nine factors are used (market and momentum). Size, value, profitability and investment factors need accounting or market-capitalisation data. Betting against beta is left out because bond, commodity and currency futures have equity betas near zero or negative, which makes its beta-based leverage unstable.",
+      "Time-series momentum and carry factors are not added: they are not among the paper's nine factors, and its momentum factor is the cross-sectional one.",
+      "The market factor is the E-mini S&P 500 future instead of the value-weighted US stock market.",
+      "Momentum ranks 14 futures across asset classes, with 30% legs, equal weights and no size sort, instead of value-weighted size-by-prior-return stock portfolios.",
+      "The coefficients are estimated on a rolling window of roughly 20 to 23 months, set by the engine's history limit, instead of an expanding window of at least 120 months. Estimation error is therefore much larger.",
+      "The optimisation uses a flat 2 basis point trading cost for every future instead of stock-level bid-ask spread estimates, and ignores roll costs.",
+      "The engine limits gross exposure to 2, so larger optimised weights are scaled down proportionally. The paper's main specification has no leverage limit.",
+      "A small account cannot hold the exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement-based prices for ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, 6E=F, 6J=F, 6B=F, 6A=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "volatility timing",
+    "factor timing",
+    "momentum",
+    "mean-variance",
+    "futures"
+  ]
+}

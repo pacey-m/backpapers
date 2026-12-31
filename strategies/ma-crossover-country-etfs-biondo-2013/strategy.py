@@ -1,27 +1,37 @@
-"""Moving-average crossover long/short on four equity index ETFs.
+"""7-day momentum long/short on UK, Italian, German and US equity indexes.
 
 Paper: Biondo, A. E., Pluchino, A., Rapisarda, A. and Helbing, D. (2013),
 "Are Random Trading Strategies More Successful than Technical Ones?",
 PLoS ONE. doi:10.1371/journal.pone.0068344
 
 Rules (meta.json "rules"):
-1. Each of the four ETFs (SPY, EWU, EWG, EWI) gets a slot of 25% of NAV.
-2. At each daily decision date compute the 50-session and 200-session simple
-   moving averages of the adjusted close, including the current close.
-3. If the 50-day average is above the 200-day average, the target weight is
-   +0.25 (long); otherwise it is -0.25 (short).
-4. Weights are recomputed every session; gross exposure is 100% and no cash
-   earns interest.
-5. No decision is made until 200 sessions of history are available.
+1. There are four markets, each with a signal index and a traded ETF: S&P 500
+   (^GSPC, trade SPY), FTSE All-Share (^FTAS, trade EWU), FTSE MIB
+   (FTSEMIB.MI, trade EWI) and DAX (^GDAXI, trade EWG). The indexes always have
+   weight 0.
+2. At each daily close, compute for each index its momentum: the latest
+   available index close minus the close seven trading observations earlier
+   (lookback of 7 days, no skipped day, no smoothing).
+3. If an index's momentum is positive, predict a rise and hold its ETF long. If
+   it is negative, predict a fall and hold the ETF short. If it is exactly zero,
+   hold nothing in that market (our choice).
+4. Re-evaluate every market every trading day and set the new positions
+   accordingly, with no holding period, threshold, filter or stop. Orders
+   execute at the next session's close (engine timing).
+5. Each market gets a fixed 25% of NAV in absolute value (weight +0.25, -0.25 or
+   0), so gross exposure is at most 100%. There is no volatility scaling, and
+   unused capital stays in cash (our choice).
 
 Implementation notes
-* "Recomputed every session" is read literally: the full target (+/-0.25 per
-  ETF) is returned on every session, so drifted positions are reset to exactly
-  25% each day.
-* A tie (SMA50 equal to SMA200) falls under "otherwise" and is short.
-* With fewer than 200 rows of history the strategy returns None (no decision,
-  so nothing is traded). lookback = 260 always holds 200 sessions once the
-  engine's warm-up is filled.
+* Each signal uses that index's own non-missing closes up to the decision date:
+  NaNs are dropped (no forward-fill here), then the latest close is compared
+  with the one seven observations before it. Values already forward-filled by
+  the engine are left as they are.
+* A market has weight 0 if its index has fewer than 8 observations in the window
+  or its ETF has no price on the decision date.
+* The full target weights are returned every day, so positions are reset to
+  25% of NAV daily.
+* lookback = 30 sessions leaves ample room for the 8 observations needed.
 """
 from __future__ import annotations
 
@@ -29,19 +39,30 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-FAST = 50
-SLOW = 200
-SLOT = 0.25
+MOMENTUM_LAG = 7
+SLICE = 0.25
+MARKETS = (
+    ("^GSPC", "SPY"),
+    ("^FTAS", "EWU"),
+    ("FTSEMIB.MI", "EWI"),
+    ("^GDAXI", "EWG"),
+)
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "EWU", "EWG", "EWI"]
+    universe = ["SPY", "EWU", "EWI", "EWG", "^GSPC", "^FTAS", "FTSEMIB.MI", "^GDAXI"]
     rebalance = "D"
-    lookback = 260
+    lookback = 30
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        if len(prices) < SLOW:
-            return None
-        fast = prices.iloc[-FAST:].mean()
-        slow = prices.iloc[-SLOW:].mean()
-        return {t: (SLOT if fast[t] > slow[t] else -SLOT) for t in self.universe}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        target = {ticker: 0.0 for ticker in self.universe}
+        for index, etf in MARKETS:
+            closes = prices[index].dropna()
+            if len(closes) <= MOMENTUM_LAG or pd.isna(prices[etf].iloc[-1]):
+                continue
+            momentum = float(closes.iloc[-1] - closes.iloc[-1 - MOMENTUM_LAG])
+            if momentum > 0.0:
+                target[etf] = SLICE
+            elif momentum < 0.0:
+                target[etf] = -SLICE
+        return target

@@ -1,0 +1,85 @@
+{
+  "id": "volmom-demiguel-2024",
+  "name": "Volatility-Managed Stock Momentum (Mean-Variance Mix)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long the past winners and short the past losers.",
+  "rebalance": "M",
+  "summary": "Trade a long-short stock momentum portfolio whose size mixes a constant exposure with one scaled by the inverse of last month's momentum variance, with both amounts chosen by cost-aware mean-variance optimisation.",
+  "rationale": "Momentum's risk changes strongly over time and is persistent from month to month, while its expected return does not rise in step with that risk. Cutting exposure after turbulent months and adding it after calm ones can therefore raise the return earned per unit of risk, and may avoid part of the momentum crashes.\n\nThe authors are cautious about single factors: estimation error and trading costs remove much of the gain. For momentum, a small improvement over the unmanaged factor remains once offsetting trades are netted.",
+  "rules": [
+    "At each month-end t, take the S&P 500 members with a month-end close at both t-12 and t-1 and a close at t. Rank them on the return from the month-end close t-12 to the month-end close t-1, which skips the latest month.",
+    "The momentum portfolio x(t) is long the top 30% of ranked stocks and short the bottom 30% (30/70 breakpoints are our choice). Stocks are equal-weighted in each leg (our choice, no market values available), with $1 long and $1 short.",
+    "Rebuild the factor's past from the price history supplied on the decision date. For every earlier month-end s with enough data, form x(s) by the same ranking and hold it buy-and-hold through month s+1. Each day, the factor return is the long leg's daily return minus the short leg's. The monthly return f(s+1) is the long leg's month return minus the short leg's month return.",
+    "For each month-end s, v(s) is the sample variance of the factor's daily returns within month s (the returns of x(s-1)). The managed factor return for month s+1 is c * f(s+1) / v(s). The constant c makes the managed series have the same standard deviation as the unmanaged series over the estimation window.",
+    "Trading costs inside the optimisation: the exposure at s is theta(s) = a + b * c / v(s), and the stock weights are theta(s) * x(s). The trade at s+1 is theta(s+1)*x(s+1) minus the drifted weights theta(s)*x(s)*(1 + each stock's month-(s+1) return), netted stock by stock. The cost term TC(a,b) is the window average of 0.0005 times the sum of absolute trades (the flat 5 bp is our choice).",
+    "Over an expanding window of all usable months in the supplied history (at least 9 managed-factor months, our choice), choose a >= 0 and b >= 0. They maximise mean(theta(s)*f(s+1)) - TC(a,b) - (5/2) * variance(theta(s)*f(s+1)), using monthly returns and risk aversion 5. The non-negativity of a and b is our reading of the paper.",
+    "At month-end t, set theta = a + b * c / v(t), capped at 1 so that gross exposure is at most 2 (our choice, engine limit). Give each winner +theta/N_long and each loser -theta/N_short, and leave the rest in cash. If a and b are both zero, or there are too few months, hold nothing. Rebalance monthly."
+  ],
+  "paper": {
+    "title": "A Multifactor Perspective on Volatility‐Managed Portfolios",
+    "authors": [
+      "Victor DeMiguel",
+      "Alberto Martín-Utrera",
+      "Raman Uppal"
+    ],
+    "year": 2024,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.13395",
+    "url": "https://doi.org/10.1111/jofi.13395",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1967,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.209,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table I, Panel E, UMD column, SR(rk, rσk): volatility-managed momentum, out of sample 1977-2020, net of costs with trading diversification (p. 13). The unmanaged UMD Sharpe ratio there is 0.114."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Universe: S&P 500 members instead of all NYSE, AMEX and Nasdaq stocks.",
+      "Momentum factor: the paper's Fama-French UMD uses a size-by-prior-return sort with value weights and NYSE breakpoints. We use one sort on large caps with equal weights and 30/70 breakpoints, because market values are not available.",
+      "Estimation window: the paper uses an expanding window starting with 120 months from 1967. We have only about 10 to 20 months of factor history in the supplied prices, so the estimates of a and b are far noisier. This matters a great deal for the result.",
+      "Past factor returns in the estimation window are rebuilt from the members on the decision date, which gives those estimates a survivorship bias. The stocks actually traded are point-in-time members.",
+      "Trading costs in the optimisation are a flat 5 bp per unit traded instead of stock-level spreads estimated from daily high, low and close prices.",
+      "Exposure is capped at 1 per leg (gross 2) because of the engine limit. The paper does not cap it.",
+      "Non-negative weights on the unmanaged and managed factor are stated in the paper for the multifactor problem. We apply them to the single-factor mix, consistent with its report of zero weights on some managed factors."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "momentum",
+    "volatility management",
+    "long-short",
+    "mean-variance"
+  ]
+}
