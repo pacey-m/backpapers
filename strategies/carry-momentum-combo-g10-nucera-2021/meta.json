@@ -1,6 +1,6 @@
 {
   "id": "carry-momentum-combo-g10-nucera-2021",
-  "name": "G10 Short-Term Currency Momentum",
+  "name": "Long-Term Currency Momentum (12-Month) in the G10",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -23,14 +23,14 @@
   ],
   "instrument_description": "The nine other G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, buy the G10 currencies with the highest excess return against the dollar over the past month and short those with the lowest.",
-  "rationale": "Currencies that did best over the last month have tended to keep outperforming those that did worst. Common explanations are slow incorporation of information and limits to arbitrage that keep investors from removing the pattern.\n\nThe paper finds that this spread is weakly related to carry and tends to do well in turbulent periods such as the global financial crisis. It treats a momentum-like factor as a separately priced source of currency risk.",
+  "summary": "Each month, buy the currencies with the highest excess return against the dollar over the past year and sell those with the lowest.",
+  "rationale": "Currencies that have done well over the past year may keep doing so if investors react slowly to news or if capital flows chase past performance. The winner-minus-loser spread is largely neutral to the dollar, so it depends on relative moves between currencies.\n\nThe paper uses this spread as one of several test portfolios for studying which risk factors price currencies. Its own evidence suggests that the one-year version overlaps negatively with currency value and is distinct from carry.",
   "rules": [
-    "Universe: the nine G10 currencies other than the dollar, each measured and traded against the US dollar. For EUR, GBP, AUD and NZD the foreign currency's dollar price is the pair's price (XXX_USD). For JPY, CHF, CAD, NOK and SEK it is 1 divided by the USD_XXX price.",
-    "At each month-end t, compute each foreign currency's past 1-month excess return: S(t)/S(t-1) - 1 + d(t-1)/12. S(t) is its dollar price at this month-end and S(t-1) its dollar price at the previous month-end. d(t-1) is the annual interest rate of the foreign currency minus that of the dollar as known at the previous month-end, the start of the return month. For USD_XXX pairs, d is the negative of the pair's rate difference. Approximating the forward premium with the rate difference divided by 12, and ranking on excess rather than spot return, are our choices. If the previous month-end's rate difference is not available (for example on the first decision), use the one read at this month-end (our choice).",
-    "Rank the nine currencies on this 1-month return. The paper sorts into five portfolios. With nine currencies, the top portfolio is the two highest-ranked and the bottom portfolio is the two lowest-ranked (our choice of portfolio sizes).",
-    "Go long the top portfolio and short the bottom one, equal-weighted inside each. Each long currency gets +50% of NAV of foreign-currency exposure and each short currency -50% (100% long, 100% short, gross 200%). For USD_XXX pairs the pair weight has the opposite sign: long the foreign currency means a negative weight on USD_XXX. The other five currencies get zero.",
-    "Hold the positions for one month and re-sort at the next month-end."
+    "Universe: the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured against the US dollar. Decide on the last session of each month using month-end closes.",
+    "Signal: each currency's excess return against the dollar over the past 12 months, with no month skipped (excess-return form is our choice). It is the 12-month spot change in dollars per unit of foreign currency (month-end close now over the month-end close 12 months earlier, minus 1; for USD_XXX pairs invert the price first) plus one year of interest differential, foreign rate minus US rate (for USD_XXX pairs flip the sign of the pair's differential). The differential is the average of its values at the 12 month-ends starting each of those months if the engine supplies that history, otherwise its value on the decision date (our choice).",
+    "Sort the nine currencies from lowest to highest signal into five portfolios, P1 to P5. With nine currencies the sizes from P1 to P5 are 2, 2, 1, 2, 2 (our choice), so P1 holds the two weakest and P5 the two strongest. Break ties by the order of the instrument list (our choice).",
+    "Go long the P5 currencies, equally weighted to a total of +100% of NAV, and short the P1 currencies, equally weighted to a total of -100% of NAV (+50% or -50% each). The middle portfolios get zero weight. For USD_XXX pairs, long the currency means a negative weight on the pair, and short the currency means a positive weight.",
+    "Hold the positions for one month and re-sort at the next month-end. There are no stops, filters or volatility scaling."
   ],
   "paper": {
     "title": "Currency Risk Premia Redux",
@@ -56,26 +56,20 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false,
-    "noted": {
-      "sharpe": null,
-      "annual_return": 0.069,
-      "annual_vol": null,
-      "source_note": "Section 3.1, p. 17: average annual excess return of the short-term momentum high-minus-low portfolio (49 currencies, November 1983 to December 2017). The main text gives no Sharpe ratio for this tradable spread; it is in Internet Appendix Table A3, which was not available."
-    }
+    "citation_verified": false
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper uses 49 developed and emerging-market currencies; we use only the nine G10 currencies against the dollar, because emerging-market currencies are not available.",
-      "With nine currencies, the top and bottom of the five portfolios hold two currencies each (our choice).",
-      "The paper computes excess returns from month-end spot and one-month forward rates; we use ECB reference spot rates plus the interest rate difference at the previous month-end divided by 12.",
-      "If the previous month-end's rate difference is not available (for example on the first decision), the current month-end's is used instead (our choice).",
-      "The main text says the signal is the past 1-month return and leaves the full definition to an Internet Appendix that we did not have; ranking on excess return rather than spot return is our choice.",
-      "The paper uses this strategy's portfolios as test assets for an asset-pricing study, not as its main result; only the tradable high-minus-low spread is replicated."
+      "The paper sorts 49 developed and emerging-market currencies; we use only the nine G10 currencies against the dollar, because emerging-market currencies are not available.",
+      "With nine currencies the five portfolios cannot be equal in size; we use 2, 2, 1, 2, 2.",
+      "The paper computes excess returns from one-month forward and spot rates; we use spot changes from ECB reference rates plus central-bank and money-market interest differentials.",
+      "The detailed strategy definition is in the paper's Internet Appendix, which was not available. Ranking on excess (not spot) returns, with no skipped month, is our reading of the 1-year past return signal.",
+      "If the engine gives only the current interest differential, it stands in for the interest earned over the past 12 months."
     ],
     "data_needed": [
-      "Daily rates and interest rate differences for the nine G10 currency pairs against the US dollar"
+      "Daily G10 exchange rates against the US dollar",
+      "Interest-rate differentials for the nine pairs"
     ],
     "free_data": true
   },
@@ -83,8 +77,8 @@
   "added": "2026-12-25",
   "tags": [
     "currency momentum",
-    "forex",
     "G10",
-    "long-short"
+    "long-short",
+    "forex"
   ]
 }

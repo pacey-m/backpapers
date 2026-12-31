@@ -1,6 +1,6 @@
 {
   "id": "fx-carry-accominotti-2016",
-  "name": "Interwar Currency Carry Trade, Tested on G10 Currencies",
+  "name": "Interwar Currency Carry Trade: Two High-Rate minus Two Low-Rate Currencies",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,20 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currency pairs against the US dollar, giving a cross-section of ten currencies including the dollar.",
+  "instrument_description": "The G10 currencies, traded as nine pairs against the US dollar. The dollar itself takes part in the ranking.",
   "rebalance": "M",
-  "summary": "Each month, buy the three G10 currencies with the highest interest rates and sell the three with the lowest, in equal amounts.",
-  "rationale": "Uncovered interest parity says that a currency's higher interest rate should be offset by a later fall in its value, but in many periods this offset has been small or has gone the other way, so borrowing in low-rate currencies to lend in high-rate ones has earned money.\n\nThe usual explanation is that the profit pays for bearing risk: these positions can lose heavily and suddenly when markets are stressed or exchange-rate regimes break. The paper studies this trade in the 1920s and 1930s and finds that it paid well in the first decade and poorly in the second.",
+  "summary": "Each month, buy the two currencies with the highest interest rates and sell short the two with the lowest, in equal amounts.",
+  "rationale": "Uncovered interest parity says that high-rate currencies should fall by enough to cancel their extra interest. In practice they often do not, so borrowing low-rate currencies to hold high-rate ones has tended to pay.\n\nThe authors read these profits largely as payment for risk. The interwar carry trade earned a great deal while exchange rates floated, then suffered sudden large losses in currency crises and devaluations, and lost money over the 1930s. Limited capital among arbitrageurs may explain why the gains were not competed away.",
   "rules": [
-    "The currencies are USD, EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK, each foreign currency traded through its pair against the US dollar.",
-    "Decide on the last session of each month.",
-    "For each non-dollar currency, take its annual interest rate minus the US dollar rate as known on the decision date: this is the pair's interest-rate difference for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and the negative of the pair's difference for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. The US dollar's value is zero.",
-    "Rank all ten currencies by this value from highest to lowest. Break exact ties by the order in which the currencies are listed in the first rule.",
-    "Give each of the top three currencies a position of +1/3 of NAV and each of the bottom three a position of -1/3 of NAV; the middle four get zero.",
-    "Turn currency positions into pair weights: for a currency that is the base of its pair (EUR, GBP, AUD, NZD) the pair weight equals the currency position; for a currency that is the quote (JPY, CHF, CAD, NOK, SEK) the pair weight is the currency position with the sign reversed.",
-    "If the US dollar falls in the top or bottom three, it needs no trade of its own: its exposure arises from the other currencies' dollar pairs. The sum of absolute pair weights is therefore at most 2.",
-    "If a currency lacks a price or interest rate on the decision date, leave it out of the ranking. If fewer than six currencies remain, hold no positions.",
-    "Hold the weights until the next month-end decision."
+    "The universe is the ten G10 currencies: USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK and SEK. All of them are ranked, including the US dollar.",
+    "On the last session of each month, measure each currency's annual interest-rate difference against the US dollar (its own rate minus the dollar rate), which stands in for its one-month forward discount. The dollar's own value is zero.",
+    "Sort the ten currencies on this value. The high group is the two currencies with the largest values, and the low group is the two with the smallest.",
+    "Give each of the two high currencies a weight of +50% of NAV and each of the two low currencies -50%, so the strategy is 100% long and 100% short. In a USD_XXX pair the sign is reversed (long the currency means a negative pair weight). A selected US dollar needs no pair position of its own, and the other six currencies get zero.",
+    "Hold the positions until the next month-end, then rank again and reset the weights. There is no trend filter, stop or volatility scaling."
   ],
   "paper": {
     "title": "If You're So Smart: John Maynard Keynes and Currency Speculation in the Interwar Years",
@@ -45,12 +41,12 @@
     "year": 2016,
     "journal": "The Journal of Economic History",
     "volume": "76(2)",
-    "pages": null,
+    "pages": "342-386",
     "doi": "10.1017/s0022050716000589",
     "url": "https://doi.org/10.1017/s0022050716000589",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
+    "first_public": "2015-12",
     "sample_start": 1920,
     "sample_end": 1939,
     "reported": {
@@ -59,21 +55,25 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.38,
+      "annual_return": 0.0665,
+      "annual_vol": 0.1759,
+      "source_note": "Table 3, Panel A (1920:01-1939:07), CARRY after transaction costs, nine interwar currencies; the return is a mean annualised log excess return. Before costs the Sharpe ratio is 0.57. The text also cites 0.56 for the same carry rule on G10 currencies over 1985-2012, taken from another work by the authors."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Modern G10 currencies instead of the interwar currency set, which included currencies that no longer exist.",
-      "Interest-rate differences from central-bank and money-market rates and daily spot reference rates are used instead of interwar forward-market quotes.",
-      "The portfolio is assumed to be long the three highest-rate and short the three lowest-rate currencies with equal weights of 1/3; the paper's portfolio construction and leverage may differ.",
-      "Monthly rebalancing is assumed.",
-      "Currencies are ranked against the US dollar as the funding reference; a sterling-based investor's perspective is not reproduced."
+      "The paper trades nine interwar currencies (Belgian, Swiss and French francs, German mark, peseta, sterling, lira, guilder and US dollar). Several no longer exist, so we use the ten G10 currencies and keep the paper's two long and two short.",
+      "The paper ranks on one-month forward discounts against sterling. We rank on interest-rate differences from central-bank and money-market rates, which is equivalent under covered interest parity.",
+      "Positions are held as pairs against the US dollar rather than forward contracts against sterling. The long-short spread does not depend on the base currency.",
+      "Trades execute at the close of the session after the month-end decision, whereas the paper trades at the month-end quotes used to rank.",
+      "The paper does not say how ties are broken. We use a fixed currency order (our choice)."
     ],
     "data_needed": [
-      "Daily G10 exchange rates against the US dollar",
-      "Short-term interest rates for the ten currencies"
+      "Daily exchange rates and interest-rate differences for the nine G10 pairs against the US dollar"
     ],
     "free_data": true
   },
@@ -81,8 +81,8 @@
   "added": "2026-12-26",
   "tags": [
     "carry trade",
-    "currencies",
-    "Keynes",
+    "forward discount",
+    "foreign exchange",
     "interwar",
     "long-short"
   ]

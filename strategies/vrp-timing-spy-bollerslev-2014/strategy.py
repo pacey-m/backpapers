@@ -1,4 +1,4 @@
-"""Variance risk premium timing of the S&P 500.
+"""Global equity timing with the variance risk premium.
 
 Paper: Bollerslev, T., Marrone, J., Xu, L. and Zhou, H. (2014), "Stock Return
 Predictability and Variance Risk Premia: Statistical Inference and
@@ -6,31 +6,37 @@ International Evidence", Journal of Financial and Quantitative Analysis.
 doi:10.1017/s0022109014000453
 
 Rules (meta.json "rules"):
-1. Decision on the last session of each month, using SPY and ^VIX daily closes
-   up to and including that day.
-2. Implied variance IV = (VIX close / 100)^2, an annualised variance.
-3. Realized variance RV = 252 times the mean of squared SPY daily log returns
-   over the last 21 sessions. This is a trailing proxy for the variance
-   expected over the next month.
-4. VRP = IV - RV, computed for every session in the available history.
-5. Compute the median of the daily VRP series over the last 500 sessions,
-   including today. If fewer than 250 sessions are available, hold cash.
-6. If today's VRP is greater than that median, set SPY weight to 1.0.
-   Otherwise set SPY weight to 0 (cash, no interest). ^VIX weight is always 0.
-7. Hold the position until the next month-end. The strategy is expected to be
-   out of the market roughly 40-50% of the time.
+1. Trade eight country equity ETFs: SPY, EWQ, EWG, EWJ, EWL, EWU, EWN and EWK.
+   Decide at the last session of each month. ^VIX and ^GSPC are signals only and
+   always have zero weight.
+2. For each calendar month compute the variance risk premium in monthly
+   percentage-squared units. It is the month-end ^VIX close squared divided by
+   12, minus 10,000 times the sum of squared daily log returns of ^GSPC over the
+   sessions of that month (the first return of a month is measured from the
+   previous month's last close).
+3. Use this US premium as the common "global" signal for all eight markets, in
+   place of the paper's market-capitalisation-weighted average of national
+   premia.
+4. At each month-end m, set the signal s(m) to 1 if the premium of month m is
+   strictly above the median of the 24 month-end premia ending with m (month m
+   included), and to 0 otherwise.
+5. Hold each month's signal for four months. Total exposure E is the average of
+   s(m), s(m-1), s(m-2) and s(m-3), so it is 0, 0.25, 0.5, 0.75 or 1.
+6. Give each of the eight ETFs a weight of E/8 and leave the rest in cash. Never
+   short or lever.
 
 Implementation notes
-* SPY and ^VIX are aligned by date; rows where either close is missing are
-  dropped before any computation.
-* The first RV needs 22 closes (21 log returns), so lookback = 521 rows gives
-  exactly 500 VRP observations for the median window.
-* "Sessions available" in rule 5 is read as the number of valid VRP values in
-  the window (at most 500). Fewer than 250 means cash.
-* If today's VRP cannot be computed (the decision date was dropped for a
-  missing close), the strategy holds cash (simplest reading).
-* The engine's one forced initial decision is not a month-end; the same rule is
-  applied there with the latest close.
+* The first calendar month in the window is discarded, because it may be
+  incomplete and its realised variance truncated.
+* The month-end ^VIX close is the last available close in the month, which also
+  covers an isolated missing value.
+* Four signals with 24-month medians need 27 monthly premia. If fewer are
+  available, or any of them is missing, all weights are zero.
+* The engine's one forced initial decision is not a month-end. There the
+  unfinished month is ignored and m is the last completed month.
+* An ETF with no price on the decision date gets no weight, so its E/8 slice
+  stays in cash.
+* lookback = 620 sessions holds the 27 premia plus the discarded first month.
 """
 from __future__ import annotations
 
@@ -39,34 +45,36 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-RV_WINDOW = 21
-MEDIAN_WINDOW = 500
-MIN_OBS = 250
-ANNUAL = 252.0
+ETFS = ["SPY", "EWQ", "EWG", "EWJ", "EWL", "EWU", "EWN", "EWK"]
+VIX = "^VIX"
+INDEX = "^GSPC"
+MEDIAN_MONTHS = 24
+HOLD_MONTHS = 4
+NEEDED_MONTHS = MEDIAN_MONTHS + HOLD_MONTHS - 1
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "^VIX"]
+    universe = ETFS + [VIX, INDEX]
     rebalance = "M"
-    lookback = RV_WINDOW + MEDIAN_WINDOW
+    lookback = 620
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        cash = {"SPY": 0.0, "^VIX": 0.0}
-        data = prices[["SPY", "^VIX"]].dropna()
-        if data.empty or data.index[-1] != prices.index[-1]:
+        cash = {t: 0.0 for t in ETFS}
+
+        log_ret = np.log(prices[INDEX].dropna()).diff()
+        realised = (log_ret ** 2).groupby(log_ret.index.to_period("M")).sum(min_count=1)
+        vix = prices[VIX].groupby(prices.index.to_period("M")).last()
+        premium = (vix ** 2 / 12.0 - 10000.0 * realised).iloc[1:]
+        if not ctx.is_month_end:
+            premium = premium[premium.index < ctx.date.to_period("M")]
+
+        recent = premium.iloc[-NEEDED_MONTHS:]
+        if len(recent) < NEEDED_MONTHS or recent.isna().any():
             return cash
 
-        log_ret = np.log(data["SPY"]).diff()
-        rv = ANNUAL * (log_ret ** 2).rolling(RV_WINDOW).mean()
-        iv = (data["^VIX"] / 100.0) ** 2
-        vrp = (iv - rv).replace([np.inf, -np.inf], np.nan).dropna()
+        median = recent.rolling(MEDIAN_MONTHS).median()
+        signals = recent.iloc[-HOLD_MONTHS:] > median.iloc[-HOLD_MONTHS:]
+        slice_weight = float(signals.mean()) / len(ETFS)
 
-        if vrp.empty or vrp.index[-1] != data.index[-1]:
-            return cash
-        window = vrp.iloc[-MEDIAN_WINDOW:]
-        if len(window) < MIN_OBS:
-            return cash
-
-        median = float(window.median())
-        today = float(window.iloc[-1])
-        return {"SPY": 1.0 if today > median else 0.0, "^VIX": 0.0}
+        close = prices.iloc[-1]
+        return {t: (slice_weight if pd.notna(close[t]) else 0.0) for t in ETFS}

@@ -1,6 +1,6 @@
 {
   "id": "vrp-timing-spy-bollerslev-2014",
-  "name": "Variance Risk Premium Timing of the S&P 500",
+  "name": "Global Equity Timing with the Variance Risk Premium",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,20 +12,27 @@
   ],
   "instruments": [
     "SPY",
-    "^VIX"
+    "EWQ",
+    "EWG",
+    "EWJ",
+    "EWL",
+    "EWU",
+    "EWN",
+    "EWK",
+    "^VIX",
+    "^GSPC"
   ],
-  "instrument_description": "SPY is the traded asset. The ^VIX index is used only as a signal and always has weight 0.",
+  "instrument_description": "Country equity ETFs for the US, France, Germany, Japan, Switzerland, the UK, the Netherlands and Belgium. The VIX and the S&P 500 index are used only to build the signal.",
   "rebalance": "M",
-  "summary": "Each month-end, hold SPY only when the variance risk premium (VIX-implied variance minus trailing realized variance) is above its own trailing median; otherwise hold cash.",
-  "rationale": "The variance risk premium measures the compensation investors demand for bearing volatility risk, and the paper reports that it predicts aggregate stock returns, most strongly at horizons of about a quarter. When it is high, expected equity returns tend to be higher. When it is low or negative, the expected equity premium is smaller, so stepping aside is a sensible way to use the signal.\n\nThe rule turns this predictive relation into a simple in-or-out timing rule. It is out of the market roughly half the time by construction.",
+  "summary": "Raise exposure to eight national stock markets after months when the US variance risk premium, standing in for a global one, is high relative to its recent history, holding each month's signal for four months.",
+  "rationale": "The gap between option-implied and realized variance measures how much investors pay to be protected against volatility. It widens when economic uncertainty or risk aversion is high, and investors then also ask for a higher return to hold stocks.\n\nThe authors argue that this uncertainty is priced worldwide. A single value-weighted global premium, dominated by the US, forecasts returns in many countries, most strongly about four months ahead.",
   "rules": [
-    "Decision on the last session of each month, using SPY and ^VIX daily closes up to and including that day.",
-    "Implied variance IV = (VIX close / 100)^2, an annualised variance.",
-    "Realized variance RV = 252 times the mean of squared SPY daily log returns over the last 21 sessions. This is a trailing proxy for the variance expected over the next month.",
-    "VRP = IV - RV, computed for every session in the available history.",
-    "Compute the median of the daily VRP series over the last 500 sessions, including today. If fewer than 250 sessions are available, hold cash.",
-    "If today's VRP is greater than that median, set SPY weight to 1.0. Otherwise set SPY weight to 0 (cash, no interest). ^VIX weight is always 0.",
-    "Hold the position until the next month-end. The strategy is expected to be out of the market roughly 40-50% of the time."
+    "Trade eight country equity ETFs: SPY, EWQ, EWG, EWJ, EWL, EWU, EWN and EWK. Decide at the last session of each month. ^VIX and ^GSPC are signals only and always have zero weight.",
+    "For each calendar month compute the variance risk premium in monthly percentage-squared units. It is the month-end ^VIX close squared divided by 12, minus 10,000 times the sum of squared daily log returns of ^GSPC over the sessions of that month (the first return of a month is measured from the previous month's last close).",
+    "Use this US premium as the common 'global' signal for all eight markets, in place of the paper's market-capitalisation-weighted average of national premia.",
+    "At each month-end m, set the signal s(m) to 1 if the premium of month m is strictly above the median of the 24 month-end premia ending with m (month m included), and to 0 otherwise (our choice).",
+    "Hold each month's signal for four months, the horizon at which predictability peaks. Total exposure E is the average of s(m), s(m-1), s(m-2) and s(m-3), so it is 0, 0.25, 0.5, 0.75 or 1 (the overlapping-holding form is our choice).",
+    "Give each of the eight ETFs a weight of E/8 and leave the rest in cash. Never short or lever (our choice). Exposure is expected to average about one half, so the strategy is out of the market by about half on average."
   ],
   "paper": {
     "title": "Stock Return Predictability and Variance Risk Premia: Statistical Inference and International Evidence",
@@ -43,9 +50,9 @@
     "url": "https://doi.org/10.1017/s0022109014000453",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011",
+    "sample_start": 2000,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -57,15 +64,18 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper runs predictive regressions (monthly to quarterly horizons) and does not trade a rule. The in/out rule based on the trailing median is our construction.",
-      "Realized variance is a 21-day trailing estimate from SPY daily returns, not the intraday high-frequency realized variance used in the literature.",
-      "The expected-variance leg is the VIX-squared, with no adjustment for expected variance.",
-      "Only the US is tested. The country-specific and global variance risk premia in the paper need foreign implied volatility indices, which are not available.",
-      "SPY is used instead of the total-return index, and cash earns no interest."
+      "The paper reports predictive regressions of excess returns on the variance risk premium, not a trading strategy. The conversion into positions is ours.",
+      "The paper's forecast is a linear regression estimated over its full sample. We replace it with a comparison of the premium with its trailing 24-month median, because the engine's history window is too short to estimate the regression reliably.",
+      "Holding each monthly signal for four months in overlapping quarters is our translation of the four-month forecast horizon.",
+      "The global premium (a capitalisation-weighted average across countries) is replaced by the US premium, because the foreign implied volatility indices are not reliably available. The working paper reports that the two give fairly similar results and are very highly correlated.",
+      "US-listed country ETFs (in US dollars, with currency exposure) replace the local-currency national indices and their excess returns.",
+      "The text read is the 2011 Federal Reserve working-paper version, which has results for six markets only (US, France, Germany, Japan, Switzerland, UK). The Netherlands and Belgium are included because the abstract of the published 2014 article names them; their detailed results were not read.",
+      "Equal weights across the eight markets, with no short positions or leverage, are our choice.",
+      "Not every rule could be traced to a passage of the paper"
     ],
     "data_needed": [
-      "Daily closes for SPY and ^VIX"
+      "Daily adjusted closes for SPY, EWQ, EWG, EWJ, EWL, EWU, EWN, EWK",
+      "Daily closes for ^VIX and ^GSPC"
     ],
     "free_data": true
   },
@@ -73,8 +83,9 @@
   "added": "2026-12-19",
   "tags": [
     "variance risk premium",
-    "VIX",
+    "return predictability",
     "market timing",
-    "return predictability"
+    "international equities",
+    "VIX"
   ]
 }
