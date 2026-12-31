@@ -127,6 +127,15 @@ def check(entry: loader.StrategyEntry, market: data.MarketData) -> dict:
                                     "checked": f"{date.today()}", "key": key_of(entry)}
     first, last = int(meta["paper"]["sample_start"]), int(meta["paper"]["sample_end"])
     start = max(f"{first}-01-01", config.OOS_START)
+
+    def too_short(years: float) -> dict | None:
+        if years >= max(MIN_YEARS, MIN_SHARE * (last - first + 1)):
+            return None
+        return row | {"verdict": "not testable", "years": round(years, 1),
+                      "why": f"prices cover only {years:.1f} of the paper's years {first}-{last}"}
+
+    if short := too_short(max(last + 1 - int(start[:4]), 0.0)):     # known without a backtest
+        return short
     try:
         with library._time_limit(TIMEOUT_S):
             result = bt.check_traded(bt.run_backtest(loader.load_strategy_class(entry)(), market, oos_start=start))
@@ -135,9 +144,8 @@ def check(entry: loader.StrategyEntry, market: data.MarketData) -> dict:
     ours = result.gross.loc[:f"{last}-12-31"]
     periods = result.periods_per_year
     years = len(ours) / periods
-    if years < MIN_YEARS or years < MIN_SHARE * (last - first + 1):
-        return row | {"verdict": "not testable", "years": round(years, 1),
-                      "why": f"prices cover only {years:.1f} of the paper's years {first}-{last}"}
+    if short := too_short(years):
+        return short
     paper = wanted_sharpe(said, float(ours.std()) * math.sqrt(periods))
     sharpe = metrics.sharpe(ours, periods)
     if paper is None or paper <= 0 or sharpe is None:

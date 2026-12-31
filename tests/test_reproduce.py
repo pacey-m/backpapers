@@ -88,6 +88,12 @@ def test_what_cannot_be_run_says_why(tmp_path):
     assert row["verdict"] == "not testable" and "no such rule" in row["why"]
 
 
+def test_a_paper_older_than_the_prices_is_not_run_at_all(tmp_path):
+    e = entry(tmp_path, "old", "raise ValueError('it was run')", first=1960, last=2012, sharpe=1)
+    row = reproduce.check(e, synth_market(end="2024-12-31"))
+    assert row["verdict"] == "not testable" and "only 0.0 of the paper's years 1960-2012" in row["why"]
+
+
 def test_the_market_is_taken_out():
     m = synth_market(["SPY", "X"]).prices.pct_change().dropna()
     rest = reproduce.without_market(2 * m["SPY"] + m["X"], m["SPY"])

@@ -56,6 +56,7 @@ engine/        Python engine (pure pandas/numpy)
   loader.py      discovers strategies/<id>/ folders
   library.py     runs many strategies: reuses, extends or reruns each stored backtest (data/runs-cache/)
   report.py      writes results/*.json (format in docs/RESULTS_FORMAT.md)
+  reproduce.py   private check: does our copy earn what its paper says, over the paper's own years? Runs weekly in the vault (its `reproduce` workflow), answers in the vault's checks/
   health.py      the daily watchdog: fails when something stopped without an error (python -m engine.health)
   publish.py     is there anything new? and: site/ + results/ to the branch `live` (one commit, replaced)
 strategies/<id>/ meta.json (schema: schemas/meta.schema.json) + strategy.py
@@ -118,7 +119,7 @@ There `gh` reaches only GitHub's REST API (`gh api`, `gh run`, `gh workflow`; no
 - Say plainly what was checked and what was not. Spending stays hard-capped.
 
 ## Rules that must not be broken
-1. **No returns before 2018-01-01 are ever reported.** Warm-up data before then is only for signals.
+1. **No returns before 2018-01-01 are ever reported.** Warm-up data before then is only for signals. One exception (owner, 2026-12-31): `engine/reproduce.py` looks at them to check a copy against its paper's own years; its answers live only in the private vault, never here or on the site.
 2. **No look-ahead.** Strategies receive prices up to and including the decision date. Trades execute one session later (`EXEC_LAG`). Intraday strategies see only bars completed by the decision time and fill one minute later (`INTRADAY_EXEC_LAG_MIN`); a "close" decision fills at the next open (crypto and forex never close overnight, so there it fills one minute into the next session). Interest rates (forex carry) and index membership are used only from when they were known.
 3. **Ledger rows are append-only.** Never recompute, edit or delete rows in `ledger/*.csv`. A change to a live strategy's code hash or settings (`ledger.version_settings`: costs, exec lag, borrowing rates) starts a new `version` in `ledger/registry.json` from the session after the run that sees it; a new version is never credited with an already-closed session. Details: docs/RESULTS_FORMAT.md, `ledger/` section.
 4. **Never present AI-generated code as a verified replication.** `meta.verified` is true only after a human checks the code against the paper.
@@ -160,6 +161,7 @@ There `gh` reaches only GitHub's REST API (`gh api`, `gh run`, `gh workflow`; no
 - **Sources** (owner's request, 2026-12-06): arXiv q-fin, OpenAlex (Finance subfield, strategy queries) and SSRN, whose titles and abstracts come from Crossref (SSRN registers every paper there; OpenAlex lists ~10% of them). SSRN is never scraped and its PDFs never downloaded (rule 5), so an SSRN paper waits until a free copy turns up elsewhere. SSRN, arXiv and top journals (`settings.TOP_JOURNALS`) are ranked first.
 - **Entry/exit strategies are supported:** `weights()` may return `None` ("no change") overall or per ticker, and `ctx` carries `holdings`, `entry_date`, `entry_price` and `sessions_held()`. Stops are close-based for daily strategies and checked at each decision time for intraday ones.
 - **Intraday papers wait for their data:** without Alpaca keys, or until the vault has their minute history, they are `deferred` (not failed) and queued again once it is there.
+- **Copies are checked against the paper's own years** (owner, 2026-12-31: "build the check with that exception"): `python -m engine.reproduce --vault ../backpapers-data`, for every active daily strategy whose paper states a result and its sample years. A copy passes with at least half the paper's Sharpe before costs, one standard error above zero; too short a sample is "unclear". Read it together with `replication.confidence`: only for "high" (the authors' rule in full, on their kind of instruments) does a failure mean that the copy is wrong. It never decides what is listed on the site. Not covered: intraday, and S&P 500 universes before 2018.
 - **Small capital:** the owner trades with about $2k now, possibly $10k+ later. Prefer strategies and data that work at that size (ETFs and stocks with fractional shares); note capital needs when relevant.
 
 ## Conventions
