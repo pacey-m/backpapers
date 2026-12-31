@@ -1,6 +1,6 @@
 {
   "id": "ma200-equity-index-futures-lutey-2022",
-  "name": "200-Day Moving Average Timing on US Equity Index Futures",
+  "name": "10-Day Moving-Average Timing of Equity Index Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -16,16 +16,15 @@
     "RTY=F",
     "YM=F"
   ],
-  "instrument_description": "Front-month CME E-mini futures on the S&P 500, Nasdaq-100, Russell 2000 and Dow Jones, with 25% notional each when invested.",
+  "instrument_description": "Front-month CME E-mini futures on the S&P 500, Nasdaq-100, Russell 2000 and Dow, each with a quarter of the portfolio.",
   "rebalance": "D",
-  "summary": "Hold each US equity index future long only while its close is above its 200-day simple moving average, otherwise stay flat in that market.",
-  "rationale": "Equity returns trend over many months, so a long-term moving average can keep most of the upside and step aside during extended declines. The paper finds that moving-average timing beats buy-and-hold across volatility- and size-sorted stock portfolios and beats RSI and Bollinger Band rules. Here the same rule is tested out of sample on liquid equity index futures.",
+  "summary": "Hold each of four US equity index futures only while its close is above its own 10-day moving average, and stay flat otherwise.",
+  "rationale": "The idea is that prices move in short trends: a market trading above its recent average tends to keep rising for a while, and one trading below it is better avoided. Slow reaction to information and investors following each other are the usual explanations.\n\nThe paper finds the effect in portfolios of stocks sorted by volatility and size. Applying it to large, liquid index futures tests whether it survives in markets where stale prices and small-stock effects matter much less.",
   "rules": [
-    "Universe: ES=F, NQ=F, RTY=F, YM=F (front contracts, back-adjusted prices). Decide once per session at the close; trades fill at the next session's close.",
-    "For each market, compute the 200-session simple moving average of its closes, including the current close. If fewer than 200 closes exist, the signal is off.",
-    "Signal is on if the current close is strictly above the 200-day average, otherwise off. Use only the comparison of close to average, never absolute price levels.",
-    "Target weight is +0.25 for each market whose signal is on and 0 for each market whose signal is off. No shorts, no leverage; gross exposure is at most 1.0.",
-    "Unallocated capital stays in cash and earns nothing. The strategy is expected to be fully flat in a given market roughly 25-30% of the time, and fully flat in all four during broad bear markets."
+    "Trade four equity index futures (ES=F, NQ=F, RTY=F, YM=F). Each market has its own fixed slice of 25% of NAV in notional exposure (our choice), and its signal uses only its own prices.",
+    "At every session's close, compute for each market the simple moving average of the last 10 daily closes: the current close and the 9 before it.",
+    "If a market's current close is strictly above its 10-day average, set its target weight to +0.25. Otherwise (at or below the average) set it to 0. Never go short. Each market is expected to be out roughly 40% of the time (our estimate).",
+    "Recompute the signal every session and hold the resulting position for the following trading day, switching in or out whenever the close moves across the average."
   ],
   "paper": {
     "title": "Robust Testing for Bollinger Band, Moving Average and Relative Strength Index",
@@ -34,7 +33,7 @@
     ],
     "year": 2022,
     "journal": "Journal of Finance Issues",
-    "volume": null,
+    "volume": "20(1)",
     "pages": null,
     "doi": "10.58886/jfi.v20i1.3218",
     "url": "https://doi.org/10.58886/jfi.v20i1.3218",
@@ -54,13 +53,15 @@
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the 200-day window, equal 0.25 weights and long/flat logic are our assumptions.",
-      "The paper tests CRSP volatility- and size-sorted stock portfolios; we trade US equity index futures instead.",
-      "Daily rebalancing with execution at the next close; the paper's execution timing is unknown.",
-      "Contracts are large (one E-mini S&P 500 is about $300k), so a small account cannot hold the exact weights."
+      "Market: the paper times equal-weighted volatility-decile and value-weighted size-decile portfolios of US stocks. We apply the same 10-day rule to four US equity index futures.",
+      "Equal 25% slices across the four futures are our choice. The paper evaluates each portfolio separately.",
+      "When out of the market the paper earns the 30-day T-bill rate. Our uninvested cash earns nothing.",
+      "The paper's signal earns the next day's return from the signal close. Our trades execute at the next session's close, one day later.",
+      "A close exactly equal to the average counts as out of the market (our choice).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures closes for ES=F, NQ=F, RTY=F, YM=F"
+      "Daily settlement prices for ES=F, NQ=F, RTY=F, YM=F"
     ],
     "free_data": true
   },
@@ -69,7 +70,7 @@
   "tags": [
     "moving average",
     "trend following",
-    "equity index futures",
-    "200-day"
+    "market timing",
+    "equity index futures"
   ]
 }

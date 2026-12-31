@@ -1,35 +1,35 @@
-"""G10 FX carry trade (forward bias, order-flow paper).
+"""Dollar carry trade in euro and yen.
 
 Paper: Breedon, F., Rime, D. and Vitale, P. (2016), "Carry Trades, Order Flow,
-and the Forward Bias Puzzle", Journal of Money, Credit and Banking.
-doi:10.1111/jmcb.12328
+and the Forward Bias Puzzle", Journal of Money, Credit and Banking 48(6),
+1113-1134. doi:10.1111/jmcb.12328
 
 Rules (meta.json "rules"):
-1. Universe: nine currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK),
-   each traded through its pair against USD.
-2. At each month-end, read each pair's annual interest-rate difference (base
-   minus quote) on the decision date. Convert it to each currency's rate
-   relative to USD: for pairs quoted XXX_USD use the difference as is; for
-   pairs quoted USD_XXX use its negative.
-3. Rank the nine currencies by this relative rate. Go long the top 3 and short
-   the bottom 3 currencies against USD, each with weight 1/3 of NAV. Total
-   gross exposure is 2.
-4. Long a currency means a long weight on XXX_USD or a short weight on
-   USD_XXX. Short a currency means the opposite. Hold the middle 3 currencies
-   at zero weight.
-5. Rebalance monthly at the last session of the month. Trades execute as the
-   engine defines. Hold positions until the next rebalance.
+1. Trade two currency pairs, EUR_USD and USD_JPY. GBP_USD is left out because
+   the authors find that sterling against the dollar is not a carry-trade pair.
+2. On each rebalance date, read each pair's annual interest-rate difference
+   (base currency rate minus quote currency rate) known on that date; it stands
+   in for the forward premium. If the base currency pays more, go long the pair;
+   if it pays less, go short the pair; if the two rates are equal, hold nothing
+   in that pair. In every case the position is long the higher-rate currency and
+   short the lower-rate one.
+3. Decide once a month, on the last session of the month (our choice of day),
+   matching the paper's one-month horizon, and hold the positions until the next
+   month-end decision.
+4. Give each pair a notional of 50% of NAV, long or short, for a gross exposure
+   of at most 100% (our choice). Apply no volatility scaling, stop-loss or trend
+   filter.
 
 Implementation notes
-* Rates come from ctx.carry[pair] = r(base) - r(quote), known on the decision
-  date. Prices are not used for the signal.
-* If any pair's carry is missing or not finite, the strategy holds nothing
-  (returns {}), following the engine's forex guidance ("If ctx.carry lacks a
-  pair the rules need, hold nothing"), rather than keeping stale positions.
-* Ties in the ranking are broken deterministically by the universe order
-  (stable sort).
-* The engine's forced first decision is not a month-end; the same rule is
-  applied there with that day's rates.
+* ctx.carry[pair] is r(base) - r(quote), so a positive value means long the pair
+  (+0.5) and a negative value means short it (-0.5).
+* A pair whose rate difference is missing (or not finite) gets weight 0; its
+  share is not moved to the other pair.
+* Each month-end decision sets the positions back to 50% notional, including
+  those whose direction has not changed.
+* The engine's one forced initial decision, before reporting starts, is not a
+  month-end; the same rule is applied there.
+* Prices are not used by the signal, so lookback is 1.
 """
 from __future__ import annotations
 
@@ -39,43 +39,20 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-N_SIDE = 3
-LEG_WEIGHT = 1.0 / 3.0
-
-# pair -> +1 if the currency is the base (XXX_USD), -1 if it is the quote (USD_XXX)
-PAIRS = {
-    "EUR_USD": 1.0,
-    "GBP_USD": 1.0,
-    "AUD_USD": 1.0,
-    "NZD_USD": 1.0,
-    "USD_JPY": -1.0,
-    "USD_CHF": -1.0,
-    "USD_CAD": -1.0,
-    "USD_NOK": -1.0,
-    "USD_SEK": -1.0,
-}
+NOTIONAL = 0.5
 
 
 class Strategy(BaseStrategy):
-    universe = list(PAIRS)
+    universe = ["EUR_USD", "USD_JPY"]
     rebalance = "M"
-    lookback = 5
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        rel: list[tuple[str, float]] = []
-        for pair, sign in PAIRS.items():
-            c = ctx.carry.get(pair)
-            if c is None or not math.isfinite(float(c)):
-                return {}
-            rel.append((pair, sign * float(c)))
-
-        ranked = sorted(rel, key=lambda x: -x[1])  # stable: ties keep universe order
-        longs = [p for p, _ in ranked[:N_SIDE]]
-        shorts = [p for p, _ in ranked[-N_SIDE:]]
-
-        out = {p: 0.0 for p in PAIRS}
-        for p in longs:
-            out[p] = float(PAIRS[p] * LEG_WEIGHT)
-        for p in shorts:
-            out[p] = float(-PAIRS[p] * LEG_WEIGHT)
-        return out
+        targets: dict[str, float] = {}
+        for pair in self.universe:
+            diff = ctx.carry.get(pair)
+            if diff is None or not math.isfinite(diff) or diff == 0.0:
+                targets[pair] = 0.0
+            else:
+                targets[pair] = NOTIONAL if diff > 0.0 else -NOTIONAL
+        return targets

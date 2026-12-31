@@ -1,72 +1,78 @@
-"""Dow overreaction contrarian rule.
+"""Dow fair value from the frequency of negative overreactions.
 
 Paper: Caporale, G. M. and Plastun, A. (2019), "On stock price overreactions:
-frequency, seasonality and information content", Journal of Applied Economics.
-doi:10.2139/ssrn.3198485
+frequency, seasonality and information content", Journal of Applied Economics
+22(1), 602-621. doi:10.2139/ssrn.3198485
 
 Rules (meta.json "rules"):
-1. Decide each day at the close (D). Compute the daily close-to-close return
-   r_t of DIA.
-2. Dynamic overreaction threshold: take the mean m and standard deviation s of
-   the 250 daily returns before day t (excluding day t). Day t is a downward
-   overreaction if r_t < m - 2*s, and an upward overreaction if r_t > m + 2*s.
-3. On a downward overreaction day with no open position, target weight +1.0 in
-   DIA. On an upward overreaction day with no open position, target weight
-   -1.0 in DIA. The order executes at the next session's close, per the engine.
-4. Hold the position for 2 sessions after entry, then go to 0 (cash). While a
-   position is open, return no change. A new overreaction signal that arrives
-   while a position is open is ignored.
-5. Otherwise hold 0 (cash, no interest). Expected to be in cash most of the
-   time, roughly 90-95% of sessions.
+1. The market is the Dow Jones Industrial Average. The signal uses daily closes
+   of ^DJI and the position is taken in DIA.
+2. Each day's return is the natural log of that day's close divided by the
+   previous session's close.
+3. A negative overreaction is a day with a log return of -0.01 or lower (our
+   reading of the paper's count tables; its text states -0.005, which does not
+   match the counts behind its equation). This threshold is fixed and never
+   re-estimated.
+4. On the last session of each month, count the negative overreactions among all
+   sessions of that calendar month (N). The first session's return is measured
+   from the previous month's last close.
+5. The model's log return for that month is 0.011 - 0.002 * N. The fair value of
+   the index is the previous month-end close times exp(0.011 - 0.002 * N). Both
+   coefficients are fixed.
+6. If the fair value is above the current month-end close (equivalently, the
+   month's log return is below 0.011 - 0.002 * N), hold 100% of NAV in DIA for
+   the next month. Otherwise hold no position (our choice: the authors only say
+   when to buy, and the monthly timing and holding period are ours). The
+   strategy is expected to be out of the market about half the time (our
+   estimate).
 
 Implementation notes
-* The current position is read from ``ctx.holdings``. Its age is
-  ``ctx.sessions_held`` (0 on the entry session). The exit is ordered on the
-  first decision date where the position has been held 2 sessions. That exit
-  order executes at the next session's close, like every order.
-* s is the sample standard deviation (ddof=1) of the 250 prior returns.
-* At least 251 returns (252 closes) are needed. With fewer, no entry is made.
-  lookback = 300 leaves margin.
-* On days with no position and no signal, the rule returns None (stay in cash,
-  no trade).
+* ^DJI is used only for the signal; it is never given a weight.
+* Daily log returns are computed on the whole window before selecting the
+  decision month, so the month's first return uses the previous month's last
+  close. The inequality in rule 6 is strict.
+* If the previous month-end close or any ^DJI close needed for the month is
+  missing, the DIA weight is zero.
+* The engine's one forced initial decision, two sessions before OOS_START, is
+  not a month-end. There the rule is applied to the month to date.
+* lookback = 40 sessions covers a full month plus the previous month-end close.
 """
 from __future__ import annotations
 
+import math
+
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKER = "DIA"
-WINDOW = 250
-K_SIGMA = 2.0
-HOLD_SESSIONS = 2
-SIZE = 1.0
+SIGNAL = "^DJI"
+TRADED = "DIA"
+THRESHOLD = -0.01
+INTERCEPT = 0.011
+SLOPE = -0.002
 
 
 class Strategy(BaseStrategy):
-    universe = [TICKER]
-    rebalance = "D"
-    lookback = 300
+    universe = ["DIA", "^DJI"]
+    rebalance = "M"
+    lookback = 40
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        # Open position: exit after the holding period, otherwise no change.
-        if ctx.holdings.get(TICKER, 0.0) != 0.0:
-            if ctx.sessions_held(TICKER, prices) >= HOLD_SESSIONS:
-                return {TICKER: 0.0}
-            return None
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        index_close = prices[SIGNAL]
+        log_returns = np.log(index_close / index_close.shift(1))
 
-        returns = prices[TICKER].pct_change().dropna()
-        if len(returns) < WINDOW + 1:
-            return None
-        r_t = float(returns.iloc[-1])
-        past = returns.iloc[-(WINDOW + 1):-1]
-        m = float(past.mean())
-        s = float(past.std(ddof=1))
-        if not (s > 0.0):
-            return None
+        months = prices.index.to_period("M")
+        current = ctx.date.to_period("M")
+        in_month = months == current
+        previous = index_close[months < current]
+        month_returns = log_returns[in_month]
 
-        if r_t < m - K_SIGMA * s:
-            return {TICKER: SIZE}
-        if r_t > m + K_SIGMA * s:
-            return {TICKER: -SIZE}
-        return None
+        if previous.empty or month_returns.empty or month_returns.isna().any():
+            return {TRADED: 0.0}
+
+        overreactions = int((month_returns <= THRESHOLD).sum())
+        month_return = math.log(float(index_close[in_month].iloc[-1]) / float(previous.iloc[-1]))
+        model_return = INTERCEPT + SLOPE * overreactions
+
+        return {TRADED: 1.0 if month_return < model_return else 0.0}

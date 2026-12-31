@@ -1,6 +1,6 @@
 {
   "id": "dow-overreaction-contrarian-caporale-2019",
-  "name": "Dow Overreaction Contrarian Rule",
+  "name": "Dow Fair Value from the Frequency of Negative Overreactions",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,18 +11,20 @@
     "equity"
   ],
   "instruments": [
-    "DIA"
+    "DIA",
+    "^DJI"
   ],
-  "instrument_description": "SPDR Dow Jones Industrial Average ETF, used as a tradable proxy for the DJIA.",
-  "rebalance": "D",
-  "summary": "Fade abnormally large one-day moves in the Dow: buy after a daily drop beyond a rolling volatility threshold, short after a comparable jump, and hold two sessions.",
-  "rationale": "Overreactions are daily moves far outside the recent distribution. Investors may react too strongly to news and fear (the paper links overreaction frequency to the VIX), so extreme days may partly reverse. The paper argues that this predictability allows profitable trading.\n\nThe rule is mostly in cash, trading only on rare extreme days, so its returns should differ from simply holding the market.",
+  "instrument_description": "DIA (Dow Jones Industrial Average ETF) is traded; the ^DJI index is used only to compute the signal.",
+  "rebalance": "M",
+  "summary": "At each month-end, buy the Dow if it ended the month below the value implied by how many large down days that month had, and otherwise stay in cash.",
+  "rationale": "The authors find that months with more unusually large daily falls tend to be months with weaker Dow returns, and they treat the count of such days as a gauge of market fear. A fitted line between the count and the monthly return gives a model value for the index.\n\nIf the index finishes below that value, the authors suggest it is cheap and worth buying. The economic idea is that investors overreact and prices later correct. The fitted relation links a count and a return from the same month, so whether the gap predicts anything afterwards is what this test examines.",
   "rules": [
-    "Decide each day at the close (D). Compute the daily close-to-close return r_t of DIA.",
-    "Dynamic overreaction threshold: take the mean m and standard deviation s of the 250 daily returns before day t (excluding day t). Day t is a downward overreaction if r_t < m - 2*s, and an upward overreaction if r_t > m + 2*s.",
-    "On a downward overreaction day with no open position, target weight +1.0 in DIA. On an upward overreaction day with no open position, target weight -1.0 in DIA. The order executes at the next session's close, per the engine.",
-    "Hold the position for 2 sessions after entry, then go to 0 (cash). While a position is open, return no change. A new overreaction signal that arrives while a position is open is ignored.",
-    "Otherwise hold 0 (cash, no interest). Expected to be in cash most of the time, roughly 90-95% of sessions."
+    "The market is the Dow Jones Industrial Average. The signal uses daily closes of ^DJI and the position is taken in DIA.",
+    "Each day's return is the natural log of that day's close divided by the previous session's close.",
+    "A negative overreaction is a day with a log return of -0.01 or lower (our reading of the paper's count tables; its text states -0.005, which does not match the counts behind its equation). This threshold is fixed and never re-estimated.",
+    "On the last session of each month, count the negative overreactions among all sessions of that calendar month (N). The first session's return is measured from the previous month's last close.",
+    "The model's log return for that month is 0.011 - 0.002 * N. The fair value of the index is the previous month-end close times exp(0.011 - 0.002 * N). Both coefficients are fixed.",
+    "If the fair value is above the current month-end close (equivalently, the month's log return is below 0.011 - 0.002 * N), hold 100% of NAV in DIA for the next month. Otherwise hold no position (our choice: the authors only say when to buy, and the monthly timing and holding period are ours). The strategy is expected to be out of the market about half the time (our estimate)."
   ],
   "paper": {
     "title": "On stock price overreactions: frequency, seasonality and information content",
@@ -32,8 +34,8 @@
     ],
     "year": 2019,
     "journal": "Journal of Applied Economics",
-    "volume": null,
-    "pages": null,
+    "volume": "22(1)",
+    "pages": "602-621",
     "doi": "10.2139/ssrn.3198485",
     "url": "https://doi.org/10.2139/ssrn.3198485",
     "ssrn_id": "3198485",
@@ -52,13 +54,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The 2-sigma threshold on a 250-day window, the 2-session holding period and the symmetric long/short handling are assumed (standard choices).",
-      "DIA ETF used instead of the DJIA index.",
-      "The paper's frequency-of-overreactions analysis (VIX link, seasonality) is not traded; only the contrarian response to single overreaction days is tested."
+      "The paper's text gives -0.005 as the negative threshold, but its count tables do not fit that value: they report 822 negative overreaction days (2.45 a month), while its return histogram puts about 1,790 days at or below -0.005 and about 910 at or below -0.01. We use -0.01 so that the count is on the same scale as the fitted coefficients. The exact threshold behind the tables cannot be recovered.",
+      "The authors only sketch the trading rule (buy when the model value exceeds the current price) and do not backtest it.",
+      "The paper does not say when to evaluate the rule or how long to hold. We evaluate it at each month-end, matching the monthly regression, and hold for one month.",
+      "The paper does not say what to do when the fair value is at or below the price. We hold cash and do not short.",
+      "We build the fair value from the previous month-end close and the model's monthly log return; the paper does not spell out this construction.",
+      "We use the rounded coefficients of the paper's one-variable equation (0.011 and -0.002), estimated on 1990-2017, without re-estimation.",
+      "The paper's regression relates the count and the return of the same month, so it is not itself a forecast of the following month.",
+      "DIA is traded instead of the Dow Jones index."
     ],
     "data_needed": [
-      "Daily adjusted closes for DIA"
+      "Daily adjusted closes for DIA and ^DJI"
     ],
     "free_data": true
   },
@@ -66,8 +72,9 @@
   "added": "2026-12-23",
   "tags": [
     "overreaction",
-    "contrarian",
-    "DJIA",
-    "mean reversion"
+    "fair value",
+    "Dow Jones",
+    "reversal",
+    "market timing"
   ]
 }

@@ -1,61 +1,51 @@
-"""200-day moving average timing on US equity index futures.
+"""10-day moving-average timing of equity index futures.
 
 Paper: Lutey, M. (2022), "Robust Testing for Bollinger Band, Moving Average and
-Relative Strength Index", Journal of Finance Issues. doi:10.58886/jfi.v20i1.3218
+Relative Strength Index", Journal of Finance Issues 20(1).
+doi:10.58886/jfi.v20i1.3218
 
 Rules (meta.json "rules"):
-1. Universe: ES=F, NQ=F, RTY=F, YM=F (front contracts, back-adjusted prices).
-   Decide once per session at the close; trades fill at the next session's close.
-2. For each market, compute the 200-session simple moving average of its closes,
-   including the current close. If fewer than 200 closes exist, the signal is off.
-3. Signal is on if the current close is strictly above the 200-day average,
-   otherwise off. Use only the comparison of close to average, never absolute
-   price levels.
-4. Target weight is +0.25 for each market whose signal is on and 0 for each
-   market whose signal is off. No shorts, no leverage; gross exposure is at
-   most 1.0.
-5. Unallocated capital stays in cash and earns nothing. The strategy is expected
-   to be fully flat in a given market roughly 25-30% of the time, and fully flat
-   in all four during broad bear markets.
+1. Trade four equity index futures (ES=F, NQ=F, RTY=F, YM=F). Each market has
+   its own fixed slice of 25% of NAV in notional exposure (our choice), and its
+   signal uses only its own prices.
+2. At every session's close, compute for each market the simple moving average
+   of the last 10 daily closes: the current close and the 9 before it.
+3. If a market's current close is strictly above its 10-day average, set its
+   target weight to +0.25. Otherwise (at or below the average) set it to 0.
+   Never go short. Each market is expected to be out roughly 40% of the time
+   (our estimate).
+4. Recompute the signal every session and hold the resulting position for the
+   following trading day, switching in or out whenever the close moves across
+   the average.
 
 Implementation notes
-* The close and its average come from the same back-adjusted series, so the
-  comparison is a ratio test and the back-adjustment does not distort it.
-* Rule 4 is read as a daily target: every session each market is set to exactly
-  0.25 (signal on) or 0 (signal off). This resets small price drift each day
-  (tiny trades), which keeps gross exposure at most 1.0 as rule 4 requires.
-* A market with fewer than 200 valid (non-NaN) closes in the window, or a NaN
-  current close, has its signal off.
-* lookback = 210 sessions, enough for the 200-session average.
+* Closes are the back-adjusted front-contract settlement prices. The average
+  uses the last 10 non-missing closes of each market, including the latest.
+* A market with fewer than 10 closes gets weight 0. Its slice is not given to
+  the other markets.
+* The full target weights of all four markets are returned on every session, so
+  a held position is brought back to 25% of NAV each day.
+* The engine executes each decision at the next session's close.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_WINDOW = 200
-WEIGHT = 0.25
+SMA_DAYS = 10
+SLICE = 0.25
 
 
 class Strategy(BaseStrategy):
     universe = ["ES=F", "NQ=F", "RTY=F", "YM=F"]
     rebalance = "D"
-    lookback = 210
+    lookback = 20
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out: dict[str, float] = {}
-        for t in self.universe:
-            if t not in prices.columns:
-                out[t] = 0.0
-                continue
-            window = prices[t].iloc[-SMA_WINDOW:]
-            close = float(prices[t].iloc[-1])
-            if len(window) < SMA_WINDOW or window.isna().any() or not math.isfinite(close):
-                out[t] = 0.0
-                continue
-            sma = float(window.mean())
-            out[t] = WEIGHT if close > sma else 0.0
-        return out
+        targets: dict[str, float] = {}
+        for ticker in self.universe:
+            closes = prices[ticker].dropna().iloc[-SMA_DAYS:]
+            above = len(closes) == SMA_DAYS and closes.iloc[-1] > closes.mean()
+            targets[ticker] = SLICE if above else 0.0
+        return targets

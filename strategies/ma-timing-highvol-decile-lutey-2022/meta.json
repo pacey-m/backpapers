@@ -1,6 +1,6 @@
 {
   "id": "ma-timing-highvol-decile-lutey-2022",
-  "name": "Moving-Average Timing of High-Volatility S&P 500 Stocks",
+  "name": "10-Day Moving-Average Timing of Volatility Deciles (High minus Low)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,18 +13,19 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members; the highest-volatility decile by trailing one-year volatility, each stock held only while above its own 200-day moving average.",
-  "rebalance": "M",
-  "summary": "Each month, pick the S&P 500 stocks with the highest volatility over the past year and hold only those trading above their 200-day moving average, leaving the rest of the capital in cash.",
-  "rationale": "High-volatility stocks tend to move in persistent trends, so a moving-average filter can avoid long drawdowns while keeping much of the upside. The paper reports that the moving-average rule beat buy-and-hold across volatility- and size-sorted deciles, and did better than RSI and Bollinger Band rules.\n\nThe strategy is out of the market for a large share of the time (stocks below their average are replaced by cash), so its returns should differ from simply holding the index.",
+  "instrument_description": "Point-in-time S&P 500 members, grouped each year into volatility deciles; the most volatile decile is the long leg and the least volatile decile is the short leg.",
+  "rebalance": "D",
+  "summary": "Hold the most volatile tenth of S&P 500 stocks while their equal-weighted index is above its 10-day average, and short the least volatile tenth while its own index is above its 10-day average.",
+  "rationale": "Short-horizon persistence in portfolio returns, for example from slow diffusion of information or investors adjusting positions gradually, would let a very short moving average stay in during rises and step aside during falls. The effect is expected to be stronger for volatile stocks, where information is more uncertain.\n\nThe paper's returns are very large, and part of them may come from stale prices in small stocks and from trading at the same close that produces the signal. Large liquid stocks traded one day later are a much harder test.",
   "rules": [
-    "Universe: the S&P 500 members on each decision date. Decide on the last session of each month.",
-    "For each member with at least 252 sessions of history, compute the standard deviation of daily returns over the last 252 sessions.",
-    "Select the top 10% of members by this volatility (at least 20 names, rounded up). N is the number selected.",
-    "For each selected stock, compute the simple 200-session moving average of closes, including the decision-date close.",
-    "Each stock whose close is above its 200-day average gets a long weight of 1/N. Every other stock gets weight 0. The remainder stays in cash, earning nothing.",
-    "No shorts and no leverage. Total weight is at most 1. The strategy is expected to be partly in cash, roughly 30-50% of slots in weak markets.",
-    "Weights are recomputed at each month-end, and trades execute at the next session's close."
+    "Universe and sort: among the S&P 500 members on the decision date, compute each stock's standard deviation of daily returns over the previous calendar year (the year before the decision date's year). Only stocks with at least 200 daily returns in that year are eligible (our choice). Rank them by this volatility and split them into 10 groups of near-equal size; decile 1 is the least volatile and decile 10 the most volatile.",
+    "The sort uses the previous calendar year only, so it changes once a year, at the first decision date of each new year. Between those dates, membership changes in the index are handled by re-ranking the current members on the same previous-year volatility (our choice).",
+    "For decile 10 and decile 1 separately, build an equal-weighted price index: each day's index return is the simple average of the daily returns of the decile's stocks, compounded over time. The last 10 index values are computed with the decile's current stocks (our choice).",
+    "Every session, for each of the two indexes, compute the 10-day simple moving average: the mean of the current index value and the 9 before it.",
+    "A decile is 'in' when its current index value is strictly above its own 10-day average, and 'out' otherwise. The two deciles are judged independently.",
+    "High minus low: if decile 10 is in, hold its stocks long with equal weights adding to +100% of NAV. If decile 1 is in, hold its stocks short with equal weights adding to -100% of NAV. Gross exposure is therefore at most 200%.",
+    "A leg that is out has zero weight and its capital stays in cash.",
+    "Decide at every daily close and trade at the next session's close. Equal weights within each leg are reset at every decision."
   ],
   "paper": {
     "title": "Robust Testing for Bollinger Band, Moving Average and Relative Strength Index",
@@ -33,13 +34,13 @@
     ],
     "year": 2022,
     "journal": "Journal of Finance Issues",
-    "volume": null,
+    "volume": "20(1)",
     "pages": null,
     "doi": "10.58886/jfi.v20i1.3218",
     "url": "https://doi.org/10.58886/jfi.v20i1.3218",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2022-07",
+    "first_public": "2022",
     "sample_start": 1963,
     "sample_end": 2019,
     "reported": {
@@ -48,16 +49,25 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.1778,
+      "annual_return": 0.3282,
+      "annual_vol": 0.1289,
+      "source_note": "Table 1 (c), Panel B, High-Low row, p. 37: MA(10) timing portfolios, 1963-2019. The Sharpe ratio is printed as 217.78, which is on a scale of 100. NYSE/AMEX volatility deciles, before trading costs."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper times CRSP volatility-decile portfolios as a whole. We apply the 200-day moving average to each stock in the top decile separately.",
-      "The MA length of 200 sessions, the 252-session volatility window, the top-decile choice and monthly rebalancing are our assumptions.",
-      "The universe is S&P 500 members, not all CRSP stocks, so there are no small caps.",
-      "RSI and Bollinger Band variants are not implemented."
+      "Universe: the paper sorts CRSP NYSE/AMEX (in places also NASDAQ) stocks into volatility deciles, including small caps; we use point-in-time S&P 500 members, so both deciles are much larger and more liquid stocks.",
+      "The paper's signal earns the next day's return from the close that produced it; our orders fill at the next session's close, one day later.",
+      "The paper earns the 30-day T-bill rate when out of the market; our cash earns nothing.",
+      "The long-short version is the paper's high-minus-low column of the timed decile portfolios; the paper also shows each decile long-only.",
+      "Our choice: a stock needs at least 200 daily returns in the previous year to be ranked.",
+      "Our choice: the decile index is compounded from the average daily return of its stocks, using current constituents for the whole 10-day window, including across the turn of the year.",
+      "Our choice: index membership changes during a year are handled by re-ranking current members on the previous year's volatility; the paper fixes its portfolios for the year.",
+      "The paper's size-decile tests are not replicated because market capitalisation is not available."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -68,8 +78,9 @@
   "added": "2026-12-23",
   "tags": [
     "moving average",
-    "volatility sort",
     "trend following",
-    "stocks"
+    "volatility deciles",
+    "technical analysis",
+    "long-short"
   ]
 }

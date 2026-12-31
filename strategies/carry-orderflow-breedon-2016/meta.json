@@ -1,6 +1,6 @@
 {
   "id": "carry-orderflow-breedon-2016",
-  "name": "G10 FX Carry Trade (forward bias, order-flow paper)",
+  "name": "Dollar Carry Trade in Euro and Yen",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,25 +12,17 @@
   ],
   "instruments": [
     "EUR_USD",
-    "GBP_USD",
-    "AUD_USD",
-    "NZD_USD",
-    "USD_JPY",
-    "USD_CHF",
-    "USD_CAD",
-    "USD_NOK",
-    "USD_SEK"
+    "USD_JPY"
   ],
-  "instrument_description": "Nine G10 currencies traded against the US dollar.",
+  "instrument_description": "The euro and the yen against the US dollar, the two pairs the paper identifies as carry-trade crosses.",
   "rebalance": "M",
-  "summary": "Each month, go long the three highest-yielding G10 currencies and short the three lowest-yielding ones against the dollar.",
-  "rationale": "High-interest currencies tend not to depreciate as much as the interest differential implies, which is the forward bias, so a carry portfolio earns a premium. The paper links this to a time-varying risk premium tied to order flow, and notes that carry trading brings negative skewness and crash risk. This test uses only the interest-rate sort, because order-flow data is not free.",
+  "summary": "Each month, in EUR/USD and USD/JPY, hold whichever currency of the pair pays the higher interest rate and short the other.",
+  "rationale": "Exchange rates have tended not to fall by enough to offset an interest-rate gap, and have often moved in favour of the higher-rate currency, so the holder has earned the gap and sometimes a currency gain too. The authors attribute a large part of this to order flow: carry traders' buying has to be absorbed by others, who require a time-varying risk premium to do so. The rest they attribute to forecast errors.\n\nThe profit is not free. The same buying makes sharp reversals more likely, so returns are expected to be negatively skewed, especially when the rate gap is wide or implied volatility is low.",
   "rules": [
-    "Universe: nine currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each traded through its pair against USD.",
-    "At each month-end, read each pair's annual interest-rate difference (base minus quote) on the decision date. Convert it to each currency's rate relative to USD: for pairs quoted XXX_USD use the difference as is; for pairs quoted USD_XXX use its negative.",
-    "Rank the nine currencies by this relative rate. Go long the top 3 and short the bottom 3 currencies against USD, each with weight 1/3 of NAV. Total gross exposure is 2.",
-    "Long a currency means a long weight on XXX_USD or a short weight on USD_XXX. Short a currency means the opposite. Hold the middle 3 currencies at zero weight.",
-    "Rebalance monthly at the last session of the month. Trades execute as the engine defines. Hold positions until the next rebalance."
+    "Trade two currency pairs, EUR_USD and USD_JPY. GBP_USD is left out because the authors find that sterling against the dollar is not a carry-trade pair.",
+    "On each rebalance date, read each pair's annual interest-rate difference (base currency rate minus quote currency rate) known on that date; it stands in for the forward premium. If the base currency pays more, go long the pair; if it pays less, go short the pair; if the two rates are equal, hold nothing in that pair. In every case the position is long the higher-rate currency and short the lower-rate one.",
+    "Decide once a month, on the last session of the month (our choice of day), matching the paper's one-month horizon, and hold the positions until the next month-end decision.",
+    "Give each pair a notional of 50% of NAV, long or short, for a gross exposure of at most 100% (our choice). Apply no volatility scaling, stop-loss or trend filter."
   ],
   "paper": {
     "title": "Carry Trades, Order Flow, and the Forward Bias Puzzle",
@@ -41,15 +33,15 @@
     ],
     "year": 2016,
     "journal": "Journal of Money, Credit and Banking",
-    "volume": null,
-    "pages": null,
+    "volume": "48(6)",
+    "pages": "1113-1134",
     "doi": "10.1111/jmcb.12328",
     "url": "https://doi.org/10.1111/jmcb.12328",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1997,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -59,24 +51,25 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's contribution is an order-flow decomposition of the forward bias, which cannot be tested without order-flow data. Only the underlying carry trade is tested.",
-      "The sort rule (top 3 vs bottom 3 against USD), equal weights and monthly rebalancing are standard choices, not taken from the paper.",
-      "G10 currencies only; the paper's sample is about 10 years of order-flow data, with its own currency set."
+      "The paper does not backtest a trading portfolio. It describes the carry trade and measures the forward bias by regression, so the position size, equal weighting of the two pairs and trading day are our choices.",
+      "The interest-rate difference from central-bank and money-market rates replaces the one-month forward premium, using covered interest parity as the paper does.",
+      "The paper samples market values at the monthly forecast survey date (usually the first Tuesday); we decide at month-end.",
+      "GBP_USD, which the paper includes in its forward-bias regressions, is not traded because the authors conclude it is not a carry pair and drop it from the later analysis.",
+      "The paper's order-flow and implied-volatility variables, used to explain the returns and predict their skewness, are not used to trade."
     ],
     "data_needed": [
-      "Daily G10 FX rates and interest-rate differentials supplied by the engine"
+      "Daily EUR_USD and USD_JPY prices and the interest-rate difference of each pair"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "FX carry",
-    "forward bias",
-    "order flow",
-    "G10"
+    "carry trade",
+    "forward premium puzzle",
+    "forex",
+    "crash risk"
   ]
 }

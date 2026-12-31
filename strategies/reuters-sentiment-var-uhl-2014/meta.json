@@ -1,8 +1,8 @@
 {
   "id": "reuters-sentiment-var-uhl-2014",
-  "name": "Reuters News Sentiment VAR Trading on the Dow Jones",
+  "name": "Reuters News Sentiment Forecasts for Monthly Dow Jones Timing",
   "status": "not_replicable",
-  "status_reason": "The signal comes from text sentiment scores of over 3.6 million Reuters news articles, which free daily price data cannot provide.",
+  "status_reason": "The signal is built from Thomson Reuters' commercial article-by-article sentiment scores, which are not in our data. The headline model also uses stock index volume and the Conference Board Leading Economic Index, which the engine does not supply.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,18 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "The paper trades the Dow Jones Industrial Average index.",
-  "rebalance": "D",
-  "summary": "Trade the Dow Jones index according to return forecasts from a vector autoregression that includes a news-sentiment series built from Reuters articles, with negative sentiment carrying more predictive power than positive.",
-  "rationale": "News tone may capture investor mood and information that prices absorb only gradually, so it can help forecast near-term index returns. The paper reports that negative news sentiment is the more informative part. The strategy depends on proprietary text data and a text-scoring pipeline.",
+  "instrument_description": "The Dow Jones Industrial Average, traded long or short with the whole equity.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short the Dow Jones Industrial Average according to whether a time-series model using negative Reuters news sentiment forecasts it above or below its latest month-end close.",
+  "rationale": "The idea is that investors absorb the tone of financial news slowly and overreact to it, so sentiment in one month carries information about stock prices in the following months. Theories of noise traders and gradual information diffusion are offered as the reason prices do not adjust at once.\n\nThe author finds that negative news tone forecasts the index better than positive tone. The trading test covers only the twelve months of 2010, which is very little evidence for a monthly rule.",
   "rules": [
-    "Score each Reuters news article for positive and negative sentiment and aggregate the scores into periodic sentiment series.",
-    "Estimate a vector autoregression of DJIA returns on lagged returns, the sentiment series and macroeconomic variables.",
-    "Use the model's forecast of the next-period DJIA return to set the position, for example long when the forecast is positive and short or flat otherwise. The exact trading rule is not available because only the abstract was read.",
-    "The core input is the Reuters article text, which cannot be obtained from free daily price data."
+    "Data: tick-level Thomson Reuters News Analytics scores for US news under the equity-related topic codes (dividends, ownership changes, broker research, company results, results forecasts, stock markets). Each item is scored positive (+1), neutral (0) or negative (-1), and repeated stories are not counted again.",
+    "Aggregate the negative scores to a monthly negative-sentiment series. The positive scores form a separate series that is used only in alternative versions.",
+    "Model: a vector error correction model with one cointegrating relation and two lags on the monthly Dow Jones Industrial Average, its trading volume, the Conference Board Leading Economic Index and negative Reuters sentiment.",
+    "Estimate on monthly data from January 2003 to December 2009, then make one-month-ahead forecasts of the index for each month of 2010, one step at a time.",
+    "If the forecast is above the latest month-end close of the index, be long for the coming month. If it is below, be short.",
+    "Invest all available equity at the start of each month. Close at the month-end close, and reverse the position when the forecast calls for the other direction. No transaction costs are charged.",
+    "Other versions in the paper: the same direction rule using all sentiment scores or positive sentiment only, and vector autoregressions using negative or positive sentiment alone. The negative-only autoregression had the highest 2010 return."
   ],
   "paper": {
     "title": "Reuters Sentiment and Stock Returns",
@@ -34,25 +37,32 @@
     "url": "https://doi.org/10.1080/15427560.2014.967852",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2014",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011-09",
+    "sample_start": 2003,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.62,
+      "annual_return": 0.22,
+      "annual_vol": null,
+      "source_note": "Section 4 text (results summarised in Table 6) of the 2011 working paper: the VECM with negative Reuters sentiment, volume and the Conference Board index, out of sample over the 12 months of 2010 only. The return is stated as 'over 22%', before costs."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [
-      "Not implemented: needs Reuters news text and sentiment scores, which are not free daily price data."
+      "Not implemented. The description follows the 2011 KOF working paper (No. 288); the 2014 journal version may differ."
     ],
     "data_needed": [
-      "Reuters news archive with article-level sentiment scores",
-      "Macroeconomic series"
+      "Thomson Reuters News Analytics sentiment scores (commercial)",
+      "Conference Board Leading Economic Index",
+      "Monthly Dow Jones Industrial Average prices and trading volume"
     ],
     "free_data": false
   },
@@ -60,9 +70,8 @@
   "added": "2026-12-23",
   "tags": [
     "news sentiment",
-    "VAR",
-    "Reuters",
-    "DJIA",
-    "text data"
+    "market timing",
+    "vector error correction",
+    "Dow Jones"
   ]
 }
