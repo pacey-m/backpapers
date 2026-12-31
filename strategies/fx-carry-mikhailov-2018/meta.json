@@ -1,12 +1,12 @@
 {
   "id": "fx-carry-mikhailov-2018",
-  "name": "Optimal Currency Carry Portfolio (Rate Spread, Carry Sign and 3-Month Momentum)",
+  "name": "Three-Month Currency Momentum with a CRRA-Fitted Portfolio Coefficient",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "carry",
+  "category": "momentum",
   "asset_class": [
     "currencies"
   ],
@@ -18,19 +18,17 @@
     "AUD_USD",
     "NZD_USD"
   ],
-  "instrument_description": "Six currencies against the US dollar: euro, yen, pound, Swiss franc, Australian dollar and New Zealand dollar.",
+  "instrument_description": "Six G10 currencies against the US dollar: euro, yen, pound, Swiss franc, Australian dollar and New Zealand dollar.",
   "rebalance": "M",
-  "summary": "Each month, size long and short currency positions against the dollar from their interest-rate spread, the sign of that spread and their 3-month momentum, with the three signal weights fitted to past returns under a risk-averse utility function.",
-  "rationale": "High-interest currencies have tended not to depreciate enough to cancel their rate advantage, which may be payment for the risk of sharp reversals when investors' appetite for risk falls. Recent winners among currencies have also tended to keep rising for a few months.\n\nRather than sorting currencies into fixed groups, the approach lets past data decide how much weight each signal deserves, using a utility function that penalises large losses and skewed outcomes as well as variance.",
+  "summary": "Each month, tilt six currencies against the dollar by their standardised 3-month spot appreciation, with the size and sign of the tilt chosen to maximise a power utility of past portfolio returns.",
+  "rationale": "Currencies that have recently appreciated may keep doing so for a few months, for instance because investors adjust positions slowly or follow recent price moves, and because capital flows in response to monetary policy persist.\n\nInstead of ranking currencies into groups, the approach makes each weight proportional to the currency's momentum score and lets a single coefficient, fitted to the utility of an investor who dislikes large losses and fat tails, decide how strongly to act on it.",
   "rules": [
-    "Universe: the six foreign currencies of the paper that our data covers (EUR, JPY, GBP, CHF, AUD, NZD), each measured against the US dollar, so N = 6. For every currency work with its price in US dollars per unit (EUR_USD, GBP_USD, AUD_USD, NZD_USD as quoted; 1/USD_JPY and 1/USD_CHF) and its annual interest differential d = foreign rate minus US rate (the pair's differential as given for the first four, its negative for USD_JPY and USD_CHF).",
-    "Decide on the last session of each month (our choice) and hold the positions until the next month-end.",
-    "Signal SIGN: +1 if the currency trades at a forward discount to the dollar, meaning its interest rate is above the US rate (d > 0), and -1 if it trades at a premium (d < 0). Use 0 if d is exactly zero (our choice).",
-    "Signal FD: the forward discount, measured by d, standardised across the six currencies on that date: subtract the cross-sectional mean and divide by the cross-sectional standard deviation (sample standard deviation, our choice).",
-    "Signal MOM: the currency's cumulative spot appreciation against the dollar over the last three months, taken as the month-end price divided by the month-end price three month-ends earlier, minus 1, then standardised across the six currencies in the same way as FD.",
-    "Weight of currency i: x_i = (a*FD_i + b*MOM_i + c*SIGN_i) / 6. The three coefficients a, b, c are the same for all currencies and are treated as constant over the estimation sample. A positive x_i is long the currency against the dollar and a negative one is short.",
-    "At each month-end estimate a, b, c by maximising the average over past months s of U(r_p) = (1 + r_p)^(1 - 4) / (1 - 4), a CRRA utility with risk aversion 4 (our choice of value). Here r_p is the sum over currencies of x_i(s) times r_i(s to s+1), where x_i(s) uses the signals known at month-end s and r_i is the spot return to month-end s+1 plus d_i(s)/12. The sample is every month in the available price history (about 700 sessions) whose signals and following return are both known by the decision date; require at least 12 such months (our choices). The past d_i(s) is the value at month-end s if the engine provides it; otherwise the decision date's d_i is used for all past months (our choice). No trading-cost or risk-free term enters the objective (our choice).",
-    "Compute the current x_i from the latest signals and the fitted coefficients. If the sum of |x_i| exceeds 2, scale all weights down proportionally to a sum of 2 (our choice, engine limit). Map to pairs: weight = x_i for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and -x_i for USD_JPY and USD_CHF. Hold no other positions."
+    "Universe: the foreign currencies EUR, JPY, GBP, CHF, AUD and NZD, each measured against USD through EUR_USD, USD_JPY, GBP_USD, USD_CHF, AUD_USD and NZD_USD. Express every price as dollars per unit of foreign currency, inverting USD_JPY and USD_CHF. N = 6.",
+    "Signal at each month-end t: MOM_i = the cumulative spot appreciation of currency i against the dollar over the last three months, i.e. S_i(t) / S_i(month-end three months earlier) - 1, using month-end closes.",
+    "Standardise across currencies at each month-end: x_i(t) = (MOM_i(t) - mean of MOM(t)) / standard deviation of MOM(t) over the six currencies (sample standard deviation, our choice).",
+    "Portfolio form: the weight of currency i is w_i(t) = theta * x_i(t) / N, where theta is one scalar applied to all currencies, free to take either sign. Positive w_i means long the foreign currency against the dollar.",
+    "Fit theta at each month-end by maximising the average over past months s of U(r_p(s+1)), with U(r) = (1+r)^(1-gamma) / (1-gamma) and gamma = 4 (our choice). r_p(s+1) = sum over i of theta * x_i(s) / N * r_i(s+1). r_i(s+1) is the spot return of currency i from month-end s to s+1 plus one twelfth of its annual interest-rate advantage over the dollar at s. Use every completed month in the available price window (about 700 sessions), requiring at least 24 observations (our choice).",
+    "Rebalance on the last session of each month and hold for one month (our choice). Convert to pair weights: for EUR_USD, GBP_USD, AUD_USD and NZD_USD the weight is w_i; for USD_JPY and USD_CHF it is -w_i. If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2."
   ],
   "paper": {
     "title": "THE YIELD OF THE CARRY TRADE STRATEGY",
@@ -57,36 +55,34 @@
     "citation_verified": false,
     "noted": {
       "sharpe": null,
-      "annual_return": 0.443,
-      "annual_vol": 0.3289,
-      "source_note": "Table on p. 58, row 'FD, MOM, SIGN' (mean 44.30, standard deviation 32.89). The table does not state units or that the figures are annualised; we read them as annual percentages. The text on p. 59 separately mentions 10% for the optimal portfolio over 2013-2018. No Sharpe ratio is reported. The sample includes BRL, CNY and RUB."
+      "annual_return": 0.0801,
+      "annual_vol": 0.1423,
+      "source_note": "Results table (optimal carry trade portfolio indicators), p. 58, row MOM: average 8.01 and standard deviation 14.23. The table does not state units or annualisation; they are read here as annual percentages. No Sharpe ratio is reported."
     }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper's currencies include the Brazilian real, Chinese yuan and Russian rouble, which are not available. These are central to its stated best trades (real and rouble funded in yen or euro). We trade only its six G10 currencies against the dollar.",
-      "The forward discount is replaced by the interest-rate differential from central-bank and money-market rates, instead of Datastream forward quotes.",
-      "The coefficients are re-estimated each month on a rolling window of about 700 sessions (under three years). The paper holds them constant and appears to fit them on its whole sample.",
-      "If past interest differentials are not available to the strategy, the estimation applies the decision date's differentials to all past months, which distorts past signals and carry returns.",
-      "The paper does not give the risk-aversion coefficient; we use 4.",
-      "The paper's objective deducts a bid-ask based trading cost and involves the US risk-free rate; both are left out of the estimation.",
-      "Gross exposure is capped at 2. The paper states no cap, and its reported volatility suggests high leverage.",
-      "Monthly rebalancing, the minimum of 12 estimation months and the sample standard deviation are our choices.",
+      "The paper's sample also includes the Brazilian real, Chinese yuan and Russian rouble. These emerging-market currencies are not available, so only six G10 currencies against the dollar are traded.",
+      "The paper does not give the risk-aversion coefficient gamma. We use 4, the usual value in the parametric currency portfolio literature.",
+      "The paper holds the coefficient constant and appears to fit it on its whole sample. We refit it each month on past data only, over a window of about 700 sessions.",
+      "The paper's objective includes forward bid-ask costs and the US risk-free rate. We fit the coefficient on currency excess returns without either.",
+      "Excess returns are built from spot prices and interest-rate differences instead of forward rates. If past rate differences cannot be read, the decision-date difference is applied to all past months in the fit.",
+      "The paper does not clearly state the rebalancing frequency, holding period or the form of the cross-sectional standardisation. We use monthly rebalancing and a z-score.",
+      "Gross exposure is capped at 2.",
       "Not every rule could be traced to a passage of the paper"
     ],
     "data_needed": [
-      "Daily reference rates for EUR_USD, USD_JPY, GBP_USD, USD_CHF, AUD_USD, NZD_USD",
-      "Interest-rate differentials for the same pairs"
+      "Daily exchange rates and interest-rate differences for EUR_USD, USD_JPY, GBP_USD, USD_CHF, AUD_USD, NZD_USD"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-27",
   "tags": [
-    "carry trade",
     "currency momentum",
     "parametric portfolio policy",
+    "CRRA",
     "forex"
   ]
 }

@@ -1,0 +1,94 @@
+{
+  "id": "carry-mom-policy-futures-mikhailov-2018",
+  "name": "Parametric Carry and Momentum Policy on Futures",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Fitting theta needs each market's roll yield at about 30 past month-ends (for SIGN and FD), but `ctx.carry` gives only the decision date's value, `prices` holds only back-adjusted front-contract closes that cannot reconstruct it, and saving values between calls is forbidden (no state, deterministic output); implementing it as written needs the engine to supply point-in-time roll-yield history (for",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZN=F",
+    "ZB=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F"
+  ],
+  "instrument_description": "Front futures on two US equity indices, two Treasury maturities, crude oil, natural gas, gold, copper, corn and soybeans.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short ten futures with weights that are a fitted linear mix of the sign of roll yield, the cross-sectionally standardised roll yield and standardised 3-month momentum.",
+  "rationale": "Carry rewards holders for bearing the risk that prices move against the income they expect to collect, and that risk tends to show up when investors' appetite for risk falls. Short-term momentum reflects the tendency of recent winners to keep outperforming for a while.\n\nA parametric portfolio policy lets past data decide how much to rely on each signal. It estimates only a few coefficients, which limits overfitting compared with estimating every asset's expected return and covariance. The paper applies it to currencies; here the same rule is applied to futures in other asset classes.",
+  "rules": [
+    "Universe: the ten futures ES=F, NQ=F, ZN=F, ZB=F, CL=F, NG=F, GC=F, HG=F, ZC=F and ZS=F (our choice of markets). Decide on the last session of each month. N is the number of markets with all three signals available on that date.",
+    "Signal 1 (SIGN): for each market, +1 if its annualised roll yield on the month-end date is positive (backwardation, the futures counterpart of a currency at a forward discount), -1 if it is negative, and 0 if it is exactly zero (our choice).",
+    "Signal 2 (FD): each market's month-end annualised roll yield, minus the mean roll yield of all available markets that date, divided by their cross-sectional standard deviation.",
+    "Signal 3 (MOM): each market's cumulative return over the previous three months (month-end close divided by the month-end close three months earlier, minus 1), standardised across the available markets in the same way (subtract the mean, divide by the standard deviation).",
+    "The weight of market i is w_i = (theta_SIGN*SIGN_i + theta_FD*FD_i + theta_MOM*MOM_i) / N, where one vector of three coefficients theta is shared by all markets. A positive weight is long and a negative weight is short.",
+    "Estimate theta by maximising the average CRRA utility U(r) = (1+r)^(1-gamma)/(1-gamma) of the monthly policy return r_t+1 = sum_i w_i,t * return_i,t+1, with gamma = 4 (our choice). Cash earns nothing and no trading cost is put into the objective.",
+    "Theta is held constant across all months of the estimation sample. At each month-end, re-estimate it from all completed past months inside the available price history, about 30 months (our choice of window and refitting frequency). Require at least 12 completed months, otherwise hold no position (our choice).",
+    "Apply the fitted theta to the current month-end signals to get the weights. If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2 (engine limit). Hold the positions until the next month-end."
+  ],
+  "paper": {
+    "title": "THE YIELD OF THE CARRY TRADE STRATEGY",
+    "authors": [
+      "A. Yu. Mikhailov"
+    ],
+    "year": 2018,
+    "journal": "Finance: Theory and Practice",
+    "volume": "22(3)",
+    "pages": "52-63",
+    "doi": "10.26794/2587-5671-2018-22-3-52-63",
+    "url": "https://doi.org/10.26794/2587-5671-2018-22-3-52-63",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-06",
+    "sample_start": 2008,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper applies the policy to currencies of OECD and emerging countries against the US dollar; we apply it to ten non-currency futures (equity indices, Treasuries, energy, metals, grains).",
+      "The forward discount is replaced by the futures annualised roll yield (front against next contract).",
+      "Momentum uses futures returns, which include roll return, whereas the paper uses the 3-month appreciation of the currency.",
+      "The paper's formula deducts a bid-ask based trading cost inside the utility maximisation; we fit on gross returns and leave costs to the engine. The paper's risk-free term is dropped because cash earns nothing.",
+      "The paper does not give the risk aversion coefficient; we use 4.",
+      "The paper does not clearly give the estimation window or refitting schedule; we refit monthly on the roughly 30 months of history the engine supplies.",
+      "Monthly rebalancing is our choice, as the paper does not state the holding period explicitly.",
+      "Gross exposure is capped at 2, which the paper does not do.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "Not every rule could be traced to a passage of the paper"
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures prices and roll yields for ES, NQ, ZN, ZB, CL, NG, GC, HG, ZC, ZS"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "carry",
+    "momentum",
+    "parametric portfolio policy",
+    "futures",
+    "term structure"
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "id": "overreaction-count-gap-commodities-plastun-2018",
+  "name": "Overreaction-Count Gap Rule on Commodity Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "SI=F"
+  ],
+  "instrument_description": "Front-month futures on WTI crude, Brent crude, natural gas, RBOB gasoline, heating oil and silver, each with its own signal and an equal share of capital.",
+  "rebalance": "D",
+  "summary": "Buy or short a commodity future when its month-to-date return is far from the return implied by the number of large up and down days so far that month, and exit when the gap closes.",
+  "rationale": "Days with unusually large moves may reflect investors overreacting to news. The number of large up and down days in a month is closely tied to that month's return, so a regression on the two counts gives a level the price would normally be at.\n\nWhen the actual price sits well below or above that level, the authors argue that it is likely to move back towards it. The paper proposes this idea for a Ukrainian stock index but does not backtest it.",
+  "rules": [
+    "Trade six futures independently: CL=F, BZ=F, NG=F, RB=F, HO=F and SI=F (our choice of market; the paper applies the idea to the Ukrainian PFTS stock index).",
+    "For each future, compute the daily log return ln(P_t / P_{t-1}). A day is a positive overreaction if this return is above +0.04 and a negative overreaction if it is below -0.04. The threshold is fixed.",
+    "For each completed calendar month, let Y be the monthly log return (last close of the month against last close of the previous month), N the number of negative overreaction days and P the number of positive ones. On each day, fit by ordinary least squares Y = a0 + a1*N + a2*P on the latest completed months before the current month: at most 33 months, at least 24 (our choice of window). Do not trade a future with fewer than 24 months.",
+    "Each day t, compute the month-to-date log return R_t (close on day t against the last close of the previous month) and the counts N_t and P_t from the first session of the month through day t. The implied return is F_t = a0 + a1*N_t + a2*P_t, and the gap is G_t = R_t - F_t.",
+    "Entry, when flat: if G_t < -s, go long (undervalued). If G_t > +s, go short (overvalued). s is the residual standard deviation of that month's regression, sqrt(sum of squared residuals / (n - 3)), with n the number of months used (our choice of what counts as a large gap).",
+    "Exit: close a long on the first day when G_t >= 0, and a short on the first day when G_t <= 0, meaning the price has reached the implied value (our choice of exact test). After an exit, or on the same day, a new position may open under the entry rule.",
+    "The implied value belongs to one month, so each month starts flat: a position left from the previous month is closed at the first decision of the new month unless that day's gap gives a new entry (our choice).",
+    "Each open position has a weight of +1/6 (long) or -1/6 (short) of NAV. Futures with no position have zero weight. Gross exposure is at most 1. Signals are checked at every daily close; if no future's position changes, make no trade (our choice)."
+  ],
+  "paper": {
+    "title": "Exploring frequency of price overreactions in the Ukrainian stock market",
+    "authors": [
+      "Alex Plastun",
+      "Інна Макаренко",
+      "Lyudmila Khomutenko",
+      "Yanina V. Belinska",
+      "Maryna D. Domashenko"
+    ],
+    "year": 2018,
+    "journal": "Investment Management and Financial Innovations",
+    "volume": "15(3)",
+    "pages": "157-168",
+    "doi": "10.21511/imfi.15(3).2018.13",
+    "url": "https://doi.org/10.21511/imfi.15(3).2018.13",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-08",
+    "sample_start": 2006,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies the Ukrainian PFTS stock index; we apply its rule to six energy and silver futures.",
+      "The paper fits one regression on its whole sample; we refit it on a rolling window of up to 33 completed months to avoid look-ahead.",
+      "The paper does not say how large a gap must be to trade; we use one residual standard deviation of the regression.",
+      "The paper closes positions when the price is close to the implied value; we close when the gap reaches or crosses zero.",
+      "The paper does not say what happens at month-end; we start each month flat.",
+      "Position sizing (one sixth of NAV per future) and daily checking are our choices.",
+      "The paper does not backtest the trading rule and reports no performance figures.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, BZ=F, NG=F, RB=F, HO=F and SI=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "overreaction",
+    "mean reversion",
+    "commodity futures",
+    "regression"
+  ]
+}

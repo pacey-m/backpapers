@@ -1,37 +1,35 @@
-# Optimal Currency Carry Portfolio (Rate Spread, Carry Sign and 3-Month Momentum) (`fx-carry-mikhailov-2018`)
+# Three-Month Currency Momentum with a CRRA-Fitted Portfolio Coefficient (`fx-carry-mikhailov-2018`)
 
 - Outcome: **published** on 2026-12-31 (AI-generated, unverified)
 - Paper: THE YIELD OF THE CARRY TRADE STRATEGY (A. Yu. Mikhailov, 2018). https://doi.org/10.26794/2587-5671-2018-22-3-52-63
-- Found by: openalex (`doi:10.26794/2587-5671-2018-22-3-52-63`); text used: full text (https://cyberleninka.ru/article/n/dohodnost-strategii-carry-trade/pdf), read in memory
+- Found by: openalex (`doi:10.26794/2587-5671-2018-22-3-52-63#g10-3-month-currency-momentum-portfolio`); text used: full text (https://cyberleninka.ru/article/n/dohodnost-strategii-carry-trade/pdf), read in memory
+- One of several strategies in this paper: G10 3-month currency momentum portfolio: The paper's momentum-only portfolio: each month, weight EUR, JPY, GBP, CHF, AUD and NZD against the dollar by their cross-sectionally standardised 3-month spot appreciation, with the coefficient fitted by CRRA utility.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper's main portfolio sets currency weights from three signals (rate differential, its sign and 3-month momentum) with coefficients fitted to maximise CRRA utility, and all three can be built from daily G10 rates. Brazil, China and Russia are not in our data, and several estimation details are unstated.
+- Decision: replicate. The paper has a momentum-only currency portfolio (the MOM row of its optimal-portfolio table), built from 3-month spot appreciation with a CRRA-utility coefficient. It can be tested on the G10 currencies among the paper's countries with daily forex data.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: 0.443, annual vol: 0.3289
-- Where: Table on p. 58, row 'FD, MOM, SIGN' (mean 44.30, standard deviation 32.89). The table does not state units or that the figures are annualised; we read them as annual percentages. The text on p. 59 separately mentions 10% for the optimal portfolio over 2013-2018. No Sharpe ratio is reported. The sample includes BRL, CNY and RUB.
+- Sharpe: None, annual return: 0.0801, annual vol: 0.1423
+- Where: Results table (optimal carry trade portfolio indicators), p. 58, row MOM: average 8.01 and standard deviation 14.23. The table does not state units or annualisation; they are read here as annual percentages. No Sharpe ratio is reported.
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (English abstract, p. 53); our own choice: Dropping Brazil, China and Russia because they are not in the data
-- Rule 2: our own choice: Monthly month-end rebalancing
-- Rule 3: found in the paper (Methods, variables list, p. 58); our own choice: Value 0 when the differential is exactly zero
-- Rule 4: found in the paper (Methods, variables list, p. 58); our own choice: Interest differential as the forward discount; sample standard deviation
-- Rule 5: NOT found in the paper
-- Rule 6: NOT found in the paper
-- Rule 7: found in the paper (English abstract, p. 53, and Methods, equation 1, p. 54); our own choice: Risk aversion 4, rolling window, minimum 12 months, past differential fallback, no cost or risk-free term
-- Rule 8: our own choice: Gross exposure cap of 2 and the mapping to market-convention pairs
+- Rule 1: found in the paper (English abstract, p. 53); our own choice: Dropping BRL, CNY and RUB, which are not available.
+- Rule 2: NOT found in the paper
+- Rule 3: NOT found in the paper
+- Rule 4: found in the paper (Methods, text before equation (2), p. 54); our own choice: The explicit x_i/N weight form, read from the garbled equation (2).
+- Rule 5: found in the paper (English abstract, p. 53); our own choice: gamma = 4, rolling window, minimum of 24 observations, no costs or risk-free rate in the fit.
+- Rule 6: our own choice: Monthly rebalancing, one-month holding and the gross cap of 2.
 
 ## Notes from extraction to coding
-Month-end prices are the last session of each calendar month in the window. The decision date is the latest month-end. A past month s needs month-ends s-3 and s+1 inside the window.
-
-Maximise the concave objective with damped Newton iterations in numpy, starting at a=b=c=0. Backtrack whenever any 1+r_p <= 0 or the objective does not improve. Add a very small ridge (for example 1e-8) to the Hessian, or use a pseudo-inverse, in case signals are collinear. Stop after at most 100 iterations. Bound each coefficient to [-100, 100] as a numerical safeguard.
-
-If the cross-sectional standard deviation of FD or MOM is zero, set that signal to 0 for that date. If fewer than 12 estimation months are available, hold nothing.
-
-For past interest differentials, use actual history if the engine interface exposes it. Do not rely on state stored between calls. Otherwise use the decision date's differentials, as rule 7 says. Check the sign convention of the pair differential: d must be foreign minus US.
+- Month-end series: take the last session of each calendar month in the history passed in; the decision date is the current month-end.
+- Fit pairs (x(s), r(s+1)) use only months with s+1 <= t. s needs three earlier month-ends.
+- With one scalar theta, define z_s = sum_i x_i(s) * r_i(s+1) / N. The objective mean((1+theta*z_s)^(-3) / (-3)) is concave in theta. Solve by bisection on the derivative mean(z_s * (1+theta*z_s)^(-4)) over the interval where all 1+theta*z_s > 0, clipped to [-100, 100] (numeric choice). If all z_s have the same sign, the bound applies and the gross cap then limits exposure.
+- Apply the gross cap of 2 only after computing w_i from the fitted theta; do not constrain theta in the fit.
+- If fewer than 24 observations are available, or the cross-sectional standard deviation is zero, hold no positions.
+- Interest-rate difference: check the sign convention of the engine's value (base minus quote) and flip it for USD_JPY and USD_CHF so it is foreign minus USD. Use the historical value at s if the engine exposes it, otherwise the current value.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
