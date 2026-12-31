@@ -1,0 +1,96 @@
+{
+  "added": "2026-12-20",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "category": "seasonality",
+  "cost_bps": null,
+  "id": "intraday-halfhour-continuation-heston-2010",
+  "instrument_description": "Fifteen US-listed non-equity ETFs chosen by the library (not tested in the paper): Treasury and corporate bonds, precious metals, energy, agriculture, base metals and currencies.",
+  "instruments": [
+    "TLT",
+    "IEF",
+    "LQD",
+    "HYG",
+    "GLD",
+    "SLV",
+    "USO",
+    "UNG",
+    "DBA",
+    "DBB",
+    "UUP",
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXA"
+  ],
+  "is_benchmark": false,
+  "name": "Same Half-Hour Continuation in Bond, Commodity and Currency ETFs (Library Extension)",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": "1005.3535",
+    "authors": [
+      "Steven L. Heston",
+      "Robert A. Korajczyk",
+      "Ronnie Sadka"
+    ],
+    "citation_verified": false,
+    "doi": "10.1111/j.1540-6261.2010.01573.x",
+    "first_public": "2010-05",
+    "journal": "The Journal of Finance",
+    "pages": "1369-1407",
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": 2005,
+    "sample_start": 2001,
+    "ssrn_id": null,
+    "title": "Intraday Patterns in the Cross‐section of Stock Returns",
+    "url": "https://doi.org/10.1111/j.1540-6261.2010.01573.x",
+    "volume": "65(4)",
+    "year": 2010
+  },
+  "rationale": "This is not a strategy the paper tests. The authors study only NYSE common stocks, where relative returns tend to repeat at the same half-hour on following days. The library applies their sorting rule to other asset classes to see whether the pattern carries over.\n\nA possible reason it might is that large investors receive flows over several days and execute them on a similar daily timetable, so pressure in an asset can recur at the same time of day. The effect in stocks is only a few basis points per half-hour, and the authors find that it does not cover the bid-ask spread for a trader with no other reason to trade.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "low",
+    "data_needed": [
+      "1-minute bars (aggregated to 30 minutes) for TLT, IEF, LQD, HYG, GLD, SLV, USO, UNG, DBA, DBB, UUP, FXE, FXY, FXB, FXA"
+    ],
+    "deviations": [
+      "This is the library's own extension, not a strategy from the paper: the authors test only NYSE common stocks and report no cross-asset or ETF version. Results here neither confirm nor refute their stock findings.",
+      "We apply the authors' sorting rule to 15 bond, commodity and currency ETFs chosen by us.",
+      "With 15 instruments each side holds only 1 or 2 ETFs (2 with all 15), so the portfolio is far less diversified than the paper's stock deciles.",
+      "Orders fill one minute after each half-hour boundary (the first interval at the open and the last exit at the close), not exactly on the interval's transaction prices.",
+      "Each side is sized at 100% of NAV; the paper reports per-interval spread returns without a capital allocation.",
+      "Early-close sessions, ties, missing bars and a minimum of 10 available ETFs are handled by our own conventions."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Universe (library extension, our choice): TLT, IEF, LQD, HYG, GLD, SLV, USO, UNG, DBA, DBB, UUP, FXE, FXY, FXB and FXA. The paper tests this signal only on NYSE common stocks, not on any of these assets.",
+    "Split each regular session into 13 half-hour intervals from 09:30 to 16:00 US Eastern, using 30-minute bars. The return of the first interval is its bar close divided by its bar open, minus 1, so the overnight move is excluded. The return of each later interval is its bar close divided by the previous bar's close, minus 1.",
+    "The signal for an interval on a given session is each ETF's return in the same clock-time interval on the previous trading session (a lag of 13 half-hours). An ETF with no data for that interval is left out. If the previous session did not include that interval (early close), stay flat for it (our choice).",
+    "Rank the available ETFs by the signal. Buy the top 10% and short the bottom 10%, with the number per side equal to 10% of the available ETFs rounded to the nearest whole number, halves up, at least 1 (2 per side with all 15) (our choice of rounding). Weight equally within each side, with the long side totalling +100% of NAV and the short side -100% (our choice of leg size). All other ETFs have weight 0. Break ties by ticker in alphabetical order, and stay flat if fewer than 10 ETFs have a signal (both our choice).",
+    "Each portfolio is held for one half-hour interval only and then replaced. At 10:00, 10:30, 11:00 and every 30 minutes up to 15:30, set the portfolio for the interval that starts at that time (orders fill one minute later). The portfolio for the 09:30-10:00 interval is set by the decision at the close of the preceding session, using that session's 09:30-10:00 returns, and fills at the next open.",
+    "Hold nothing overnight: one minute before the close (close-1), set all weights to 0, so the order fills at the close. The only later order is the one for the next session's first interval, which fills at the next open."
+  ],
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: `data_coverage` fails because FXA has no trades on 2024-06-26, and no change to `strategy.py` can fill that gap (dropping FXA would break rule 1 and `universe_matches_instruments`); the previous code already leaves out an ETF with missing data, as rule 3 requires, so the fix is for the engine or data owner to allow or repair the no-trade session, or to approve a changed universe in `meta.json`.",
+  "summary": "The library's extension of a stock-market finding to other assets: in each half-hour, buy the bond, commodity and currency ETFs that did best in that same half-hour on the previous day and short those that did worst, holding nothing overnight.",
+  "tags": [
+    "intraday",
+    "periodicity",
+    "half-hour",
+    "cross-sectional",
+    "long-short",
+    "ETF",
+    "library extension"
+  ],
+  "verified": false
+}

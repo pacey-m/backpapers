@@ -1,6 +1,6 @@
 {
   "id": "momentum-ls-sp500-artmann-2012",
-  "name": "Cross-Sectional Momentum Long-Short in S&P 500 Stocks (German-market momentum factor, adapted)",
+  "name": "Winners-minus-Losers Momentum Factor (30/30) in S&P 500 Stocks",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,16 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, ranked monthly on past 12-month returns excluding the latest month.",
+  "instrument_description": "Point-in-time members of the S&P 500, long the strongest 30% and short the weakest 30%. The paper studies Frankfurt-listed German non-financial stocks.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks with the strongest 12-1 month returns and short those with the weakest, with equal weights on each side.",
-  "rationale": "Stocks that did well over the past year tend to keep outperforming stocks that did badly over the following months. Proposed explanations are slow reaction to news and investor herding. The paper finds a significant momentum premium in German stocks, alongside value effects, and that a four-factor model with a momentum factor prices the cross-section of returns well.",
+  "summary": "Each month, buy the 30% of stocks with the highest return over the past year, skipping the latest month, and short the 30% with the lowest, with equal weights inside each side.",
+  "rationale": "Stocks that have done well over the past year have tended to keep beating those that have done badly. Common explanations are that investors react slowly to news, or later chase trends, and that holders sell winners too early and keep losers too long. A risk premium for exposure to sharp reversals after market downturns is another possible reason.\n\nThe paper studies a long history of the German market and finds that this effect, along with value, explains differences in average stock returns there, while market beta and company size do not. Testing the same factor on another market and later years shows whether it has lasted.",
   "rules": [
-    "Universe: the S&P 500 members on each decision date (point in time).",
-    "At each month-end, compute each stock's momentum as the close at the end of the previous month (about 21 sessions ago) divided by the close about 252 sessions ago, minus 1. This skips the most recent month.",
-    "Drop stocks that lack the full price history needed for the lookback.",
-    "Rank the remaining stocks by momentum. Go long the top 10% (decile) with equal weights summing to +0.5, and short the bottom 10% with equal weights summing to -0.5. Gross exposure is 1.0 and net exposure is 0.",
-    "Rebalance monthly at the last session of the month and hold until the next rebalance."
+    "Universe: on each decision date (the last session of each month M), take the S&P 500 members on that date that have a price on the decision date and at the two month-ends the signal needs.",
+    "Signal: for each stock, momentum = adjusted close at the last session of month M-1 divided by adjusted close at the last session of month M-12, minus 1. This is the 11-month return from month t-12 to t-2 for holding month t = M+1, so the most recent month M is skipped.",
+    "Ranking: sort the eligible stocks by momentum. The winner group is the top 30% and the loser group is the bottom 30%, each holding floor(0.30 x N) stocks, where N is the number of eligible stocks (the rounding is our choice). The middle stocks get zero weight.",
+    "Weights: equal-weight each group. Each winner gets +1/n and each loser gets -1/n, where n is the number of stocks in a group, so the portfolio is +100% long and -100% short (the factor is the winners' return minus the losers' return).",
+    "Rebalancing: re-form both groups and reset the equal weights at every month-end, holding for one month with no overlapping portfolios, filters, stops or volatility scaling."
   ],
   "paper": {
     "title": "Determinants of Expected Stock Returns: Large Sample Evidence from the German Market",
@@ -39,7 +39,7 @@
     "url": "https://doi.org/10.1111/j.1468-5957.2012.02286.x",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2012-04",
+    "first_public": "2009-06",
     "sample_start": 1963,
     "sample_end": 2006,
     "reported": {
@@ -51,13 +51,14 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "German stocks are not available. The S&P 500 universe is used instead, so the test covers large US stocks only.",
-      "The 12-1 lookback, decile cutoffs, equal weights and monthly rebalancing are standard choices, not taken from the paper.",
-      "The paper's value (book-to-market, earnings-to-price) factors need accounting data and are not tested.",
-      "The paper builds factor portfolios on double-sorted test assets. Here only a simple momentum long-short is implemented."
+      "Market: the paper uses 955 stocks listed in Frankfurt, including many small companies. We use the point-in-time S&P 500, which holds large US companies only.",
+      "The paper excludes financial firms. We keep them, because prices alone do not identify a company's sector.",
+      "The paper drops firm-years with negative book equity and requires certain December and June prices to include a firm. We have no accounting data and only require the prices the momentum signal uses.",
+      "The number of stocks in each 30% group is rounded down (our choice; the paper does not say).",
+      "Only the momentum factor is tested. The paper's book-to-market and earnings-to-price factors, which it reports as equally important, need accounting data.",
+      "Implemented from the July 2011 working-paper version of the journal article."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -70,6 +71,7 @@
     "momentum",
     "long-short",
     "cross-sectional",
-    "S&P 500"
+    "Carhart factor",
+    "Germany"
   ]
 }

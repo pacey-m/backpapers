@@ -1,8 +1,8 @@
 {
   "id": "connected-stocks-reversal-anton-2014",
-  "name": "Connected-Stock Cross-Reversal via Shared Mutual Fund Ownership",
+  "name": "Connected Stocks: Reversal Confirmed by Commonly Owned Stocks",
   "status": "not_replicable",
-  "status_reason": "The signal needs mutual fund holdings data to measure shared active-fund ownership between stocks. Daily prices cannot reconstruct this.",
+  "status_reason": "Which stocks are connected, and how strongly, comes from the quarterly holdings of active US mutual funds, which our free daily price data does not include. Using price correlation or industry in place of ownership would be a different strategy.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,19 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "US common stocks, in the paper's own sample.",
+  "instrument_description": "US common stocks on NYSE, AMEX and Nasdaq with market value above the NYSE median, traded long and short.",
   "rebalance": "M",
-  "summary": "Stocks that share many active mutual fund owners comove excessively, so a stock's return is compared with the returns of its connected stocks and the gap is traded as a reversal.",
-  "rationale": "When the same active funds hold two stocks, flows and rebalancing push both prices together beyond what fundamentals justify. If one stock moves away from its connected peers, it tends to revert, which creates a cross-stock reversal. The authors also find that long-short hedge fund returns covary negatively with this strategy, which suggests hedge funds may exacerbate the comovement.",
+  "summary": "Buy stocks that have fallen along with the other stocks held by the same active mutual funds, and short stocks that have risen along with theirs, expecting the shared price pressure to reverse.",
+  "rationale": "Fund managers who receive large inflows or outflows tend to buy or sell many of their holdings together. This can push stocks with common owners away from fundamental value and make them move together more than their industry or style would suggest.\n\nA stock's own recent move is therefore more likely to be temporary price pressure when the stocks linked to it through shared owners have moved the same way. Trading against both together is meant to isolate that pressure, which should fade over the following months.",
   "rules": [
-    "At each month-end, build a pairwise connection score for every stock pair from the overlap in holdings of active equity mutual funds (shared ownership, weighted by fund holdings).",
-    "For each stock, compute the connection-weighted average return of its connected stocks over the past month.",
-    "Take the stock's own return minus this connected-stock return as the signal, with a residual or abnormal adjustment (assumed from the abstract).",
-    "Go long stocks whose own return was low relative to their connected stocks, and short stocks whose own return was high. This is the reversal; the quantile cut-offs are not given in the abstract.",
-    "Hold for one month and rebalance monthly. This is not implementable with price-only data because the ownership network is missing."
+    "Universe: US common stocks listed on NYSE, AMEX or Nasdaq whose market capitalisation is above the NYSE median.",
+    "Each quarter-end, using the holdings of active US mutual funds (index, tax-managed and international funds excluded), count for every pair of stocks the number of funds that hold both.",
+    "Turn these pair counts into a rank transform scaled to unit standard deviation within each cross-section. Pairs with no common fund get zero weight.",
+    "Each month, compute for every stock its own return over the past three months.",
+    "Each month, compute for every stock its connected return: the weighted average of the past three-month returns of the other stocks, with the common-ownership ranks as weights.",
+    "Sort stocks independently into quintiles on own return and into quintiles on connected return.",
+    "Buy the stocks that are in both the lowest own-return and lowest connected-return quintiles. Short the stocks that are in both the highest own-return and highest connected-return quintiles. Weight stocks equally within each side.",
+    "Skip one month after the sort, then hold each month's selection for five months, with overlapping monthly portfolios in the manner of Jegadeesh and Titman."
   ],
   "paper": {
     "title": "Connected Stocks",
@@ -36,9 +39,9 @@
     "url": "https://doi.org/10.1111/jofi.12149",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2014-05",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2008-05",
+    "sample_start": 1983,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -50,20 +53,22 @@
   "replication": {
     "confidence": "none",
     "deviations": [
-      "Only the abstract was available, so the rule details above are assumptions."
+      "Not implemented. The rules and sample years follow the text supplied, which is dated March 2010 and may differ from the 2014 journal version."
     ],
     "data_needed": [
-      "Quarterly mutual fund holdings (fund-stock ownership matrix)",
-      "Stock returns"
+      "Quarterly stock holdings of US mutual funds (for example Thomson Reuters CDA/Spectrum)",
+      "Fund classification data to keep only active US equity funds (for example the CRSP Mutual Fund database)",
+      "Point-in-time market capitalisation and returns for all NYSE, AMEX and Nasdaq common stocks"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "shared ownership",
-    "mutual funds",
-    "cross-stock reversal",
-    "comovement"
+    "short-term reversal",
+    "common ownership",
+    "mutual fund flows",
+    "price pressure",
+    "long-short"
   ]
 }

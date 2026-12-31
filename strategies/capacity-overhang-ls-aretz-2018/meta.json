@@ -2,7 +2,7 @@
   "id": "capacity-overhang-ls-aretz-2018",
   "name": "Capacity Overhang Long-Short (Stochastic Frontier)",
   "status": "not_replicable",
-  "status_reason": "The capacity overhang estimate needs firm-level accounting data (installed capacity, investment, sales, assets) fed into a stochastic frontier model. No free daily price series can provide these inputs, even approximately.",
+  "status_reason": "The capacity overhang signal needs firm-level accounting data (gross property, plant and equipment, intangible assets, sales, cost of goods sold, selling and administrative costs, net income) with a long history to estimate the model. Our data holds only prices.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,14 +11,20 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Cross section of US stocks, sorted on an estimated capacity overhang.",
+  "instrument_description": "US common stocks on NYSE, Amex and Nasdaq, excluding financials and utilities.",
   "rebalance": "M",
-  "summary": "Go long stocks with low estimated capacity overhang and short stocks with high overhang, where overhang is the gap between a firm's installed and optimal production capacity.",
-  "rationale": "Real options models say that firms holding more capacity than they need hold valuable divestment options. The exercise of those options lowers their risk and their expected returns. Stocks with high overhang should therefore earn lower subsequent returns than stocks with low overhang. The paper links this to part of the momentum and profitability anomalies.",
+  "summary": "Each month, buy the US stocks whose installed production capacity is closest to its estimated optimum and short those carrying the most excess capacity.",
+  "rationale": "When a firm has more capacity than it would choose today, it holds a valuable option to sell part of it if demand weakens further. That option gains value when conditions worsen, so it lowers the firm's systematic risk and hence its expected return. A firm near its optimal capacity is instead more exposed through its options to grow.\n\nThe authors find that this gap predicts lower stock returns among small and large firms and in good and bad economic states. It also accounts for part of the momentum and profitability effects, but not the value or investment effects. Standard factor models do not explain the spread, so a risk-based reading is the authors' interpretation rather than a settled fact.",
   "rules": [
-    "Each month, estimate every firm's capacity overhang as the gap between installed capacity and optimal capacity, using a stochastic frontier model fitted to accounting data (not available from free daily prices).",
-    "Sort stocks into portfolios by overhang (for example quintiles or deciles).",
-    "Go long the lowest-overhang portfolio and short the highest-overhang portfolio, then rebalance monthly (a standard choice, since only the abstract was available)."
+    "Universe: common stocks listed on NYSE, Amex or Nasdaq, excluding financial firms (SIC 6000-6999) and utilities (SIC 4900-4949).",
+    "Installed capacity is the log of gross property, plant and equipment plus intangible assets.",
+    "Model log installed capacity as the sum of an optimal level, a noise term and a non-negative overhang term. The optimal level has industry fixed effects (Campbell's twelve industries) and depends on log sales, log cost of goods sold, log selling, general and administrative costs, log volatility of daily returns over the past twelve months, market beta from daily returns over the past twelve months (current and lagged market returns, as in Lewellen and Nagel), and the three-month Treasury bill rate.",
+    "The overhang term follows a normal distribution truncated below at zero. Its mean depends on the percentage fall in sales over the last twelve months (zero if sales rose), the percentage fall from the earlier all-time sales peak to the level of twelve months ago (zero if none), and a dummy for a net loss over the past four quarters.",
+    "Accounting inputs come mainly from quarterly reports, with flows summed over four quarters and a two-month reporting lag; annual reports are used only when quarterly data are missing, with a three-month lag. Level variables are deflated by the producer price index, and all variables except returns are winsorised each month at the 1st and 99th percentiles.",
+    "Estimate the model by maximum likelihood on monthly data in expanding windows that start in July 1963 and end each December, the first in December 1971. Estimates for any month use the parameters from the window ending in December of the previous year.",
+    "A stock's capacity overhang is the expected value of the overhang term conditional on its combined model residual and its overhang determinants.",
+    "At the end of each month, sort stocks on capacity overhang using NYSE breakpoints at the 5th, 10th, 20th, 40th, 60th, 80th, 90th and 95th percentiles. Value-weight each group and hold it over the next month.",
+    "Trade the spread between the extreme groups: long the lowest-overhang group (bottom 5% by NYSE breakpoints) and short the highest-overhang group (top 5%). The paper reports the spread the other way round (high minus low), with a negative return."
   ],
   "paper": {
     "title": "Real Options Models of the Firm, Capacity Overhang, and the Cross Section of Stock Returns",
@@ -32,24 +38,33 @@
     "pages": null,
     "doi": "10.1111/jofi.12617",
     "url": "https://doi.org/10.1111/jofi.12617",
-    "ssrn_id": null,
+    "ssrn_id": "2398454",
     "arxiv_id": null,
-    "first_public": "2018",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 2013,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.1246,
+      "annual_vol": null,
+      "source_note": "Table II, LS95-05 column of mean excess returns: value-weighted univariate sort, January 1972 to December 2013. The paper reports -12.46% a year for high minus low overhang (t = -4.20); the sign is reversed here to match the traded direction (long low, short high), and the figure is before costs. No Sharpe ratio is reported."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Firm-level accounting data (installed capacity, investment, sales, assets) for a stochastic frontier estimate"
+      "Point-in-time quarterly and annual accounting data (COMPUSTAT): gross PP&E, intangible assets, sales, cost of goods sold, SG&A, net income",
+      "Survivorship-free returns, market capitalisation, exchange and industry codes for all NYSE, Amex and Nasdaq common stocks (CRSP)",
+      "Accounting history from the 1960s to estimate the frontier model",
+      "Producer price index and three-month Treasury bill rate"
     ],
     "free_data": false
   },
@@ -58,8 +73,8 @@
   "tags": [
     "capacity overhang",
     "real options",
-    "stochastic frontier",
     "cross-section",
-    "accounting data"
+    "stochastic frontier",
+    "long-short"
   ]
 }

@@ -1,109 +1,101 @@
-"""Same half-hour continuation across sector ETFs.
+"""Intraday half-hour reversal across sector and industry ETFs.
 
 Paper: Heston, S. L., Korajczyk, R. A. and Sadka, R. (2010), "Intraday Patterns
-in the Cross-section of Stock Returns", Journal of Finance 65(4), 1369-1407.
-doi:10.1111/j.1540-6261.2010.01573.x
+in the Cross-section of Stock Returns", The Journal of Finance.
+doi:10.1111/j.1540-6261.2010.01573.x (arXiv:1005.3535)
 
 Rules (meta.json "rules"):
-1. Universe: XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY. Use 30-minute bars.
-   The strategy is called twice a day, at 10:00 and at 10:30 US Eastern.
-2. Signal, computed at 10:00 on day t: for each ETF, take the 10:00-10:30 bar
-   return (close of the 10:30 bar divided by close of the 10:00 bar, minus 1)
-   on each of the previous 20 trading days (t-1 to t-20), and average these 20
-   values. Today's 10:30 bar is not yet known and is not used.
-3. Demean the 20-day averages across the nine ETFs. Rank the demeaned values.
-4. At 10:00, go long the 3 ETFs with the highest demeaned signal at weight +1/6
-   each (+0.5 in total). Go short the 3 with the lowest at weight -1/6 each
-   (-0.5 in total). Gross exposure is 1. The other 3 ETFs have weight 0.
-   Orders fill one minute later.
-5. At 10:30, close all positions (all weights 0). The strategy holds nothing
-   overnight.
-6. Skip the day if fewer than 15 of the previous 20 days have data for an
-   ETF's 10:00-10:30 bar. Early-close days are treated like normal days if
-   both bars exist.
+1. Universe: 30 US sector and industry ETFs (our choice, replacing the paper's
+   NYSE common stocks): XLB, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, XLRE, XBI,
+   XHB, XME, XOP, XRT, KBE, KRE, KIE, IBB, SMH, IYT, ITB, ITA, IGV, IHI, IHF,
+   OIH, GDX, XPH, IYZ.
+2. Split each regular session into half-hour intervals from 09:30 to 16:00
+   Eastern (13 on a full day). Each interval's return is the last price in the
+   interval divided by the price at its start, minus 1. The first interval
+   starts at the 09:30 open, so no overnight return is ever included.
+3. Before each holding interval, compute for each ETF the simple average of its
+   returns over the 12 most recently completed half-hour intervals (lags 1 to
+   12), running back into the previous session where needed. The 13th lag, which
+   on full days is the same time of day one session earlier, is not used.
+4. Rank the ETFs on this average. Buy the lowest decile (the 3 lowest of 30)
+   and short the highest decile (the 3 highest), equal-weighted: +1/3 of NAV in
+   each long and -1/3 in each short, so 100% long and 100% short. All other ETFs
+   have zero weight.
+5. Hold the portfolio for one half-hour interval only, then re-rank and replace
+   it with the new one.
+6. Timing: at 10:00, 10:30 and so on every half-hour up to 15:30, set the
+   portfolio for the interval just starting (orders fill one minute later). At
+   close-1, set all weights to zero so nothing is held overnight. At the close,
+   rank on the last 12 intervals of the day and set the portfolio for the next
+   session's first interval, filled at the next open (our choice of execution).
 
 Implementation notes
-* Bars are labelled by their END time, so the "10:00 bar" is the 09:30-10:00
-  bar and the "10:30 bar" is the 10:00-10:30 bar. A day's return is
-  close(10:30-labelled bar) / close(10:00-labelled bar) - 1.
-* Only days strictly before the decision date are used. The "previous 20
-  trading days" are the last 20 distinct session dates present in the window
-  before today; a day where either bar is missing (or NaN) for an ETF counts
-  as a missing observation, and the average is over the available days.
-* If any ETF has fewer than 15 valid days, the day is skipped (stay flat).
-* Ties in the ranking are broken by ticker name, so the result is deterministic.
-* lookback = 400 bars (about 30 sessions of 13 bars) always covers 20 prior
-  sessions, early-close days included.
+* 30-minute bars. A session's first bar returns close / open - 1; later bars
+  return close / previous close - 1 within the same session.
+* The average uses the available returns among the last 12 intervals. An ETF
+  with fewer than 10 of them is excluded (our choice).
+* The decile size is max(1, round(0.1 * eligible ETFs)), which is 3 for 30, and
+  each position is 1 / decile size. Ties are broken by ticker name.
+* All weights are zero if fewer than 12 intervals exist or fewer than 20 ETFs
+  are eligible.
+* The close-1 decision is the only one at minute 59 (15:59, or 12:59 on an
+  early close). Clock times after an early close are skipped by the engine.
 """
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-N_DAYS = 20
-MIN_DAYS = 15
-N_SIDE = 3
-LEG_WEIGHT = 1.0 / 6.0
+N_LAGS = 12
+MIN_RETURNS = 10
+MIN_ELIGIBLE = 20
+DECILE = 0.1
+FLATTEN_MINUTE = 59
 
 
 class Strategy(BaseStrategy):
-    universe = ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"]
+    universe = [
+        "XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY", "XLRE",
+        "XBI", "XHB", "XME", "XOP", "XRT", "KBE", "KRE", "KIE", "IBB", "SMH",
+        "IYT", "ITB", "ITA", "IGV", "IHI", "IHF", "OIH", "GDX", "XPH", "IYZ",
+    ]
     rebalance = "I"
-    decision_times = ["10:00", "10:30"]
+    decision_times = [
+        "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00",
+        "13:30", "14:00", "14:30", "15:00", "15:30", "close-1", "close",
+    ]
     bar = "30Min"
-    fields = ["close"]
-    lookback = 400
+    fields = ["open", "close"]
+    lookback = 30
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        if ctx.time is None:
-            return None
-        now = pd.Timestamp(ctx.time)
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        flat = {t: 0.0 for t in self.universe}
+        if not ctx.is_close and ctx.time.minute == FLATTEN_MINUTE:
+            return flat
 
-        # 10:30: flatten everything.
-        if now.hour == 10 and now.minute == 30:
-            return {t: 0.0 for t in self.universe} if ctx.holdings else None
-        if not (now.hour == 10 and now.minute == 0):
-            return None
+        close = prices["close"]
+        if len(close) < N_LAGS:
+            return flat
 
-        idx = pd.DatetimeIndex(prices.index)
-        if idx.tz is not None:
-            now = now.tz_localize(idx.tz) if now.tz is None else now.tz_convert(idx.tz)
-        elif now.tz is not None:
-            now = now.tz_localize(None)
-        today = now.normalize()
+        # Price at the start of each interval: the open for a session's first
+        # bar (no overnight return), otherwise the previous bar's close.
+        first_bar = ~close.index.normalize().duplicated()
+        start = close.shift(1)
+        start.loc[first_bar] = prices["open"].loc[first_bar]
 
-        days = idx.normalize()
-        is_1000 = np.asarray((idx.hour == 10) & (idx.minute == 0))
-        is_1030 = np.asarray((idx.hour == 10) & (idx.minute == 30))
+        recent = (close / start - 1.0).iloc[-N_LAGS:]
+        average = recent.mean()
+        available = recent.count()
+        eligible = [t for t in self.universe if available[t] >= MIN_RETURNS]
+        if len(eligible) < MIN_ELIGIBLE:
+            return flat
 
-        c1000 = prices.loc[is_1000, self.universe].set_axis(days[is_1000], axis=0)
-        c1030 = prices.loc[is_1030, self.universe].set_axis(days[is_1030], axis=0)
-        c1000 = c1000[~c1000.index.duplicated(keep="last")]
-        c1030 = c1030[~c1030.index.duplicated(keep="last")]
-
-        prior_days = pd.DatetimeIndex(days[days < today].unique()).sort_values()
-        window = prior_days[-N_DAYS:]
-        if len(window) == 0:
-            return {t: 0.0 for t in self.universe} if ctx.holdings else None
-
-        ret = c1030.reindex(window) / c1000.reindex(window) - 1.0
-        ret = ret.replace([np.inf, -np.inf], np.nan)
-        counts = ret.notna().sum()
-        if (counts < MIN_DAYS).any():
-            return {t: 0.0 for t in self.universe} if ctx.holdings else None
-
-        signal = ret.mean()
-        demeaned = signal - signal.mean()
-
-        ranked = sorted(self.universe, key=lambda t: (float(demeaned[t]), t))
-        shorts = ranked[:N_SIDE]
-        longs = ranked[-N_SIDE:]
-
-        out: dict[str, float | None] = {t: 0.0 for t in self.universe}
-        for t in longs:
-            out[t] = LEG_WEIGHT
-        for t in shorts:
-            out[t] = -LEG_WEIGHT
-        return out
+        ranked = sorted(eligible, key=lambda t: (float(average[t]), t))
+        size = max(1, round(DECILE * len(ranked)))
+        target = dict(flat)
+        for ticker in ranked[:size]:
+            target[ticker] = 1.0 / size
+        for ticker in ranked[-size:]:
+            target[ticker] = -1.0 / size
+        return target
