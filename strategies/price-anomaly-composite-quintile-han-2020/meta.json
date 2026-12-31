@@ -1,30 +1,29 @@
 {
   "id": "price-anomaly-composite-quintile-han-2020",
-  "name": "Price-Based Anomaly Composite Long-Short (Korean anomalies study, tested on S&P 500)",
+  "name": "11-Month Momentum Decile Spread (Korean Anomalies Study, on S&P 500)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, traded long-short in equal weights.",
+  "instrument_description": "Point-in-time S&P 500 members, long the strongest decile and short the weakest. The paper studies Korean KOSPI and KOSDAQ stocks.",
   "rebalance": "M",
-  "summary": "Each month, rank S&P 500 stocks on an equal-weight composite of four price-based anomalies, then go long the top quintile and short the bottom quintile.",
-  "rationale": "The paper tests many published anomalies in Korea and finds that many are weak or data-mined, and that microcaps drive much of the result. Combining several price-based anomalies (momentum, short-term reversal, nearness to the 52-week high, low volatility) reduces the noise of any single signal. Testing the combination out of sample on large caps, net of costs, shows how much of the anomaly premium survives once microcaps are excluded.",
+  "summary": "Each month, buy the tenth of stocks with the highest return over the past year, excluding the latest month, and short the tenth with the lowest, holding for one month.",
+  "rationale": "Momentum is usually attributed to investors reacting slowly to news and then chasing the move, so that relative winners keep beating relative losers for some months. It can also be seen as payment for the risk of sharp reversals when beaten-down stocks rebound.\n\nThe study re-tests 148 published anomalies in Korea and finds that many are weak or depend on very small firms. In its value-weighted test of the whole market this momentum spread was positive and passed the usual significance level but not the stricter multiple-testing one. It was not significant at the usual level for every momentum variant, and most momentum results faded when only the larger KOSPI market was used.",
   "rules": [
-    "Universe: S&P 500 members on each decision date (last session of each month), using adjusted daily closes.",
-    "For each stock compute four signals: (a) momentum = close[t-21]/close[t-252]-1 (12-1 month return); (b) reversal = -(close[t]/close[t-21]-1), so recent losers score high; (c) 52-week-high nearness = close[t]/max(close over the last 252 sessions); (d) low volatility = -(standard deviation of daily returns over the last 126 sessions).",
-    "Drop stocks lacking the full 252 sessions of history or with missing prices.",
-    "Convert each signal to a cross-sectional percentile rank (0 to 1) and average the four ranks with equal weight to get the composite score.",
-    "Go long the top quintile by composite score, equal-weighted, with total long weight +1.0.",
-    "Go short the bottom quintile, equal-weighted, with total short weight -1.0.",
-    "Gross exposure is 2.0 and net exposure is about 0. Rebalance fully each month-end; trades fill at the next close."
+    "Decide on the last session of each month. The universe is the S&P 500 members on that date; portfolios are rebuilt every month.",
+    "For each member, compute the formation return over the past year excluding the latest month: the adjusted close at the month-end one month before the decision month-end, divided by the adjusted close at the month-end twelve months before the decision month-end, minus 1. This covers 11 monthly returns. Skip stocks missing either price or a close on the decision date.",
+    "Sort the eligible stocks by this return into deciles. With N eligible stocks, each extreme decile holds floor(N/10) stocks (our choice for rounding).",
+    "Buy the top decile (highest formation return) and sell short the bottom decile (lowest formation return): the high-minus-low spread.",
+    "Weight stocks equally within each leg (the paper's secondary weighting; its main one is by market value): the long leg totals +100% of NAV and the short leg -100%, for a gross exposure of 2.",
+    "Hold for one month, then replace both legs with the new deciles at the next month-end. There are no overlapping portfolios, filters, stops or volatility scaling."
   ],
   "paper": {
     "title": "Market anomalies in the Korean stock market",
@@ -35,15 +34,15 @@
     ],
     "year": 2020,
     "journal": "Journal of Derivatives and Quantitative Studies",
-    "volume": null,
-    "pages": null,
+    "volume": "28(2)",
+    "pages": "3-50",
     "doi": "10.1108/jdqs-03-2020-0004",
     "url": "https://doi.org/10.1108/jdqs-03-2020-0004",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2020-07",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2020",
+    "sample_start": 2000,
+    "sample_end": 2019,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -55,25 +54,25 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper covers 148 anomalies in Korean stocks (KOSPI and KOSDAQ), most needing accounting data; we use only four price-based anomalies chosen by us.",
-      "The universe is S&P 500 large caps rather than Korean stocks, and the paper's microcap-driven effects are excluded by construction.",
-      "Quintile sorts, equal weights, a monthly horizon and the 12-1/21/252/126-session signal definitions are standard choices, not taken from the paper (which used value-weighted and equal-weighted portfolios)."
+      "US S&P 500 members (large caps) instead of all KOSPI and KOSDAQ stocks. The paper finds that results depend strongly on small stocks, and momentum was much weaker on KOSPI alone.",
+      "Equal weighting within deciles instead of the paper's main value weighting, because market capitalisation is not available. The paper reports equal-weighted results as a comparison.",
+      "Financial firms and firms with impaired capital are not excluded, because the data has no sector or accounting information.",
+      "The paper studies 148 anomalies and names no single strategy. We use 11-month momentum with one-month holding, the worked example in its portfolio construction section.",
+      "Trades execute at the close of the session after the month-end decision, not from the start of the month.",
+      "The number of stocks per decile is rounded down (our choice)."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "anomalies",
-    "composite",
-    "long-short",
     "momentum",
-    "reversal",
-    "low volatility",
+    "cross-sectional",
+    "long-short",
+    "anomalies",
     "Korea"
   ]
 }

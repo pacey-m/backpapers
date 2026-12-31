@@ -2,25 +2,27 @@
   "id": "analyst-bias-ml-ls-binsbergen-2023",
   "name": "Short Firms with Upward-Biased Analyst Earnings Forecasts (ML Benchmark)",
   "status": "not_replicable",
-  "status_reason": "Needs analyst earnings forecasts (I/B/E/S) and firm accounting fundamentals to train the machine-learning benchmark; neither is available as free daily prices.",
+  "status_reason": "The signal needs I/B/E/S analyst earnings forecasts and realised earnings at five horizons, plus WRDS firm financial ratios and real-time macroeconomic data to train the random-forest benchmark. Our data holds only prices, so the bias measure cannot be computed.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "other",
+  "category": "factor",
   "asset_class": [
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "US stocks sorted each period on the analyst-versus-ML earnings forecast bias.",
+  "instrument_description": "US individual stocks with analyst earnings forecasts, sorted into value-weighted quintiles.",
   "rebalance": "M",
-  "summary": "Go long stocks whose analyst earnings forecasts are least optimistic relative to a machine-learning benchmark and short those that are most optimistic.",
-  "rationale": "Analysts' earnings forecasts are on average too high, and the gap grows with the forecast horizon. Investors who take these forecasts at face value overprice the firms with the most inflated expectations, so those firms earn lower returns afterwards. A real-time statistical benchmark that is unbiased by construction isolates this excess optimism.",
+  "summary": "Each month, buy the stocks whose analyst earnings forecasts are least optimistic relative to a machine-learning forecast and short those whose forecasts are most optimistic.",
+  "rationale": "Analysts are on average too optimistic about earnings, and more so at longer horizons. If investors take these forecasts at face value, the stocks with the most inflated expectations become overpriced and later earn low returns as the expectations are corrected.\n\nA forecast that combines analysts' information with public firm and macroeconomic data gives a real-time estimate of how biased each forecast is. The authors also find that managers of the most over-forecast firms issue more shares, consistent with their taking advantage of the overpricing.",
   "rules": [
-    "Each month, build an out-of-sample machine-learning forecast of each firm's earnings at several horizons, using only information available at that date.",
-    "Define the conditional bias as the analysts' consensus forecast minus the machine-learning forecast, scaled by a price or asset measure.",
-    "Sort stocks cross-sectionally on the bias.",
-    "Go long the lowest-bias group and short the highest-bias (most optimistic) group.",
-    "Rebalance monthly and hold until the next rebalance."
+    "Each month, for every stock, forecast earnings per share at five horizons (one, two and three quarters ahead, and one and two years ahead) with a random-forest regression that uses only information available at that time.",
+    "The forecasting inputs are the last realised earnings, stock price and returns, 67 financial ratios, four real-time macroeconomic series (consumption growth, GDP growth, industrial production growth and the unemployment rate) and the analysts' own forecast. Inputs are winsorised at the 1% level and standardised.",
+    "The forest has 2,000 trees, a maximum depth of 7, a 1% sample fraction per tree and a minimum node size of 5. These settings are chosen by cross-validation on 1986 and then held fixed. It is retrained on a rolling window of the latest year of data (the latest two years for the two-year horizon).",
+    "For each horizon, the conditional bias is the analyst forecast minus the machine-learning forecast, divided by the stock's closing price from the most recent month.",
+    "A stock's signal is the average of its available biases across the five horizons. At least two of the five must be available.",
+    "At each month-end, sort stocks into five quintiles on this average bias.",
+    "Go long the value-weighted quintile with the lowest bias and short the value-weighted quintile with the highest bias. Hold for one month, then re-sort."
   ],
   "paper": {
     "title": "Man versus Machine Learning: The Term Structure of Earnings Expectations and Conditional Biases",
@@ -31,15 +33,15 @@
     ],
     "year": 2023,
     "journal": "Review of Financial Studies",
-    "volume": null,
-    "pages": null,
+    "volume": "36(6)",
+    "pages": "2361-2396",
     "doi": "10.1093/rfs/hhac085",
     "url": "https://doi.org/10.1093/rfs/hhac085",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2020",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1986,
+    "sample_end": 2019,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -52,8 +54,10 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Analyst earnings forecasts",
-      "Firm accounting data for the machine-learning earnings benchmark"
+      "I/B/E/S analyst earnings forecasts and realised earnings per share (unadjusted files)",
+      "CRSP stock prices, returns, market values and share adjustment factors",
+      "WRDS Financial Ratios Suite (67 firm ratios)",
+      "Philadelphia Fed real-time macroeconomic data"
     ],
     "free_data": false
   },
@@ -63,6 +67,8 @@
     "analyst forecasts",
     "earnings expectations",
     "machine learning",
-    "long-short"
+    "random forest",
+    "long-short",
+    "cross-sectional"
   ]
 }

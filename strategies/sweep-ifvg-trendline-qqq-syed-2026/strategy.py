@@ -1,314 +1,298 @@
-"""Liquidity sweep, FVG inversion and trendline break on 15-minute QQQ and SPY.
+"""Sweep, inverted fair value gap and trendline break on GLD, TLT and USO.
 
-Paper: Syed, A. R. (2026), "Sweep -> IFVG -> Trendline Break: A Refined
+Paper: Syed, A. R. (2026), "Sweep → IFVG → Trendline Break: A Refined
 Three-Confirmation Intraday Strategy - Definition and Multi-Timeframe Evaluation
 on NAS100", Zenodo. doi:10.5281/zenodo.24442588
 
 Rules (meta.json "rules"):
-1. Trade QQQ and SPY independently, each with the same logic, on 15-minute
-   regular-hours bars (09:30-16:00 US Eastern). Bars from successive sessions are
-   joined into one continuous series, and every bar count below is in these bars.
-   Only completed bars are used.
-2. ATR is Wilder's 14-bar Average True Range of the 15-minute bars.
-3. A pivot low is a bar whose low is strictly below the lows of the 5 bars before
-   and the 5 bars after it; a pivot high is the mirror on highs. A pivot is known
-   only once the fifth bar after it has closed.
-4. Long-side liquidity levels are: (a) the low of the most recent confirmed pivot
-   low; (b) equal lows, the lower of the two most recent confirmed pivot lows when
-   they differ by at most 0.1 x ATR of the current bar; (c) the previous regular
-   session's low. Short-side levels are the mirror.
-5. A level is used up as soon as any bar after it was set trades beyond it,
-   whether or not that bar was a sweep. For a pivot level, bars after the pivot
-   bar count; for the previous day's level, bars of the current session count.
-6. Bullish sweep on bar s: the bar's low is below an unused long-side level and
-   its close is above that level. It starts a long setup with sweep low Ps = that
-   bar's low. A new sweep replaces an active setup (new s and Ps, confirmations
-   reset) only if its low is below the current Ps. A bearish sweep is the mirror.
-   Long and short setups are tracked separately.
-7. Cancel a long setup if a bar after s closes below Ps, or if more than 30 bars
-   have passed since s without a signal. Mirror for shorts.
-8. A bearish fair value gap forms at bar t when low[t-2] - high[t] >= 0.1 x
-   ATR[t]; its top is low[t-2]. A bullish gap for shorts is the mirror, with its
-   bottom at high[t-2].
-9. The long inversion confirmation occurs on a bar u, s <= u <= s+30, when
-   close[u] > top and close[u-1] <= top for any bearish gap formed at bar
-   t >= s-15 and t < u. Mirror for shorts.
-10. Trendline for longs: take the two most recent pivot highs confirmed by the
-    current bar. Only if the later one is lower, draw the line through them (in
-    bar index) and extend it. The long trendline confirmation occurs on a bar u
-    in s..s+30 when close[u] is above the line at u and close[u-1] is at or below
-    the line at u-1. For shorts, use the two latest pivot lows with the later one
-    higher, and a close crossing below the line.
-11. A long signal fires at the close of the first bar by which both
-    confirmations have occurred (in either order). It is traded only if that bar
-    opens between 09:30 and 10:45 inclusive (decision times 09:45 to 11:00).
-    Either way the setup then ends. Short signals are the mirror.
-12. At a long signal, entry E = the signal bar's close, stop S = Ps - 0.1 x ATR
-    of the signal bar, target T = E + 2 x (E - S). For a short, S = sweep high +
-    0.1 x ATR and T = E - 2 x (S - E). The order fills one minute later.
-13. Exits are checked at the close of every 15-minute bar after the signal bar.
-    Close a long if the bar's low is at or below S (checked first) or its high is
-    at or above T; mirror for a short.
-14. There is no time stop: a position is held overnight until stop or target.
-15. Risk 0.5% of NAV per trade: absolute weight = 0.005 / (|E - S| / E), capped
-    at 1.0 per ETF. Positive for longs, negative for shorts. No resizing while
-    the trade is open. Uninvested capital is cash.
-16. At most one position per ETF: signals that arrive while that ETF has an open
-    position are ignored, including on the bar where it exits. If a long and a
-    short signal fire on the same bar, take neither.
+1. Run each of GLD, TLT and USO separately on 15-minute regular-hours bars
+   (09:30-16:00 US Eastern), treated as one continuous series across days.
+   Decide at the close of every bar (09:45, 10:00, and so on every 15 minutes to
+   15:45, and at the close); orders fill one minute later.
+2. Compute on every bar the 14-period Wilder average true range (ATR). A pivot
+   low is a bar whose low is below the lows of the 5 bars before and the 5 bars
+   after it; a pivot high is the mirror. A pivot can be used only once the 5th
+   later bar has closed.
+3. Liquidity levels for longs are: the low of the most recent confirmed pivot
+   low; the lower of the two most recent confirmed pivot lows when they are
+   within 0.1 ATR of each other; and the previous regular session's low. Any bar
+   that trades below a level removes that level, so each can be swept only once.
+   The paper's Asia and London session lows are left out.
+4. A bullish sweep is a bar whose low is below an active level and whose close is
+   back above that level. It starts a long setup and records the bar's low as the
+   sweep low.
+5. A deeper sweep before a signal replaces the earlier one (new sweep low, new
+   start bar, confirmations reset (our choice)). Cancel the setup if a later bar
+   closes below the sweep low, or if more than 30 bars pass since the sweep
+   without a signal.
+6. A bearish fair value gap exists at bar t when the low of bar t-2 minus the
+   high of bar t is at least 0.1 ATR at bar t; its top is the low of bar t-2.
+   The inversion confirmation happens when, on the sweep bar or later, a close
+   moves above the top of such a gap while the prior close was at or below it.
+   Only gaps formed no earlier than 15 bars before the sweep bar count.
+7. Take the two most recent confirmed pivot highs. Only if the newer one is
+   lower than the older one, draw the straight line through them (in bar index)
+   and extend it. The trendline confirmation happens when, on the sweep bar or
+   later, the close is above the line and the prior close was at or below the
+   line.
+8. A long signal occurs on the first bar by which both confirmations have
+   happened (in either order), within 30 bars of the sweep, and only if that bar
+   opens inside the New York killzone before 11:00 (bars opening 09:30 to 10:45,
+   decisions 09:45 to 11:00). If both are completed on a bar outside this window,
+   the setup ends without a trade (our choice). The setup also ends once it has
+   signalled.
+9. Every signal opens its own trade. Entry E is the signal bar's close, stop S
+   is the sweep low minus 0.1 ATR of the signal bar, and target
+   T = E + 2 x (E - S). From the next bar on, that trade is closed when a bar's
+   low is at or below its S or its high is at or above its T (the stop counts
+   first if both). There is no time stop and trades are held overnight until one
+   of the two is hit.
+10. Shorts are the exact mirror: a sweep of a pivot high, equal highs or the
+    previous session high with a close back below; inversion of a bullish gap
+    (low of bar t minus high of bar t-2 at least 0.1 ATR, close crossing below
+    the high of bar t-2); a close crossing below a rising line through the two
+    most recent confirmed pivot lows (newer higher than older);
+    S = sweep high + 0.1 ATR of the signal bar; T = E - 2 x (S - E).
+11. Size each trade so that a move from its E to its S loses 0.5% of NAV:
+    size = 0.005 / (|E - S| / E), positive for longs and negative for shorts,
+    fixed at entry. Cash is left idle.
+12. Signals are taken whether or not earlier trades in the same ETF are still
+    open, in either direction. Each ETF's target weight is the signed sum of the
+    sizes of its open trades, limited to between -2/3 and +2/3 of NAV (the cap
+    is our choice). Change the weight only when a trade in that ETF opens or
+    closes.
 
 Implementation notes
-* No state is kept between calls. Setups are replayed from scratch over the
-  REPLAY_BARS bars ending at the bar being examined. For an open position, the
-  signal bar is the last bar ending at or before ctx.entry_date, and replaying
-  the same bars gives back its E, S and T.
-* Engine limit: the replay is exact for positions held up to
-  lookback - REPLAY_BARS bars. Older ones are replayed on the shorter history
-  available. If the signal bar has left the window, or the signal cannot be
-  recovered, the position is closed, because S and T are unknown.
-* Short logic is the long logic applied to mirrored prices (high' = -low,
-  low' = -high, close' = -close). ATR is unchanged by the mirroring.
-* A setup older than 30 bars is dropped before the current bar's sweep is
-  checked, so it cannot block a new one.
-* Stops and targets use bar highs and lows but are acted on only at the bar's
-  close (a decision at "close" fills at the next open).
-* Engine limit: gross exposure may not exceed 2. If a kept position has drifted
-  above 1.0, a new entry in the other ETF is trimmed to fit.
+* No state is kept between calls: setups, levels and open trades are replayed
+  bar by bar over the window on every decision. Shorts run the long logic on
+  mirrored prices (high' = -low, low' = -high, close' = -close), which leaves the
+  ATR unchanged.
+* lookback = 700 bars (about 27 sessions). No signal is taken in the first 130
+  bars of the window, so that the ATR, pivots and previous-session level have
+  settled. A trade still open after about 570 bars therefore drops out of the
+  replay; it is then ignored from the next open or close in that ETF.
+* Only signals from 2018 onward open trades, so trades from the warm-up period
+  are never entered late.
+* A "deeper" sweep is a sweep bar whose low is below the current sweep low.
+* Sweeps are tested against levels known before the bar (pivots confirmed by the
+  previous close). The trendline uses pivots confirmed by the current close.
+  The equal-lows test uses the current bar's ATR.
+* Stops and targets are tested on each 15-minute bar's high and low, and the
+  exit fills after that bar closes, not at the stop or target price.
+* An ETF's weight is re-sent only on a bar where one of its trades opens or
+  closes; other ETFs are kept. Only if drifted kept positions would take gross
+  exposure above the engine's limit of 2 are those above 2/3 trimmed to 2/3.
 """
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-ATR_BARS = 14
+ATR_PERIOD = 14
 PIVOT_BARS = 5
-EQUAL_TOL_ATR = 0.1
-GAP_MIN_ATR = 0.1
-GAP_LOOKBACK = 15
-SETUP_BARS = 30
+EQUAL_ATR = 0.1
+GAP_ATR = 0.1
 STOP_ATR = 0.1
+GAP_LOOKBACK = 15
+MAX_SETUP_BARS = 30
 REWARD_RISK = 2.0
 RISK_PER_TRADE = 0.005
-MAX_WEIGHT = 1.0
+CAP = 2.0 / 3.0
 MAX_GROSS = 2.0
-REPLAY_BARS = 300
-FIRST_ENTRY_MINUTE = 9 * 60 + 45   # bar ending 09:45 (opens 09:30)
-LAST_ENTRY_MINUTE = 11 * 60        # bar ending 11:00 (opens 10:45)
+# Bar END times, in minutes after midnight: bars opening 09:30 to 10:45.
+KILLZONE_FIRST_END = 9 * 60 + 45
+KILLZONE_LAST_END = 11 * 60
+WARMUP_BARS = 130
+START_YEAR = 2018
+DECISION_TIMES = [f"{m // 60:02d}:{m % 60:02d}" for m in range(9 * 60 + 45, 15 * 60 + 46, 15)] + ["close"]
 
 
-def _wilder_atr(high: list[float], low: list[float], close: list[float]) -> list[float]:
-    atr = [math.nan] * len(close)
-    seed = 0.0
-    for t in range(len(close)):
-        true_range = high[t] - low[t]
-        if t > 0:
-            true_range = max(true_range, abs(high[t] - close[t - 1]), abs(low[t] - close[t - 1]))
-        if t < ATR_BARS:
-            seed += true_range
-            if t == ATR_BARS - 1:
-                atr[t] = seed / ATR_BARS
-        else:
-            atr[t] = (atr[t - 1] * (ATR_BARS - 1) + true_range) / ATR_BARS
+def _wilder_atr(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> list[float]:
+    prev_close = np.concatenate((close[:1], close[:-1]))
+    true_range = np.maximum(high - low, np.maximum(np.abs(high - prev_close), np.abs(low - prev_close)))
+    atr = [math.nan] * len(true_range)
+    if len(true_range) >= ATR_PERIOD:
+        value = float(true_range[:ATR_PERIOD].mean())
+        atr[ATR_PERIOD - 1] = value
+        for i, x in enumerate(true_range[ATR_PERIOD:].tolist(), start=ATR_PERIOD):
+            value = (value * (ATR_PERIOD - 1) + x) / ATR_PERIOD
+            atr[i] = value
     return atr
 
 
-def _long_stop(
-    high: list[float], low: list[float], close: list[float], atr: list[float], days: list
-) -> float | None:
-    """Stop price if a long signal fires on the last bar, else None."""
-    pivot_lows: list[list] = []                 # last two: [bar, price, used]
-    pivot_highs: list[tuple[int, float]] = []   # last two: (bar, price)
-    gaps: list[tuple[int, float]] = []          # bearish gaps: (bar, top)
-    previous_low = math.nan
-    session_low = math.inf
-    setup_bar: int | None = None
-    sweep_low = math.nan
-    inverted = False
-    broke = False
-    last = len(close) - 1
+def _pivot_lows(low: np.ndarray) -> list[bool]:
+    """True where the low is strictly below the 5 lows on each side."""
+    pivot = np.zeros(len(low), dtype=bool)
+    pivot[PIVOT_BARS:-PIVOT_BARS] = True
+    for k in range(1, PIVOT_BARS + 1):
+        pivot[k:] &= low[k:] < low[:-k]
+        pivot[:-k] &= low[:-k] < low[k:]
+    return pivot.tolist()
 
-    for t in range(len(close)):
-        if t > 0 and days[t] != days[t - 1]:
-            previous_low = session_low
+
+def _replay_longs(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    atr: list[float],
+    new_session: list[bool],
+    in_killzone: list[bool],
+    countable: list[bool],
+) -> tuple[float, bool]:
+    """Replay the long rules.
+
+    Returns the summed size of the trades open after the last bar, and whether
+    a trade opened or closed on the last bar.
+    """
+    pivot_low = _pivot_lows(low)
+    pivot_high = _pivot_lows(-high)
+    h, l, c = high.tolist(), low.tolist(), close.tolist()
+    n = len(c)
+    last = n - 1
+
+    gap_top = [math.nan] * n
+    for t in range(2, n):
+        if l[t - 2] - h[t] >= GAP_ATR * atr[t]:
+            gap_top[t] = l[t - 2]
+
+    lows: list[list] = []                 # two latest pivot lows: [price, still active]
+    highs: list[tuple[int, float]] = []   # two latest pivot highs: (bar, price)
+    session_low = math.inf
+    prev_low = math.nan
+    prev_active = False
+    setup = False
+    sweep_low = 0.0
+    start = 0
+    inverted = False
+    broke_line = False
+    trades: list[tuple[float, float, float]] = []  # (stop, target, size)
+    event = False
+
+    for i in range(n):
+        if i > 0 and new_session[i]:
+            prev_low = session_low
+            prev_active = True
             session_low = math.inf
 
-        # 1. Confirm the pivot five bars back.
-        p = t - PIVOT_BARS
-        if p >= PIVOT_BARS:
-            if low[p] < min(low[p - PIVOT_BARS:p]) and low[p] < min(low[p + 1:t + 1]):
-                pivot_lows = [*pivot_lows[-1:], [p, low[p], False]]
-            if high[p] > max(high[p - PIVOT_BARS:p]) and high[p] > max(high[p + 1:t + 1]):
-                pivot_highs = [*pivot_highs[-1:], (p, high[p])]
+        # Exits of trades opened on earlier bars.
+        if trades:
+            still_open = [tr for tr in trades if not (l[i] <= tr[0] or h[i] >= tr[1])]
+            if i == last and len(still_open) < len(trades):
+                event = True
+            trades = still_open
 
-        if setup_bar is not None and t - setup_bar > SETUP_BARS:
-            setup_bar = None
+        p = i - PIVOT_BARS
+        if p >= 0 and pivot_high[p]:
+            highs = highs[-1:] + [(p, h[p])]
 
-        # 2. Sweeps against levels unused before this bar, then mark used levels.
-        levels = []
-        if pivot_lows and not pivot_lows[-1][2]:
-            levels.append(pivot_lows[-1][1])
-        if len(pivot_lows) == 2:
-            older, newer = pivot_lows
-            if abs(older[1] - newer[1]) <= EQUAL_TOL_ATR * atr[t]:
-                lower = older if older[1] <= newer[1] else newer
-                if not lower[2]:
-                    levels.append(lower[1])
-        if not math.isnan(previous_low) and session_low >= previous_low:
-            levels.append(previous_low)
-        swept = any(low[t] < level < close[t] for level in levels)
-        for pivot in pivot_lows:
-            if low[t] < pivot[1]:
-                pivot[2] = True
-        session_low = min(session_low, low[t])
+        if setup and (c[i] < sweep_low or i - start > MAX_SETUP_BARS):
+            setup = False
 
-        if swept and (setup_bar is None or low[t] < sweep_low):
-            setup_bar = t
-            sweep_low = low[t]
+        # Sweep of a level known before this bar.
+        swept = bool(lows) and lows[-1][1] and l[i] < lows[-1][0] < c[i]
+        if len(lows) == 2 and abs(lows[1][0] - lows[0][0]) <= EQUAL_ATR * atr[i]:
+            level, active = min(lows)
+            if active and l[i] < level < c[i]:
+                swept = True
+        if prev_active and l[i] < prev_low < c[i]:
+            swept = True
+
+        # Remove every level this bar traded through, then add a new pivot low.
+        for entry_level in lows:
+            if l[i] < entry_level[0]:
+                entry_level[1] = False
+        if prev_active and l[i] < prev_low:
+            prev_active = False
+        session_low = min(session_low, l[i])
+        if p >= 0 and pivot_low[p]:
+            lows = lows[-1:] + [[l[p], True]]
+
+        if swept and (not setup or l[i] < sweep_low):
+            setup = True
+            sweep_low = l[i]
+            start = i
             inverted = False
-            broke = False
-
-        # 3. Cancel on a close beyond the sweep extreme.
-        if setup_bar is not None and t > setup_bar and close[t] < sweep_low:
-            setup_bar = None
-
-        # 4. Record a new bearish fair value gap.
-        if t >= 2 and low[t - 2] - high[t] >= GAP_MIN_ATR * atr[t]:
-            gaps.append((t, low[t - 2]))
-
-        if setup_bar is None or t == 0:
+            broke_line = False
+        if not setup or i == 0:
             continue
 
-        # 5. Inversion and trendline break.
         if not inverted:
-            inverted = any(
-                setup_bar - GAP_LOOKBACK <= bar < t and close[t] > top and close[t - 1] <= top
-                for bar, top in gaps
-            )
-        if not broke and len(pivot_highs) == 2:
-            (i1, h1), (i2, h2) = pivot_highs
-            if h2 < h1:
-                slope = (h2 - h1) / (i2 - i1)
-                line_now = h2 + slope * (t - i2)
-                line_before = h2 + slope * (t - 1 - i2)
-                broke = close[t] > line_now and close[t - 1] <= line_before
+            first_gap = max(start - GAP_LOOKBACK, 0)
+            inverted = any(c[i - 1] <= gap_top[t] < c[i] for t in range(first_gap, i + 1))
+        if not broke_line and len(highs) == 2 and highs[1][1] < highs[0][1]:
+            (x1, y1), (x2, y2) = highs
+            slope = (y2 - y1) / (x2 - x1)
+            broke_line = c[i] > y2 + slope * (i - x2) and c[i - 1] <= y2 + slope * (i - 1 - x2)
 
-        # 6. Signal: the setup ends either way.
-        if inverted and broke:
-            if t == last:
-                return sweep_low - STOP_ATR * atr[t]
-            setup_bar = None
+        if inverted and broke_line:
+            setup = False
+            if in_killzone[i] and countable[i]:
+                entry = c[i]
+                stop = sweep_low - STOP_ATR * atr[i]
+                risk = entry - stop
+                if risk > 0.0 and entry != 0.0:
+                    size = RISK_PER_TRADE / (risk / abs(entry))
+                    trades.append((stop, entry + REWARD_RISK * risk, size))
+                    if i == last:
+                        event = True
 
-    return None
+    return sum(tr[2] for tr in trades), event
 
 
-def _signal_at(
-    high: list[float], low: list[float], close: list[float], days: list, k: int
-) -> tuple[float, float, float, float] | None:
-    """(side, entry, stop, target) for the signal on bar k, else None."""
-    start = max(0, k + 1 - REPLAY_BARS)
-    h = high[start:k + 1]
-    lo = low[start:k + 1]
-    c = close[start:k + 1]
-    d = days[start:k + 1]
-    atr = _wilder_atr(h, lo, c)
+def _replay(bars: pd.DataFrame) -> tuple[float, bool]:
+    """Target weight of one ETF and whether a trade opened or closed on the last bar."""
+    index = bars.index
+    high = bars["high"].to_numpy(dtype=float)
+    low = bars["low"].to_numpy(dtype=float)
+    close = bars["close"].to_numpy(dtype=float)
+    atr = _wilder_atr(high, low, close)
 
-    long_stop = _long_stop(h, lo, c, atr, d)
-    short_stop = _long_stop([-x for x in lo], [-x for x in h], [-x for x in c], atr, d)
-    if (long_stop is None) == (short_stop is None):
-        return None   # no signal, or both directions at once
+    days = index.normalize()
+    new_session = [False] + (days[1:] != days[:-1]).tolist()
+    end_minute = np.asarray(index.hour) * 60 + np.asarray(index.minute)
+    in_killzone = ((end_minute >= KILLZONE_FIRST_END) & (end_minute <= KILLZONE_LAST_END)).tolist()
+    countable = ((np.arange(len(index)) >= WARMUP_BARS) & (np.asarray(index.year) >= START_YEAR)).tolist()
 
-    side = 1.0 if long_stop is not None else -1.0
-    stop = long_stop if long_stop is not None else -short_stop
-    entry = c[-1]
-    if not math.isfinite(stop) or side * (entry - stop) <= 0.0:
-        return None
-    target = entry + REWARD_RISK * (entry - stop)
-    return side, entry, stop, target
+    long_size, long_event = _replay_longs(high, low, close, atr, new_session, in_killzone, countable)
+    short_size, short_event = _replay_longs(-low, -high, -close, atr, new_session, in_killzone, countable)
+    weight = max(-CAP, min(CAP, long_size - short_size))
+    return float(weight), long_event or short_event
 
 
 class Strategy(BaseStrategy):
-    universe = ["QQQ", "SPY"]
+    universe = ["GLD", "TLT", "USO"]
     rebalance = "I"
-    decision_times = [f"{m // 60:02d}:{m % 60:02d}" for m in range(585, 946, 15)] + ["close"]
+    decision_times = DECISION_TIMES
     bar = "15Min"
     fields = ["high", "low", "close"]
     lookback = 700
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        orders: dict[str, float | None] = {ticker: None for ticker in self.universe}
-        entries: dict[str, float] = {}
-
+        now = prices.index[-1]
+        changed: dict[str, float] = {}
         for ticker in self.universe:
-            bars = pd.DataFrame(
-                {name: prices[name][ticker] for name in ("high", "low", "close")}
-            ).dropna()
-            if bars.empty:
+            bars = pd.DataFrame({name: prices[name][ticker] for name in self.fields}).dropna()
+            if len(bars) <= WARMUP_BARS or bars.index[-1] != now:
                 continue
-            held = ctx.holdings.get(ticker, 0.0)
+            weight, event = _replay(bars)
+            if event:
+                changed[ticker] = weight
 
-            if held != 0.0:
-                if self._exit_due(bars, ctx.entry_date[ticker], held):
-                    orders[ticker] = 0.0
-                continue
-
-            # A new entry needs the bar that has just closed, inside the window.
-            end = bars.index[-1]
-            minute = end.hour * 60 + end.minute
-            if not FIRST_ENTRY_MINUTE <= minute <= LAST_ENTRY_MINUTE:
-                continue
-            if (
-                end.date() != ctx.time.date()
-                or minute != ctx.time.hour * 60 + ctx.time.minute
-            ):
-                continue
-
-            signal = _signal_at(
-                bars["high"].tolist(),
-                bars["low"].tolist(),
-                bars["close"].tolist(),
-                list(bars.index.date),
-                len(bars) - 1,
-            )
-            if signal is None:
-                continue
-            side, entry, stop, _ = signal
-            risk_fraction = abs(entry - stop) / entry
-            entries[ticker] = side * min(RISK_PER_TRADE / risk_fraction, MAX_WEIGHT)
-
-        if entries:
-            kept = sum(
-                abs(weight) for ticker, weight in ctx.holdings.items() if orders[ticker] is None
-            )
-            wanted = sum(abs(weight) for weight in entries.values())
-            scale = min(1.0, max(MAX_GROSS - kept, 0.0) / wanted)
-            for ticker, weight in entries.items():
-                orders[ticker] = float(weight * scale)
-
-        if all(order is None for order in orders.values()):
+        if not changed:
             return None
-        return orders
 
-    def _exit_due(self, bars: pd.DataFrame, entered: pd.Timestamp, held: float) -> bool:
-        """True if any bar after the signal bar has reached the stop or the target."""
-        k = int((bars.index <= entered).sum()) - 1
-        if k < 0:
-            return True   # signal bar has left the window: S and T are unknown
-
-        high = bars["high"].tolist()
-        low = bars["low"].tolist()
-        signal = _signal_at(high, low, bars["close"].tolist(), list(bars.index.date), k)
-        side = 1.0 if held > 0.0 else -1.0
-        if signal is None or signal[0] != side:
-            return True   # signal cannot be recovered
-        _, _, stop, target = signal
-
-        for t in range(k + 1, len(high)):
-            if side > 0.0:
-                if low[t] <= stop or high[t] >= target:
-                    return True
-            elif high[t] >= stop or low[t] <= target:
-                return True
-        return False
+        target: dict[str, float | None] = {t: changed.get(t) for t in self.universe}
+        gross = sum(
+            abs(changed[t]) if t in changed else abs(ctx.holdings.get(t, 0.0))
+            for t in self.universe
+        )
+        if gross > MAX_GROSS:
+            for t in self.universe:
+                held = float(ctx.holdings.get(t, 0.0))
+                if t not in changed and abs(held) > CAP:
+                    target[t] = math.copysign(CAP, held)
+        return target
