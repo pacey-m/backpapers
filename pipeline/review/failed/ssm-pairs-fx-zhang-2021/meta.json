@@ -1,0 +1,96 @@
+{
+  "id": "ssm-pairs-fx-zhang-2021",
+  "name": "State-Space Pairs Trading on Related G10 Currencies",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only ssm-pairs-fx-zhang-2021 did not finish within 1800 s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "NZD_USD",
+    "USD_NOK",
+    "USD_SEK",
+    "EUR_USD",
+    "GBP_USD"
+  ],
+  "instrument_description": "Three relative-value trades between related G10 currencies: Australian against New Zealand dollar, Norwegian against Swedish krone, and euro against sterling, each quoted against the US dollar.",
+  "rebalance": "D",
+  "summary": "Trade the filtered spread between two related currencies when it turns back inside a volatility-dependent band, and exit when it reaches its mean or breaks out of the band again.",
+  "rationale": "Currencies of closely linked economies respond to many of the same shocks, so a temporary gap between them may close as flows and relative prices adjust. Treating the gap as a hidden mean-reverting state with volatility that changes over time separates noise from the underlying deviation.\n\nWaiting for the spread to turn back before entering, and leaving if it breaks out again, is meant to avoid holding a position while the gap is still widening.",
+  "rules": [
+    "Trade three spreads independently, written as (A, B): (AUD_USD, NZD_USD), (USD_NOK, USD_SEK) and (EUR_USD, GBP_USD). Use daily price levels, not logs. The choice of these currency pairs is ours; the paper trades stocks and ETFs.",
+    "For each spread use the model A_t = gamma*B_t + x_t + eps_t, with eps_t normal(0, s2), and x_{t+1} = th0 + th1*x_t + sqrt(th2 + th3*x_t^2)*eta, with eta standard normal. There is no separate intercept in the price equation.",
+    "Filter x with a Kalman filter. From the previous filtered mean b and variance P: predicted mean c = th0 + th1*b; predicted variance Q = th1^2*P + th2 + th3*(b^2 + P); V = Q + s2; K = Q/V; new b = c + K*(A_t - gamma*B_t - c); new P = Q - K^2*V. The filtered spread z_t is the new b. Start with b = A - gamma*B on the first day of the window, and P = the sample variance of the OLS residuals of A on B (our choice).",
+    "Parameters (gamma, th0, th1, th2, th3, s2) are maximum-likelihood estimates: maximise the sum of the Gaussian log densities of A_t around gamma*B_t + c with variance V. Estimate them once per calendar year on the 430 sessions ending at the last session of the previous year, and keep them fixed during the year (window and yearly refit are our choice).",
+    "The mean of the spread, used as the exit level, is C = th0/(1 - th1).",
+    "Bands change with volatility: g_t = sqrt(th2 + th3*z_{t-1}^2), upper band U_t = C + u*g_t and lower band L_t = C + l*g_t, with u > 0 and l < 0. Using the conditional one-step standard deviation as the band unit is our reading.",
+    "At each yearly estimation, choose u and l by Monte Carlo on the fitted spread equation: 2,000 paths (our choice; the paper uses 10,000) of 1,000 days, each starting at C, with a fixed random seed. Apply the same entry and exit rules to the simulated x, with bands computed from the previous simulated x. A trade's gain is its change in x in the favourable direction, less a cost of 0.002*(A + |gamma|*B) per completed trade, using A and B on the last day of the estimation window (the paper's 20 bp per leg, converted to spread units by us).",
+    "Search u over 0.1, 0.2, ..., 2.5 and l over -0.1, -0.2, ..., -2.5. Pick the values with the highest average cumulative gain over the paths (maximising cumulative return rather than Sharpe ratio is our choice). Upper-side and lower-side trades do not overlap, so u and l can be optimised separately.",
+    "Entry when flat: go short the spread when z_{t-1} >= U_{t-1}, z_t < U_t and z_t > C (the spread crosses the upper band from above). Go long the spread when z_{t-1} <= L_{t-1}, z_t > L_t and z_t < C (it crosses the lower band from below).",
+    "Exit: close a short spread when z_t <= C (mean reached) or z_t >= U_t (back above the upper band). Close a long spread when z_t >= C or z_t <= L_t. No new entry on the day of an exit (our choice).",
+    "A short spread means selling 1 unit of A and buying gamma units of B; a long spread is the reverse. In weights, for a long spread w_A = +A/(A + |gamma|*B) and w_B = -gamma*B/(A + |gamma|*B), times the slice size, using prices and gamma at entry. Reverse both signs for a short spread.",
+    "Each of the three spreads has a slice of one third of NAV in gross exposure when open and zero when flat, so total gross exposure is at most 1. Signals are checked daily; weights are changed only when some spread opens, closes or changes direction (our choice)."
+  ],
+  "paper": {
+    "title": "Pairs trading with general state space models",
+    "authors": [
+      "Zhang Guang"
+    ],
+    "year": 2021,
+    "journal": "Quantitative Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/14697688.2021.1890806",
+    "url": "https://doi.org/10.1080/14697688.2021.1890806",
+    "ssrn_id": null,
+    "arxiv_id": "2005.09794",
+    "first_public": "2020-05",
+    "sample_start": 2012,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.1815,
+      "annual_return": 0.1626,
+      "annual_vol": null,
+      "source_note": "Table A9, Mean row, Model II + Strategy C: average out-of-sample result (2018 to January 2019) over 25 pairs of one large and one small US bank. These are stock pairs, not currencies; the paper reports no currency result."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades stock and ETF pairs; we apply its Model II with Strategy C to three G10 currency spreads that we chose.",
+      "The paper does not say which objective picks the bands in its applications; we maximise simulated cumulative return.",
+      "The band unit for the heteroskedastic model is taken as the conditional standard deviation from the previous day's filtered spread.",
+      "Parameters and bands are re-estimated yearly on 430 sessions; the paper estimates once on a fixed in-sample period of about six years.",
+      "The Quasi Monte Carlo Kalman filter is replaced by closed-form moments, which are exact for a linear mean and Gaussian noise.",
+      "2,000 simulation paths instead of 10,000.",
+      "The paper's 20 bp per leg is kept when choosing the bands, converted to spread units by us, although currency trading is much cheaper.",
+      "Position sizing (one third of NAV gross per spread) is our choice.",
+      "Daily ECB reference rates are used for signals and execution."
+    ],
+    "data_needed": [
+      "Daily rates for AUD_USD, NZD_USD, USD_NOK, USD_SEK, EUR_USD, GBP_USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "pairs trading",
+    "state space model",
+    "Kalman filter",
+    "mean reversion",
+    "forex"
+  ]
+}
