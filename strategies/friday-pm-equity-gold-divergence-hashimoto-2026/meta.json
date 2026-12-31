@@ -1,77 +1,102 @@
 {
-  "id": "friday-pm-equity-gold-divergence-hashimoto-2026",
-  "name": "Friday Afternoon Equity-Short / Gold-Long Divergence",
-  "status": "active",
-  "status_reason": null,
-  "origin": "ai-generated",
-  "verified": false,
-  "is_benchmark": false,
-  "category": "seasonality",
+  "added": "2026-12-13",
   "asset_class": [
     "equity",
     "commodities"
   ],
+  "category": "seasonality",
+  "cost_bps": null,
+  "id": "friday-pm-equity-gold-divergence-hashimoto-2026",
+  "instrument_description": "Traded: four liquid ETFs standing in for the paper's high-beta US leaders, and GLD standing in for spot gold. Signal only: twelve semiconductor, mega-cap technology and growth stocks used to measure how compressed the morning is.",
   "instruments": [
-    "SPY",
-    "GLD"
+    "SMH",
+    "QQQ",
+    "XLK",
+    "ARKK",
+    "GLD",
+    "NVDA",
+    "AMD",
+    "AVGO",
+    "MU",
+    "AMAT",
+    "AAPL",
+    "MSFT",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "NFLX",
+    "TSLA"
   ],
-  "instrument_description": "SPY (S&P 500 ETF) as the US equity leg and GLD (gold ETF) as the spot-gold leg, traded intraday during regular US hours.",
-  "rebalance": "I",
-  "summary": "Every Friday at 11:00 ET, short SPY and buy GLD, then close both positions one minute before the Friday close.",
-  "rationale": "The paper argues that two pre-weekend flows push the two assets in opposite directions on Friday afternoons. Institutions cut equity risk before the weekend, which pushes stocks down late on Fridays. At the same time, investors buy gold as a hedge against geopolitical news that may break while markets are closed, which pushes gold up.\n\nIf both flows hold, a short-equity / long-gold spread held over Friday afternoon should earn a positive return that has little relation to the general direction of either market.",
-  "rules": [
-    "Use 1-minute regular-hours bars for SPY and GLD. The strategy is called at two decision times each session: 11:00 ET and close-1 (15:59 ET).",
-    "At 11:00 ET on a Friday session: set the target weights to SPY -1.0 (short 100% of NAV) and GLD +1.0 (long 100% of NAV). Gross exposure is 2.0. Orders fill one minute later (11:01).",
-    "If Friday is not a trading session (for example a holiday), do not trade that week. Do not move the trade to Thursday.",
-    "At close-1 (15:59 ET) on that Friday: set both weights to 0, so the positions are closed and fill at 16:00. No position is held over the weekend.",
-    "At every other decision time, on every other weekday, the target is 0 for both instruments: the portfolio is flat and uninvested cash earns nothing."
-  ],
+  "is_benchmark": false,
+  "name": "Friday Afternoon Trailing-Stop Divergence: Tighter Exits for Equities, Full Trail for Gold",
+  "origin": "ai-generated",
   "paper": {
-    "title": "SMT Formal Verification of Quantitative Execution Invariants and the Friday Afternoon Cross-Asset Exit Divergence: Microsoft Z3 Theorem Proving, Opening Range Compression Gates, and Pre-Weekend Equity vs. Safe-Haven Gold Asymmetry",
+    "arxiv_id": null,
     "authors": [
       "Katsutoshi Hashimoto"
     ],
-    "year": 2026,
-    "journal": "SSRN Working Paper",
-    "volume": null,
-    "pages": null,
+    "citation_verified": false,
     "doi": "10.2139/ssrn.7684999",
-    "url": "https://doi.org/10.2139/ssrn.7684999",
-    "ssrn_id": "7684999",
-    "arxiv_id": null,
     "first_public": "2026-11",
-    "sample_start": 2021,
-    "sample_end": 2026,
+    "journal": "SSRN",
+    "pages": null,
     "reported": {
-      "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
+      "sharpe": null,
       "source_note": null
     },
-    "citation_verified": false
+    "sample_end": 2026,
+    "sample_start": 2021,
+    "ssrn_id": "7684999",
+    "title": "SMT Formal Verification of Quantitative Execution Invariants and the Friday Afternoon Cross-Asset Exit Divergence: Microsoft Z3 Theorem Proving, Opening Range Compression Gates, and Pre-Weekend Equity vs. Safe-Haven Gold Asymmetry",
+    "url": "https://doi.org/10.2139/ssrn.7684999",
+    "volume": null,
+    "year": 2026
   },
+  "rationale": "The author argues that leveraged equity holders cut inventory on Friday to avoid carrying risk over the weekend, so profitable equity positions tend to give back gains late in the day. A tighter Friday stop locks more of those gains in.\n\nGold is said to behave the other way: buyers hedge weekend geopolitical risk on Friday afternoon, so a tighter stop would shake a position out during a brief pullback before the late rise. A separate morning filter avoids buying on quiet, range-bound days unless volume confirms the breakout.",
+  "rebalance": "I",
   "replication": {
     "confidence": "low",
-    "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper measures the effect by tightening a trailing stop (from 1.00x to 0.75x) on existing trades after 11:00 ET on Fridays. We trade the implied drift directly instead, as a short-equity / long-gold spread from 11:00 ET to the Friday close.",
-      "SPY stands in for the paper's unspecified US equities, and GLD stands in for spot gold (which trades nearly 24 hours).",
-      "Exit one minute before the Friday close with no weekend hold; the abstract does not say how long the gold drift lasts.",
-      "Equal 100% of NAV on each leg; the paper's position sizing is not stated."
-    ],
     "data_needed": [
-      "1-minute regular-hours bars for SPY and GLD from 2016"
+      "1-minute OHLCV for SMH, QQQ, XLK, ARKK, GLD and the 12 signal stocks (aggregated to 30-minute bars)"
+    ],
+    "deviations": [
+      "The paper does not define its base entry signal; we use a long breakout above the 30-minute opening range on every day, with the paper's volume condition added on compressed days.",
+      "The paper trades individual high-beta leaders but does not name them. We trade four ETFs (SMH, QQQ, XLK, ARKK) instead, because picking the winning stocks with hindsight would bias the backtest. ETFs move less than single stocks, which changes entries, stops and relative volume.",
+      "The paper's 12-stock basket for the compression gate is not named. We chose 12 semiconductor, mega-cap technology and growth stocks that were already prominent by the end of 2017. This is our choice made with hindsight; they only set the gate and are never traded.",
+      "GLD replaces spot XAUUSD and only trades during NYSE regular hours, so overnight and London-session moves cannot trigger entries or stops.",
+      "The base stop distance (the paper's volatility term times ATR) is not specified; we use one 14-day ATR for both the initial and trailing stop.",
+      "The per-trade risk fraction and position cap are not stated; we use 0.5% of NAV and 30% per ETF.",
+      "The scale-in trigger is stated only as at least 0.80 of the initial stop distance; we use 0.80. The stop floor after scale-in is the entry price, without the paper's slippage add-on.",
+      "The paper's conviction and market-regime size multipliers (clamped to 0.85-1.15) are not defined and are left out.",
+      "Stops are checked every 30 minutes on bar closes rather than held continuously at a broker.",
+      "Long only; the paper does not describe its short-side entries or stops.",
+      "The relative-volume window of 20 sessions, applying the gate to equities only, one entry per day and holding until stopped are our assumptions."
     ],
     "free_data": true
   },
-  "cost_bps": null,
-  "added": "2026-12-13",
+  "rules": [
+    "Traded instruments: the equity sleeve is SMH, QQQ, XLK and ARKK (our choice of proxies for the paper's high-beta leaders); the gold sleeve is GLD. All positions are long only (our choice). The stocks NVDA, AMD, AVGO, MU, AMAT, AAPL, MSFT, AMZN, GOOGL, META, NFLX and TSLA are signals only and always have weight 0. Use 30-minute regular-hours bars and decide at 10:00, 10:30, 11:00 and every 30 minutes up to 15:30 ET.",
+    "Morning compression gate: each day, for each of the 12 signal stocks (our choice of members for the paper's 12-leader basket), take the opening range width = (high - low of the 09:30-10:00 bar) divided by the 09:30 open. The day is 'compressed' for equities if the median of the 12 widths is below 0.75%. This is fixed once, using the completed 10:00 bar.",
+    "Entry, from 10:30 to 15:30, for a traded ETF that is flat: buy when the latest completed bar closes above that ETF's opening-range high (the high of its 09:30-10:00 bar; breakout as the entry signal is our choice). On a compressed day an equity ETF also needs opening relative volume of at least 1.5, defined as its 09:30-10:00 volume divided by its average 09:30-10:00 volume of the previous 20 sessions (20 is our choice). GLD has no compression or volume condition (our choice). At most one entry per ETF per day, and no re-entry on the day of an exit (our choice).",
+    "Initial size: risk 0.5% of NAV per trade over an initial stop distance d0 of one 14-day average true range (ATR14, from completed daily sessions before the entry day). The weight is 0.005 divided by (d0 / entry price), capped at 0.30 (risk fraction, stop width and cap are our choices). Unused capital stays in cash.",
+    "Scale-in: the first time a completed bar closes at or above entry price + 0.80 x d0, add 30% of the initial weight (once per position). From then on the stop may never be below the original entry price (breakeven).",
+    "Trailing stop: M is the highest bar high since entry, starting from the entry price. The trailing level is M - gamma x ATR14, where ATR14 is taken from completed daily sessions before the current day and gamma is 1.00 (one ATR as the base distance is our choice). Before the scale-in, the stop is the higher of the trailing level and entry price - d0. After the scale-in, it is the higher of the trailing level and the entry price.",
+    "Friday equity tightening: on Fridays, at every decision from 11:00 ET onward, use gamma = 0.75 instead of 1.00 for any equity ETF position whose latest close is above its entry price. On other days, before 11:00 and for losing positions, gamma is 1.00.",
+    "Gold keeps gamma = 1.00 at all times, including Friday afternoons.",
+    "Exit: at any decision time, if the latest completed bar closes at or below the current stop, sell the whole position in that ETF. Otherwise hold it, overnight and over weekends; there is no profit target, time exit or end-of-day exit (our choice)."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "Buy intraday breakouts and ride them with a trailing stop, tightening the stop on Friday from 11:00 ET for winning equity positions but leaving the gold stop unchanged.",
   "tags": [
-    "day of week",
-    "friday effect",
+    "trailing stop",
+    "Friday effect",
     "intraday",
+    "opening range breakout",
     "gold",
-    "safe haven",
-    "pre-weekend"
-  ]
+    "exit rule"
+  ],
+  "verified": false
 }
