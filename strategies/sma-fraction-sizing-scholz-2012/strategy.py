@@ -1,40 +1,41 @@
-"""Long/short SMA timing with small fixed-fraction position sizing.
+"""Long-or-cash SMA timing with a 25% fixed fraction on non-equity futures.
 
-Paper: Scholz, P. (2012), "Size matters! How position sizing determines risk
-and return of technical timing strategies", working paper (EconStor).
+Paper: Scholz, P. (2012), "Size matters! How position sizing determines risk and
+return of technical timing strategies", CPQF Working Paper Series No. 31,
+Frankfurt School of Finance & Management.
 https://www.econstor.eu/bitstream/10419/55526/1/685609758.pdf
 
 Rules (meta.json "rules"):
-1. Universe: ES=F, NQ=F, ZN=F, ZB=F, GC=F, CL=F, 6E=F, HG=F.
-2. Each trading day, for each future compute the 200-session simple moving
-   average of the back-adjusted close, using the latest close and the 199
-   before it. Because prices are back-adjusted, use the ratio of close to its
-   average only as the sign test; if the back-adjusted level is non-positive,
-   use the sign of the 200-day cumulative return instead.
-3. If close > SMA200, the target weight is +0.20 of NAV; if close < SMA200, the
-   target weight is -0.20 of NAV. Gross exposure is therefore 1.6 and never
-   exceeds 2.
-4. Weights are recomputed daily from the signal. Trades execute at the next
-   session's close. The strategy is always in a position (long or short) in
-   every market once 200 sessions of history exist; before that, hold no
-   position.
-5. No stops, no volatility scaling. The fraction 0.20 of NAV per market is
-   fixed and applied to current NAV (relative sizing).
+1. Capital is split into 16 equal budgets of 1/16 of NAV, one for each future:
+   ZN=F, ZB=F, CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, HE=F,
+   6E=F, 6J=F, 6B=F, 6A=F (our choice).
+2. Every session, for each market, compute the 5-day simple moving average as the
+   unweighted mean of the 5 daily closes before today (sessions t-5 to t-1;
+   today's close is excluded).
+3. If today's close is greater than or equal to that average, the market's signal
+   is long; if it is below, the signal is cash. There are no short positions.
+4. A long market gets a notional weight of 25% of its budget, that is
+   0.25 / 16 = 1.5625% of NAV. A market in cash gets weight 0 and its budget is
+   not moved to other markets, so gross exposure is at most 25% of NAV.
+5. A position is opened or closed completely when the signal changes and is not
+   otherwise adjusted: on a day when no market's signal changes, return no
+   change. On a day when at least one signal changes, set every long market to
+   1.5625% of NAV and every other market to 0 (our choice for the multi-market
+   portfolio).
+6. No stop-loss, volatility scaling or other filter is applied. Each market is
+   expected to be in cash on roughly half of all days.
 
 Implementation notes
-* The sign test is close / SMA200 - 1 over the last 200 non-missing closes.
-* "Back-adjusted level is non-positive" is read as: any close in the 200-session
-  window is <= 0. In that case the signal is the sign of the change in the
-  back-adjusted price over the last 200 sessions (latest close minus the close
-  200 sessions earlier). A level difference is unaffected by an additive
-  back-adjustment, and its sign equals the sign of the 200-day return. If the
-  201st close needed for this is unavailable, the market holds no position.
-* A market with fewer than 200 closes holds no position (weight 0). An exact tie
-  (close == SMA200, or a zero 200-day change) also gives weight 0; the rules do
-  not cover it.
-* Target weights are returned every session, so positions are re-based to
-  +/-0.20 of current NAV daily (rule 5), as the rules specify.
-* lookback = 260 sessions comfortably covers the 201 closes needed.
+* Each market uses its last 6 available closes: the latest one and the mean of
+  the 5 before it. A market with fewer than 6 closes is in cash. A market with no
+  price today therefore keeps its previous signal.
+* A signal change is detected without state, by comparing today's signals with
+  those computed from the window ending at the previous session.
+* When nothing is held (including the first decision of the backtest), the full
+  target weights are returned even if no signal changed. If every market is in
+  cash, this trades nothing.
+* Prices are back-adjusted; they are only compared with their own recent average.
+* Futures contracts are large, so a small account cannot hold these exact weights.
 """
 from __future__ import annotations
 
@@ -42,35 +43,39 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_WINDOW = 200
-FRACTION = 0.20
+MARKETS = [
+    "ZN=F", "ZB=F",
+    "CL=F", "NG=F",
+    "GC=F", "SI=F", "HG=F",
+    "ZC=F", "ZS=F", "ZW=F",
+    "LE=F", "HE=F",
+    "6E=F", "6J=F", "6B=F", "6A=F",
+]
+SMA_DAYS = 5
+FRACTION = 0.25
+LONG_WEIGHT = FRACTION / len(MARKETS)
+
+
+def _signals(prices: pd.DataFrame) -> dict[str, bool]:
+    """True = long, False = cash, as of the last row of ``prices``."""
+    signals: dict[str, bool] = {}
+    for ticker in MARKETS:
+        closes = prices[ticker].dropna()
+        if len(closes) < SMA_DAYS + 1:
+            signals[ticker] = False
+            continue
+        average = float(closes.iloc[-(SMA_DAYS + 1):-1].mean())
+        signals[ticker] = bool(float(closes.iloc[-1]) >= average)
+    return signals
 
 
 class Strategy(BaseStrategy):
-    universe = ["ES=F", "NQ=F", "ZN=F", "ZB=F", "GC=F", "CL=F", "6E=F", "HG=F"]
+    universe = list(MARKETS)
     rebalance = "D"
-    lookback = 260
+    lookback = 20
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out: dict[str, float] = {}
-        for t in self.universe:
-            out[t] = FRACTION * self._signal(prices[t].dropna()) if t in prices.columns else 0.0
-        return out
-
-    @staticmethod
-    def _signal(series: pd.Series) -> float:
-        if len(series) < SMA_WINDOW:
-            return 0.0
-        window = series.iloc[-SMA_WINDOW:]
-        close = float(window.iloc[-1])
-        if float(window.min()) > 0.0:
-            ratio = close / float(window.mean()) - 1.0
-        else:
-            if len(series) < SMA_WINDOW + 1:
-                return 0.0
-            ratio = close - float(series.iloc[-SMA_WINDOW - 1])
-        if ratio > 0.0:
-            return 1.0
-        if ratio < 0.0:
-            return -1.0
-        return 0.0
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        today = _signals(prices)
+        if ctx.holdings and today == _signals(prices.iloc[:-1]):
+            return None
+        return {t: (LONG_WEIGHT if today[t] else 0.0) for t in self.universe}

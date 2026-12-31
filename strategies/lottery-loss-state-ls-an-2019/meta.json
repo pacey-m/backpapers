@@ -13,18 +13,19 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long-short, rebalanced monthly.",
+  "instrument_description": "Point-in-time S&P 500 members, long and short individual stocks.",
   "rebalance": "M",
-  "summary": "Among S&P 500 stocks trading below their trailing average price (investors at a loss), go long those with the weakest lottery-like recent extreme returns and short those with the strongest.",
-  "rationale": "Investors who hold stocks at a loss are more inclined to gamble on lottery-like payoffs. Reference-dependent preferences make that demand overprice lottery stocks in this loss state. The overpricing then reverses, so lottery stocks underperform non-lottery stocks mainly where investors have lost money. Among stocks where investors hold gains, the effect is weak or reversed, so the long-short spread is restricted to the loss state.",
+  "summary": "Among stocks whose holders sit on the largest paper losses relative to an estimated purchase price, buy those with the smallest biggest daily gain last month and short those with the largest.",
+  "rationale": "Investors who are under water on a stock are keen to get back to break-even and become more willing to gamble, so lottery-like stocks among past losers attract extra demand. If short selling is costly or risky, that demand leaves them overpriced and their later returns low compared with calm stocks in the same loss group.\n\nAmong stocks where holders are sitting on gains this motive is absent, and the authors find the usual lottery discount weak or reversed there.",
   "rules": [
-    "Universe: S&P 500 members on each decision date (point-in-time), using adjusted daily closes.",
-    "Decide on the last session of each month. Use stocks with at least 250 sessions of history.",
-    "Lottery measure MAX: the highest daily simple return over the last 21 sessions.",
-    "Loss-state proxy: a stock is in the loss state if its close is below the simple average of its last 250 daily closes. This stands in for a negative capital gains overhang.",
-    "Among loss-state stocks only, rank by MAX. If fewer than 50 stocks qualify, hold no positions (empty portfolio).",
-    "Long the lowest-MAX quintile with equal weights summing to +0.5. Short the highest-MAX quintile with equal weights summing to -0.5. All other stocks get weight 0.",
-    "Hold until the next month-end rebalance, when all positions are recomputed."
+    "Trade monthly. At the last session of each month, consider the S&P 500 members on that date. A stock is eligible if it has at least 10 daily returns in that calendar month and a valid capital gains overhang (below).",
+    "Build weekly closes from the adjusted daily closes: the last close of each calendar week. The week that contains the decision date is the last week of the month, ending at the decision date even if the week is not over (our choice).",
+    "Reference price: let week t be that last week and P(t-n) the weekly close n weeks before it, for n = 1 to 139, using as many of these weeks as the price history holds (our choice of length; the history gives about 104 weeks at the start of the backtest and up to 139 later). Give P(t-n) the weight V*(1-V)^(n-1), with a constant weekly turnover V = 0.0162 for every stock (our choice, replacing actual turnover). Divide the weighted sum by the sum of the weights used, so they add to one. Require at least 80 of these weekly closes (our choice).",
+    "Capital gains overhang: CGO = (P(t-1) - reference price) / P(t-1), where P(t-1) is the weekly close one week before the last week. The market price is therefore lagged by one week.",
+    "Lottery measure: MAX = the largest single daily close-to-close return of the stock within the calendar month ending on the decision date.",
+    "Sort the eligible stocks into quintiles by CGO, and independently into quintiles by MAX, using all eligible stocks for both sets of breakpoints.",
+    "Within the lowest CGO quintile (largest capital losses), go long the stocks that are in the lowest MAX quintile and short the stocks that are in the highest MAX quintile. Each leg is equal-weighted, with +100% of NAV in total on the long side and -100% on the short side. All other stocks get zero weight; if either leg is empty, hold nothing (our choice).",
+    "Hold the positions for one month, then re-form the portfolio at the next month-end."
   ],
   "paper": {
     "title": "Lottery-Related Anomalies: The Role of Reference-Dependent Preferences",
@@ -42,9 +43,9 @@
     "url": "https://doi.org/10.1287/mnsc.2018.3205",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2015",
+    "sample_start": 1965,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -56,24 +57,30 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper uses five lottery measures. We use only MAX (the highest daily return over the last month).",
-      "The reference price is proxied by the 250-day simple average of adjusted closes, instead of a volume-weighted capital gains overhang.",
-      "Quintile sorts within the loss state are our choice.",
-      "The S&P 500 universe replaces all NYSE/AMEX/Nasdaq stocks, so the lottery stocks are less extreme and the effect is likely smaller."
+      "The paper weights past prices in the reference price by each stock's actual weekly turnover. We have no volume or shares outstanding, so every stock gets the same constant turnover of 1.62% a week, roughly the average monthly turnover of about 7% in the paper's summary table. This changes the capital gains overhang, which is half of the signal.",
+      "The paper truncates the reference price at five years (260 weeks). The strategy can see only about 700 sessions, so we use at most 139 weeks. Because S&P 500 prices start in 2016, the first years of the backtest use fewer (about 104 weeks at the start).",
+      "The paper requires at least 150 weeks of prices for the overhang (its appendix also mentions 200). We require 80, about the same share of our 139-week window as 150 is of 260.",
+      "S&P 500 members instead of all NYSE, AMEX and Nasdaq common stocks. The paper finds the effect stronger among stocks with low institutional ownership and low prices, so it may be much weaker in large caps.",
+      "Equal weighting within each leg instead of value weighting (no market capitalisations). The authors report equal-weighted results as a robustness check.",
+      "The paper's filters on non-negative book equity and a price of at least $5 are not applied (no accounting data; adjusted prices are not traded prices).",
+      "Prices are dividend-adjusted closes, so the overhang is measured on total-return prices.",
+      "Only the maximum daily return is used as the lottery measure. The paper's other four (jackpot probability, expected skewness, failure and bankruptcy probability) need accounting or turnover data.",
+      "Treating a partial week at month-end as the last week is our choice.",
+      "The rules follow the December 2015 working paper (Dallas Fed), not the final journal text."
     ],
     "data_needed": [
-      "Daily adjusted closes of S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
-    "lottery",
-    "MAX",
-    "reference dependence",
+    "lottery stocks",
+    "MAX effect",
     "capital gains overhang",
-    "long-short"
+    "disposition effect",
+    "long-short",
+    "cross-sectional"
   ]
 }

@@ -5,32 +5,42 @@ The Role of Reference-Dependent Preferences", Management Science.
 doi:10.1287/mnsc.2018.3205
 
 Rules (meta.json "rules"):
-1. Universe: S&P 500 members on each decision date (point-in-time), using
-   adjusted daily closes.
-2. Decide on the last session of each month. Use stocks with at least 250
-   sessions of history.
-3. Lottery measure MAX: the highest daily simple return over the last 21 sessions.
-4. Loss-state proxy: a stock is in the loss state if its close is below the
-   simple average of its last 250 daily closes. This stands in for a negative
-   capital gains overhang.
-5. Among loss-state stocks only, rank by MAX. If fewer than 50 stocks qualify,
-   hold no positions (empty portfolio).
-6. Long the lowest-MAX quintile with equal weights summing to +0.5. Short the
-   highest-MAX quintile with equal weights summing to -0.5. All other stocks get
-   weight 0.
-7. Hold until the next month-end rebalance, when all positions are recomputed.
+1. Trade monthly. At the last session of each month, consider the S&P 500
+   members on that date. A stock is eligible if it has at least 10 daily returns
+   in that calendar month and a valid capital gains overhang (below).
+2. Build weekly closes from the adjusted daily closes: the last close of each
+   calendar week. The week that contains the decision date is the last week of
+   the month, ending at the decision date even if the week is not over.
+3. Reference price: let week t be that last week and P(t-n) the weekly close n
+   weeks before it, for n = 1 to 139, using as many of these weeks as the price
+   history holds. Give P(t-n) the weight V*(1-V)^(n-1), with V = 0.0162 for
+   every stock. Divide the weighted sum by the sum of the weights used. Require
+   at least 80 of these weekly closes.
+4. Capital gains overhang: CGO = (P(t-1) - reference price) / P(t-1).
+5. MAX = the largest single daily close-to-close return of the stock within the
+   calendar month ending on the decision date.
+6. Sort the eligible stocks into quintiles by CGO, and independently into
+   quintiles by MAX, using all eligible stocks for both sets of breakpoints.
+7. Within the lowest CGO quintile, go long the stocks in the lowest MAX quintile
+   and short the stocks in the highest MAX quintile. Each leg is equal-weighted,
+   +100% of NAV long and -100% short. All other stocks get zero weight; if
+   either leg is empty, hold nothing.
+8. Hold the positions for one month, then re-form at the next month-end.
 
 Implementation notes
-* The window ends at and includes the decision date. "At least 250 sessions of
-  history" is read as: all of the last 250 closes are present (no NaN); other
-  stocks are dropped.
-* The 250-session average includes the decision date's close.
-* MAX uses the 21 daily returns computed from the last 22 closes.
-* Quintile size is floor(n / 5) of the n loss-state stocks (at least 1). Ties in
-  MAX are broken by ticker so the result is deterministic.
-* Returning {} closes every position (empty portfolio).
-* The engine's forced first decision is not a month-end; the same rules apply
-  there using the latest close.
+* lookback = 500 sessions, the most the index price history (from 2016) can fill
+  at the start of the backtest. This is about 104 weekly closes, so the
+  139-week cap in rule 3 is never reached, including in later years.
+* Missing closes are not forward-filled. A missing weekly close is skipped and
+  the reference-price weights are renormalised over those present. P(t-1) and
+  the decision date's close must both be present.
+* The first session's return in a month is measured against the previous
+  month's last close.
+* Quintiles come from ranks, with ties broken by ticker order.
+* Each leg is scaled by a hair under 100% so that floating-point error cannot
+  push gross exposure above 2.
+* The engine's forced initial decision is not a month-end; MAX then uses the
+  month to date.
 """
 from __future__ import annotations
 
@@ -39,47 +49,65 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-HISTORY = 250
-MAX_WINDOW = 21
-MIN_STOCKS = 50
-LEG_GROSS = 0.5
+TURNOVER = 0.0162
+MAX_WEEKS = 139
+MIN_WEEKS = 80
+MIN_DAILY_RETURNS = 10
+QUINTILES = 5
+LEG_GROSS = 1.0 - 1e-9
 
 
 class Strategy(BaseStrategy):
     universe = ["SP500"]
     rebalance = "M"
-    lookback = 260
+    lookback = 500
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if len(prices) < HISTORY:
-            return {}
-        window = prices.iloc[-HISTORY:]
-        valid = window.columns[window.notna().all().to_numpy()]
-        hist = window[valid]
-        if hist.shape[1] == 0:
+        weekly = prices.groupby(prices.index.to_period("W-SUN")).last()
+        past = weekly.iloc[:-1].iloc[-MAX_WEEKS:]  # weeks t-139 ... t-1
+        if len(past) < MIN_WEEKS:
             return {}
 
-        close = hist.iloc[-1]
-        sma = hist.mean()
-        rets = hist.iloc[-(MAX_WINDOW + 1):].pct_change().iloc[1:]
-        mx = rets.max()
+        # Reference price: newest week first, so row n-1 is P(t-n).
+        values = past.to_numpy(dtype=float)[::-1]
+        present = np.isfinite(values)
+        decay = TURNOVER * (1.0 - TURNOVER) ** np.arange(len(past), dtype=float)
+        total = decay @ present.astype(float)
+        weighted = decay @ np.where(present, values, 0.0)
+        reference = pd.Series(weighted / np.where(total > 0.0, total, np.nan), index=past.columns)
+        week_count = pd.Series(present.sum(axis=0), index=past.columns)
 
-        loss = (close < sma) & pd.Series(np.isfinite(mx.to_numpy()), index=mx.index)
-        cand = mx[loss]
-        n = len(cand)
-        if n < MIN_STOCKS:
+        lagged = past.iloc[-1]  # P(t-1)
+        cgo = (lagged - reference) / lagged
+
+        returns = prices / prices.shift(1) - 1.0
+        in_month = prices.index.to_period("M") == ctx.date.to_period("M")
+        month_returns = returns.loc[in_month]
+        max_return = month_returns.max()
+
+        eligible = (
+            (month_returns.count() >= MIN_DAILY_RETURNS)
+            & (week_count >= MIN_WEEKS)
+            & cgo.notna()
+            & max_return.notna()
+            & prices.iloc[-1].notna()
+        )
+        names = sorted(eligible[eligible].index)
+        count = len(names)
+        if count == 0:
             return {}
 
-        ranked = pd.DataFrame(
-            {"max": cand.to_numpy(dtype=float), "ticker": cand.index.astype(str)}
-        ).sort_values(["max", "ticker"], kind="mergesort")
-        q = max(n // 5, 1)
-        longs = list(ranked["ticker"].iloc[:q])
-        shorts = list(ranked["ticker"].iloc[-q:])
+        cgo_rank = cgo.loc[names].rank(method="first")
+        max_rank = max_return.loc[names].rank(method="first")
+        low_cgo = cgo_rank * QUINTILES <= count
+        low_max = max_rank * QUINTILES <= count
+        high_max = max_rank * QUINTILES > (QUINTILES - 1) * count
 
-        out: dict[str, float] = {}
-        for t in longs:
-            out[t] = float(LEG_GROSS / q)
-        for t in shorts:
-            out[t] = float(-LEG_GROSS / q)
-        return out
+        longs = [t for t in names if low_cgo[t] and low_max[t]]
+        shorts = [t for t in names if low_cgo[t] and high_max[t]]
+        if not longs or not shorts:
+            return {}
+
+        target = {t: LEG_GROSS / len(longs) for t in longs}
+        target.update({t: -LEG_GROSS / len(shorts) for t in shorts})
+        return target
