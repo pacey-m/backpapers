@@ -1,30 +1,30 @@
 {
   "id": "overreaction-frequency-crisis-plastun-2018",
-  "name": "Overreaction Frequency as a Crisis Signal (SPY/TLT rotation)",
+  "name": "Overreaction-Count Fair Value: Trading Gaps from the Implied Monthly Return",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "volatility",
+  "category": "reversal",
   "asset_class": [
-    "equity",
-    "bonds"
+    "equity"
   ],
   "instruments": [
-    "SPY",
-    "TLT"
+    "EPOL"
   ],
-  "instrument_description": "SPY as the risk asset and TLT as the safe asset for the crisis regime.",
-  "rebalance": "W",
-  "summary": "Count recent abnormally large daily moves in SPY; when their frequency jumps, rotate from SPY into long Treasuries.",
-  "rationale": "The paper links a sharp rise in the number of price overreactions (daily returns far outside the normal range) to crisis periods and to future returns. Clusters of extreme moves reflect stressed, herding markets, so stepping out of equities when they cluster should avoid part of the drawdowns. Long Treasuries are the usual safe haven in such episodes.",
+  "instrument_description": "iShares MSCI Poland ETF, a proxy from a neighbouring market for the Ukrainian PFTS index; traded long or short.",
+  "rebalance": "D",
+  "summary": "Estimate what a month's return should have been from its count of large up and down days, then buy when the market finished far below that value, short when it finished far above, and exit once the gap closes.",
+  "rationale": "The authors find that a month's stock index return is closely linked to how many unusually large rises and falls it contained: more large up days go with higher returns, more large down days with lower ones. They treat the return implied by these counts as a reference value for the index.\n\nIf the actual price ends well away from that value, the suggestion is that the market is mispriced and will move back. The link is measured within the same month, so it does not by itself show that the gap predicts later returns. The out-of-sample test checks that step.",
   "rules": [
-    "Use daily adjusted closes of SPY and TLT. Compute SPY daily simple returns.",
-    "For each of the last 21 sessions t, define an overreaction if |r_t - m| > 2*s, where m and s are the mean and standard deviation of SPY daily returns over the 250 sessions ending the day before t.",
-    "Frequency F = number of overreactions in the last 21 sessions.",
-    "Decide on the last session of each week. If F >= 3, the regime is crisis: hold 100% TLT. Otherwise hold 100% SPY.",
-    "Weights are never negative, and there is no leverage. Expected time in the crisis regime is roughly 15-25%."
+    "Instrument: EPOL. Each day compute the log return of the adjusted close, ln(P_t / P_{t-1}).",
+    "A day is a positive overreaction if its log return is above +0.04, and a negative overreaction if it is below -0.04. The threshold is fixed.",
+    "At the last session of each month m, count the positive (OFpos) and negative (OFneg) overreaction days in each calendar month, and take each month's log return as ln(month-end close / previous month-end close). Fit by ordinary least squares, return = a0 + a1*OFneg + a2*OFpos, over the last 30 complete months including month m (window length and rolling re-estimation are our choice). Month m's implied return is the fitted value, and its implied price is the month m-1 closing price times exp(implied return). If the 30 months contain no overreaction day at all, there is no signal (our choice).",
+    "Long signal: if month m's actual log return minus its implied return is below -1 times the standard deviation of the 30 regression residuals (the size of 'much lower' is our choice), buy EPOL with 100% of NAV.",
+    "Short signal: if the actual log return minus the implied return is above +1 residual standard deviation (our choice), short EPOL with 100% of NAV.",
+    "Exit: check the close every day after the signal month-end. Close a long once the close is at or above the implied price, and close a short once the close is at or below it (reaching or crossing counts as 'close to', our choice). After an exit, stay flat until a later month-end signal.",
+    "At each month-end the new month's signal replaces the old one: a long or short signal sets the position and the new implied price, and no signal means flat, even if the earlier implied price was never reached (our choice). With no position the capital stays in cash. The strategy is expected to be out of the market well over half of the time."
   ],
   "paper": {
     "title": "Exploring frequency of price overreactions in the Ukrainian stock market",
@@ -38,7 +38,7 @@
     "year": 2018,
     "journal": "Investment Management and Financial Innovations",
     "volume": "15(3)",
-    "pages": null,
+    "pages": "157-168",
     "doi": "10.21511/imfi.15(3).2018.13",
     "url": "https://doi.org/10.21511/imfi.15(3).2018.13",
     "ssrn_id": null,
@@ -57,13 +57,15 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper studies the Ukrainian PFTS and UX indices and a few blue chips; we use SPY and TLT.",
-      "The paper tests statistical predictability and gives no explicit trading rule. The 2-sigma threshold, 250-day window, 21-day count, trigger of 3 and SPY/TLT rotation are our assumptions.",
-      "The 250-session window for the mean and standard deviation is the static-approach choice we assumed."
+      "The paper studies the Ukrainian PFTS and UX indices and several Ukrainian blue chips. None is in our data, so the Poland ETF EPOL (US-listed, in dollars) is used as a neighbouring-market proxy.",
+      "The paper fits one regression on its full 2006-2017 sample of the PFTS index. We re-estimate it on EPOL over a rolling 30 months at each month-end, which avoids look-ahead and fits the engine's history limit.",
+      "The paper does not say how large the gap from the implied value must be. We use one standard deviation of the regression residuals.",
+      "The paper closes positions when the price is close to the predicted value. We exit when the daily close reaches or crosses it, and we also replace the position with the new signal at each month-end.",
+      "Position size (100% of NAV long or short) and flat when there is no signal are our choices. The paper does not specify them.",
+      "The paper proposes this trading use only in words and does not backtest it."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY and TLT"
+      "Daily adjusted closes for EPOL"
     ],
     "free_data": true
   },
@@ -71,8 +73,9 @@
   "added": "2026-12-20",
   "tags": [
     "overreaction",
-    "crisis prediction",
-    "regime",
-    "stock-bond rotation"
+    "mean reversion",
+    "extreme returns",
+    "frequency of overreactions",
+    "Ukraine"
   ]
 }

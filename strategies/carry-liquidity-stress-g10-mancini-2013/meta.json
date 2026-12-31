@@ -1,6 +1,6 @@
 {
   "id": "carry-liquidity-stress-g10-mancini-2013",
-  "name": "G10 Carry Trade with Liquidity-Stress Proxy Filter",
+  "name": "Two-by-Two Currency Carry Trade (Liquidity Risk Study)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,28 +11,25 @@
     "currencies"
   ],
   "instruments": [
+    "AUD_USD",
     "EUR_USD",
     "GBP_USD",
-    "AUD_USD",
     "NZD_USD",
-    "USD_JPY",
-    "USD_CHF",
     "USD_CAD",
-    "USD_NOK",
+    "USD_CHF",
+    "USD_JPY",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currency pairs against the US dollar, so the ten G10 currencies can be ranked by interest rate.",
+  "instrument_description": "Eight developed-market currencies against the US dollar: Australian dollar, euro, sterling, New Zealand dollar, Canadian dollar, Swiss franc, yen and Swedish krona.",
   "rebalance": "M",
-  "summary": "Go long the three highest-yielding G10 currencies and short the three lowest-yielding ones, and stand aside when a daily FX illiquidity proxy signals market-wide liquidity stress.",
-  "rationale": "Funding currencies (low rates) tend to hedge against liquidity dry-ups, while investment currencies (high rates) lose in them. Carry returns therefore partly pay for liquidity risk, and carry crashes cluster in episodes of market-wide illiquidity.\n\nStepping aside when liquidity looks stressed aims to keep the carry premium while avoiding its worst liquidity-driven drawdowns. The paper measures liquidity from intraday quotes, which we do not have, so a daily proxy is used instead.",
+  "summary": "Each month, buy the two currencies with the highest interest rates relative to the US and sell short the two with the lowest.",
+  "rationale": "High-rate currencies have tended not to depreciate enough to cancel their interest advantage, contrary to uncovered interest parity, so borrowing in low-rate currencies and lending in high-rate ones has earned a premium.\n\nThe authors argue that part of this premium pays for liquidity risk. Investment currencies tend to fall when market-wide currency liquidity suddenly dries up, while funding currencies such as the yen and Swiss franc tend to hold up or rise, so the carry trader is effectively selling insurance against liquidity shocks. Their liquidity evidence explains the returns of the trade; it is not used as a timing signal here or in the paper's carry factor.",
   "rules": [
-    "Universe: the ten G10 currencies (USD plus the currencies of the nine USD pairs listed). Rebalance on the last weekday of each month.",
-    "For each non-USD currency, read the annual interest-rate difference of its USD pair on the decision date and convert it to the currency's rate minus the USD rate (for USD_xxx pairs the currency is the quote and its rate differential is the negative of the pair's). USD has a differential of 0.",
-    "Rank the ten currencies by this differential. Currency weight +1/3 for each of the top 3 and -1/3 for each of the bottom 3 (zero for the rest). USD may fall in either leg or in the middle.",
-    "Convert currency weights to pair weights: for a pair with the currency as base (EUR_USD, GBP_USD, AUD_USD, NZD_USD), the pair weight equals the currency weight. For a pair with the currency as quote (USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK), the pair weight equals minus the currency weight. The USD weight is implicit.",
-    "Liquidity-stress proxy: each weekday compute the cross-sectional mean of the absolute daily log returns of the nine pairs. Take its 20-day average, and compare it with its own mean and standard deviation over the previous 250 weekdays to get a z-score.",
-    "If the z-score on the decision date exceeds 1.5, hold no positions (all weights 0) until the next month-end decision; otherwise hold the carry portfolio. Expected to be flat roughly 10-15% of the time.",
-    "Weights are held unchanged between month-end decisions. Gross exposure is at most 2."
+    "Universe: the foreign currencies AUD, CAD, CHF, EUR, GBP, JPY, NZD and SEK, each measured against the US dollar (pairs AUD_USD, USD_CAD, USD_CHF, EUR_USD, GBP_USD, USD_JPY, NZD_USD, USD_SEK). The dollar is the base of comparison and is not itself ranked.",
+    "On the last session of each month, compute for each foreign currency its interest-rate differential: the foreign short-term rate minus the US rate, as known on that date. For pairs quoted XXX_USD this is the pair's rate difference; for pairs quoted USD_XXX it is the pair's rate difference with the sign reversed.",
+    "Rank the eight currencies by this differential. Go long the two foreign currencies with the largest differential and short the two with the smallest, regardless of the sign of the differentials. No liquidity, volatility or trend filter is applied.",
+    "Weight the two currencies on each side equally (our choice): each long currency is +50% of NAV and each short currency -50%, for gross exposure of 200% and no net position in the foreign-currency basket. The other four currencies get zero. In pair terms, being long a currency quoted USD_XXX means a negative weight on that pair, and being short it means a positive weight.",
+    "Hold the positions for one month, until the next month-end re-ranking (our choice of month-end formation dates)."
   ],
   "paper": {
     "title": "Liquidity in the Foreign Exchange Market: Measurement, Commonality, and Risk Premiums",
@@ -47,11 +44,11 @@
     "pages": "1805-1841",
     "doi": "10.1111/jofi.12053",
     "url": "https://doi.org/10.1111/jofi.12053",
-    "ssrn_id": null,
+    "ssrn_id": "1447869",
     "arxiv_id": null,
-    "first_public": "2013-09",
+    "first_public": "2009",
     "sample_start": 2007,
-    "sample_end": 2009,
+    "sample_end": 2008,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -61,17 +58,19 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper builds a liquidity measure and a liquidity risk factor from intraday data; we use a daily absolute-return illiquidity proxy as a stress filter.",
-      "The paper analyses liquidity risk exposure of carry trades rather than proposing a filtered carry rule; the filter and its threshold (z>1.5) are ours.",
-      "Top 3 versus bottom 3 carry sort, monthly rebalance and equal weights are standard choices, not from the paper.",
-      "Emerging-market currencies are not available; G10 only."
+      "The rule was taken from the August 2009 working-paper version; the published journal article may define its factors or sample differently.",
+      "The Danish krone, one of the paper's nine currencies, is not available, so eight currencies are ranked.",
+      "Interest differentials come from central-bank and money-market rates instead of one-month LIBOR.",
+      "The paper builds the carry portfolio as a risk factor using monthly returns that overlap daily; we form it once a month at month-end.",
+      "The paper does not state the weights within each side; we use equal weights with 100% of NAV on each side.",
+      "The paper's factor is gross of trading costs; our test is net of costs and of the broker's share of the rollover.",
+      "The liquidity risk factor, built from intraday order-flow data, is not reproduced. It is used in the paper to price returns, not to decide positions."
     ],
     "data_needed": [
-      "Daily G10 FX reference rates",
-      "Interest-rate differentials for each pair"
+      "Daily reference rates for eight G10 currency pairs against USD",
+      "Short-term interest rates for the eight currencies and the US dollar"
     ],
     "free_data": true
   },
@@ -79,8 +78,9 @@
   "added": "2026-12-25",
   "tags": [
     "carry trade",
-    "FX liquidity",
-    "G10",
-    "liquidity risk"
+    "foreign exchange",
+    "liquidity risk",
+    "interest rate differential",
+    "long-short"
   ]
 }
