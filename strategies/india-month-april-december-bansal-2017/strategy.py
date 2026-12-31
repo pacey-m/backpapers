@@ -1,31 +1,32 @@
-"""India month-of-year seasonality (April and December long).
+"""India month-of-year seasonality (long in September, November and December).
 
 Paper: Bansal, V. P. (2017), "The Effect of Seasonality over Stock Exchanges in
-India", Journal of Business Management and Information Systems.
+India", Journal of Business Management and Information Systems 4(1).
 doi:10.48001/jbmis.2017.0401008
 
 Rules (meta.json "rules"):
-1. At each month-end (last NYSE session of the month), look at the calendar
-   month that is about to start.
-2. If the next month is April or December, set the INDA weight to 1.0;
-   otherwise set it to 0 (cash, no interest).
-3. Concretely, hold INDA from the last session of March through the last
-   session of April, and from the last session of November through the last
-   session of December.
-4. No leverage and no shorts. The strategy is expected to be in the market
-   about 2 months in 12 and out about 83% of the time.
+1. Trade one instrument, INDA, as the proxy for the BSE 100 index.
+2. The favourable months are September, November and December, fixed for the
+   whole backtest. These are the months the paper's final regression (month
+   dummies with ARIMA terms) reports as statistically significant. Nothing is
+   re-estimated.
+3. On the last session of each month, if the next calendar month is September,
+   November or December (that is, the decision date is in August, October or
+   November), set the INDA weight to 1.0 (our choice: long only, fully
+   invested). Otherwise set it to 0 and hold cash. No short position is taken in
+   any month.
+4. Decisions are monthly and trade at the next session's close (our choice). The
+   strategy is expected to be out of the market about three quarters of the time
+   (9 months in 12).
 
 Implementation notes
-* On a month-end decision date the "month about to start" is the calendar
-  month after ctx.date. The order executes at the next session's close, so
-  INDA is bought just after the last session of March or November and sold
-  just after the last session of April or December, as rule 3 describes.
-* The engine's one forced initial decision (two sessions before OOS_START) is
-  not a month-end. There no new month is about to start, so the simplest
-  reading is used: the month being held is the current calendar month (in
-  practice December 2017, so INDA is held until the December month-end).
-* The signal uses only the calendar; prices are not needed, so lookback is
-  kept small.
+* Only the month of the decision date matters; no price history is used.
+* The target weight is returned on every monthly call, so the position stays on
+  at the end of November (for December) and is closed at the end of December.
+* The engine's one forced initial decision (two sessions before 2018-01-01) is
+  not a month-end. It falls in December, so the rule gives cash, which is also
+  right for the following January.
+* The execution lag is handled by the engine.
 """
 from __future__ import annotations
 
@@ -33,8 +34,10 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-LONG_MONTHS = (4, 12)  # April and December
-WEIGHT = 1.0
+TICKER = "INDA"
+# Decision months whose following month is September, November or December.
+DECISION_MONTHS = (8, 10, 11)
+LONG_WEIGHT = 1.0
 
 
 class Strategy(BaseStrategy):
@@ -43,7 +46,5 @@ class Strategy(BaseStrategy):
     lookback = 5
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        month = int(ctx.date.month)
-        if ctx.is_month_end:
-            month = month % 12 + 1  # the calendar month about to start
-        return {"INDA": WEIGHT if month in LONG_MONTHS else 0.0}
+        invested = ctx.date.month in DECISION_MONTHS
+        return {TICKER: LONG_WEIGHT if invested else 0.0}

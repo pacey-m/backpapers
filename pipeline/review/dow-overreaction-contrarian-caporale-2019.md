@@ -1,10 +1,11 @@
-# Dow Fair Value from the Frequency of Negative Overreactions (`dow-overreaction-contrarian-caporale-2019`)
+# VIX Fair Value from Dow Overreaction Counts (`dow-overreaction-contrarian-caporale-2019`)
 
 - Outcome: **published** on 2026-12-31 (AI-generated, unverified)
 - Paper: On stock price overreactions: frequency, seasonality and information content (Guglielmo Maria Caporale, Alex Plastun, 2019). https://doi.org/10.2139/ssrn.3198485
-- Found by: openalex (`doi:10.2139/ssrn.3198485`); text used: full text (https://www.econstor.eu/bitstream/10419/314075/1/1689564903.pdf), read in memory, references and proofs removed (4,576 characters)
+- Found by: openalex (`doi:10.2139/ssrn.3198485#vix-fair-value-from-overreaction-counts`); text used: full text (https://www.econstor.eu/bitstream/10419/314075/1/1689564903.pdf), read in memory, references and proofs removed (4,576 characters)
+- One of several strategies in this paper: VIX Fair Value from Overreaction Counts: At month-end, compare the VIX with 11.50 + 1.57 times the month's total count of Dow overreactions (daily log return of -0.01 or lower, or 0.01 or higher). Trade VIX futures exposure through VIXY toward the implied value: long if the VIX is below it, short if above, rebalanced monthly.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper's only trading idea for its main market is a monthly fair-value rule for the Dow, built from the count of large down days, and it needs only daily index prices. The earlier entry (fade one-day moves and hold two sessions) is not in this paper.
+- Decision: replicate. The paper does suggest this use: compare the current VIX with the value implied by its regression on the monthly count of Dow overreactions, to infer where the VIX is likely to move. The counts need only daily Dow closes, and VIX exposure can be proxied with VIXY, although the authors give no position or timing rule.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,20 +16,15 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section 3 Methodology); our own choice: Trading through DIA.
-- Rule 2: found in the paper (Section 3, equation (1))
-- Rule 3: found in the paper (Appendix A, Table A2 (static approach, monthly counts)); our own choice: The -0.01 value is inferred from the counts and the return histogram (Table 1); the text of Section 4 states -0.005.
-- Rule 4: found in the paper (Section 3, after equation (4))
-- Rule 5: found in the paper (Section 4, equation (8) and closing summary); our own choice: Turning the model return into a price level from the previous month-end close.
-- Rule 6: found in the paper (Section 4, last paragraph); our own choice: Monthly evaluation, one-month holding period, cash otherwise, and the estimate of time out of the market.
-
-## What a second reading of the paper found
-Sent back for correction before the code was written.
-
-- The rules count days at or below -0.005, as the text says, but the paper's static counts behind the 0.011 - 0.002N equation (2.45 monthly; 4 in 2017) fit roughly -0.01. Its histogram puts about 1,790 days below -0.005, versus 822 counted. Use -0.01 so N matches the coefficients. (the paper: "Mean 5.038690 2.446429 2.592262 19.39634")
+- Rule 1: found in the paper (Section 3, Methodology, eq. (1))
+- Rule 2: found in the paper (Section 4, Empirical results, threshold choice); our own choice: Using -0.01 instead of the stated -0.005 for negative overreactions, to match the paper's reported counts.
+- Rule 3: found in the paper (Section 3, Methodology)
+- Rule 4: found in the paper (Section 4, Table 11 and eq. (7))
+- Rule 5: found in the paper (Section 4, after Table 12); our own choice: Direction of the trade toward the implied value, month-end comparison, and no position on equality.
+- Rule 6: our own choice: Instrument, position size, rebalancing and holding period.
 
 ## Notes from extraction to coding
-Universe is DIA and ^DJI; the ^DJI weight is always 0. Compute daily log returns on the full ^DJI series before filtering to the decision month, so the first day of the month uses the prior month's last close. The decision date is the last session of the month. The previous month-end close is the last ^DJI close before the decision month. If it is missing, or ^DJI data is missing for the month, return zero weight. Count days with log return <= -0.01. Use the condition r_month < 0.011 - 0.002*N, with strict inequality.
+Count the returns dated in the decision date's calendar month. The first return of the month uses the last close of the previous month. Compute returns on the ^DJI series after dropping missing values. If ^DJI or ^VIX is missing on the decision date, or the history does not include a close before the month's first session, return no change. No other warm-up is needed. The universe order is VIXY, ^DJI, ^VIX, and only VIXY gets a non-zero weight.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

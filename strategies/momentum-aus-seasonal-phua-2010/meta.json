@@ -1,33 +1,29 @@
 {
   "id": "momentum-aus-seasonal-phua-2010",
-  "name": "Weekly 6x6 Price Momentum, Winners minus Losers (Australian Study)",
-  "status": "active",
-  "status_reason": null,
+  "name": "January and July Momentum Reversal (Loser Rebound)",
+  "status": "retired",
+  "status_reason": "Replaced by futures-momentum-6x6-phua-2010, written from the whole paper, which trades another market.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "seasonality",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long the top decile and short the bottom decile by six-month return. The paper uses all ASX-listed shares.",
+  "instrument_description": "Point-in-time S&P 500 members: long past six-month losers and short past six-month winners, in January and July only.",
   "rebalance": "D",
-  "summary": "Each week, buy the tenth of stocks with the best 26-week return and short the tenth with the worst, wait one week before trading, and buy and hold each weekly portfolio for 26 weeks.",
-  "rationale": "Stocks that have done well over the past half year tend to keep doing well for some months. Behavioural accounts say prices absorb news too slowly, for instance because investors sell winners early and hold on to losers (the disposition effect), or because they under-react at first and extrapolate later.\n\nThe authors study Australian shares with daily data so that every trade uses a price an investor could actually have obtained. In their sample the equal-weighted spread is positive at horizons of three to six months, comes mainly from the winners, varies a lot between years and reverses at long holding periods.",
+  "summary": "In January and July only, hold the reverse of an overlapping six-month momentum portfolio: long past losers and short past winners, and stay flat for the other ten months.",
+  "rationale": "Investors tend to delay selling losing positions until a tax year closes, and fund managers may clear poor performers from their books before reporting dates. Once that selling pressure ends, the beaten-down stocks can bounce back sharply.\n\nThe paper finds this in Australia in January and July, the months after the US and Australian financial year-ends. A US stock universe has no July tax year-end, so the July leg rests mainly on half-year reporting and portfolio-review effects.",
   "rules": [
-    "Universe: the S&P 500 members on the decision date (in place of the paper's ASX-listed shares).",
-    "Act once a week, on Wednesday's close (if Wednesday is not a session, on the first later session of that week; our choice). On every other day return 'no change'. Let W be the Wednesday of the current week.",
-    "There are 26 weekly cohorts, with ranking dates t = W minus 7k calendar days for k = 1 to 26. For each cohort and stock, the formation return is P(t) / P(t - 182 calendar days) - 1. P(t) is the last close on or before t, and P(t - 182) is the first close on or after that day.",
-    "Filters for each cohort: drop a stock with P(t) below 0.50, or with no close within 5 calendar days of t - 182 (on or after it), of t (on or before it), or of t + 7 (on or before it).",
-    "In each cohort, sort the eligible stocks by formation return into deciles. Winners are the top n and losers the bottom n, with n = floor(number of eligible stocks / 10) (our choice of rounding).",
-    "At entry each cohort is equal-weighted: +1/n of the cohort's capital in each winner and -1/n in each loser, so it starts 100% long and 100% short.",
-    "A week separates ranking and trading: the newest cohort (k = 1) is ranked on prices of one week before the decision date and enters at the next session's close. The entry close of cohort k is therefore the first close after the Wednesday W minus 7(k - 1) days, or, if that Wednesday was not a session, the first close after the session on which that week's decision was taken.",
-    "Each cohort is bought and held, never re-equalised. A position's size is +1/n (winner) or -1/n (loser) times its growth factor g = latest close / entry close, so weights drift with prices since entry. For the newest cohort (k = 1), which has not traded yet, g = 1.",
-    "Each cohort is held for 26 weeks and each gets one twenty-sixth of the capital at entry. A stock's target weight is the sum of its drifted positions in the cohorts k = 1 to 26, divided by 26. The cohort that reaches k = 27 is closed and a new one opened. If the sum of absolute target weights exceeds 2, multiply all weights by 2 divided by that sum (our choice, to meet the exposure limit).",
-    "Only stocks that are members on the decision date and have a close within the last 5 calendar days can be held. Each cohort's ranking, n and deciles are computed among the current members that pass the filters. A stock that has left the index or stopped trading therefore gets zero weight."
+    "Ranking dates are Wednesdays. For a ranking Wednesday f, each stock's formation return is its close on the last session on or before f, divided by its close on the first session on or after f minus 182 calendar days (26 weeks), minus 1. If f is not a session, the end price is that of the last session before it.",
+    "For each ranking Wednesday, sort the stocks that are S&P 500 members on the decision date and have both prices by formation return into deciles. The winner decile is the top tenth and the loser decile the bottom tenth, each with floor(N/10) stocks (our choice of rounding).",
+    "A cohort ranked on Wednesday f starts one week later, on f plus 7 days, and is held for 26 weeks. For an execution date x, the live cohorts are those with ranking Wednesdays f satisfying x minus 189 days < f <= x minus 7 days, which gives 26 overlapping cohorts.",
+    "Each cohort is the reverse of the authors' momentum portfolio: equal-weighted long positions in the loser decile and equal-weighted short positions in the winner decile. The portfolio is the average of the 26 cohorts (each weighted 1/26), with 100% of NAV long and 100% short before netting stocks that appear on both sides.",
+    "The portfolio is held only over the returns of January and July: from the close of the last session of December to the close of the last session of January, and from the close of the last session of June to the close of the last session of July. In all other months all weights are zero, so the strategy is out of the market about ten months in twelve.",
+    "Orders are decided one session before they execute. On decision date d, let x be the next weekday after d and y the next weekday after x. If y is in January or July, the portfolio is active. Set new target weights when the active state starts, when it ends (all zeros), and, while active, on each d that is a Tuesday (execution on Wednesday). On other days make no change (our choice of timing within the engine)."
   ],
   "paper": {
     "title": "The influence of time, seasonality and market state on momentum: insights from the Australian stock market",
@@ -45,7 +41,7 @@
     "url": "https://doi.org/10.1080/09603107.2010.510463",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010",
+    "first_public": null,
     "sample_start": 1991,
     "sample_end": 2002,
     "reported": {
@@ -57,19 +53,15 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "low",
     "deviations": [
-      "US S&P 500 members (large caps) instead of all ASX-listed shares, including small and illiquid ones.",
-      "Equal weights at entry, as in the paper's main table. The paper also reports a much stronger value-weighted version, which needs market capitalisations that we do not have.",
-      "Orders fill at the close of the session after the Wednesday decision, so entry is about one week and one day after the ranking date instead of one week.",
-      "All 26 cohorts are recomputed on each decision date among that day's index members, not the members on each cohort's ranking date. Stocks that have left the index drop out early, and deciles may differ slightly from those first formed.",
-      "The paper invests the proceeds of a delisted stock at the risk-free rate. We drop the position, uninvested cash earns nothing and the cohort is re-ranked among the remaining stocks.",
-      "The 26 cohorts are combined in one account: each is sized at one twenty-sixth of current capital at entry and then drifts with prices, without adjusting for changes in the account's total value since entry.",
-      "Total gross exposure is scaled down to 2 when price drift pushes it above that limit. The paper has no such limit.",
-      "Adjusted closes (including dividends) are used for the formation return and the drift of positions.",
-      "The 0.50 price floor is applied to adjusted US dollar prices rather than Australian dollar prices, so it rarely binds.",
-      "The paper's text says overlapping portfolios are formed at month-end, while its tables say stocks are sorted every Wednesday. We follow the weekly version.",
-      "Decile rounding and the holiday rule are our choices."
+      "The authors report that their momentum strategy loses in January and July but do not propose trading the reversal. Holding the opposite side of their portfolio in those months only is our construction from their calendar-month results.",
+      "The paper studies all ASX-listed stocks; we use S&P 500 members, which are far larger and more liquid. The US has no June tax year-end, so the July leg is a weaker transfer.",
+      "The paper's low-price filter (A$0.50, or A$0.10 in the note to the monthly table) and its filter for stocks with no trade within 5 days are not applied, as S&P 500 stocks are liquid and adjusted prices cannot be used for a price filter.",
+      "The paper's text also mentions month-end formation of overlapping portfolios; we follow the weekly Wednesday ranking stated in the data section and table notes.",
+      "Index membership is taken on the decision date, not on each cohort's ranking date.",
+      "Cohorts are reset to equal weights at each weekly rebalance instead of drifting as buy-and-hold portfolios.",
+      "Equal weighting follows the paper's main results. The paper finds that value weighting changes the behaviour of the loser decile considerably."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -79,10 +71,11 @@
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "momentum",
-    "cross-sectional",
-    "long-short",
-    "overlapping portfolios",
-    "Australia"
+    "momentum reversal",
+    "January effect",
+    "July effect",
+    "tax-loss selling",
+    "window dressing",
+    "long-short"
   ]
 }

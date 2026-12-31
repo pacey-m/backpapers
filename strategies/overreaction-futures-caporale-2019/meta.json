@@ -1,0 +1,82 @@
+{
+  "id": "overreaction-futures-caporale-2019",
+  "name": "Overreaction-Count Fair Value on Commodity and Bond Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities",
+    "bonds"
+  ],
+  "instruments": [
+    "CL=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZN=F"
+  ],
+  "instrument_description": "Front-month futures on WTI crude oil, gold, copper, corn and the 10-year US Treasury note.",
+  "rebalance": "M",
+  "summary": "Each month, buy a futures market for the following month if its return was lower than the return implied by its number of large down days that month.",
+  "rationale": "The number of unusually large daily falls in a month rises in stressed periods and is linked to that month's overall price change. The authors suggest that this relation gives a fair value: a price that ends the month below what the count of bad days would normally imply may be too low and worth buying.\n\nThe proposed source of the effect is behavioural overreaction. The paper does not backtest the trading idea, and it studied only a US stock index, so applying it to commodities and bonds is a test of whether the idea carries over.",
+  "rules": [
+    "Trade five futures (CL=F, GC=F, HG=F, ZC=F, ZN=F), deciding at the last session of each month. Each market is treated separately and has a fixed slice of 20% of NAV (equal slices are our choice).",
+    "For each market, compute daily log returns from consecutive closes, r_t = ln(P_t / P_t-1). The estimation window is every complete calendar month of daily returns in the history available on the decision date, including the month just ending (trailing window is our choice). Require at least 24 complete months, otherwise the market's weight is 0 (our choice).",
+    "Set the market's negative-overreaction threshold to the 10th percentile of all daily log returns in the estimation window, so that about one day in ten counts as a large down day (reading the paper's 10% criterion as a 10% tail, and estimating it per market, is our choice).",
+    "For every month m in the window, count OF_m, the number of days in that month with a daily log return less than or equal to the threshold. Positive overreactions are not used.",
+    "Using all months in the window, run an ordinary least squares regression of the monthly log return R_m (log of the month's last close over the previous month's last close) on an intercept and OF_m of the same month: R_m = a + b * OF_m. Use the estimated a and b as they come out, whatever their sign. If OF_m does not vary across months, the weight is 0.",
+    "For the month just ending (month T), the model-implied fair price is the previous month-end close times exp(a + b * OF_T).",
+    "If the fair price is above the current month-end close (equivalently R_T < a + b * OF_T), hold +20% of NAV notional in that market until the next month-end decision; otherwise hold 0. There are no short positions (the paper only states the buy side; the one-month holding period is our choice). Each market is expected to be out roughly half of the time."
+  ],
+  "paper": {
+    "title": "On stock price overreactions: frequency, seasonality and information content",
+    "authors": [
+      "Guglielmo Maria Caporale",
+      "Alex Plastun"
+    ],
+    "year": 2019,
+    "journal": "Journal of Applied Economics",
+    "volume": "22(1)",
+    "pages": "602-621",
+    "doi": "10.2139/ssrn.3198485",
+    "url": "https://doi.org/10.2139/ssrn.3198485",
+    "ssrn_id": "3198485",
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 1990,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies the Dow Jones Industrial Index; we apply its rule to crude oil, gold, copper, corn and 10-year Treasury note futures.",
+      "The paper gives fixed Dow thresholds (-0.005 for negative days, +0.01 for positive days) from a 10% criterion that it describes unclearly. We use each market's own 10th percentile of daily returns, because one fixed level cannot suit markets with very different volatility. The paper's reported counts of negative days also look closer to a 10% tail than to a -0.005 cut.",
+      "The paper fits one regression over 1990-2017; we re-estimate the threshold and regression each month on the trailing history available (at most about 700 sessions), with at least 24 months.",
+      "The paper only sketches the trade (buy when fair value exceeds the price). The one-month holding period, the absence of short positions and the equal 20% slices are our choices.",
+      "The paper does not backtest this trading rule or report its performance.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, GC=F, HG=F, ZC=F, ZN=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "overreaction",
+    "fair value",
+    "reversal",
+    "futures"
+  ]
+}
