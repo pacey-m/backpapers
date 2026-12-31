@@ -7,6 +7,7 @@
 import Base from '../layouts/Base.astro';
 import { loadIndex, loadDetail, benchmarkCorrelation, REBALANCE_LABEL, STATUS_LABEL, strategyLabels, shortAuthors } from '../lib/data';
 import { pct, num, signed, sortVal, DASH } from '../lib/format';
+import classicIds from '../data/classics.json';
 
 const index = loadIndex();
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -32,7 +33,10 @@ const noted = (s: (typeof rows)[number]) => s.decay?.paper_sharpe != null && s.d
 
 /** Checkbox filters: several values may be ticked; none ticked means all. [value, label] pairs. */
 type Multi = { name: string; label: string; options: [string, string][] };
+/** The "Classics" group: the well-known strategies, one standard version of each (data/classics.json). */
+const classics = new Set(classicIds);
 const multisBefore: Multi[] = [
+  { name: 'group', label: 'Group', options: [['classics', 'Classics'], ['research', 'Other research']] },
   { name: 'category', label: 'Category', options: categories.map((c) => [c, c]) },
   { name: 'asset', label: 'Asset class', options: assetClasses.map((c) => [c, c]) },
   { name: 'market', label: 'Traded with', options: markets.map((m) => [m, MARKET_LABEL[m]]) },
@@ -146,6 +150,7 @@ function searchText(s: (typeof rows)[number]): string {
               data-assets={s.asset_class.join(' ')}
               data-rebalance={s.rebalance}
               data-market={market(s)}
+              data-group={classics.has(s.id) ? 'classics' : 'research'}
               data-corr={sortVal(corr(s))}
               data-status={s.status}
               data-benchmark={s.is_benchmark ? '1' : '0'}
@@ -236,6 +241,7 @@ function searchText(s: (typeof rows)[number]): string {
     const asset = picked('asset');
     const reb = picked('rebalance');
     const mkt = picked('market');
+    const group = picked('group');
     const status = picked('status');
     const maxCorr = f.get('corr') ? Number(f.get('corr')) : null;
     const bench = f.get('bench') !== null;
@@ -248,6 +254,7 @@ function searchText(s: (typeof rows)[number]): string {
         (!asset.size || (d.assets ?? '').split(' ').some((a) => asset.has(a))) &&
         (!reb.size || reb.has(d.rebalance ?? '')) &&
         (!mkt.size || mkt.has(d.market ?? '')) &&
+        (!group.size || d.benchmark === '1' || group.has(d.group ?? '')) &&
         (maxCorr === null || (d.corr !== '' && d.corr !== undefined && Number(d.corr) < maxCorr)) &&
         (!status.size || status.has(d.status ?? '')) &&
         (bench || d.benchmark !== '1');
@@ -291,7 +298,7 @@ function searchText(s: (typeof rows)[number]): string {
     });
   });
 
-  // Linkable filters: /?q=trend+following&category=trend&asset=equity,commodity&market=futures&corr=0.5&rebalance=M&status=active
+  // Linkable filters: /?q=trend+following&category=trend&asset=equity,commodity&market=futures&group=classics&corr=0.5&rebalance=M&status=active
   // (strategy pages link their tags and category here). Several values: repeat the name or
   // separate them with commas. Unknown values are ignored.
   const params = new URLSearchParams(location.search);
