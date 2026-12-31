@@ -1,30 +1,31 @@
 {
   "id": "weekly-autocorr-reit-etf-schindler-2010",
-  "name": "Weekly Serial-Correlation Rule on Securitized Real Estate ETFs",
+  "name": "200-Day Moving Average Timing of Listed Real Estate",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "trend",
   "asset_class": [
     "real-estate"
   ],
   "instruments": [
     "VNQ",
-    "VNQI",
-    "RWX"
+    "RWX",
+    "BIL"
   ],
-  "instrument_description": "US REITs (VNQ), international developed and emerging real estate (VNQI) and international ex-US real estate (RWX), as proxies for national public real estate markets.",
-  "rebalance": "W",
-  "summary": "Each week go long or short each real estate ETF according to the sign of its previous week's return, exploiting weekly return dependence in listed property.",
-  "rationale": "The paper's tests reject the random walk for weekly listed real estate returns, which points to return dependence that a simple rule could exploit. Property stocks react slowly to information, and their prices are partly smoothed by the slower private market, so a week's move can tend to continue into the next. The rule follows that dependence by trading in the direction of the latest weekly return.",
+  "instrument_description": "US listed real estate (VNQ) and listed real estate outside the US (RWX), each with half of the capital. A slice that is out of the market is held in 1-3 month US Treasury bills (BIL).",
+  "rebalance": "D",
+  "summary": "Hold each listed real estate market while its daily close is above its 200-day moving average, and move that share into Treasury bills while it is below.",
+  "rationale": "The authors find that weekly and daily returns of many national property share indices are positively autocorrelated and fail random walk tests, so price moves tend to persist. A moving-average rule is a simple way to exploit this: it stays invested in rising markets and moves to money market returns during lasting declines.\n\nThe persistence may come from common risk factors shared by index members and from the small size and limited liquidity of many property stocks, which slow the adjustment to new information. In the paper the evidence for a profitable rule is weakest for the US market.",
   "rules": [
-    "Universe: VNQ, VNQI, RWX. Decisions are made on the last NYSE session of each week.",
-    "For each ETF compute r = close at this week's last session / close at the previous week's last session - 1.",
-    "If r > 0, the ETF's target weight is +1/3. If r < 0, it is -1/3. If r == 0, the weight is 0.",
-    "Gross exposure is therefore at most 100% of NAV. Positions are held for the following week and re-evaluated at the next weekly decision.",
-    "The strategy is long or short at all times, so it is rarely out of the market, except when an ETF has a zero return."
+    "The paper applies the rule separately to each of 14 national listed real estate indices. We trade two ETFs that stand in for them, VNQ (US) and RWX (outside the US), each with a fixed slice of 50% of NAV (equal slices are our choice).",
+    "Every session, compute for each real estate ETF the simple arithmetic average of its last 200 daily closes, including today's close (including today is our choice).",
+    "An ETF's state becomes 'in' when its close is above its 200-day average (a break upward is the buy signal) and 'out' when its close is below it (a break downward is the sell signal). If the close equals the average, the previous state is kept (our choice).",
+    "An ETF that is 'in' has a weight of +50%. When an ETF is 'out', its weight is 0 and its 50% slice is invested in the money market through BIL (the choice of BIL is ours), so BIL's weight is 0%, 50% or 100%. No short positions and no leverage are used. Each market is expected to be out of the market roughly a third of the time or somewhat more (our estimate).",
+    "On the first decision date, set each ETF's state by whether its close is above or below its 200-day average, without waiting for a new crossing.",
+    "Decide at the daily close and trade on a signal as soon as the engine allows (next session's close). Send new target weights only when at least one real estate ETF changes state (and on the first decision); otherwise return no change."
   ],
   "paper": {
     "title": "Testing the Predictability and Efficiency of Securitized Real Estate Markets",
@@ -41,38 +42,45 @@
     "url": "https://doi.org/10.1080/10835547.2010.12089867",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2009",
+    "sample_start": 1990,
+    "sample_end": 2006,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.1738,
+      "annual_vol": null,
+      "source_note": "Table 7, USA row, 200-day moving average with 0.1% transaction costs (October 1990 to December 2006; buy-and-hold 20.25%). US market only, with sale proceeds earning call money rates. The paper reports no Sharpe ratio values, only test results in Table 8."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The abstract gives no explicit trading rule. We assume a one-week sign-following (autocorrelation) rule, long after a positive week and short after a negative week.",
-      "ETFs (VNQ, VNQI, RWX) stand in for the fourteen national public real estate indices.",
-      "Equal weights of 1/3 per ETF are assumed, and trades fill at the next session's close with costs."
+      "The paper uses 14 national EPRA/NAREIT/APREA total return indices in local currency. We use two US-listed ETFs: VNQ for the US and RWX, a single aggregate in US dollars, for the other markets. The 13 non-US national markets are therefore not timed separately, and RWX includes currency moves.",
+      "The paper evaluates each national market on its own. We combine the two ETFs with equal 50% slices.",
+      "The paper invests money from a sale at current call money rates. We hold BIL (US Treasury bills) for both slices, so the non-US slice earns a US dollar rate and switching into and out of BIL has trading costs.",
+      "The paper assumes trading at the closing price at the moment of the breakthrough. We trade at the next session's close.",
+      "The paper assumes a cost of 0.1% per transaction. The engine charges its own measured trading costs.",
+      "The paper also tests 5, 10 and 30 day averages. We use the 200 day average, which the paper introduces as its long-term trend line and illustrates."
     ],
     "data_needed": [
-      "Daily adjusted closes for VNQ, VNQI, RWX"
+      "Daily adjusted closes for VNQ, RWX and BIL"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
-    "real estate",
+    "moving average",
+    "trend following",
     "REIT",
-    "weekly",
-    "autocorrelation",
-    "variance ratio",
-    "random walk"
+    "market timing",
+    "real estate"
   ]
 }

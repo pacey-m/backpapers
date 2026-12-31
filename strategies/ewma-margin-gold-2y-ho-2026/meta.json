@@ -1,0 +1,95 @@
+{
+  "id": "ewma-margin-gold-2y-ho-2026",
+  "name": "Margin-Calibrated EWMA Risk Budget on Gold and 2-Year Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities",
+    "bonds"
+  ],
+  "instruments": [
+    "GC=F",
+    "ZT=F"
+  ],
+  "instrument_description": "COMEX gold futures as the risky leg and CBOT 2-year Treasury note futures as the defensive leg, with up to half of the portfolio left in cash.",
+  "rebalance": "D",
+  "summary": "Every five sessions, hold the gold and 2-year Treasury mix closest to 80/20 whose forecast risk plus a margin for past forecast errors fits a 12% annual risk budget, moving up to half into cash if needed.",
+  "rationale": "Volatility clusters, so a recent-weighted covariance estimate says something about risk over the next week, and cutting exposure when that risk rises may limit losses in turbulent periods. Adding a margin learned from the estimate's own past shortfalls makes the limit more cautious after episodes where risk was underestimated.\n\nThe paper studies this as a question of whether any allocation is allowed under a binding risk limit, not as a source of excess return. It tests it on a US equity and short-term Treasury fund pair; gold and 2-year Treasury futures here are our transfer of the same rule.",
+  "rules": [
+    "Two legs: GC=F is the risky leg (the paper's SPY) and ZT=F the defensive leg (the paper's SHY). Use daily simple close-to-close returns of both. Within the two-leg sleeve the gold share is w and the Treasury share is 1-w, with w on the grid 0, 0.005, ..., 1 (201 values).",
+    "Decisions are made once every five NYSE sessions, in non-overlapping episodes, on a fixed calendar counted from 2017-12-12 (the paper's first decision date). A decision uses data up to that close and trades at the next close.",
+    "Risk forecast at a decision: the EWMA of the outer products of the daily return vectors, without demeaning, with decay 0.94 (S = 0.94*S + 0.06*r*r'), updated through the decision date and multiplied by 5 to give the five-session matrix Qhat (initialisation and the factor of 5 are our choice). The forecast risk of a weight w is rho(w;Qhat) = sqrt(v'Qhat v) with v = (w, 1-w).",
+    "Calibration scores: for each earlier decision epoch e on the same five-session calendar, the realised matrix Qreal_e is the plain sum of the five outer products of the daily returns at sessions e+2 to e+6 (one-session execution lag). The epoch counts only once session e+6 has closed. Its score is S_e = max(0, max over the 201 weights of [rho(w;Qreal_e) - rho(w;Qhat_e)]).",
+    "Margin q: the empirical 90th percentile (linear interpolation, our choice) of the most recent matured scores, at most 126 of them. At least 35 are required; with fewer, hold no position.",
+    "Admissible portfolios: sleeve exposure s from 0.5 to 1 in steps of 0.005 (step is our choice), so cash is at most 50%. A pair (s, w) is admissible if s*(rho(w;Qhat) + q) <= B, where B = 0.12*sqrt(5/252). Futures weights are GC=F = s*w and ZT=F = s*(1-w); cash is 1-s.",
+    "Among admissible pairs, choose the u = (gold, Treasury, cash) that minimises 0.25 * sum of squared differences from (0.8, 0.2, 0) plus 0.005 * sum of absolute differences from the current drifted portfolio (three components each).",
+    "If no pair is admissible, take the pair with the lowest estimated upper risk s*(rho(w;Qhat)+q): s = 0.5 and w at the grid point with the smallest forecast risk.",
+    "Hold the chosen target for the five-session episode, rebalancing daily back to the same weights (return the same target every session). Choose no new target until the next decision."
+  ],
+  "paper": {
+    "title": "When Does Uncertainty Calibration Exhaust the Risk Budget? Mathematical Feasibility Analysis and a Convergence-Audited Neural–EWMA Comparison",
+    "authors": [
+      "Hien Ho",
+      "Jinho Cha",
+      "Han Sahng Min",
+      "Long K. Pham",
+      "Ho Thi Hoang Luong"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Financial Studies",
+    "volume": "14",
+    "pages": "327",
+    "doi": "10.3390/ijfs14110327",
+    "url": "https://doi.org/10.3390/ijfs14110327",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2014,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": 0.0785,
+      "source_note": "Table 7, p. 26: EWMA, 12% mandate, 50% cash cap, on SPY/SHY (not gold and 2-year futures), net of 5 bp costs with cash carry. The paper reports certainty-equivalent return (6.03%) but no Sharpe ratio or mean return."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Different market: the paper trades SPY and SHY; we apply the same rule to gold futures (GC=F) and 2-year Treasury note futures (ZT=F).",
+      "The paper builds returns from adjusted opening prices (open to next open) and executes at the open; we use daily settlement closes and trade at the next close.",
+      "The paper credits cash with a lagged three-month Treasury yield; our cash earns nothing.",
+      "We use the paper's 12% mandate with a 50% cash cap. The paper also reports a fully invested reference case and other mandates.",
+      "The EWMA initialisation and its scaling to five sessions (5 times the daily matrix) are not stated; these are our choices.",
+      "The grid step for sleeve exposure and the percentile interpolation are not stated; these are our choices.",
+      "Drifted pre-trade weights are approximated from the previous target and the latest known daily returns, because the execution-day return is unknown at the decision.",
+      "The EWMA is computed within the engine's limited price window, so the earliest calibration epochs have a short warm-up.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for GC=F and ZT=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "risk budget",
+    "EWMA",
+    "calibration margin",
+    "conformal",
+    "gold",
+    "treasury futures"
+  ]
+}

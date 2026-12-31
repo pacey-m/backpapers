@@ -1,32 +1,35 @@
 {
   "id": "quantile-stock-bond-timing-pedersen-2015",
-  "name": "Quantile-Regression Stock and Bond Timing",
+  "name": "Quantile-Regression Distribution Timing of Stocks and Bonds",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "other",
+  "category": "allocation",
   "asset_class": [
-    "multi-asset"
+    "equity",
+    "bonds"
   ],
   "instruments": [
     "SPY",
-    "IEF",
-    "SHY"
+    "IEI",
+    "^GSPC",
+    "^IRX"
   ],
-  "instrument_description": "US large-cap equities (SPY) and 7-10 year Treasuries (IEF) are traded. SHY (1-3 year Treasuries) is used only as a signal input and always has weight 0.",
+  "instrument_description": "SPY (S&P 500) and IEI (3-7 year Treasuries) are traded. ^GSPC gives the stock-variance state variable and ^IRX the T-bill rate; neither is traded.",
   "rebalance": "M",
-  "summary": "Each month, fit median (LAD) regressions of next-month stock and bond returns on price-based state variables and hold each asset only when its forecast median return is positive.",
-  "rationale": "State variables such as recent trend, volatility and the bond term structure are said to shift the location of the stock and bond return distributions, and in different ways for each asset. Forecasting the median with quantile regression is robust to the fat tails and outliers that distort least-squares forecasts. Holding an asset only when its forecast median is positive turns this into a timing rule that is out of each asset part of the time.",
+  "summary": "Each month, forecast the whole distribution of next month's stock and bond excess returns from recent stock-market variance using quantile regressions, then hold in each asset the weight that maximises expected log utility.",
+  "rationale": "Economic conditions may change not only the expected return of an asset but also its spread and asymmetry. An investor who models many quantiles of next month's return can react to shifts in any part of the distribution, without assuming that returns are lognormal.\n\nStock-market variance is a gauge of risk: in the paper's sample, high variance goes with a wider and lower distribution of stock returns and with higher bond returns, consistent with investors moving towards safer assets. The paper finds that using the full distribution added value mainly for bonds, and not for stocks.",
   "rules": [
-    "At each month-end, take up to the last 650 sessions of daily adjusted closes of SPY, IEF and SHY.",
-    "State variables at each session t: x1 = SPY 63-session return; x2 = log of the 21-session standard deviation of SPY daily returns; x3 = IEF 63-session return minus SHY 63-session return (a proxy for the term-structure state).",
-    "Targets: the 21-session forward return of SPY and of IEF from session t to t+21. Build the sample from sessions with a full 63-session look-back and a known 21-session forward return. Use every 5th session to reduce overlap.",
-    "For each of SPY and IEF, fit a median regression (least absolute deviations, quantile 0.5) of the forward return on a constant, x1, x2 and x3. Solve it by iteratively reweighted least squares: 50 iterations, weights 1/max(|residual|, 1e-4), starting from the OLS solution. This is deterministic.",
-    "Evaluate the fitted model on the current state variables to get the forecast median 21-session return of each asset.",
-    "Target weights: SPY 0.5 if its forecast median is above 0, otherwise 0; IEF 0.5 if its forecast median is above 0, otherwise 0. SHY always has weight 0. Any remainder is cash, and cash earns nothing.",
-    "Hold the weights until the next month-end. The strategy is expected to be fully invested only part of the time and to be in cash for the rest."
+    "There are two separate portfolios, each with half of the capital (our choice of split): one chooses between stocks (SPY) and cash, the other between 5-year-type Treasuries (IEI) and cash. Each applies the rules below to its own asset.",
+    "Decide on the last session of each month. The state variable x for a calendar month is stock variance: the sum of the squared daily simple returns of ^GSPC over all sessions of that month (the first return of a month is measured from the previous month's last close).",
+    "For each month m+1, the asset's excess return y is its simple return from the last adjusted close of month m to the last adjusted close of month m+1, minus the risk-free rate Rf known at the end of month m, taken as the ^IRX close divided by 100 and by 12 (our choice of T-bill series and conversion).",
+    "Re-estimate every month on all pairs (x of month m, y of month m+1) with complete months inside the available price history (about 30-35 pairs; the paper uses an expanding window from 1941). Trade only if there are at least 24 pairs (our choice); otherwise hold no position.",
+    "For each of the 11 quantiles tau = 0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90 and 0.95, fit y = a + b*x by linear quantile regression (minimise the sum of the check losses (tau - 1[u<0])*u of the residuals u). The forecast quantile q(tau) is a + b*x, using x of the month that has just ended.",
+    "Treat the 11 forecasts as a discrete distribution of next month's excess return, with probability 0.05 on q(0.05), 0.10 on each of q(0.10) to q(0.90), and 0.05 on q(0.95).",
+    "The investor has power utility with relative risk aversion 1, that is, log utility. Choose the weight w from 0.00 to 1.00 in steps of 0.01 that maximises the probability-weighted sum of ln(1 + w*q(tau) + Rf), with Rf the current monthly rate. If several weights tie, take the smallest (our choice).",
+    "Target weights are 0.5*w_stock in SPY and 0.5*w_bond in IEI. No short positions and no borrowing; the rest stays in cash. ^GSPC and ^IRX always have weight 0. How often each asset is left out is not reported in the paper."
   ],
   "paper": {
     "title": "Predictable Return Distributions",
@@ -41,9 +44,9 @@
     "url": "https://doi.org/10.1002/for.2323",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2015-02",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2010-07",
+    "sample_start": 1941,
+    "sample_end": 2008,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -55,16 +58,18 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper is a forecasting study with no trading rule. The timing rule (hold an asset when its forecast median is positive) is ours.",
-      "The paper's economic state variables (dividend yield, term spread, default spread and similar) are replaced by price-based proxies: trailing SPY return, SPY realized volatility and the IEF-minus-SHY return.",
-      "Only the median quantile is used, not the full distribution, and no multivariate joint model is fitted.",
-      "ETFs (SPY, IEF) replace the paper's US stock and bond return series.",
-      "The regression uses a rolling window of about 650 sessions, because the engine gives at most about 700 sessions of history. Samples are 5-session subsampled 21-session overlapping returns.",
-      "The forecast is not an excess return over cash, because cash earns nothing in the engine."
+      "The paper estimates on an expanding window of monthly data starting in 1941; we can use only about three years of history (about 30-35 monthly pairs), so the quantile estimates, especially in the tails, are far noisier.",
+      "The paper reports results separately for nine state variables and a no-variable model and names none as the main one. We use stock variance only: it can be computed exactly from daily prices over the whole window. The dividend-price ratio, listed first, would need a rebuilt dividend series and a one-year lead-in that removes about a third of the observations.",
+      "The paper reports risk aversion of 1, 5 and 10; we use the first, 1.",
+      "The paper's stock-only and bond-only portfolios are run side by side with half of the capital each; the split is our choice.",
+      "The paper's joint stock-bond portfolio, based on multivariate geometric quantile regression, is not built.",
+      "SPY replaces the S&P 500 total return and IEI (3-7 year Treasury ETF) replaces the 5-year Treasury bond return.",
+      "The 13-week T-bill yield (^IRX) divided by 12 replaces the CRSP 30-day T-bill return.",
+      "Cash earns nothing in our backtest, whereas the paper's investor earns the T-bill rate on the uninvested part. The rate still enters the weight choice."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, IEF, SHY"
+      "Daily adjusted closes for SPY and IEI",
+      "Daily closes for ^GSPC and ^IRX"
     ],
     "free_data": true
   },
@@ -72,8 +77,10 @@
   "added": "2026-12-21",
   "tags": [
     "quantile regression",
-    "market timing",
-    "stock-bond",
-    "median forecast"
+    "return predictability",
+    "stock variance",
+    "density forecast",
+    "power utility",
+    "market timing"
   ]
 }
