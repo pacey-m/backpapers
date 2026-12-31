@@ -1,8 +1,8 @@
 {
   "id": "coskewness-mimicking-lowrisk-schneider-2020",
-  "name": "Coskewness Factor-Mimicking Portfolios from Option-Implied Skewness",
+  "name": "Option-Implied Skewness and Low-Risk Anomalies",
   "status": "not_replicable",
-  "status_reason": "The signal is option-implied skewness (from equity option surfaces), used to form coskewness factor-mimicking portfolios. No free daily price series provides this data.",
+  "status_reason": "The sorting signal is firm-level ex-ante skewness built from prices of out-of-the-money puts and calls on individual stocks (OptionMetrics), and our data holds no options.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,14 +11,17 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "US stocks sorted on ex ante option-implied skewness, used to build coskewness factor-mimicking portfolios.",
+  "instrument_description": "US common stocks that have listed equity options.",
   "rebalance": "M",
-  "summary": "Sort stocks on option-implied ex ante skewness to build a coskewness factor-mimicking portfolio that explains betting-against-beta and betting-against-volatility returns.",
-  "rationale": "Investors who dislike negative coskewness (exposure to market crashes) demand compensation for holding it. Low-beta and low-volatility stocks tend to have favourable coskewness, so their apparent alpha in standard factor models may simply be a coskewness premium. Option-implied skewness is a forward-looking measure that predicts ex post residual coskewness, so it can serve as a sorting variable.",
+  "summary": "Each month, buy US stocks whose option prices imply the highest skewness and sell those with the most negative skewness, and show that betting against beta or volatility pays mainly among the negatively skewed firms.",
+  "rationale": "Investors who care about skewness accept different expected returns depending on how a stock behaves in extreme market conditions. The authors argue that default risk makes a firm's returns negatively skewed and less coskewed with the market, so the standard CAPM beta overstates the risk of such firms and their required return.\n\nOn this view, the apparent profit from buying low-risk and selling high-risk stocks is largely pay for skew risk that beta and volatility do not capture. Option prices give a forward-looking measure of that skew.",
   "rules": [
-    "Each month, obtain each stock's option-implied skewness from its equity option surface.",
-    "Sort stocks on this ex ante skewness and form long-short portfolios whose returns mimic a coskewness factor.",
-    "Add the coskewness factor to the CAPM and factor-model regressions of betting-against-beta and betting-against-volatility portfolios. The paper reports that their alphas then become insignificant."
+    "Universe: US common stocks with data in CRSP and Compustat and with traded equity options.",
+    "At the end of each month, compute each firm's 30-day option-implied skewness: a portfolio long out-of-the-money calls and short out-of-the-money puts, each weighted by sqrt(strike/forward)/strike^2 times the absolute log moneyness, divided by the zero-coupon bond price. Scale it by the option-implied variance (from the same options) raised to the power 3/2.",
+    "Sort firms into ten portfolios on this skewness. Buy the highest-skew decile and sell the lowest-skew (most negative) decile, equally weighted (value weights are also reported), and hold for one month.",
+    "Low-risk test: independently sort firms into five skewness groups and five groups on CAPM beta, idiosyncratic volatility or option-implied variance. Within each skewness group, buy the low-risk quintile and sell the high-risk quintile, equally weighted.",
+    "The paper's central comparison is that low-risk spread among the lowest-skew firms minus the same spread among the highest-skew firms, rebalanced monthly.",
+    "CAPM beta follows Frazzini and Pedersen: one-year daily volatilities, five-year correlations of overlapping three-day log returns, and shrinkage of 0.6 on the estimate and 0.4 on a value of one."
   ],
   "paper": {
     "title": "Low‐Risk Anomalies?",
@@ -33,33 +36,44 @@
     "pages": null,
     "doi": "10.1111/jofi.12910",
     "url": "https://doi.org/10.1111/jofi.12910",
-    "ssrn_id": null,
+    "ssrn_id": "2593519",
     "arxiv_id": null,
     "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1996,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.93,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, Panel B, column HL (2016 working paper): equal-weighted highest-minus-lowest ex-ante skewness decile spread, annualised Sharpe ratio of raw excess returns, January 1996 to August 2014, before costs. The monthly mean excess return there is 1.40%."
+    }
   },
   "replication": {
     "confidence": "none",
-    "deviations": [],
+    "deviations": [
+      "Described from the February 2016 working-paper version; the journal version may differ, for example in how it builds its coskewness factor-mimicking portfolios."
+    ],
     "data_needed": [
-      "Equity option-implied skewness (option surface data)"
+      "Daily option prices on individual US stocks across strikes (OptionMetrics)",
+      "CRSP stock returns for the full US cross-section",
+      "Compustat firm data"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
+    "skewness",
     "coskewness",
-    "low risk",
     "betting against beta",
-    "option-implied skewness"
+    "low volatility",
+    "options"
   ]
 }

@@ -1,16 +1,16 @@
-# Coskewness Factor-Mimicking Portfolios from Option-Implied Skewness (`coskewness-mimicking-lowrisk-schneider-2020`)
+# Option-Implied Skewness and Low-Risk Anomalies (`coskewness-mimicking-lowrisk-schneider-2020`)
 
-- Outcome: **not_replicable** on 2026-12-19 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2026-12-31 (AI-generated, unverified)
 - Paper: Low‐Risk Anomalies? (Paul Georg Schneider, Christian Wagner, Josef Zechner, 2020). https://doi.org/10.1111/jofi.12910
-- Found by: openalex (`doi:10.1111/jofi.12910`); text used: abstract only (open-access PDF: HTTP 403 for https://onlinelibrary.wiley.com/doi/pdfdirect/10.1111/jofi.12910)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: not_replicable. The paper's core signal is option-implied ex ante skewness, used to build coskewness factor-mimicking portfolios, and no free daily price series provides it. The betting-against-beta and betting-against-volatility strategies it studies are already in the library as separate entries.
+- Found by: openalex (`doi:10.1111/jofi.12910`); text used: full text (https://www.econstor.eu/bitstream/10419/147147/1/871020750.pdf), read in memory, references and proofs removed (10,592 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The authors' main signal is each firm's ex-ante skewness computed from individual equity option prices, and our data has no options. The return-based coskewness sort the paper runs as a robustness check uses a different signal, so it is listed separately under other strategies.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: 0.93, annual return: None, annual vol: None
+- Where: Table 1, Panel B, column HL (2016 working paper): equal-weighted highest-minus-lowest ex-ante skewness decile spread, annualised Sharpe ratio of raw excess returns, January 1996 to August 2014, before costs. The monthly mean excess return there is 1.40%.
 
 ## Human review checklist
 
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review coskewness-mimicking-lowrisk-schneider-2020 --match yes` (or `--match no --note "..."`)

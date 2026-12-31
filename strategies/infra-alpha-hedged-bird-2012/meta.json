@@ -1,29 +1,31 @@
 {
   "id": "infra-alpha-hedged-bird-2012",
-  "name": "Infrastructure Excess Return, Market-Hedged",
+  "name": "Synthetic Infrastructure: Covered Calls plus Inflation-Linked Bonds",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "allocation",
   "asset_class": [
     "equity",
-    "real-estate"
+    "bonds"
   ],
   "instruments": [
-    "IGF",
-    "SPY"
+    "PBP",
+    "TIP",
+    "XLU"
   ],
-  "instrument_description": "IGF is the iShares Global Infrastructure ETF, held long. SPY is the market hedge, held short.",
+  "instrument_description": "PBP (S&P 500 buy-write, covered calls) and TIP (US inflation-linked Treasuries) are traded. XLU (US utilities) is only the series being replicated and is never held.",
   "rebalance": "M",
-  "summary": "Hold listed infrastructure long and hedge its market beta with a short S&P 500 position, to capture the infrastructure excess return (alpha).",
-  "rationale": "The paper finds that infrastructure assets earn excess returns beyond what standard market factors explain, but are not defensive. Their market exposure therefore adds risk without extra reward. Hedging the beta isolates the excess return, which comes from monopoly-like regulated cash flows and a regulatory risk premium.",
+  "summary": "Mimic listed infrastructure with a monthly re-estimated mix of an S&P 500 covered-call fund and inflation-linked Treasuries, aiming for a smoother and better inflation-protected return.",
+  "rationale": "The authors view infrastructure as a regulated asset: the regulator limits the upside, much as if investors had sold a call option, and the premium for that cap can be earned directly by writing index calls. Inflation-linked bonds add the inflation protection investors seek from infrastructure and act as a cushion when equities fall.\n\nThe expected benefit comes from the option premium (investors paying for upside and protection) and from the real-rate bond exposure, not from any market-timing signal. In the paper the mix had much shallower drawdowns than holding infrastructure and utility shares directly.",
   "rules": [
-    "At each month-end, take the last 252 daily returns of IGF and SPY.",
-    "Estimate beta as cov(IGF, SPY) / var(SPY) over those 252 days, and clip it to the range 0 to 1.5.",
-    "Set the IGF weight to +1.0 and the SPY weight to -beta. Gross exposure is therefore at most 2.5, so scale both weights down proportionally if gross exposure exceeds 2.",
-    "Hold until the next month-end, then recompute. The position is always on, and there is no cash sleeve."
+    "Trade two ETFs: PBP, standing for the covered-call (buy-write) index on the S&P 500, and TIP, standing for the US inflation-linked bond index. XLU stands for the US listed infrastructure and utilities index; it is used only in the estimation and its weight is always 0.",
+    "At the last session of each month, take the month-end adjusted closes of XLU, PBP and TIP for every month-end in the available history, including the current one, and compute monthly log returns. The estimation window lengthens as months are added, up to the engine's limit of about 700 sessions.",
+    "At least 30 monthly returns are needed to estimate the weights; with fewer, hold nothing.",
+    "Regress the XLU monthly returns on the PBP and TIP monthly returns, with no intercept and the two weights summing to 1 (our choice). This gives w = sum(x*y) / sum(x*x), where x = r_PBP - r_TIP and y = r_XLU - r_TIP. Limit w to the range 0 to 1 (our choice).",
+    "Hold weight w in PBP and 1 - w in TIP for the following month, then re-estimate and reset the weights at the next month-end. The authors report that the mix settles near half in each."
   ],
   "paper": {
     "title": "Infrastructure: Real Assets and Real Returns",
@@ -40,28 +42,35 @@
     "url": "https://doi.org/10.1111/j.1468-036x.2012.00650.x",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2012-05",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011-09",
+    "sample_start": 1995,
+    "sample_end": 2009,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.066,
+      "annual_vol": 0.067,
+      "source_note": "Table 7, US 'Replicator' column (out of sample, January 1998 to December 2009, monthly data). The paper gives a reward-to-risk ratio of 1.0, which is return divided by risk without subtracting the risk-free rate, so it is not entered as a Sharpe ratio."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper builds a factor model and option-based replication (inflation-linked bonds plus covered calls). We test a simple beta-hedged long infrastructure ETF position instead.",
-      "IGF (global listed infrastructure) is used as a proxy for the US and Australian infrastructure and utility data.",
-      "The 252-day beta window, the beta clip and the monthly rebalance are our own choices.",
-      "The weights, which are hedged and levered, do not come from the paper."
+      "Only the US version is tested. The Australian version (ASX buy-write index and UBS Australian inflation-linked bond index) has no data we can use.",
+      "PBP replaces the CBOE BXM index and TIP replaces the Barclays US TIPS index; both ETFs carry fund fees.",
+      "XLU (utilities only) replaces the UBS US infrastructure and utilities index, which is about 94% utilities.",
+      "The paper does not state the regression's form. We use no intercept, weights summing to 1 and each between 0 and 1.",
+      "The paper's estimation window keeps growing from 1995. Ours starts in 2015 and is capped at about 700 sessions (about 33 months), so it becomes a rolling window.",
+      "The paper is a long-only replication with no market hedge or timing signal, so its returns are likely to move with equity and inflation-linked bond markets."
     ],
     "data_needed": [
-      "Daily adjusted closes for IGF and SPY"
+      "Daily adjusted closes for PBP, TIP and XLU"
     ],
     "free_data": true
   },
@@ -69,8 +78,10 @@
   "added": "2026-12-19",
   "tags": [
     "infrastructure",
-    "beta hedge",
-    "excess return",
-    "utilities"
+    "covered call",
+    "buy-write",
+    "TIPS",
+    "replication",
+    "inflation hedging"
   ]
 }
