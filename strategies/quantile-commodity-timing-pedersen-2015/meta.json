@@ -1,0 +1,87 @@
+{
+  "id": "quantile-commodity-timing-pedersen-2015",
+  "name": "Quantile-Forecast Timing of Commodity Futures with Realised Variance",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F"
+  ],
+  "instrument_description": "Front contracts of eight commodity futures: WTI crude oil, natural gas, gold, copper, corn, soybeans, wheat and live cattle.",
+  "rebalance": "M",
+  "summary": "Each month, forecast the whole distribution of each commodity's next return from its realised variance by quantile regression, and hold the long position between zero and fully invested that maximises expected log utility.",
+  "rationale": "Recent variance may say more about next month's returns than their average: it can shift one tail, widen the distribution or skew it. An investor who sizes a position on the whole forecast distribution, not only on mean and variance, can use that information.\n\nThe paper finds that recent variance changes the shape of US stock returns as well as their location, and that using the estimated distribution paid off for bonds but not for stocks. Applying the rule to commodity futures tests whether it carries over to another market.",
+  "rules": [
+    "Each of the eight futures is treated on its own as the single risky asset, next to cash. At each month-end its position is chosen by the steps below, using only that market's prices.",
+    "Build monthly series from daily closes of the front contract. The return y of a month is the month-end close divided by the previous month-end close, minus 1. A futures return is already an excess return. The state variable x of a month is the sum of the squared daily simple returns of all sessions in that month.",
+    "Estimate recursively on all pairs (x of month t, y of month t+1) from complete months in the available price history, up to and including the current month (the history cap of about 700 sessions gives about 32 pairs; our choice). If there are fewer than 24 pairs, hold no position in that market (our choice).",
+    "For each of the 11 quantile levels 0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90 and 0.95, fit a linear quantile regression y(t+1) = a + b * x(t) by minimising the sum of check losses. The check loss of a residual e at level tau is (tau - 1 if e < 0, else tau) * e. The forecast quantile for next month is a + b * x of the current month. Use the forecasts as they come, without sorting crossed quantiles (our choice).",
+    "Attach probabilities to the forecasts: 0.05 to the 0.05-quantile, 0.10 to each of the nine quantiles from 0.10 to 0.90, and 0.05 to the 0.95-quantile.",
+    "Choose the weight w from the grid 0, 0.01, ..., 1 that maximises the sum of probability * ln(1 + w * forecast quantile). This is power utility with relative risk aversion 1, the first value the paper reports, with the cash return set to zero. No short positions and no leverage. A weight for which any 1 + w * quantile is not positive is not allowed, and ties go to the smaller weight (our choice).",
+    "The target weight of each future is w divided by 8, so each market has an equal share of capital (our choice). The rest is uninvested. Positions are held until the next month-end. Each market is expected to be out in a large share of months, probably a third or more (our expectation, not a figure from the paper)."
+  ],
+  "paper": {
+    "title": "Predictable Return Distributions",
+    "authors": [
+      "Thomas Quistgaard Pedersen"
+    ],
+    "year": 2015,
+    "journal": "Journal of Forecasting",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1002/for.2323",
+    "url": "https://doi.org/10.1002/for.2323",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-07",
+    "sample_start": 1941,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper times US stocks (S&P 500) and 5-year Treasury bonds. We apply the same rule to eight commodity futures and split capital equally between them.",
+      "The paper estimates on an expanding window starting in 1941, with over 340 months before the first forecast. The engine's price history allows only about 32 monthly observations, so the tail quantiles are estimated very imprecisely.",
+      "The paper runs the rule separately with each of nine state variables. We use only stock variance (the sum of squared daily returns), computed for each market itself. The others are stock-market valuation and corporate series, US interest-rate spreads and inflation.",
+      "The paper also reports relative risk aversion of 5 and 10. We use 1, the first value.",
+      "Cash earns nothing in our engine, so the risk-free return in the utility function is set to zero. The paper uses the 30-day T-bill rate.",
+      "The paper's text mentions estimating 19 quantiles, but its grid and discretised formula use 11. We follow the grid and formula.",
+      "The paper's joint stock-bond allocation is not implemented; this follows its single-asset setting.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "The text used is the 2010 working-paper version, which may differ from the 2015 journal article."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, NG=F, GC=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "quantile regression",
+    "realised variance",
+    "market timing",
+    "commodity futures",
+    "expected utility"
+  ]
+}

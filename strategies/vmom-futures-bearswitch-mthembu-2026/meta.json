@@ -1,0 +1,106 @@
+{
+  "id": "vmom-futures-bearswitch-mthembu-2026",
+  "name": "Volatility-Managed Futures Momentum with Bear-Market Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities",
+    "bonds",
+    "currencies"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "LE=F",
+    "HE=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "ES=F"
+  ],
+  "instrument_description": "Long-short momentum across 19 commodity, US Treasury and currency futures. The E-mini S&P 500 (ES=F) is only used as the bear-market signal and is never traded.",
+  "rebalance": "M",
+  "summary": "Buy the futures with the strongest past-year returns and short the weakest, size the spread toward a constant volatility, and stand aside when the US stock market has lost money over the past two years.",
+  "rationale": "Momentum may come from investors reacting slowly to news and from trend-chasing flows, and it appears in many asset classes. Its risk changes over time and is fairly predictable from recent volatility, so shrinking positions when the spread has been turbulent can reduce crashes and improve risk-adjusted returns.\n\nMomentum losses in equities have tended to come when markets rebound after long declines, which motivates closing the position when the market's two-year return is negative. The paper shows this for the US stock momentum factor. Whether it carries over to futures is what this test examines.",
+  "rules": [
+    "The traded markets are CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F, HE=F, ZF=F, ZN=F, ZB=F, 6E=F, 6J=F, 6B=F, 6A=F, 6C=F and 6S=F (our choice). ES=F is a signal only and always has weight 0. Decisions are taken on the last session of each month.",
+    "Momentum signal: each market's return from the month-end close 12 months before the formation month-end to the month-end close 1 month before it, so the latest month is skipped (our choice, the usual definition of the momentum factor). A market is eligible only if both closes exist.",
+    "Momentum factor: with N eligible markets, let k = round(0.3 x N) (6 when all 19 are eligible). The long leg is the k markets with the highest signal, equally weighted and summing to +1. The short leg is the k with the lowest signal, equally weighted and summing to -1 (our choice).",
+    "Factor volatility: build the factor's daily returns over the last 126 sessions up to the decision date. Each day uses the legs formed at the latest month-end before that day, and the return is the mean daily return of the long leg minus the mean daily return of the short leg. Volatility is sqrt(252 x mean of the squared daily returns) (the annualisation and zero-mean form are our choice).",
+    "Exposure to the factor L = min(1, 0.12 / volatility), reset at each month-end. The volatility target is the paper's 12%. The cap is 1 instead of the paper's 2, because one unit of the factor is already 200% gross.",
+    "Bear-market switch: if the ES=F return from the month-end close 24 months earlier to the current month-end close is negative, set L = 0 and hold nothing. ES=F stands for the market (our choice).",
+    "Target weights are L times the factor weights of the current month-end, so each long market gets +L / k and each short market -L / k. Gross exposure is 2L, at most 2. All other markets and ES=F have weight 0."
+  ],
+  "paper": {
+    "title": "Six Remixed Anomalies, One Frozen Test: Volatility-Managed Momentum with a Bear-Market Switch Survives; the Turn of the Month Does Not",
+    "authors": [
+      "Sihlangu Mthembu"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24629009",
+    "url": "https://doi.org/10.5281/zenodo.24629009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 1928,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.56,
+      "annual_return": 0.083,
+      "annual_vol": 0.121,
+      "source_note": "Table 3, 'Both (the shortlisted strategy)', holdout 2000-2026. This is for the Fama-French US stock momentum factor, not futures, with a cap of 2, and is before the factor's own trading costs."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not test futures. It applies the rule to the Fama-French US stock momentum factor. We carry its 12% volatility target and bear switch over to a momentum factor built from commodity, Treasury and currency futures, which is our extension to a different market.",
+      "The choice of 19 futures markets is ours.",
+      "The futures factor uses a 12-month signal skipping the latest month, top and bottom 30% and equal weights. This follows the usual momentum factor definition, without the size sort or value weighting of the Fama-French factor. The paper does not spell out the factor's construction.",
+      "Exposure to the factor is capped at 1 instead of 2, because a long-short factor at exposure 2 would be 400% gross and the engine allows 200%. The 12% target is unchanged, but it is not reached when the factor's recent volatility is below 12%.",
+      "The bear switch uses the E-mini S&P 500 futures return (an excess return) instead of the Fama-French market return.",
+      "The volatility annualisation (252 days, squared returns without removing the mean) is our choice.",
+      "The paper decides using data up to the previous day's close. We use data up to the decision date and trade at the next session's close.",
+      "Contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for the 19 traded markets and ES=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "momentum",
+    "volatility management",
+    "futures",
+    "bear-market filter",
+    "pre-registration"
+  ]
+}

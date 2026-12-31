@@ -1,0 +1,88 @@
+{
+  "id": "multi-asset-trend-volscaled-mthembu-2026",
+  "name": "Multi-Asset Trend with Volatility Scaling",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "TLT",
+    "GLD",
+    "DBC",
+    "VNQ",
+    "BIL"
+  ],
+  "instrument_description": "US, developed and emerging equities, 7-10 year and 20+ year Treasuries, gold, commodities and US real estate ETFs. BIL only measures the return on cash and is never traded.",
+  "rebalance": "M",
+  "summary": "Each of eight asset-class ETFs gets a volatility-scaled one-eighth slice only while its 6-month return beats cash; otherwise that slice stays in cash.",
+  "rationale": "Asset-class trends tend to persist for several months, plausibly because investors react slowly to news and then follow one another, and because some institutions adjust positions gradually. Leaving assets whose recent return is below cash aims to sidestep long declines.\n\nSizing each position by its own volatility stops the most volatile markets from dominating the risk and shrinks exposure when markets become turbulent.",
+  "rules": [
+    "Trade eight ETFs, each with a base slice of 1/8: SPY, EFA, EEM, IEF, TLT, GLD, DBC and VNQ (the choice of tickers is ours). BIL is used only to measure the return on cash, and its weight is always 0.",
+    "Decide at the last session of each month (our choice of monthly frequency), using adjusted closes up to and including that date; the trade executes at the next session's close.",
+    "For each ETF, compute its 6-month return: this month-end close divided by the month-end close six months earlier, minus 1. Compute BIL's return over the same dates. The ETF is 'on' only if its return is strictly greater than BIL's; otherwise its weight is 0. There are no short positions.",
+    "For each ETF that is on, set its weight to (1/8) x (10% / sigma). Sigma is the standard deviation of its last 63 daily returns times the square root of 252. Scaling is applied asset by asset, with no cap on the individual multiplier (the 63-session window, the per-asset scaling and the absence of a cap are our choices).",
+    "No no-trade band: every month, reset all positions to the target weights. The slices of ETFs that are off are not redistributed, and uninvested capital stays in cash. If the weights sum to more than 2, scale them all down proportionally so that they sum to 2 (engine limit, our choice)."
+  ],
+  "paper": {
+    "title": "Six Remixed Anomalies, One Frozen Test: Volatility-Managed Momentum with a Bear-Market Switch Survives; the Turn of the Month Does Not",
+    "authors": [
+      "Sihlangu Mthembu"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24629009",
+    "url": "https://doi.org/10.5281/zenodo.24629009",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.53,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, row 'Multi-asset trend + bands', holdout 2017-2026: chosen variant (lookback 6, volatility scaled, no band per Table 5), net of 0.05% one-way costs, in excess of cash. The training-years (2008-2016) Sharpe ratio is 0.63."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper names the asset classes but no tickers; SPY, EFA, EEM, IEF, TLT, GLD, DBC and VNQ are our choice.",
+      "The paper does not state how often this strategy rebalances; we use month-end.",
+      "The paper does not say how the 10% volatility scaling is done. We scale each position by its own 63-session realised volatility, with no cap on the multiplier and total exposure limited to 2.",
+      "Cash return for the trend signal is measured with the BIL ETF; the paper's T-bill series comes from the Fama-French data library.",
+      "Idle cash earns nothing in our engine, while the paper's Sharpe ratios are measured in excess of cash.",
+      "The paper's candidate is built around a 20% no-trade band, but the variant it selected on training years does not use it, so neither do we."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, EFA, EEM, IEF, TLT, GLD, DBC, VNQ and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "trend following",
+    "time-series momentum",
+    "volatility scaling",
+    "multi-asset"
+  ]
+}

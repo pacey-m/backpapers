@@ -1,30 +1,28 @@
 {
   "id": "autocorr-regime-cee-etfs-guidi-2011",
-  "name": "Rolling Autocorrelation Sign Rule on CEE-Region Country ETFs",
+  "name": "Day-of-the-Week Effect in Polish Equities",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "other",
+  "category": "seasonality",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "EPOL",
-    "TUR",
-    "GREK"
+    "EPOL"
   ],
-  "instrument_description": "iShares MSCI Poland, Turkey and Greece ETFs, the liquid US-listed proxies for Central and Eastern European and nearby emerging equity markets.",
+  "instrument_description": "iShares MSCI Poland ETF, a US-listed proxy for the Polish WIG index used in the paper.",
   "rebalance": "D",
-  "summary": "Each day, trade each country ETF in the direction of yesterday's return if its rolling lag-1 return autocorrelation is positive, or against it if negative, to exploit non-random-walk behaviour.",
-  "rationale": "The paper finds that CEE equity markets reject the random walk, with significant serial correlation in daily returns. Thin trading and slow information diffusion in emerging markets can make returns partly predictable from their own past. A rule that adapts to the sign of recent autocorrelation takes momentum when returns are positively autocorrelated and reversal when they are negatively autocorrelated.",
+  "summary": "Hold Polish equities for the Monday, Thursday and Friday returns and stay in cash for Tuesday and Wednesday.",
+  "rationale": "Average returns in some markets have differed by weekday. One proposed explanation is the timing of news: good news tends to be released while markets are open and bad news is held back until after Friday's close. Settlement practices and thin trading in younger markets may also play a part.\n\nIn the paper's 1999-2009 sample, the model that allows for time-varying volatility found significantly positive Polish returns on Mondays, Thursdays and Fridays. The paper's own sub-period estimates are much weaker after EU accession, so the effect may well not persist.",
   "rules": [
-    "Universe: EPOL, TUR, GREK. Each gets a slice of 1/3 of NAV. Rebalance daily on the close.",
-    "For each ETF on each decision date, compute simple daily close-to-close returns over the last 250 sessions and the lag-1 autocorrelation rho of that return series (the correlation of r_t with r_{t-1}).",
-    "Signal: if rho > 0.05, the ETF's position is sign(r_today) times its slice (continuation). If rho < -0.05, the position is -sign(r_today) times its slice (reversal). If |rho| <= 0.05, or r_today is 0, hold no position in that ETF (cash).",
-    "Target weight of each ETF is +1/3, -1/3 or 0 per the signal. Gross exposure is therefore at most 1. Cash earns nothing.",
-    "Trades execute at the next session's close, as in the engine. An ETF without 250 sessions of history yet is skipped (weight 0)."
+    "Trade a single instrument, EPOL, standing for the Polish WIG index, either 100% long or fully in cash (long-or-cash form is our choice). Review it every session.",
+    "Hold EPOL for the close-to-close returns of Mondays, Thursdays and Fridays, the weekdays with significant positive Polish returns in the full-sample GARCH-M estimates. The days are fixed and never re-estimated.",
+    "Be in cash for the Tuesday and Wednesday returns (our choice: no short position, because these days show no significant effect). The strategy is therefore out of the market about 40% of the time.",
+    "Orders fill at the next session's close, so decide from the weekday of the decision date: on a Tuesday, Wednesday or Thursday set the EPOL weight to 1.0; on a Monday or Friday set it to 0. In a normal week this buys at Wednesday's close and sells at Monday's close (timing is our choice).",
+    "Use no other filter, stop, trend rule or volatility scaling."
   ],
   "paper": {
     "title": "Weak-form Market Efficiency and Calendar Anomalies for Eastern Europe Equity Markets",
@@ -35,13 +33,13 @@
     ],
     "year": 2011,
     "journal": "Journal of Emerging Market Finance",
-    "volume": "10(3)",
+    "volume": null,
     "pages": null,
     "doi": "10.1177/097265271101000304",
     "url": "https://doi.org/10.1177/097265271101000304",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2011-11",
+    "first_public": "2010-04",
     "sample_start": 1999,
     "sample_end": 2009,
     "reported": {
@@ -55,22 +53,25 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper only documents autocorrelation, runs-test and variance-ratio rejections of the random walk and day-of-week effects, and gives no trading rule. The rolling-autocorrelation sign rule is our own construction.",
-      "The paper's CEE indices (Poland, Czech Republic, Hungary, Russia, etc.) have no usable ETFs for most countries. We use EPOL, TUR and GREK as proxies, and the 250-session window, 0.05 threshold and equal weights are our choices.",
-      "The paper's sample is 1999-2009 with local-currency indices; we use USD ETFs, including currency effects."
+      "The paper states no trading rule. Holding the market on the weekdays with significant positive returns, and cash otherwise, is our construction from its day-of-the-week estimates.",
+      "We use the full-sample GARCH-M result (Monday, Thursday, Friday). The paper's basic regression finds only Friday significant for Poland, and its sub-period estimates differ (none significant after EU accession).",
+      "EPOL (MSCI Poland, priced in US dollars) replaces the WIG index in zloty, so returns include the PLN/USD exchange rate.",
+      "EPOL closes at the US close, several hours after Warsaw, so its weekday returns do not match the local index's weekday returns exactly. NYSE holidays replace Warsaw holidays.",
+      "The paper's other markets with significant weekdays (Slovenia: Monday and Tuesday negative, Friday positive; Czech Republic: Thursday positive) are omitted because we have no tradable instrument for them. Hungary, Slovakia, Romania and Bulgaria are also not covered.",
+      "The position is chosen from the decision date's weekday because orders fill one session later. In holiday weeks the days held can shift."
     ],
     "data_needed": [
-      "Daily adjusted closes for EPOL, TUR, GREK"
+      "Daily adjusted closes for EPOL"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "autocorrelation",
-    "weak-form efficiency",
-    "Eastern Europe",
-    "country ETFs"
+    "day-of-the-week",
+    "calendar anomaly",
+    "Poland",
+    "Central and Eastern Europe",
+    "emerging markets"
   ]
 }

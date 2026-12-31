@@ -1,12 +1,12 @@
 {
   "id": "multifactor-volmanaged-demiguel-2024",
-  "name": "Conditional Multifactor Volatility-Managed Portfolio (ETF factor spreads)",
+  "name": "Conditional Multifactor Volatility-Managed Portfolio (ETF factor proxies)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "volatility",
   "asset_class": [
     "equity"
   ],
@@ -15,21 +15,28 @@
     "IWM",
     "IWD",
     "IWF",
-    "MTUM",
     "QUAL",
-    "USMV"
+    "MTUM",
+    "SPLV",
+    "SPHB",
+    "BIL"
   ],
-  "instrument_description": "US style ETFs combined into five market-neutral factor spreads: size, value, momentum, quality, low volatility.",
+  "instrument_description": "Six equity factors built from US ETFs: market (SPY), size (IWM minus SPY), value (IWD minus IWF), profitability (QUAL minus SPY), momentum (MTUM minus SPY) and betting-against-beta (SPLV against SPHB). BIL only supplies the cash return and is never traded.",
   "rebalance": "M",
-  "summary": "Hold a basket of long-short style-factor spreads whose weights come from the inverse of the current (recent) factor covariance matrix, so exposure is cut when volatility is high and correlations are accounted for.",
-  "rationale": "Factor risk prices appear to fall when market volatility rises, while factor volatility rises. A mean-variance portfolio that uses a current covariance estimate therefore shrinks risk when conditions are turbulent and expands it in calm periods. Using the full covariance matrix, rather than scaling each factor separately, lets the portfolio exploit hedging between factors. This is the idea in the paper's abstract.",
+  "summary": "Combine equity factors with weights that each depend, to their own degree, on the inverse of last month's market volatility, with the coefficients fitted by mean-variance optimisation net of trading costs.",
+  "rationale": "Factor volatility is persistent, but higher volatility has not been matched by proportionally higher factor returns. The price paid per unit of risk has therefore tended to fall when the market is turbulent, so cutting exposure then can improve risk-adjusted performance.\n\nThe paper argues that this gain survives costs and estimation error only when factors are combined. Each factor can be timed by a different amount, and offsetting trades between factors are netted, which lowers turnover costs.",
   "rules": [
-    "Build five daily factor return series from ETF adjusted closes: SMB = IWM - SPY; HML = IWD - IWF; MOM = MTUM - SPY; QMJ = QUAL - SPY; LVOL = USMV - SPY (each is the difference of the two ETFs' daily returns).",
-    "At each month-end, estimate the conditional covariance Sigma from the last 126 sessions of factor returns (daily). Shrink it: Sigma = 0.8*Sample + 0.2*diag(Sample).",
-    "Estimate each factor's long-run volatility sigma_long from all available history in the window (up to about 700 sessions). Set the expected return of each factor to mu_i = 0.3 * sigma_long_i / sqrt(252) per day. This assumes a constant unconditional Sharpe ratio of 0.3 and is not estimated from sample means.",
-    "Factor weights are v = Sigma^-1 mu. Rescale v so the ex-ante annualised volatility of the factor portfolio, sqrt(v' Sigma v * 252), equals 8%. Cap the gross factor exposure (sum |v|) at 1.5.",
-    "Convert factor weights to ETF weights: SMB adds +v to IWM and -v to SPY; HML adds +v to IWD and -v to IWF; MOM adds +v to MTUM and -v to SPY; QMJ adds +v to QUAL and -v to SPY; LVOL adds +v to USMV and -v to SPY. Sum the contributions per ETF. If the sum of absolute ETF weights exceeds 2, scale all weights down proportionally so it equals 2.",
-    "Hold the weights until the next month-end. Cash earns nothing. The strategy is market-neutral by construction, with long and short legs of roughly equal size within each spread."
+    "Factors (our ETF proxies for the paper's nine), with monthly returns taken from month-end adjusted closes: MKT = SPY minus BIL; SMB = IWM minus SPY; HML = IWD minus IWF; RMW (also standing in for ROE) = QUAL minus SPY; UMD = MTUM minus SPY. The CMA and IA investment factors have no proxy and are left out. Each factor is a portfolio of ETF weights per unit of factor weight: MKT is +1 SPY; SMB is +1 IWM, -1 SPY; HML is +1 IWD, -1 IWF; RMW is +1 QUAL, -1 SPY; UMD is +1 MTUM, -1 SPY. BIL is never traded.",
+    "BAB is market-neutral: long SPLV with weight 1/beta_L and short SPHB with weight 1/beta_H. Its return for month t+1 is (SPLV return - BIL return)/beta_L - (SPHB return - BIL return)/beta_H, with the betas known at the end of month t. Each beta is the slope of the ETF's daily returns on SPY's over the last 252 sessions up to that month-end (at least 126), then shrunk as 0.6*beta + 0.4 (our choice).",
+    "For each month t, market volatility sigma_t is the sample standard deviation of SPY's daily returns within month t.",
+    "Each factor's weight at the end of month t is theta_k,t = a_k + b_k / sigma_t, where a_k and b_k differ by factor. The portfolio therefore has 12 parameters: the six unmanaged factor returns r_k,t+1 and the six managed returns r_k,t+1 / sigma_t.",
+    "At each month-end, re-estimate all parameters on every past pair (month t state, month t+1 returns) available in the history window of up to about 700 sessions. This is an expanding window while the data are shorter than the cap and rolling afterwards. Require at least 18 pairs, otherwise hold no positions (our choice).",
+    "Choose eta = (a, b) to maximise mu'eta - TC(eta) - (gamma/2) eta' Sigma eta, with gamma = 5. Here mu and Sigma are the sample mean and covariance of the 12 monthly extended factor returns over the estimation pairs.",
+    "Constrain every a_k and b_k to be non-negative.",
+    "TC(eta) is the average over consecutive months in the window (up to and including the current month-end) of the sum over ETFs of kappa * |w_t+1 - w_t * (1 + ETF return in month t+1)|. Here w_t is the net ETF position from all factors together, so offsetting trades cancel before costs are charged. The paper sets kappa for each stock and month to half its Abdi-Ranaldo two-day bid-ask spread, estimated from daily high, low and close prices. Our monthly data have closes only, so we use a constant kappa = 0.0003 (3 bps) for every ETF and month (our choice).",
+    "The target ETF weights are the sum over factors of theta_k,t times that factor's ETF portfolio, using the current month's sigma_t and betas. The factor weights are not forced to add to one. If all parameters are zero, hold no positions.",
+    "To fit the gross exposure limit while keeping the variation in exposure over time, apply the fitted eta to every month-end state in the estimation window and the current one, and find the largest sum of absolute net ETF weights, G. Multiply the current target weights by min(1, 2/G) (our choice).",
+    "Trade monthly: decide at each month-end and hold the weights until the next one."
   ],
   "paper": {
     "title": "A Multifactor Perspective on Volatility‐Managed Portfolios",
@@ -47,38 +54,46 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1967,
+    "sample_end": 2020,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.062,
+      "annual_return": 0.477,
+      "annual_vol": 0.449,
+      "source_note": "Table II, column CMV, p. 18: conditional mean-variance multifactor portfolio with nine stock-level factors, out of sample January 1977 to December 2020, net of transaction costs with trading diversification."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Academic long-short factors (Fama-French style) are replaced by spreads between style ETFs.",
-      "Expected returns are set by a constant-Sharpe assumption (0.3), not estimated as in the paper.",
-      "The covariance window (126 days), shrinkage, 8% volatility target and gross cap are our choices.",
-      "The paper's transaction-cost treatment (such as trading-rate penalties) is not reproduced; only the engine's costs apply.",
-      "MTUM, QUAL and USMV have shorter histories than the other ETFs, but all trade since at least 2013."
+      "The paper builds value-weighted long-short factor portfolios from all NYSE, AMEX and Nasdaq stocks. We use ETF spreads, mostly a long-only style ETF against the market or an opposite style, which are much weaker factor exposures.",
+      "Six factors instead of nine: CMA and IA have no ETF proxy, and QUAL stands in for both RMW and ROE.",
+      "BAB uses the SPLV and SPHB ETFs rather than rank-weighted stock portfolios. The beta window and shrinkage are our choice because the paper's text does not give them.",
+      "The paper starts with 120 months of data and expands the window. We have only about two to three years of monthly observations (at most about 700 sessions), so the parameter estimates are far noisier.",
+      "The paper's optimiser charges each stock, in each month, half its Abdi-Ranaldo two-day bid-ask spread, so costs vary across stocks and rise in turbulent periods. That estimator needs daily highs and lows, which our monthly data do not include. We use a constant 3 bps for every ETF, so the cost penalty does not differ across ETFs or over time.",
+      "Positions are scaled down by one common factor so that gross exposure over the estimation window stays at or below 2. The paper imposes no such limit in its main result; this acts like a higher risk aversion.",
+      "The minimum of 18 monthly observations is our choice.",
+      "Cash returns are proxied by BIL when computing excess returns."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, IWM, IWD, IWF, MTUM, QUAL, USMV"
+      "Daily adjusted closes for SPY, IWM, IWD, IWF, QUAL, MTUM, SPLV, SPHB, BIL"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "volatility-managed",
-    "multifactor",
+    "volatility management",
     "factor timing",
-    "covariance",
-    "long-short ETF spreads"
+    "multifactor",
+    "mean-variance",
+    "long-short"
   ]
 }
