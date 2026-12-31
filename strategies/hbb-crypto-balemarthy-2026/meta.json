@@ -1,0 +1,88 @@
+{
+  "id": "hbb-crypto-balemarthy-2026",
+  "name": "HBB Stock-Index Rule Transferred to Crypto by the Library: ETH and LTC Hedged Against Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "ETH-USD",
+    "LTC-USD",
+    "BTC-USD"
+  ],
+  "instrument_description": "Ether and Litecoin, each traded as a spread against Bitcoin. These instruments are the library's choice: Bitcoin stands in for the paper's stock index and the two coins for its US stocks.",
+  "rebalance": "I",
+  "summary": "The library's own transfer of a stock-versus-index rule to crypto: on 15-minute bars, fade ETH and LTC spreads against Bitcoin when they turn back inside two standard deviations while a Hurst exponent and a half-life estimate indicate mean reversion.",
+  "rationale": "The paper proposes this rule only for US stocks hedged against the S&P 500, as an untested hypothesis. It does not discuss crypto. The library applies the same rule to coins hedged with Bitcoin to see whether the idea carries over to another market.\n\nThe reasoning behind the transfer is that a coin's price moves partly with Bitcoin and partly on its own. If temporary order flow or overreaction pushes the coin-specific part away, it may drift back. A stretched band reading alone does not show this, so the rule also asks for a low Hurst exponent and a short half-life before entering.",
+  "rules": [
+    "This is the library's transfer of the paper's stock-index rule to crypto. Work on 15-minute bars of ETH-USD, LTC-USD and BTC-USD on the 24/7 UTC calendar. Decide at the close of every bar (00:15, 00:30, ..., 23:45 and 24:00 UTC), with orders filled by the engine one minute later. Run two independent spreads: ETH against BTC and LTC against BTC. All window lengths below are counts of 15-minute bars.",
+    "For each spread, let Y be the log close of the coin and X the log close of BTC-USD. At every bar, fit an OLS regression with intercept of Y on X over the last 520 bars, including that bar.",
+    "At bar t use the slope b and intercept a fitted at bar t-1. The spread is s(t) = Y(t) - a - b*X(t), and each past bar keeps the value computed with its own previous-bar fit.",
+    "z(t) = (s(t) - mean of the last 26 spread values, including t) / their standard deviation (population form).",
+    "Hurst estimate: for each lag L in {1, 2, 4, 8}, m_L is the mean over the last 260 bars of ((Y(i) - Y(i-L)) - b(i)*(X(i) - X(i-L)))^2, where b(i) is the previous-bar slope used at bar i. H = (3 ln m8 + ln m4 - ln m2 - 3 ln m1) / (20 ln 2), clipped to the range 0.05 to 0.95.",
+    "The Hurst filter passes when H is below the fixed cutoff of 0.45.",
+    "Half-life filter: over the last 260 bars, regress s(i) - s(i-1) on s(i-1) (with intercept) to get the slope lambda. If lambda < 0, the half-life is -ln 2 / lambda. The filter passes only if lambda < 0 and the half-life is below 130 bars.",
+    "Entry, only when the spread's position is flat and both filters pass: go long the spread if z(t-1) <= -2 and z(t) > -2; go short the spread if z(t-1) >= +2 and z(t) < +2. Record the hedge slope b and the half-life at the entry bar.",
+    "Profit exit: close a long spread when z rises above -0.50; close a short spread when z falls below +0.75.",
+    "Time stop: close once the number of bars held since entry reaches the smaller of 130 and 3 times the entry half-life, rounded up.",
+    "Regime exit: close if the half-life filter no longer passes (half-life of 130 bars or more, or lambda not negative).",
+    "Z-score stop: close a long spread if z is below -3.5 and a short spread if z is above +3.5. Any one of the four exits closes the trade, and the same spread cannot open a new trade on the bar it exits.",
+    "A long spread is long the coin and short b units of BTC per unit of coin, with b fixed at entry; a short spread is the reverse. Each spread gets a coin-leg weight of 0.5 of NAV (our choice), so a long spread is +0.5 in the coin and -0.5*b in BTC. Add up the BTC legs of both spreads. If the sum of absolute weights exceeds 2, scale all weights down to 2. A flat spread holds nothing. Send new targets only on bars where either spread opens or closes a trade; otherwise return no change."
+  ],
+  "paper": {
+    "title": "Hurst-Filtered Mean Reversion in Stock-Index Spreads: The HBB Model",
+    "authors": [
+      "Pragnyatejas Balemarthy"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24166559",
+    "url": "https://doi.org/10.5281/zenodo.24166559",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "This crypto version is the library's own transfer, not a strategy from the paper. The paper defines and proposes to test HBB only on US stocks hedged with the S&P 500, and has no crypto, Bitcoin, Ether or Litecoin version.",
+      "We replace the US stock with ETH or LTC and the S&P 500 with BTC. The signal, filters, entries and exits are the paper's.",
+      "Window lengths are kept in bars. Crypto trades 96 bars a day against the paper's 26 per stock session, so 520, 260, 130 and 26 bars cover much less calendar time than the paper's 20, 10, 5 and 1 sessions.",
+      "The paper gives no position sizing: we give each spread a coin leg of 0.5 of NAV, hedge it with b times that in BTC, net the two BTC legs and cap gross exposure at 2.",
+      "The paper's default fixed 0.45 Hurst cutoff and its optional z-score stop (on by default in its code) are used. The significance-based cutoff and the Bayesian extension are not.",
+      "ETH and LTC were chosen by us from the coins with 1-minute history available; both are survivors.",
+      "The paper reports no systematic test results, so there is no performance figure to compare with."
+    ],
+    "data_needed": [
+      "1-minute Coinbase bars for BTC-USD, ETH-USD and LTC-USD, aggregated to 15 minutes"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "mean reversion",
+    "pairs trading",
+    "Hurst exponent",
+    "Bollinger bands",
+    "intraday",
+    "crypto",
+    "market transfer"
+  ]
+}

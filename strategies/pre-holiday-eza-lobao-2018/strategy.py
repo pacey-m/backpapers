@@ -1,39 +1,42 @@
-"""Pre-holiday effect on the South Africa ETF (EZA).
+"""Pre-holiday effect in South African equities.
 
-Paper: Lobão, J. (2018), "Are African Stock Markets Inefficient? New Evidence
-on Seasonal Anomalies", Scientific Annals of Economics and Business.
+Paper: Lobão, J. (2018), "Are African Stock Markets Inefficient? New Evidence on
+Seasonal Anomalies", Scientific Annals of Economics and Business 65(3), 283-301.
 doi:10.2478/saeb-2018-0023
 
 Rules (meta.json "rules"):
-1. Decision dates are daily NYSE sessions. A holiday is a weekday NYSE closure
-   (weekday that is not a session, excluding weekends) such as New Year, MLK,
-   Presidents, Good Friday, Memorial, Juneteenth, Independence, Labor,
-   Thanksgiving, Christmas.
-2. On the last session before each NYSE holiday (the session immediately before
-   a weekday closure, where the next calendar weekday is not a session), set
-   the EZA target weight to +1.0.
-3. The order executes at the next session's close, which is the close on the
-   day of the holiday-eve decision plus one session, so the position is
-   effectively held across the following session's return. On the next
-   decision date, set the weight to 0 (cash).
-4. On all other days hold 0 weight (cash, no interest). Expected to be invested
-   only about 9 to 10 sessions per year, so it is in cash over 95% of the time.
+1. South African public holidays for each year are: 1 January, 21 March, Good
+   Friday, Easter Monday (the Monday after Easter Sunday), 27 April, 1 May,
+   16 June, 9 August, 24 September, 16 December, 25 December and 26 December.
+   A fixed-date holiday that falls on a Sunday is also observed on the following
+   Monday. Add the specially declared holidays 2004-04-14, 2006-03-01,
+   2008-05-02, 2009-04-22, 2011-05-18, 2011-12-27, 2014-05-07, 2016-08-03,
+   2016-12-27, 2019-05-08, 2021-11-01, 2022-12-27, 2023-12-15, 2024-05-29 and
+   2026-11-04.
+2. A pre-holiday session is the last weekday before a holiday that is not itself
+   a South African holiday. Consecutive holidays, or holidays separated only by a
+   weekend, share a single pre-holiday session. If that date is not an NYSE
+   session, there is no trade for that holiday (our choice).
+3. Hold EZA at 100% of NAV for exactly the pre-holiday session's return, from the
+   close of the NYSE session before it to the close of the pre-holiday session.
+   Because orders fill at the next close, on decision date t set the target to
+   1.0 if the second NYSE session after t is a pre-holiday session.
+4. On every other decision date set the target to 0, so the portfolio is in cash
+   (our choice of trading form). Back-to-back pre-holiday sessions keep the
+   position open. The strategy is expected to be out of the market about 95% of
+   the time.
 
 Implementation notes
-* ``prices`` ends at the decision date, so it cannot show whether the next
-  weekday is a session. The NYSE holiday schedule is published in advance, so
-  it is rebuilt here from NYSE's standing rules (no look-ahead): New Year's Day
-  (Sunday -> Monday; Saturday -> no closure), MLK Day (3rd Monday of January),
-  Presidents' Day (3rd Monday of February), Good Friday, Memorial Day (last
-  Monday of May), Juneteenth (from 2022), Independence Day, Labor Day (1st
-  Monday of September), Thanksgiving (4th Thursday of November) and Christmas
-  (Saturday -> Friday, Sunday -> Monday for all but New Year's Day).
-* As a second check, a session that is the last of its week (``ctx.is_week_end``)
-  but not a Friday is also a holiday eve, which also catches special closures
-  present in the engine's calendar (e.g. national days of mourning).
-* Exit: on any non-eve decision while EZA is held, the target is 0. When no
-  entry and no exit fire, return None (nothing traded).
-* If an exit day is itself a holiday eve, the target stays +1.0.
+* Both holiday calendars are computed from dates alone; prices are not used.
+* A holiday that falls on a Saturday (or a Sunday) is still a holiday under
+  rule 1, so the last business day before it is a pre-holiday session.
+* SA holidays are generated for the year of t and the following year, so the
+  pre-holiday session at the end of December is found.
+* NYSE holidays: New Year's Day (Sunday moves to Monday; not observed when it is
+  a Saturday), MLK Day, Presidents' Day, Good Friday, Memorial Day, Juneteenth
+  (from 2022), Independence Day, Labor Day, Thanksgiving, Christmas, and the
+  extra closures 2018-12-05 and 2025-01-09. Juneteenth, Independence Day and
+  Christmas move from Saturday to Friday and from Sunday to Monday.
 """
 from __future__ import annotations
 
@@ -41,22 +44,28 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKER = "EZA"
-WEIGHT = 1.0
+# (month, day) of the fixed-date South African holidays.
+SA_FIXED = (
+    (1, 1), (3, 21), (4, 27), (5, 1), (6, 16), (8, 9),
+    (9, 24), (12, 16), (12, 25), (12, 26),
+)
+SA_DECLARED = (
+    "2004-04-14", "2006-03-01", "2008-05-02", "2009-04-22", "2011-05-18",
+    "2011-12-27", "2014-05-07", "2016-08-03", "2016-12-27", "2019-05-08",
+    "2021-11-01", "2022-12-27", "2023-12-15", "2024-05-29", "2026-11-04",
+)
+NYSE_EXTRA_CLOSURES = ("2018-12-05", "2025-01-09")
+JUNETEENTH_FIRST_YEAR = 2022
+
+MONDAY = 0
+THURSDAY = 3
+SATURDAY = 5
+SUNDAY = 6
+ONE_DAY = pd.Timedelta(days=1)
 
 
-def _nth_weekday(year: int, month: int, weekday: int, n: int) -> pd.Timestamp:
-    first = pd.Timestamp(year, month, 1)
-    offset = (weekday - first.day_of_week) % 7
-    return first + pd.Timedelta(days=offset + 7 * (n - 1))
-
-
-def _last_weekday(year: int, month: int, day: int, weekday: int) -> pd.Timestamp:
-    last = pd.Timestamp(year, month, day)
-    return last - pd.Timedelta(days=(last.day_of_week - weekday) % 7)
-
-
-def _easter(year: int) -> pd.Timestamp:
+def easter_sunday(year: int) -> pd.Timestamp:
+    """Anonymous Gregorian computus."""
     a = year % 19
     b, c = divmod(year, 100)
     d, e = divmod(b, 4)
@@ -64,48 +73,79 @@ def _easter(year: int) -> pd.Timestamp:
     g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 22 * l) // 451
-    month, day = divmod(h + l - 7 * m + 114, 31)
-    return pd.Timestamp(year, month, day + 1)
+    j = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * j) // 451
+    month, day = divmod(h + j - 7 * m + 114, 31)
+    return pd.Timestamp(year=year, month=month, day=day + 1)
 
 
-def _observed(d: pd.Timestamp) -> pd.Timestamp:
-    if d.day_of_week == 5:
-        return d - pd.Timedelta(days=1)
-    if d.day_of_week == 6:
-        return d + pd.Timedelta(days=1)
-    return d
+def sa_holidays(year: int) -> set[pd.Timestamp]:
+    easter = easter_sunday(year)
+    holidays = {easter - 2 * ONE_DAY, easter + ONE_DAY}
+    for month, day in SA_FIXED:
+        holiday = pd.Timestamp(year=year, month=month, day=day)
+        holidays.add(holiday)
+        if holiday.day_of_week == SUNDAY:
+            holidays.add(holiday + ONE_DAY)
+    declared = (pd.Timestamp(text) for text in SA_DECLARED)
+    holidays.update(date for date in declared if date.year == year)
+    return holidays
 
 
-def _nyse_holidays(year: int) -> set[pd.Timestamp]:
-    days: set[pd.Timestamp] = set()
-    new_year = pd.Timestamp(year, 1, 1)
-    if new_year.day_of_week == 6:
-        days.add(new_year + pd.Timedelta(days=1))
-    elif new_year.day_of_week != 5:
-        days.add(new_year)
-    days.add(_nth_weekday(year, 1, 0, 3))                 # MLK Day
-    days.add(_nth_weekday(year, 2, 0, 3))                 # Presidents' Day
-    days.add(_easter(year) - pd.Timedelta(days=2))        # Good Friday
-    days.add(_last_weekday(year, 5, 31, 0))               # Memorial Day
-    if year >= 2022:
-        days.add(_observed(pd.Timestamp(year, 6, 19)))    # Juneteenth
-    days.add(_observed(pd.Timestamp(year, 7, 4)))         # Independence Day
-    days.add(_nth_weekday(year, 9, 0, 1))                 # Labor Day
-    days.add(_nth_weekday(year, 11, 3, 4))                # Thanksgiving
-    days.add(_observed(pd.Timestamp(year, 12, 25)))       # Christmas
-    return days
+def pre_holiday_sessions(year: int) -> set[pd.Timestamp]:
+    """Last weekday that is not an SA holiday before each holiday of year and year + 1."""
+    holidays = sa_holidays(year) | sa_holidays(year + 1)
+    sessions = set()
+    for holiday in holidays:
+        date = holiday - ONE_DAY
+        while date.day_of_week >= SATURDAY or date in holidays:
+            date -= ONE_DAY
+        sessions.add(date)
+    return sessions
 
 
-def _is_holiday_eve(ctx: Context) -> bool:
-    today = pd.Timestamp(ctx.date).normalize()
-    if ctx.is_week_end and today.day_of_week < 4:
-        return True
-    nxt = today + pd.Timedelta(days=1)
-    while nxt.day_of_week >= 5:
-        nxt = nxt + pd.Timedelta(days=1)
-    return nxt in _nyse_holidays(nxt.year)
+def nth_weekday(year: int, month: int, weekday: int, n: int) -> pd.Timestamp:
+    first = pd.Timestamp(year=year, month=month, day=1)
+    offset = (weekday - first.day_of_week) % 7
+    return first + pd.Timedelta(days=offset + 7 * (n - 1))
+
+
+def observed(date: pd.Timestamp) -> pd.Timestamp:
+    """NYSE weekend rule: Saturday moves to Friday, Sunday to Monday."""
+    if date.day_of_week == SATURDAY:
+        return date - ONE_DAY
+    if date.day_of_week == SUNDAY:
+        return date + ONE_DAY
+    return date
+
+
+def nyse_holidays(year: int) -> set[pd.Timestamp]:
+    may_end = pd.Timestamp(year=year, month=5, day=31)
+    new_year = pd.Timestamp(year=year, month=1, day=1)
+    holidays = {
+        nth_weekday(year, 1, MONDAY, 3),                          # MLK Day
+        nth_weekday(year, 2, MONDAY, 3),                          # Presidents' Day
+        easter_sunday(year) - 2 * ONE_DAY,                        # Good Friday
+        may_end - pd.Timedelta(days=may_end.day_of_week),         # Memorial Day
+        observed(pd.Timestamp(year=year, month=7, day=4)),        # Independence Day
+        nth_weekday(year, 9, MONDAY, 1),                          # Labor Day
+        nth_weekday(year, 11, THURSDAY, 4),                       # Thanksgiving
+        observed(pd.Timestamp(year=year, month=12, day=25)),      # Christmas
+    }
+    # A Saturday New Year's Day is not observed.
+    if new_year.day_of_week != SATURDAY:
+        holidays.add(observed(new_year))
+    if year >= JUNETEENTH_FIRST_YEAR:
+        holidays.add(observed(pd.Timestamp(year=year, month=6, day=19)))
+    holidays.update(pd.Timestamp(text) for text in NYSE_EXTRA_CLOSURES)
+    return holidays
+
+
+def next_nyse_session(date: pd.Timestamp) -> pd.Timestamp:
+    session = date + ONE_DAY
+    while session.day_of_week >= SATURDAY or session in nyse_holidays(session.year):
+        session += ONE_DAY
+    return session
 
 
 class Strategy(BaseStrategy):
@@ -113,9 +153,9 @@ class Strategy(BaseStrategy):
     rebalance = "D"
     lookback = 5
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        if _is_holiday_eve(ctx):
-            return {TICKER: WEIGHT}
-        if ctx.holdings.get(TICKER, 0.0) != 0.0:
-            return {TICKER: 0.0}
-        return None
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        t = ctx.date.normalize()
+        second_session = next_nyse_session(next_nyse_session(t))
+        # A pre-holiday date that is not an NYSE session never matches here.
+        hold = second_session in pre_holiday_sessions(t.year)
+        return {"EZA": 1.0 if hold else 0.0}

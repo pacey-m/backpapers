@@ -1,6 +1,6 @@
 {
   "id": "ss-pairs-ewt-ewh-zhang-2021",
-  "name": "State-Space Filtered Spread Pairs Trading (EWT vs EWH)",
+  "name": "Pairs Trading with a Heteroskedastic State-Space Spread",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,20 +11,37 @@
     "equity"
   ],
   "instruments": [
+    "PEP",
+    "KO",
     "EWT",
-    "EWH"
+    "EWH",
+    "JPM",
+    "BAC",
+    "WFC",
+    "C",
+    "USB",
+    "CPF",
+    "BANC",
+    "CUBI",
+    "NBHC",
+    "FCF"
   ],
-  "instrument_description": "Taiwan and Hong Kong country ETFs traded as a dollar-neutral pair.",
+  "instrument_description": "47 pairs: Pepsi/Coca-Cola, the Taiwan/Hong Kong iShares ETFs, and every pair among five large and five small US banks.",
   "rebalance": "D",
-  "summary": "Trade the log price spread between the Taiwan and Hong Kong ETFs, entering when a smoothed spread is stretched from its rolling mean and exiting when it reverts.",
-  "rationale": "Two closely related markets share common drivers, so the gap between their prices tends to drift back after temporary divergences caused by liquidity or sentiment. The paper models the spread as a hidden mean-reverting state and trades the filtered estimate. A rolling z-score of a smoothed spread is a simple stand-in for that filtered state.",
+  "summary": "Filter each pair's price spread with a mean-reverting state-space model whose noise variance changes with the spread, and enter only once a stretched spread has crossed back inside its volatility-scaled band, exiting at the mean or if it breaks out again.",
+  "rationale": "Prices of closely related assets share common drivers, so temporary gaps between them, often caused by one-sided order flow or overreaction, tend to close. Holding one leg against the other removes much of the market exposure.\n\nThe model lets the size of spread shocks vary over time, so the entry bands widen in turbulent periods. Waiting for the spread to turn back before entering, and leaving if it breaks out again, aims to avoid holding pairs whose gap is still widening.",
   "rules": [
-    "Each day compute spread = ln(EWT close) - ln(EWH close).",
-    "Filtered spread: exponentially weighted moving average of the spread with span 5 (a stand-in for the Kalman/state-space filter).",
-    "Rolling mean and standard deviation of the filtered spread over the last 120 sessions; z = (filtered spread - mean) / std.",
-    "Entry: if flat and z > 2, short EWT (-0.5) and long EWH (+0.5); if flat and z < -2, long EWT (+0.5) and short EWH (-0.5). Weights are set on the decision date and executed at the next close.",
-    "Exit to flat when z crosses 0 (the sign of z flips relative to the entry side) or when |z| > 4 (stop-loss), or after 60 sessions in the trade.",
-    "Otherwise hold the existing position (no change). Cash earns nothing."
+    "Trade 47 pairs, each written (A, B): (PEP, KO); (EWT, EWH); the 10 pairs among the large banks JPM, BAC, WFC, C, USB; the 10 pairs among the small banks CPF, BANC, CUBI, NBHC, FCF; and the 25 pairs of one large bank (A) with one small bank (B). Within a group, A is the ticker listed first above. Signals use daily adjusted closing prices in levels, not logs.",
+    "Model per pair: P_A,t = gamma * P_B,t + x_t + e_t, with e_t ~ N(0, s2). The hidden spread follows x_t+1 = th0 + th1 * x_t + sqrt(th2 + th3 * x_t^2) * eta_t+1, with eta standard normal. There is no separate intercept in the price equation.",
+    "Once a year, estimate (gamma, s2, th0, th1, th2, th3) for each pair by maximum likelihood of the filter's one-step-ahead prediction errors. Use the 440 sessions ending on the last session of the previous calendar year (our choice), and keep the parameters fixed for the whole current year. Constraints: |th1| < 1, s2 > 0, th2 > 0, th3 >= 0 (our choice).",
+    "Filter the spread daily from the first session of the estimation window to the decision date, using the fixed parameters and only past and current prices. Predict c = th0 + th1*b and Q = th1^2*P + th2 + th3*(b^2 + P). Then set V = Q + s2, K = Q/V, b = c + K*(P_A - gamma*P_B - c) and P = Q - K^2*V. The filtered spread is b. Start with b equal to the first observed P_A - gamma*P_B and P = s2 (our choice).",
+    "The spread's mean is C = th0/(1 - th1). The bands vary daily: U_t = C + u*sd_t and L_t = C + l*sd_t, where sd_t = sqrt(th2 + th3 * b_(t-1)^2) is the conditional standard deviation of the day's spread shock (our choice of standard deviation), with u > 0 and l < 0.",
+    "At each yearly estimation, choose u from 0.1, 0.2, ..., 2.5 and l from -2.5, -2.4, ..., -0.1 by Monte Carlo. Simulate the fitted spread equation for 1,000 days, starting at C, on 1,000 paths with a fixed random seed (our choice of path count; the paper uses 10,000). Apply the entry and exit rules below to the simulated spread. Pick the values with the highest average cumulative profit, summing each trade's gain in spread units (our choice of objective among the paper's return and Sharpe criteria).",
+    "Inside that simulation only, deduct the authors' trading cost from each completed round trip: 20 basis points on each of the two legs, i.e. 0.002*(P_A + |gamma|*P_B) spread units at the last prices of the estimation window (our conversion to spread units).",
+    "Entry, only when the pair is flat. Short the spread when b_(t-1) > U_(t-1) and C < b_t <= U_t, meaning it crossed the upper band from above. Go long the spread when b_(t-1) < L_(t-1) and L_t <= b_t < C, meaning it crossed the lower band from below.",
+    "Exit a short spread when b_t <= C, or when the spread crosses back above the upper band (b_(t-1) <= U_(t-1) and b_t > U_t). Exit a long spread when b_t >= C, or when it crosses back below the lower band (b_(t-1) >= L_(t-1) and b_t < L_t). Otherwise hold. All open trades are closed at a yearly re-estimation, and each pair starts the new year flat (our choice).",
+    "Legs hold 1 share of A against gamma shares of B in opposite directions. A short spread (d = -1) sells A and buys B; a long spread (d = +1) does the reverse. Weights: w_A = d*(2/47)*P_A/(P_A + |gamma|*P_B) and w_B = -d*(2/47)*gamma*P_B/(P_A + |gamma|*P_B), with prices taken on the entry signal date and held constant until exit (our choice of sizing).",
+    "The portfolio gives each of the 47 pairs an equal slice of capital, so each open pair has gross exposure 2/47. A ticker's weight is the sum of its legs across all open pairs, so gross exposure is at most 2. Flat pairs contribute nothing (our choice of combination)."
   ],
   "paper": {
     "title": "Pairs trading with general state space models",
@@ -38,28 +55,38 @@
     "doi": "10.1080/14697688.2021.1890806",
     "url": "https://doi.org/10.1080/14697688.2021.1890806",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": "2021-03",
-    "sample_start": null,
-    "sample_end": null,
+    "arxiv_id": "2005.09794",
+    "first_public": "2020-05",
+    "sample_start": 2012,
+    "sample_end": 2019,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.1815,
+      "annual_return": 0.1626,
+      "annual_vol": null,
+      "source_note": "Table A9, Mean row, Model II + Strategy C: out-of-sample (2018 to January 2019) average over the 25 large/small bank pairs. It is a mean of single-pair figures, not the Sharpe ratio of a combined portfolio."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The general state space model with non-Gaussian and heteroscedastic innovations, nonlinear mean reversion and Monte Carlo selection of optimal thresholds is replaced by an EWMA-smoothed spread and a rolling z-score with fixed thresholds (2 entry, 0 exit, 4 stop).",
-      "Only the EWT-EWH pair is traded; the bank-stock pairs are omitted.",
-      "Equal dollar weights of 0.5 per leg instead of a hedge ratio."
+      "Parameters are estimated on 440 sessions and refreshed yearly. The paper uses about six years for its in-sample/out-of-sample test, or the full sample for its headline pair results.",
+      "The paper's Quasi Monte Carlo Kalman filter is replaced by its closed form, which is exact for Gaussian noise and a linear mean equation.",
+      "The paper does not say whether its applications choose the bands by return or by Sharpe ratio. We maximise cumulative return.",
+      "The standard deviation that scales the time-varying bands is not defined precisely in the paper. We use the conditional standard deviation of the spread shock.",
+      "The simulation uses 1,000 paths instead of 10,000, and the trading cost is converted to spread units by us.",
+      "The paper reports each pair separately. We combine all 47 pairs in equal slices with $1 of each slice on gross long and short legs combined per half, for a maximum gross exposure of 2.",
+      "Leg sizes are fixed as weights at entry rather than as share counts, and open trades are closed at each yearly re-estimation.",
+      "The bank list was chosen with knowledge of which banks existed around 2019, so it carries some survivorship bias."
     ],
     "data_needed": [
-      "Daily adjusted closes for EWT and EWH"
+      "Daily adjusted closes for PEP, KO, EWT, EWH, JPM, BAC, WFC, C, USB, CPF, BANC, CUBI, NBHC, FCF"
     ],
     "free_data": true
   },
@@ -68,7 +95,8 @@
   "tags": [
     "pairs trading",
     "statistical arbitrage",
-    "state space",
+    "state space model",
+    "Kalman filter",
     "mean reversion"
   ]
 }

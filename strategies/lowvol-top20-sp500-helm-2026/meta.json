@@ -1,29 +1,31 @@
 {
   "id": "lowvol-top20-sp500-helm-2026",
-  "name": "Low-Volatility 20-Stock S&P 500 Sleeve (price-only proxy)",
+  "name": "Weekly Low-Volatility 20-Stock S&P 500 Sleeve",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "volatility",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members; the 20 with the lowest trailing daily-return volatility are held in equal weight.",
-  "rebalance": "M",
-  "summary": "Each month-end hold the 20 S&P 500 stocks with the lowest trailing one-year daily volatility, equal-weighted and long-only.",
-  "rationale": "Low-risk stocks have historically earned returns comparable to or better than high-risk stocks, so risk-adjusted returns are higher. Leverage constraints and preference for lottery-like payoffs push investors toward volatile names and leave defensive stocks relatively cheap. A concentrated 20-stock sleeve adds a defensive equity tilt that behaves differently from trend-following portfolios.",
+  "instrument_description": "Point-in-time members of the S&P 500, of which 20 are held long in equal weight.",
+  "rebalance": "W",
+  "summary": "Each week, hold about 20 of the least volatile S&P 500 stocks in equal weight, keeping a holding as long as it stays in the calmest fifth of the index.",
+  "rationale": "Low-volatility stocks have historically earned more per unit of risk than volatile ones. Common explanations are that investors who cannot or will not borrow overpay for risky shares to reach higher expected returns, and that lottery-like preferences and benchmark-driven fund managers push demand the same way.\n\nThe buffer around the selection rule reduces turnover, which matters because a weekly ranking would otherwise swap names on small changes. The sleeve is long-only, so much of its return still follows the stock market.",
   "rules": [
-    "Universe: S&P 500 members on each decision date (point-in-time).",
-    "At each month-end session, compute for every member the standard deviation of daily simple returns over the last 252 sessions. Require at least 240 valid returns in the window; otherwise exclude the stock.",
-    "Rank by volatility ascending and select the 20 stocks with the lowest volatility.",
-    "Set a weight of 5% (1/20) on each selected stock, long-only; the sum of weights is 100% and there is no short leg or hedge.",
-    "Fewer than 20 eligible stocks: hold equal weights of 1/20 on those available and leave the rest in cash.",
-    "Hold until the next month-end, then recompute and rebalance fully. The sleeve is almost always fully invested in equities."
+    "Decide on the last session of each week; trades execute at the next session's close.",
+    "Eligible stocks are the S&P 500 members on the decision date that have a price on that date and at least 252 daily returns of history (253 closes).",
+    "Data-quality filter: count the days on which a stock's daily return exceeded 30% in absolute value and the next day's return (our choice of 'followed by') was more than 20% in the opposite direction. Use only prices up to the decision date, over the history available (our choice). Drop the stock if there are three or more such days.",
+    "For each eligible stock compute the standard deviation of its last 252 daily close-to-close returns. A stock for which this cannot be computed is dropped for that week. Lower is better.",
+    "Rank the scored stocks from lowest to highest volatility, breaking ties by ticker in ascending order. The best stock has zero-based rank 0.",
+    "Hysteresis: a currently held stock stays if it is still scored and its zero-based rank is below 0.2 times the number of scored stocks. All other holdings are sold. Then add the best-ranked stocks not already held until 20 names are held. On the first decision, take the 20 best-ranked.",
+    "Give each held stock an equal weight of 1 divided by the number held (normally 5%), long only, with 100% of NAV invested.",
+    "No-trade band: the paper skips resizing of continuing positions when the weight gap is at most 2 percentage points, while entries and exits always trade. We approximate this (our choice): if the set of held stocks is unchanged, return 'no change'; if it changes, set all holdings to equal weight."
   ],
   "paper": {
     "title": "Three Pre-Registered Bets: A One-Shot Out-of-Sample Test of Retail Strategy Candidates",
@@ -39,7 +41,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-10",
-    "sample_start": null,
+    "sample_start": 2005,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -47,16 +49,24 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.55,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Appendix D, 'Stock-feature variants': validation Sharpe ratio of the lowvol-only sleeve (20 names, weekly), validation period January 2016 to February 2026."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's quality screen needs fundamentals and is dropped; the sleeve is a pure low-volatility selection.",
-      "The 252-session volatility lookback, monthly rebalancing and equal weights are standard assumptions.",
-      "The paper's universe (20 US stocks, likely a hand-picked list) is replaced by the point-in-time S&P 500.",
-      "The paper uses next-open execution and EUR returns; the engine trades at the next close in USD."
+      "This is the paper's low-volatility-only stock-feature variant. The sleeve used in bet C also scores operating profitability, accruals, share issuance and asset growth, which need accounting data we do not have.",
+      "The paper reports only a validation Sharpe ratio for this variant; we assume it uses the same universe, ranking, hysteresis, weighting and band as the specified 20-stock sleeve.",
+      "The paper also requires each ticker to be mapped to an SEC filer and to have a price series marked as clean; we do not apply the filer requirement.",
+      "Trades execute at the next session's close instead of the next open.",
+      "The 2-point no-trade band is approximated by trading only when the set of holdings changes, and then resetting all holdings to equal weight.",
+      "The data-quality filter is applied only to prices known on the decision date.",
+      "Returns are in US dollars with no interest on cash; the paper measures in euros with its own broker fee schedule, and applies a 10% haircut to delisted stocks."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -67,8 +77,8 @@
   "added": "2026-12-20",
   "tags": [
     "low volatility",
-    "defensive equity",
+    "stock selection",
     "S&P 500",
-    "long-only"
+    "hysteresis"
   ]
 }
