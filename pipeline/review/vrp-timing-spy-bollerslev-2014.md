@@ -1,10 +1,11 @@
-# Global Equity Timing with the Variance Risk Premium (`vrp-timing-spy-bollerslev-2014`)
+# Variance Risk Premium Timing of High-Yield Credit (`vrp-timing-spy-bollerslev-2014`)
 
 - Outcome: **published** on 2026-12-31 (AI-generated, unverified)
 - Paper: Stock Return Predictability and Variance Risk Premia: Statistical Inference and International Evidence (Tim Bollerslev, James Marrone, Lai Xu, Hao Zhou, 2014). https://doi.org/10.1017/s0022109014000453
-- Found by: openalex (`doi:10.1017/s0022109014000453`); text used: full text (https://www.federalreserve.gov/pubs/feds/2011/201152/201152pap.pdf), read in memory, references and proofs removed (6,971 characters)
+- Found by: openalex (`doi:10.1017/s0022109014000453#variance-risk-premium-timing-of-credit`); text used: full text (https://www.federalreserve.gov/pubs/feds/2011/201152/201152pap.pdf), read in memory, references and proofs removed (6,971 characters)
+- One of several strategies in this paper: Variance risk premium timing of credit: Apply the same monthly US variance risk premium signal, with four-month overlapping holding, to a duration-hedged credit spread: long HYG and short IEF when the premium is high, otherwise flat. ^VIX and ^GSPC are used as signals only.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The predictor (implied minus realized variance) can be computed from ^VIX and ^GSPC, and the markets studied have liquid US-listed country ETFs. The paper reports predictive regressions rather than a trading rule, so the conversion into positions is our choice.
+- Decision: replicate. The paper has no credit strategy or credit test, so this entry is only a transfer of its US variance risk premium signal and four-month horizon from stock indexes to credit, which the task permits. It needs only free daily prices.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,20 +16,20 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: NOT found in the paper
-- Rule 2: found in the paper (Section 3.1, Data and Summary Statistics); our own choice: Log returns and the division of squared VIX by 12 to express it in monthly units.
-- Rule 3: found in the paper (Section 3.3, footnote 17); our own choice: Using the US premium as the proxy for the global one.
-- Rule 4: our own choice: The whole threshold rule: 24-month trailing median.
-- Rule 5: found in the paper (Introduction, panel regression results); our own choice: Overlapping four-month holding of monthly signals.
-- Rule 6: our own choice: Equal weighting, long-or-cash positions, no leverage.
+- Rule 1: found in the paper (Section 3, International Evidence, introduction)
+- Rule 2: found in the paper (Section 3.1, Data and Summary Statistics); our own choice: 21-session window and log returns
+- Rule 3: found in the paper (Section 2.1, Simulation Design); our own choice: division by 12 to express in monthly units
+- Rule 4: found in the paper (Abstract of the working paper); our own choice: 24-month median threshold and binary signal
+- Rule 5: found in the paper (Section 3.2, Country Specific Variance Risk Premia Regressions); our own choice: overlapping four-month holding with equal quarters
+- Rule 6: our own choice: the whole rule: credit as the traded market, HYG and IEF proxies, 0.5 hedge ratio, long-or-flat sizing
 
 ## What a second reading of the paper found
 Sent back for correction before the code was written.
 
-- The rules trade eight ETFs, adding the Netherlands (EWN) and Belgium (EWK) at 1/8 weight each. The paper studies only France, Germany, Japan, Switzerland, the UK and the US, and has no results for the other two. Trade SPY, EWQ, EWG, EWJ, EWL and EWU, each at E/6. (the paper: "our attention to the six major ﬁnancial markets of France, Germany,")
+- The rules trade a rate-hedged high-yield position (long HYG, short IEF). The paper has no credit strategy or credit test; it studies only equity index returns, and mentions credit-spread predictability only as other authors' work. Drop this entry as a paper strategy, or apply the signal to the S&P 500 equity index the paper tests. (the paper: "that the variance risk premium also helps predict credit spreads")
 
 ## Notes from extraction to coding
-Build the monthly series from the daily history by calendar month, using the last available ^GSPC and ^VIX closes in each month. Forward-fill an isolated missing ^VIX value within the month. Discard the first month in the history window if it may be incomplete, since its realized variance would be truncated. Four signals with 24-month medians need 27 complete monthly premia, about 570 sessions. If fewer are available, return all zeros. The current decision date is the month-end of month m. If an ETF has no price on the decision date, keep its E/8 slice in cash.
+Take month-ends from the dates in the price history; the decision date is the latest one. For each of the four signals, compute the 24-value median over the window ending at that signal's month-end, so 27 month-end VRP values are needed (about 590 sessions). If fewer are available, return zero weights. Each month-end VRP needs 21 log returns, i.e. 22 closes of ^GSPC. Forward-fill a missing ^VIX close from the previous session.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

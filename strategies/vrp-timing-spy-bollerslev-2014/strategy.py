@@ -1,4 +1,4 @@
-"""Global equity timing with the variance risk premium.
+"""Variance risk premium timing of high-yield credit.
 
 Paper: Bollerslev, T., Marrone, J., Xu, L. and Zhou, H. (2014), "Stock Return
 Predictability and Variance Risk Premia: Statistical Inference and
@@ -6,37 +6,35 @@ International Evidence", Journal of Financial and Quantitative Analysis.
 doi:10.1017/s0022109014000453
 
 Rules (meta.json "rules"):
-1. Trade eight country equity ETFs: SPY, EWQ, EWG, EWJ, EWL, EWU, EWN and EWK.
-   Decide at the last session of each month. ^VIX and ^GSPC are signals only and
-   always have zero weight.
-2. For each calendar month compute the variance risk premium in monthly
-   percentage-squared units. It is the month-end ^VIX close squared divided by
-   12, minus 10,000 times the sum of squared daily log returns of ^GSPC over the
-   sessions of that month (the first return of a month is measured from the
-   previous month's last close).
-3. Use this US premium as the common "global" signal for all eight markets, in
-   place of the paper's market-capitalisation-weighted average of national
-   premia.
-4. At each month-end m, set the signal s(m) to 1 if the premium of month m is
-   strictly above the median of the 24 month-end premia ending with m (month m
-   included), and to 0 otherwise.
-5. Hold each month's signal for four months. Total exposure E is the average of
-   s(m), s(m-1), s(m-2) and s(m-3), so it is 0, 0.25, 0.5, 0.75 or 1.
-6. Give each of the eight ETFs a weight of E/8 and leave the rest in cash. Never
-   short or lever.
+1. Decide once a month, on the last NYSE session of each month.
+2. Realised variance at a month-end is the sum of the squared daily log returns
+   of ^GSPC, in percent, over the last 21 sessions up to and including that day.
+3. Implied variance at the same month-end is the ^VIX close squared and divided
+   by 12, which puts it in the same monthly percent-squared units. The variance
+   risk premium (VRP) is implied variance minus realised variance.
+4. The signal at a month-end is 1 if its VRP is strictly above the median of the
+   24 most recent month-end VRP values, including its own (our choice of
+   threshold), and 0 otherwise. A high premium predicts higher returns.
+5. Following the four-month horizon at which predictability peaks, the exposure E
+   is the simple average of the signals of the current and the three previous
+   month-ends, so each signal is held for four months with a quarter of the
+   capital (our choice of overlapping construction). E can be 0, 0.25, 0.5,
+   0.75 or 1.
+6. Trade the signal on high-yield credit instead of the paper's stock index (our
+   choice): set the HYG weight to +E and the IEF weight to -0.5 times E, a fixed
+   approximate duration hedge (our choice). ^VIX and ^GSPC always have zero
+   weight. When E is 0 hold no position. E is expected to average about one half.
 
 Implementation notes
-* The first calendar month in the window is discarded, because it may be
-  incomplete and its realised variance truncated.
-* The month-end ^VIX close is the last available close in the month, which also
-  covers an isolated missing value.
-* Four signals with 24-month medians need 27 monthly premia. If fewer are
-  available, or any of them is missing, all weights are zero.
-* The engine's one forced initial decision is not a month-end. There the
-  unfinished month is ignored and m is the last completed month.
-* An ETF with no price on the decision date gets no weight, so its E/8 slice
-  stays in cash.
-* lookback = 620 sessions holds the 27 premia plus the discarded first month.
+* A month-end is the last row of each calendar month in the price window. The
+  decision date is the latest one. (On the engine's forced initial decision,
+  which is not a month-end, the latest close stands in for the current one.)
+* Four signals, each with its own 24-value median ending at that signal's
+  month-end, need 27 month-end VRP values. If fewer are available (or any of
+  them is missing), all weights are zero.
+* A missing ^VIX close is forward-filled from the previous session.
+* lookback = 600 sessions covers 27 month-ends plus the 22 ^GSPC closes behind
+  the earliest one.
 """
 from __future__ import annotations
 
@@ -45,36 +43,36 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-ETFS = ["SPY", "EWQ", "EWG", "EWJ", "EWL", "EWU", "EWN", "EWK"]
-VIX = "^VIX"
-INDEX = "^GSPC"
+RV_SESSIONS = 21
 MEDIAN_MONTHS = 24
 HOLD_MONTHS = 4
-NEEDED_MONTHS = MEDIAN_MONTHS + HOLD_MONTHS - 1
+MONTHS_NEEDED = MEDIAN_MONTHS + HOLD_MONTHS - 1
+HEDGE_RATIO = 0.5
 
 
 class Strategy(BaseStrategy):
-    universe = ETFS + [VIX, INDEX]
+    universe = ["HYG", "IEF", "^VIX", "^GSPC"]
     rebalance = "M"
-    lookback = 620
+    lookback = 600
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        cash = {t: 0.0 for t in ETFS}
+        weights = {ticker: 0.0 for ticker in self.universe}
 
-        log_ret = np.log(prices[INDEX].dropna()).diff()
-        realised = (log_ret ** 2).groupby(log_ret.index.to_period("M")).sum(min_count=1)
-        vix = prices[VIX].groupby(prices.index.to_period("M")).last()
-        premium = (vix ** 2 / 12.0 - 10000.0 * realised).iloc[1:]
-        if not ctx.is_month_end:
-            premium = premium[premium.index < ctx.date.to_period("M")]
+        log_returns = 100.0 * np.log(prices["^GSPC"]).diff()
+        realised = (log_returns ** 2).rolling(RV_SESSIONS, min_periods=RV_SESSIONS).sum()
+        implied = prices["^VIX"].ffill() ** 2 / 12.0
+        vrp = implied - realised
 
-        recent = premium.iloc[-NEEDED_MONTHS:]
-        if len(recent) < NEEDED_MONTHS or recent.isna().any():
-            return cash
+        month_ends = prices.index.to_series().groupby(prices.index.to_period("M")).last()
+        monthly_vrp = vrp.loc[pd.DatetimeIndex(month_ends)].iloc[-MONTHS_NEEDED:]
+        if len(monthly_vrp) < MONTHS_NEEDED or bool(monthly_vrp.isna().any()):
+            return weights
 
-        median = recent.rolling(MEDIAN_MONTHS).median()
-        signals = recent.iloc[-HOLD_MONTHS:] > median.iloc[-HOLD_MONTHS:]
-        slice_weight = float(signals.mean()) / len(ETFS)
+        median = monthly_vrp.rolling(MEDIAN_MONTHS, min_periods=MEDIAN_MONTHS).median()
+        signals = monthly_vrp.iloc[-HOLD_MONTHS:] > median.iloc[-HOLD_MONTHS:]
+        exposure = float(signals.sum()) / HOLD_MONTHS
 
-        close = prices.iloc[-1]
-        return {t: (slice_weight if pd.notna(close[t]) else 0.0) for t in ETFS}
+        if exposure > 0.0:
+            weights["HYG"] = exposure
+            weights["IEF"] = -HEDGE_RATIO * exposure
+        return weights

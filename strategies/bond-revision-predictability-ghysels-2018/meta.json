@@ -1,8 +1,8 @@
 {
   "id": "bond-revision-predictability-ghysels-2018",
-  "name": "Treasury Return Forecasts from Real-Time Macro Data and Revisions",
+  "name": "Treasury Return Forecasts from Yield Spreads and a Real-Time Macro Factor",
   "status": "not_replicable",
-  "status_reason": "The signal needs real-time vintages of macroeconomic releases, their subsequent revisions and survey forecasts. None of these is available as free daily price data.",
+  "status_reason": "The signal needs the values of 68 US macroeconomic series as they were first available on each date (ALFRED vintages), and our data holds only market prices. Swapping in a price-based signal would be a different strategy.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,18 @@
     "bonds"
   ],
   "instruments": [],
-  "instrument_description": "Treasury bond excess returns at various maturities (not tested here).",
+  "instrument_description": "US Treasury notes with two, three, four and five years to maturity (CRSP Fama-Bliss data).",
   "rebalance": "M",
-  "summary": "Predict monthly Treasury excess returns by regressing them on macroeconomic factors using only data available in real time, and compare with regressions that use fully revised data.",
-  "rationale": "Macro data are released late and revised afterwards, so regressions on final-revised data overstate what an investor knew at the time. Revisions to earlier releases carry information that bond prices partly incorporate, and real-time survey forecasts hold information about future revisions that the real-time data lack. A forecast built from the real-time macro information set plus survey forecasts can therefore time bond returns.",
+  "summary": "Forecast the one-year excess return of 2- to 5-year US Treasury notes each month from two yield-curve spreads and a macroeconomic factor built only from data investors had at the time.",
+  "rationale": "Bond risk premia appear to move with the business cycle, so measures of production and employment may say something about future Treasury returns that the current yield curve does not. Earlier studies measured this with revised data, which investors could not have seen: figures are published with a delay and changed afterwards.\n\nThe authors find that much of the apparent forecasting power comes from those later revisions. A factor built from real-time data still helps somewhat when combined with yield spreads, but far less than the revised version suggests, and it does not clearly beat a simple historical average on its own.",
   "rules": [
-    "Each month, build macroeconomic factors from real-time vintages of macro releases, using only data published by that date.",
-    "Add survey forecasts of macro variables available at that date as extra predictors.",
-    "Regress next-month Treasury excess returns on these predictors using an expanding window of past real-time data.",
-    "Take a long or short position in Treasuries depending on the sign or size of the predicted excess return. The exact mapping is not available from the abstract.",
-    "The strategy cannot be implemented from daily prices, because the vintage macro and survey data are not in the free data set."
+    "Targets: the return over the next 12 months, in excess of the one-year rate, of US Treasury notes with 2, 3, 4 and 5 years to maturity.",
+    "Yield predictors: the 3-year yield minus the 1-year yield, and the 5-year yield minus the 4-year yield.",
+    "Macro panel: 68 monthly US series (output, employment, unemployment, housing, income, spending, producer and consumer prices, money stock), each taken as published by the forecast month, which usually means it describes an earlier month. Each series is made stationary as a monthly difference, a monthly growth rate or a change in the monthly growth rate, depending on the series.",
+    "Macro factor: the first principal component of this real-time panel, re-estimated each month using data from March 1982 up to the forecast month only.",
+    "Forecast: for each maturity, regress the 12-month excess return on a constant, the two yield spreads and the macro factor, all lagged 12 months. Re-estimate monthly on the data available so far and apply the coefficients to the current predictors.",
+    "Evaluation: out-of-sample forecasts run from January 1995 through December 2006 and are judged by squared forecast errors against models without the macro factor. The same regressions with fully revised data serve only as a comparison, because investors could not have computed them.",
+    "The paper forecasts returns but defines no trading rule: it forms no portfolio, sets no position sizes and reports no trading performance."
   ],
   "paper": {
     "title": "Forecasting through the Rearview Mirror: Data Revisions and Bond Return Predictability",
@@ -31,15 +33,15 @@
     ],
     "year": 2018,
     "journal": "Review of Financial Studies",
-    "volume": "31(2)",
+    "volume": null,
     "pages": null,
     "doi": "10.1093/rfs/hhx098",
     "url": "https://doi.org/10.1093/rfs/hhx098",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2017-08",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2012-11",
+    "sample_start": 1982,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -50,22 +52,20 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Not implemented: needs real-time macro vintages, revisions and survey forecasts."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Real-time vintages of macroeconomic releases",
-      "Survey forecasts (e.g. Blue Chip, SPF)",
-      "Treasury excess returns"
+      "Real-time (vintage) releases of 68 monthly US macroeconomic series from ALFRED, from 1982",
+      "Zero-coupon Treasury yields and returns for 1 to 5 years to maturity (CRSP Fama-Bliss)"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "bonds",
-    "macro",
+    "bond return predictability",
+    "real-time data",
     "data revisions",
-    "return predictability"
+    "macro factors",
+    "Treasuries"
   ]
 }
