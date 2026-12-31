@@ -1,6 +1,6 @@
 {
   "id": "ma-crossover-country-etfs-biondo-2013",
-  "name": "7-Day Momentum Long/Short on UK, Italian, German and US Equity Indexes",
+  "name": "7-Day Momentum Long/Short on US, UK, German and Italian Equities",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,23 +13,19 @@
   "instruments": [
     "SPY",
     "EWU",
-    "EWI",
     "EWG",
-    "^GSPC",
-    "^FTAS",
-    "FTSEMIB.MI",
-    "^GDAXI"
+    "EWI"
   ],
-  "instrument_description": "Trades four US-listed ETFs (US, UK, Italy, Germany). The S&P 500, FTSE All-Share, FTSE MIB and DAX indexes are used only as signals.",
+  "instrument_description": "ETFs standing in for the S&P 500, UK, German and Italian stock indexes.",
   "rebalance": "D",
-  "summary": "Each day, go long each of four equity markets if its index is above its level of seven trading days earlier and short it if it is below.",
-  "rationale": "The rule bets that the direction of the last week or so carries into the next day, as it would if investors react slowly to news or follow one another's trades.\n\nThe authors are sceptical of it. They find that stock indexes show correlation over short stretches that averages out over long periods, and that this momentum rule, like the other technical rules they test, predicts the next day's direction about as often as a random guess does, with more variation between periods.",
+  "summary": "Each day, go long each of four equity markets that has risen over the last seven sessions and short each one that has fallen.",
+  "rationale": "Momentum rules assume that a recent price move tends to carry on, for instance because investors react slowly to news or follow one another. A seven-day window targets very short-lived persistence.\n\nThe authors are sceptical of this. They find local correlations in index returns that average out over long periods, and report that the rule predicts daily direction about as well as a random guess.",
   "rules": [
-    "There are four markets, each with a signal index and a traded ETF: S&P 500 (^GSPC, trade SPY), FTSE All-Share (^FTAS, trade EWU), FTSE MIB (FTSEMIB.MI, trade EWI) and DAX (^GDAXI, trade EWG). The indexes always have weight 0.",
-    "At each daily close, compute for each index its momentum: the latest available index close minus the close seven trading observations earlier (lookback of 7 days, no skipped day, no smoothing).",
-    "If an index's momentum is positive, predict a rise and hold its ETF long. If it is negative, predict a fall and hold the ETF short. If it is exactly zero, hold nothing in that market (our choice).",
-    "Re-evaluate every market every trading day and set the new positions accordingly, with no holding period, threshold, filter or stop. Orders execute at the next session's close (engine timing).",
-    "Each market gets a fixed 25% of NAV in absolute value (weight +0.25, -0.25 or 0), so gross exposure is at most 100%. There is no volatility scaling, and unused capital stays in cash (our choice)."
+    "Trade four equity markets separately, using the adjusted daily closes of SPY (US), EWU (UK), EWG (Germany) and EWI (Italy) as both signal and traded instrument.",
+    "At each daily close t, compute for each ETF the momentum M(t) = close(t) - close(t-7), where t-7 is the close seven sessions earlier.",
+    "If M(t) > 0, predict a rise and hold that market long; if M(t) < 0, predict a fall and hold it short; if M(t) is exactly zero, hold nothing in it (our choice for the zero case).",
+    "Give each market an absolute weight of 0.25 (+0.25 long, -0.25 short), so gross exposure is at most 1 (our choice).",
+    "Recompute the signals and set the target weights every session; no filter, stop or volatility scaling is applied. The strategy is essentially always in the market, long or short."
   ],
   "paper": {
     "title": "Are Random Trading Strategies More Successful than Technical Ones?",
@@ -59,19 +55,16 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "The paper only counts how often each rule guesses the next day's direction. We turn each guess into a long or short position and measure returns net of costs.",
-      "The paper's guess at the close of day t applies to the move from t to t+1. Our orders fill at the close of t+1, so each position starts one day later than the authors' prediction, which matters for a one-day-ahead rule.",
-      "The indexes are traded through US-listed country ETFs (SPY, EWU, EWI, EWG). The non-US ETFs are priced in dollars, carry currency exposure, hold different baskets from the signal indexes and close later than the European markets.",
-      "FTSE MIB is used in place of the FTSE MIB All-Share index, and the DAX index (^GDAXI) in place of what the paper calls the DAX All-Share index.",
-      "Index closes are read on NYSE sessions, so local holidays and local trading days on NYSE holidays can shift the seven-day window slightly.",
-      "The paper studies each market separately. The equal 25% weighting across the four markets is our choice, as is holding nothing when momentum is exactly zero.",
-      "The paper also tests random, RSI-divergence, up-and-down and MACD rules. We take momentum as the main entry because it is the first technical rule the authors define."
+      "US-listed ETFs (SPY, EWU, EWG, EWI) replace the S&P 500, FTSE UK All-Share, DAX All-Share and FTSE MIB All-Share indexes. The country ETFs are priced in US dollars, so currency moves affect both signal and return, and their index composition differs.",
+      "The paper only counts the share of correct daily direction forecasts. We turn each forecast into a long or short position.",
+      "Equal absolute weights of 0.25 per market are our choice; the paper studies each index on its own.",
+      "A momentum of exactly zero gives no position (our choice).",
+      "Trades execute at the next session's close, while the paper's forecast covers the move starting at the signal close."
     ],
     "data_needed": [
-      "Daily closes for ^GSPC, ^FTAS, FTSEMIB.MI, ^GDAXI",
-      "Daily adjusted closes for SPY, EWU, EWI, EWG"
+      "Daily adjusted closes for SPY, EWU, EWG, EWI"
     ],
     "free_data": true
   },
@@ -80,8 +73,7 @@
   "tags": [
     "momentum",
     "technical analysis",
-    "long-short",
-    "equity indexes",
-    "random strategy"
+    "short-term",
+    "long-short"
   ]
 }

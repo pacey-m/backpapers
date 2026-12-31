@@ -1,49 +1,40 @@
-"""Variance risk premium level and slope forecast of the S&P 500.
+"""Variance risk premium forecasts for gold and crude oil.
 
-Paper: Li, J. and Zinna, G. (2017), "The Variance Risk Premium: Components, Term
-Structures, and Stock Return Predictability", Journal of Business and Economic
-Statistics. doi:10.1080/07350015.2016.1191502
+Paper: Li, J. and Zinna, G. (2017), "The Variance Risk Premium: Components,
+Term Structures, and Stock Return Predictability", Journal of Business and
+Economic Statistics. doi:10.1080/07350015.2016.1191502
 
 Rules (meta.json "rules"):
-1. Decide on the last session of each month and hold the position until the next
-   month-end. The forecast horizon is one month, using non-overlapping monthly
-   observations.
-2. The quantity forecast is the S&P 500's monthly excess return: SPY's month-end
-   to month-end return minus BIL's return over the same month (BIL as the
-   risk-free proxy is our choice).
-3. 1-month variance risk premium at a month-end: annualised realised variance of
-   SPY over the last 21 sessions (252/21 times the sum of squared daily log
-   returns) minus (^VIX close / 100) squared. It is usually negative. Using
-   trailing realised variance as the expected variance, and VIX as the variance
-   swap rate, is our choice.
-4. The forecast uses both the level and the term slope of the premium. The
-   6-month premium is 252/126 times the sum of SPY's squared daily log returns
-   over the last 126 sessions, minus (^VIX6M close / 100) squared. The level
-   predictor is the 1-month premium and the slope predictor is the 6-month
-   premium minus the 1-month premium (these exact definitions are our choice).
-5. At each decision, run an ordinary least squares regression with an intercept
-   of month s+1's excess return on the level and slope at month-end s (putting
-   both in one regression is our choice). Use every completed pair in the
-   available price history (about 700 sessions, at least 24 pairs required), with
-   both predictors demeaned and standardised over that estimation sample. The
-   rolling window and minimum count are our choice.
-6. Apply the fitted coefficients to the current level and slope, standardised
-   with the same means and standard deviations. If the forecast excess return is
-   above zero, hold SPY at +100% of NAV; otherwise hold it at -100%. With fewer
-   than 24 pairs, hold nothing. BIL, ^VIX and ^VIX6M always have zero weight
-   (the trading rule is our choice).
+1. Trade two assets separately, GLD with the volatility index ^GVZ and USO with
+   ^OVX. ^GVZ, ^OVX and ^IRX are signals only and always have zero weight.
+2. At each month-end, compute each asset's model-free variance risk premium as
+   realised variance minus implied variance. Realised variance is 252/21 times
+   the sum of the squared daily log returns of the ETF over the last 21
+   sessions. Implied variance is the month-end close of its volatility index
+   divided by 100, then squared.
+3. The variable to forecast is the ETF's excess return over the following month:
+   the month-end to month-end simple return minus the T-bill return, taken as
+   the ^IRX close at the start of that month divided by 1200.
+4. For each asset, run an ordinary least squares regression with a constant of
+   next-month excess return on the month-end variance risk premium. Use all
+   pairs of consecutive month-ends available in the history window whose return
+   is already known at the decision date, and require at least 24 pairs.
+5. Forecast next month's excess return as the fitted constant plus the slope
+   times the current month-end variance risk premium.
+6. Give each asset a weight of +50% of NAV if its forecast is positive, -50% if
+   negative, and 0 if the forecast is zero or cannot be computed. Hold until the
+   next month-end.
 
 Implementation notes
-* Month-ends are the last session of each calendar month in the window; the
-  decision date is the latest one. A month-end is used only if it has 126 daily
-  SPY log returns up to and including it and valid ^VIX and ^VIX6M closes (index
-  gaps are forward-filled by at most 5 sessions).
-* The engine's one forced initial decision is not a month-end. There the latest
-  close supplies the current predictors, but the unfinished month is not used as
-  a training response, since that pair is not completed.
-* If a predictor has zero standard deviation, or the current predictors are
-  missing, nothing is held.
-* lookback = 700 sessions.
+* A month-end is the last session of each calendar month in the window. The
+  decision date is the latest one.
+* The engine's forced initial decision is not a month-end. There the latest
+  close stands in for the current month-end in the premium, and the pair ending
+  on it is left out of the regression because it is not a full month's return.
+* ^GVZ, ^OVX and ^IRX are forward-filled over missing days.
+* A month-end without 21 valid daily returns has no premium and is skipped.
+* If the premium has no variation in the estimation sample, the weight is 0.
+* lookback = 700 sessions (about 33 month-ends), the rolling estimation window.
 """
 from __future__ import annotations
 
@@ -52,62 +43,58 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SHORT_WINDOW = 21
-LONG_WINDOW = 126
-SESSIONS_PER_YEAR = 252.0
+ASSETS = {"GLD": "^GVZ", "USO": "^OVX"}
+RATE = "^IRX"
+RV_WINDOW = 21
+ANNUAL_SESSIONS = 252.0
 MIN_PAIRS = 24
-MAX_INDEX_GAP = 5
-POSITION = 1.0
+POSITION = 0.50
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "BIL", "^VIX", "^VIX6M"]
+    universe = ["GLD", "USO", "^GVZ", "^OVX", "^IRX"]
     rebalance = "M"
     lookback = 700
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {t: 0.0 for t in self.universe}
+        is_last = ~prices.index.to_period("M").duplicated(keep="last")
+        rate = prices[RATE].ffill()[is_last]
+        # The newest month-end has no next-month return yet. Off a month-end,
+        # the pair ending on the decision date is not a full month either.
+        unknown = 1 if ctx.is_month_end else 2
 
-        squared = np.log(prices["SPY"]).diff() ** 2
-        rv_short = squared.rolling(SHORT_WINDOW).sum() * SESSIONS_PER_YEAR / SHORT_WINDOW
-        rv_long = squared.rolling(LONG_WINDOW).sum() * SESSIONS_PER_YEAR / LONG_WINDOW
-        vix = prices["^VIX"].ffill(limit=MAX_INDEX_GAP)
-        vix6m = prices["^VIX6M"].ffill(limit=MAX_INDEX_GAP)
-        vrp_short = rv_short - (vix / 100.0) ** 2
-        vrp_long = rv_long - (vix6m / 100.0) ** 2
+        target: dict[str, float] = {}
+        for asset, vol_index in ASSETS.items():
+            close = prices[asset]
+            daily = np.log(close).diff()
+            realised = (daily ** 2).rolling(RV_WINDOW, min_periods=RV_WINDOW).sum()
+            realised = realised * ANNUAL_SESSIONS / RV_WINDOW
+            implied = (prices[vol_index].ffill() / 100.0) ** 2
+            premium = (realised - implied)[is_last]
 
-        daily = pd.DataFrame(
-            {
-                "spy": prices["SPY"],
-                "bil": prices["BIL"],
-                "level": vrp_short,
-                "slope": vrp_long - vrp_short,
-            }
-        )
-        monthly = daily.groupby(daily.index.to_period("M")).tail(1)
+            month_close = close[is_last]
+            excess = month_close.shift(-1) / month_close - 1.0 - rate / 1200.0
+            sample = pd.DataFrame({"x": premium, "y": excess}).iloc[:-unknown].dropna()
 
-        # Response of the pair starting at month-end s: excess return of month s+1.
-        excess = monthly["spy"].pct_change() - monthly["bil"].pct_change()
-        if not ctx.is_month_end:
-            excess.iloc[-1] = np.nan  # the current month is not complete
-        sample = monthly[["level", "slope"]].assign(response=excess.shift(-1)).dropna()
-        if len(sample) < MIN_PAIRS:
-            return flat
+            forecast = self._forecast(sample, float(premium.iloc[-1]))
+            if forecast > 0.0:
+                target[asset] = POSITION
+            elif forecast < 0.0:
+                target[asset] = -POSITION
+            else:
+                target[asset] = 0.0
+        return target
 
-        predictors = sample[["level", "slope"]]
-        mean = predictors.mean()
-        std = predictors.std()
-        current = monthly[["level", "slope"]].iloc[-1]
-        if not (std > 0.0).all() or current.isna().any():
-            return flat
-
-        design = np.column_stack(
-            [np.ones(len(sample)), ((predictors - mean) / std).to_numpy()]
-        )
-        coef = np.linalg.lstsq(design, sample["response"].to_numpy(), rcond=None)[0]
-        z_now = ((current - mean) / std).to_numpy()
-        forecast = float(coef[0] + coef[1:] @ z_now)
-        if not np.isfinite(forecast):
-            return flat
-
-        return {**flat, "SPY": POSITION if forecast > 0.0 else -POSITION}
+    def _forecast(self, sample: pd.DataFrame, current: float) -> float:
+        """OLS forecast at ``current``; 0.0 if it cannot be computed."""
+        if len(sample) < MIN_PAIRS or not np.isfinite(current):
+            return 0.0
+        x = sample["x"].to_numpy(dtype=float)
+        y = sample["y"].to_numpy(dtype=float)
+        if np.ptp(x) == 0.0:
+            return 0.0
+        dx = x - x.mean()
+        slope = float((dx * (y - y.mean())).sum() / (dx ** 2).sum())
+        constant = float(y.mean() - slope * x.mean())
+        forecast = constant + slope * current
+        return float(forecast) if np.isfinite(forecast) else 0.0

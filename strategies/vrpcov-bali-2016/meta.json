@@ -1,0 +1,116 @@
+{
+  "id": "vrpcov-bali-2016",
+  "name": "Variance Risk Premium Covariance Long-Short across Asset Classes",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "multi-asset",
+    "equity",
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "DIA",
+    "SHY",
+    "IEI",
+    "IEF",
+    "TLT",
+    "USO",
+    "UGA",
+    "UNG",
+    "GLD",
+    "SLV",
+    "CPER",
+    "PPLT",
+    "CORN",
+    "SOYB",
+    "WEAT",
+    "FXE",
+    "FXY",
+    "FXB",
+    "FXA",
+    "FXC",
+    "FXF",
+    "^VIX",
+    "^GSPC"
+  ],
+  "instrument_description": "23 US-listed ETFs covering equity indices, Treasuries, energy, metals, grains and currencies, with the VIX and the S&P 500 index used only as signals.",
+  "rebalance": "M",
+  "summary": "Each month, buy the third of asset-class ETFs whose returns are forecast to co-move most positively with the S&P 500 variance risk premium and short the third that co-move least.",
+  "rationale": "The variance risk premium, the gap between option-implied and expected realised variance of the stock market, is read by the authors as a gauge of economic uncertainty. In their model, investors who prefer uncertainty to be resolved early demand compensation for holding assets whose returns are tied to it.\n\nAssets with a higher conditional covariance with this premium should therefore earn more going forward than assets with a low or negative covariance. The paper documents this for US equity portfolios and large stocks; here the same measure is applied across asset classes.",
+  "rules": [
+    "Trade 23 ETFs (SPY, QQQ, DIA, SHY, IEI, IEF, TLT, USO, UGA, UNG, GLD, SLV, CPER, PPLT, CORN, SOYB, WEAT, FXE, FXY, FXB, FXA, FXC, FXF), deciding at the last session of each month using only data up to that date; ^VIX and ^GSPC are signals with zero weight (our choice of markets).",
+    "For every session s in the available history (up to about 700 sessions), compute implied variance IV_s = VIX_s^2 / 12 and realised variance RV_s = the sum of the squared daily close-to-close percentage log returns of ^GSPC over the 21 sessions ending at s (daily returns in place of the paper's intraday ones, and a daily series of monthly-horizon values: our choice).",
+    "Fit by ordinary least squares RV_(s+21) = a + b * IV_s + c * RV_s over all s whose 21-session forward window has ended by the decision date. Then define VRP_s = IV_s - (a + b * IV_s + c * RV_s) for every s with IV_s and RV_s, including the decision date.",
+    "Fit an AR(1) with intercept to the daily VRP series and to each ETF's daily return series. On each set of residuals fit a GARCH(1,1) by Gaussian maximum likelihood, and form standardised residuals and the one-step-ahead conditional volatility forecast (daily sampling over the available window is our choice).",
+    "For each ETF, fit a mean-reverting DCC between its standardised residuals u_i and those of VRP u_v. Use q_(t+1) = qbar + a1 * (u_i,t * u_v,t - qbar) + a2 * (q_t - qbar) for the cross term and the same recursion for the two diagonal terms (target 1), with qbar the sample correlation, a1 >= 0, a2 >= 0, a1 + a2 < 1, estimated by bivariate maximum likelihood. The forecast covariance is the one-step-ahead correlation times the two one-step-ahead volatility forecasts.",
+    "Rank the ETFs with a valid forecast by their covariance with VRP. Go long the highest third, floor(N/3) ETFs (7 of 23), with equal weights summing to +100% of NAV, and short the lowest third with equal weights summing to -100% of NAV; the middle ETFs have zero weight (tercile sort, equal weights and leg size are our choice).",
+    "Hold the positions until the next month-end, then re-estimate everything and re-form both legs."
+  ],
+  "paper": {
+    "title": "Risk, Uncertainty, and Expected Returns",
+    "authors": [
+      "Turan G. Bali",
+      "Hao Zhou"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109016000417",
+    "url": "https://doi.org/10.1017/s0022109016000417",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2011-03",
+    "sample_start": 1990,
+    "sample_end": 2010,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.08,
+      "annual_vol": null,
+      "source_note": "Abstract of the published JFQA version: annualised 8% premium of equity portfolios highly correlated with VRP over minimally correlated ones. This is for US equity portfolios, not the cross-asset ETFs used here. The working paper reports no Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper studies US equity portfolios and large stocks; we apply its VRP covariance measure across asset classes (our choice).",
+      "ETF proxies are traded instead of equity-index, Treasury, energy, metal, grain and currency futures: the signal needs ^VIX, which the engine cannot combine with a futures universe. Livestock and heating oil are left out for lack of a suitable ETF.",
+      "The paper estimates a panel regression of returns on the conditional covariances with both the market and the VRP. We sort on the VRP covariance alone, into top and bottom thirds with equal weights and 100% of NAV per leg (our construction).",
+      "The paper estimates the AR, GARCH and DCC models on monthly data from 1990. The engine's history of about 700 sessions gives only about 33 months, too few to fit them, so we use daily returns and a daily series of the monthly-horizon VRP.",
+      "Realised variance is built from daily close-to-close S&P 500 returns over 21 sessions, not from five-minute intraday returns.",
+      "The variance forecast regression is re-estimated on the rolling window of available data.",
+      "ETF total returns are used without subtracting the risk-free rate.",
+      "The text read is the 2011 Federal Reserve working paper; the journal version may differ in sample and details."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 23 ETFs",
+      "Daily closes of ^VIX and ^GSPC"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-31",
+  "tags": [
+    "variance risk premium",
+    "uncertainty",
+    "DCC",
+    "multi-asset",
+    "long-short",
+    "cross-sectional"
+  ]
+}
