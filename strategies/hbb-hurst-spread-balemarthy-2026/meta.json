@@ -1,0 +1,96 @@
+{
+  "added": "2026-12-29",
+  "asset_class": [
+    "equity"
+  ],
+  "category": "reversal",
+  "cost_bps": null,
+  "id": "hbb-hurst-spread-balemarthy-2026",
+  "instrument_description": "Ten of the largest S&P 500 companies as of the end of 2017, each traded separately and hedged with SPY as the tradable stand-in for the S&P 500.",
+  "instruments": [
+    "AAPL",
+    "GOOGL",
+    "MSFT",
+    "AMZN",
+    "META",
+    "BRK-B",
+    "JNJ",
+    "JPM",
+    "XOM",
+    "BAC",
+    "SPY"
+  ],
+  "is_benchmark": false,
+  "name": "Hurst-Filtered Bollinger Mean Reversion of Stocks Hedged Against the S&P 500 (HBB)",
+  "origin": "ai-generated",
+  "paper": {
+    "arxiv_id": null,
+    "authors": [
+      "Pragnyatejas Balemarthy"
+    ],
+    "citation_verified": false,
+    "doi": "10.5281/zenodo.24166559",
+    "first_public": "2026-11",
+    "journal": "Zenodo",
+    "pages": null,
+    "reported": {
+      "annual_return": null,
+      "annual_vol": null,
+      "sharpe": null,
+      "source_note": null
+    },
+    "sample_end": null,
+    "sample_start": null,
+    "ssrn_id": null,
+    "title": "Hurst-Filtered Mean Reversion in Stock-Index Spreads: The HBB Model",
+    "url": "https://doi.org/10.5281/zenodo.24166559",
+    "volume": null,
+    "year": 2026
+  },
+  "rationale": "Removing the market from a stock's price leaves a company-specific component. Temporary order imbalances and overreaction can push it away from its recent level and then fade, so a trader who takes the other side is paid for supplying liquidity.\n\nA band breach alone does not show that a series will revert, since trends run through bands. The model therefore also asks for evidence of anti-persistence (a low Hurst exponent and a short half-life) and waits for the spread to start turning back. The author presents this as an untested hypothesis, and company news such as earnings can break the relationship.",
+  "rebalance": "I",
+  "replication": {
+    "confidence": "medium",
+    "data_needed": [
+      "15-minute regular-session bars for AAPL, GOOGL, MSFT, AMZN, META, BRK-B, JNJ, JPM, XOM, BAC and SPY from 2016"
+    ],
+    "deviations": [
+      "The paper defines the model for any US stock and names no universe; it only says a first systematic test needs at least 10 large US stocks. We chose ten of the largest S&P 500 companies at the end of 2017, so the choice does not use later performance.",
+      "The point-in-time S&P 500 universe is not available intraday, so the list of stocks is fixed for the whole test.",
+      "SPY is used for the S&P 500 index, both in the signal and as the hedge instrument.",
+      "The paper's script records trades at the signal bar's close; we fill one minute after the decision, and at the next open for the last bar of the day.",
+      "The paper gives no position sizing or way to combine stocks: each open trade gets 10% of NAV in gross exposure, and the hedges are netted in SPY.",
+      "The paper suggests setting parameters on an early period; we use its default parameters without any tuning.",
+      "The optional Weron significance cutoff and the proposed Bayesian updating of H (not implemented by the author) are not used.",
+      "The paper reports no systematic test of the model, so there are no published results to compare with."
+    ],
+    "free_data": true
+  },
+  "rules": [
+    "Use 15-minute bars of the regular session (26 per full day). Decide at the close of every bar (09:45, 10:00, and so on every 15 minutes to 15:45, and at the close); orders fill one minute later, so a decision at the close fills at the next open. All lookbacks below count bars and run across session boundaries, overnight changes included.",
+    "Run the model separately for each of ten large US stocks: AAPL, GOOGL, MSFT, AMZN, META, BRK-B, JNJ, JPM, XOM and BAC (our choice: ten of the largest S&P 500 companies at the end of 2017, before the test starts). For each, Y is the natural log of the stock's bar close and X is the natural log of SPY's bar close (SPY standing in for the S&P 500).",
+    "At every bar, fit an ordinary least squares regression of Y on X with an intercept over the latest 520 bars. The hedge ratio b and intercept a used at bar t are the ones fitted on the 520 bars ending at bar t-1. The spread at bar t is Y_t - a - b*X_t; earlier spread values keep the coefficients that applied at their own bar.",
+    "The z-score is the current spread minus the mean of the last 26 spread values (current included), divided by their standard deviation (population, ddof=0).",
+    "Hurst estimate: for each lag L in 1, 2, 4 and 8, m_L is the average over the last 260 bars s of ((Y_s - Y_{s-L}) - b_s*(X_s - X_{s-L}))^2, where b_s is the hedge ratio that applied at bar s. H = (3 ln m8 + ln m4 - ln m2 - 3 ln m1) / (20 ln 2), clipped to the range 0.05 to 0.95.",
+    "The Hurst filter passes when H is strictly below 0.45 (the paper's default fixed cutoff).",
+    "Half-life: over the last 260 bars, regress (with an intercept) the one-bar change of the spread on the previous bar's spread and call the slope lambda. If lambda is negative the half-life is -ln(2)/lambda bars, otherwise it is undefined. The filter passes only if the half-life is defined and below 130 bars.",
+    "Entry, only when that stock has no open trade: go long the spread if the Hurst and half-life filters pass at this bar and z crosses back above -2 (previous z <= -2, current z > -2). Go short the spread if both pass and z crosses back below +2 (previous z >= 2, current z < 2).",
+    "Profit exit, checked at every bar while a trade is open: close a long when z > -0.50 and close a short when z < +0.75.",
+    "Time stop: close the trade once the number of bars held reaches the smaller of 130 and ceil(3 * the half-life measured at the entry bar).",
+    "Regime exit: close the trade if the half-life filter fails at the current bar (half-life of 130 bars or more, or lambda not negative).",
+    "Z-score stop (on by default in the paper's code): close a long when z < -3.5 and close a short when z > +3.5. A trade closes on the first exit condition that is true, and the same stock cannot open a new trade on the bar where it closed one.",
+    "Position sizing (our choice): each stock has its own slot, and an open trade has a gross exposure of 10% of NAV (stock plus hedge), fixed at entry. With d = +1 for long the spread and -1 for short and b the hedge ratio at the entry bar, the stock weight is 0.10*d/(1+|b|) and its SPY hedge is -0.10*d*b/(1+|b|). Keep these weights and this hedge ratio until exit. The SPY weight is the sum of the open hedges; a stock with no open trade and its hedge are zero (cash). Return no change on bars with no entry or exit."
+  ],
+  "status": "active",
+  "status_reason": null,
+  "summary": "On 15-minute bars, trade large US stocks against the S&P 500 when a hedged spread turns back inside two standard deviations while a Hurst exponent below 0.45 and a short half-life indicate mean reversion, with profit, time, regime and z-score exits.",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "Hurst exponent",
+    "Bollinger bands",
+    "intraday",
+    "statistical arbitrage"
+  ],
+  "verified": false
+}
