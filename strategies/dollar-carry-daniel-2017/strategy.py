@@ -4,31 +4,36 @@ Paper: Daniel, K., Hodrick, R. J. and Lu, Z. (2017), "The Carry Trade: Risks and
 Drawdowns", Critical Finance Review. doi:10.1561/104.00000051
 
 Rules (meta.json "rules"):
-1. On the last session of each month, read for each of the nine pairs the annual
-   interest-rate difference, and express it as the foreign currency's rate minus
-   the US dollar rate (for pairs quoted as USD_XXX, this is the rate of XXX minus
-   the US rate).
-2. Compute the median of the nine foreign-minus-US rate differences.
-3. If the median is above zero, go long all nine foreign currencies against the
-   dollar, each with an absolute weight of 1/9: weight +1/9 on EUR_USD, GBP_USD,
-   AUD_USD and NZD_USD, and -1/9 on USD_JPY, USD_CHF, USD_CAD, USD_NOK and
-   USD_SEK.
-4. If the median is below zero, take the exact opposite position (short all nine
-   foreign currencies, long the dollar): -1/9 on the XXX_USD pairs and +1/9 on
-   the USD_XXX pairs.
-5. If the median is exactly zero, hold no position.
-6. Gross exposure is 1.0 when invested. No volatility scaling or other leverage.
-   Hold the weights until the next month-end.
+1. Trade the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD,
+   NOK, SEK), each against USD. Decide at the last session of each month and
+   hold the positions until the next month-end.
+2. On each decision date, compute for each foreign currency its interest-rate
+   difference to the dollar (foreign annual short rate minus US rate). For pairs
+   quoted USD_XXX, flip the sign of the pair's base-minus-quote difference.
+3. Take the median of these nine differences (the fifth value when sorted). This
+   is the median foreign interest rate, with the dollar left out, minus the US
+   rate.
+4. If the median is strictly above zero (the median foreign rate exceeds the US
+   rate), go long every one of the nine foreign currencies with 1/9 of NAV each:
+   positive weight on EUR_USD, GBP_USD, AUD_USD and NZD_USD, and negative weight
+   on USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.
+5. If the median is zero or below (the US rate is at or above the median foreign
+   rate), do the opposite: short every foreign currency with 1/9 of NAV each,
+   which is long the dollar.
+6. Use every currency that has data, with equal weights of 1/N, where N is the
+   number available (normally nine). Gross exposure is 100% of NAV, with no
+   volatility scaling, filter or stop.
 
 Implementation notes
-* ctx.carry[pair] is r(base) - r(quote). The foreign-minus-US difference is
-  therefore ctx.carry for XXX_USD pairs and its negative for USD_XXX pairs.
-* The rules need all nine rate differences. If any is missing or not finite,
-  no position is held. The median is not taken over a subset and the remaining
-  currencies are not reweighted, because the rules do not provide for that.
-* The signal uses no price history, so lookback is only a small placeholder.
-* The engine's one forced initial decision is not a month-end; it applies the
-  same rules to the rate differences known on that date.
+* ctx.carry[pair] is r(base) - r(quote), so foreign minus US is the pair's value
+  for XXX_USD and its negative for USD_XXX.
+* A currency "has data" when it has both a rate difference and a price on the
+  decision date. Others are left out of the median and the weights.
+* With an even N, the median is the mean of the two middle values.
+* If no currency has data, hold nothing.
+* The engine's forced initial decision is not a month-end; the same rule is
+  applied there.
+* No price history is used, so lookback is only a few sessions.
 """
 from __future__ import annotations
 
@@ -39,37 +44,31 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-# Pairs with the dollar as quote currency (long the pair = long the foreign one).
-USD_QUOTE = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]
-# Pairs with the dollar as base currency (long the pair = short the foreign one).
-USD_BASE = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]
-PAIRS = USD_QUOTE + USD_BASE
-# +1 if a positive pair weight is long the foreign currency, -1 if it is short.
-ORIENTATION = {**{p: 1.0 for p in USD_QUOTE}, **{p: -1.0 for p in USD_BASE}}
-SLICE = 1.0 / len(PAIRS)
+USD_QUOTED = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]  # foreign currency is the base
+USD_BASED = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]  # foreign currency is the quote
 
 
 class Strategy(BaseStrategy):
-    universe = list(PAIRS)
+    universe = USD_QUOTED + USD_BASED
     rebalance = "M"
     lookback = 5
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {p: 0.0 for p in PAIRS}
-        if any(p not in ctx.carry for p in PAIRS):
-            return flat
+        close = prices.iloc[-1]
+        # +1 if a positive pair weight is long the foreign currency, else -1.
+        direction: dict[str, float] = {}
+        diffs: list[float] = []
+        for pair in self.universe:
+            carry = ctx.carry.get(pair)
+            if carry is None or not math.isfinite(carry) or not math.isfinite(close[pair]):
+                continue
+            sign = 1.0 if pair in USD_QUOTED else -1.0
+            direction[pair] = sign
+            diffs.append(sign * float(carry))
 
-        # Foreign-currency rate minus US dollar rate, per pair.
-        diffs = [ORIENTATION[p] * float(ctx.carry[p]) for p in PAIRS]
-        if not all(math.isfinite(d) for d in diffs):
-            return flat
+        if not diffs:
+            return {}
 
-        median = float(np.median(diffs))
-        if median > 0.0:
-            side = 1.0  # long the foreign currencies, short the dollar
-        elif median < 0.0:
-            side = -1.0  # short the foreign currencies, long the dollar
-        else:
-            return flat
-
-        return {p: side * ORIENTATION[p] * SLICE for p in PAIRS}
+        position = 1.0 if float(np.median(diffs)) > 0.0 else -1.0
+        size = 1.0 / len(diffs)
+        return {pair: position * sign * size for pair, sign in direction.items()}

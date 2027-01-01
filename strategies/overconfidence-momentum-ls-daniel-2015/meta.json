@@ -13,16 +13,16 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long the strongest and short the weakest 12-1 month performers.",
+  "instrument_description": "Point-in-time members of the S&P 500: long those whose price rose over the past year, short those whose price fell.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks with the best past 12-month return (skipping the latest month) and short those with the worst.",
-  "rationale": "Overconfident investors overweight their private signals and attribute good outcomes to their own skill. Prices therefore under-react at first and then keep drifting as confirming news arrives (self-attribution bias), which creates short-run continuation. Buying recent winners and shorting recent losers is the standard way to capture this.",
+  "summary": "Each month, buy the S&P 500 stocks whose price rose over the past year and short an equal dollar amount of those whose price fell.",
+  "rationale": "Investors who are too sure of their own information overreact to it. When later public news appears to agree with them, they credit their skill and grow more confident, but they discount news that disagrees. This pushes prices further in the same direction for some months before they are eventually corrected, which produces momentum at intermediate horizons and reversal at long ones.\n\nThe authors present the momentum portfolio as one of several anomaly portfolios whose rewards look too large to be explained by rational risk premia. They also note that momentum has historically done poorly in volatile bear markets, with strongly negatively skewed returns.",
   "rules": [
-    "Universe: S&P 500 members on each decision date (point in time).",
-    "At each month-end, compute each stock's return from the close 252 sessions ago to the close 21 sessions ago (12-1 momentum). Skip stocks lacking this history.",
-    "Rank stocks by this return. Go long the top decile and short the bottom decile, using equal weights within each leg.",
-    "Long leg totals +100% of NAV and short leg totals -100%, so gross exposure is 200%.",
-    "Rebalance monthly to these target weights; there is no cash holding beyond what the weights imply."
+    "Universe: on the last session of each month, take the stocks that are S&P 500 members on that date. A stock is eligible if it has an adjusted close on the decision date and at the month-ends 1 and 12 months before it.",
+    "Signal: for each eligible stock, take the adjusted close at the month-end 1 month before the decision date, divide it by the adjusted close at the month-end 12 months before the decision date, and subtract 1. This is a 12-month formation window with the latest month skipped (the skip is our choice).",
+    "Split the eligible stocks by the sign of the signal. Winners are all stocks with a signal above zero (price rose) and losers are all stocks with a signal below zero (price fell). A stock with a signal of exactly zero is not held. There are no rank cutoffs, so the number of stocks on each side changes from month to month.",
+    "Build a zero-investment portfolio: +100% of NAV spread equally over the winners and -100% of NAV spread equally over the losers (equal weighting is our choice), for gross exposure of 200% and zero net dollar exposure. If either side is empty, hold nothing (our choice).",
+    "Re-form both groups and reset the weights at every month-end, holding the positions until the next one (monthly formation with no overlapping portfolios; for the momentum portfolio this is our choice). Stocks that are no longer in either group get zero weight."
   ],
   "paper": {
     "title": "Overconfident Investors, Predictable Returns, and Excessive Trading",
@@ -31,16 +31,16 @@
       "David A. Hirshleifer"
     ],
     "year": 2015,
-    "journal": "Journal of Economic Perspectives",
+    "journal": "The Journal of Economic Perspectives",
     "volume": "29(4)",
     "pages": "61-88",
     "doi": "10.1257/jep.29.4.61",
     "url": "https://doi.org/10.1257/jep.29.4.61",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2015-11",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -52,23 +52,26 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper is a review and gives no single trading rule; a standard 12-1 momentum long-short was chosen as the overconfidence-implied strategy.",
-      "Deciles, equal weights, month-end rebalancing and the 252/21-session lookbacks are assumed.",
-      "The S&P 500 replaces the full US stock universe.",
-      "The long-run reversal leg cannot be tested because the S&P 500 price history is too short."
+      "The paper is a review: it describes the momentum portfolio (UMD, taken from earlier literature) only briefly and reports no stand-alone performance for it.",
+      "The universe is the S&P 500 members at each date, not the broad US stock market behind the usual UMD factor, so there is no small-cap exposure.",
+      "We follow the paper's wording and split stocks by whether their price rose or fell. The standard UMD factor it cites instead uses rank cutoffs and size groups. After strong market moves one side can hold very few stocks, each with a large weight.",
+      "The paper says the formation period is often 12 months. We skip the most recent month, as in the standard momentum factor (our choice).",
+      "Stocks are equal-weighted (our choice); market capitalisation is not available, so there is no value weighting or size split.",
+      "The $1 long and $1 short sizing and the monthly formation are stated in the paper for its size portfolio; we apply them to momentum.",
+      "The paper's headline results combine momentum with the market and other anomaly portfolios (size, value, issuance, accruals, low beta, low idiosyncratic volatility). Only the momentum portfolio is tested here."
     ],
     "data_needed": [
-      "Daily adjusted closes of S&P 500 point-in-time members"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "overconfidence",
     "momentum",
-    "behavioral finance",
-    "long-short"
+    "overconfidence",
+    "behavioural finance",
+    "long-short",
+    "cross-sectional"
   ]
 }

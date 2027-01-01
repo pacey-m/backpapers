@@ -1,6 +1,6 @@
 {
   "id": "commodity-carry-daniel-2017",
-  "name": "Commodity Futures Carry: Long Backwardation, Short Contango",
+  "name": "Commodity Futures Carry (Above vs Below Median Roll Yield)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -35,20 +35,17 @@
     "CJ=F",
     "TT=F"
   ],
-  "instrument_description": "23 commodity futures in energy, precious and industrial metals, grains and oilseeds, livestock and soft commodities.",
+  "instrument_description": "Front-month CME-group commodity futures: energy, precious and industrial metals, grains and oilseeds, livestock and softs.",
   "rebalance": "M",
-  "summary": "Each month, buy the third of commodity futures with the highest annualised roll yield and sell short the third with the lowest, in equal weights.",
-  "rationale": "A carry trade holds assets that pay more if their spot price does not move and sells those that pay less. In commodity futures that payoff is the roll yield: a backwardated curve, where later contracts are cheaper than near ones, tends to go with scarce inventories and with producers paying speculators to take over their price risk.\n\nThe paper studies carry in G10 currencies and finds that the way the portfolio is built matters for its return and crash risk. This entry tests whether the same high-minus-low sorting idea earns a return in a separate set of markets, commodities.",
+  "summary": "Each month, buy the commodity futures whose roll yield is above the median and sell those below it, in equal amounts, applying a currency carry rule from the paper to commodities.",
+  "rationale": "A carry trade holds assets that pay more for being held and shorts those that pay less, betting that price moves will not fully cancel the difference. In commodities that income is the roll yield: a downward-sloping futures curve tends to reward the holder of a long position, often linked to low inventories and to producers paying to pass on price risk.\n\nThe paper studies this only in currencies, where its version without direct dollar exposure earned a positive but modest premium with negative skew. Using the same sorting rule on commodities is our test of whether the idea carries over to another market; it is not a result the authors report.",
   "rules": [
-    "Decide on the last session of each month. Trades execute at the next session's close.",
-    "For each of the 23 commodity futures, read the annualised roll yield of the front contract against the next contract on the decision date (positive = backwardation). No averaging or seasonal adjustment is applied.",
-    "A market is eligible if it has both a price and a finite roll yield on the decision date. Let N be the number of eligible markets and K = floor(N / 3).",
-    "If N is less than 6, set all weights to zero.",
-    "Rank the eligible markets by roll yield from highest to lowest, breaking ties by ticker in alphabetical order.",
-    "Go long the K markets with the highest roll yield, each with a weight of +1/K, so the long side totals +100% of NAV in notional.",
-    "Go short the K markets with the lowest roll yield, each with a weight of -1/K, so the short side totals -100% of NAV in notional.",
-    "The long and short sides are chosen by rank only, whatever the sign of the roll yield. All other markets have zero weight.",
-    "Weights are reset to these targets at every month-end. There is no volatility scaling, stop-loss or other filter."
+    "Universe: the 23 commodity futures listed in instruments, front contract. Every market with an available roll yield on the decision date is included.",
+    "The carry of each market is its annualised roll yield (front contract against the next one) on the decision date; positive means backwardation, the futures counterpart of a forward discount. It takes the place of the currency's interest rate, so a higher value means higher carry.",
+    "On the last session of each month, compute the median of the carry values across all included markets.",
+    "Go long every market whose carry is strictly above the median and short every market whose carry is strictly below it. A market exactly at the median gets zero weight.",
+    "Each long has weight +1/N and each short -1/N of NAV, where N is the number of included markets, including any at the median. Gross notional exposure is therefore at most 1. No volatility scaling, spread weighting, filters or stops.",
+    "Hold the positions for one month and rebalance to new equal weights at the next month-end."
   ],
   "paper": {
     "title": "The Carry Trade: Risks and Drawdowns",
@@ -65,9 +62,9 @@
     "url": "https://doi.org/10.1561/104.00000051",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2014-08",
+    "sample_start": 1976,
+    "sample_end": 2013,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -77,19 +74,16 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper studies G10 currency carry trades. Applying a high-minus-low carry sort to commodity futures is our extension, not a test of the paper's own results.",
-      "Carry is measured as the annualised roll yield between the front and next futures contracts, not as an interest-rate difference.",
-      "The choice of thirds, equal weights, 100% notional on each side and monthly rebalancing are our assumptions.",
-      "The roll yield is used as observed, without averaging over 12 months, so seasonal patterns in energy, grain and livestock curves affect the ranking.",
-      "Coffee, sugar, cocoa and cotton use CME look-alike contracts, which are much less liquid than the main ICE contracts.",
-      "Related markets (WTI and Brent crude, Chicago and Kansas City wheat, soybeans and their products) are treated as separate markets.",
+      "The paper contains no commodity strategy and reports no commodity results. It tests this rule only on G10 currencies; applying it to commodity futures is our extension.",
+      "The annualised roll yield (front against next contract) replaces the interest rate as the measure of carry. In seasonal markets such as natural gas, gasoline, grains and livestock it also reflects the calendar pattern of the curve.",
+      "The split at the median with equal weights follows the paper's dollar-neutral trade, not a top-third against bottom-third sort.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts, which are thinly traded compared with the main exchange's contracts.",
       "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily CME settlement prices and front-to-next roll yields for 23 commodity futures"
+      "Daily CME settlement prices and roll yields for 23 commodity futures"
     ],
     "free_data": true
   },
@@ -100,7 +94,6 @@
     "commodities",
     "futures",
     "term structure",
-    "roll yield",
     "long-short"
   ]
 }

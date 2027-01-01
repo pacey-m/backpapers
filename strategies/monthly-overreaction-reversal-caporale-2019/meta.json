@@ -1,6 +1,6 @@
 {
   "id": "monthly-overreaction-reversal-caporale-2019",
-  "name": "Monthly Overreaction Reversal across Futures Markets",
+  "name": "Monthly Overreaction Fade on Dow, Gold, Oil and Currency Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,32 +8,33 @@
   "is_benchmark": false,
   "category": "reversal",
   "asset_class": [
+    "multi-asset",
     "equity",
     "commodities",
     "currencies"
   ],
   "instruments": [
-    "ES=F",
+    "YM=F",
     "GC=F",
     "CL=F",
     "6E=F",
     "6J=F",
     "6B=F",
-    "6A=F"
+    "6A=F",
+    "6C=F",
+    "6S=F"
   ],
-  "instrument_description": "Front-month CME futures on the S&P 500, gold, WTI crude oil, the euro, the yen, sterling and the Australian dollar.",
+  "instrument_description": "Front-month futures on the Dow Jones index, gold, WTI crude oil and six currencies against the US dollar (euro, yen, pound, Australian dollar, Canadian dollar, Swiss franc).",
   "rebalance": "M",
-  "summary": "After a month in which a futures market moved unusually far from its recent average, take the opposite position for one month.",
-  "rationale": "The overreaction hypothesis says that investors push prices too far after large moves, driven by emotion, extrapolation of recent news or forced trading, so part of an extreme move should be reversed later.\n\nThe effect is contested. The authors report that contrarian strategies of this kind were mostly unprofitable and found less evidence of anomalies in monthly than in weekly data, so this is a test of a weakly supported idea.",
+  "summary": "After a month with an unusually wide price range, take the position opposite to that month's direction in the same market for the following month.",
+  "rationale": "The overreaction hypothesis holds that investors give too much weight to recent news, so an unusually violent period pushes prices too far and is partly undone afterwards. The effect is behavioural, and it should show up as a counter-move after abnormal periods that is larger than after normal ones.\n\nThe authors find only weak support at the monthly horizon, mainly in some currency pairs and gold, and conclude that such rules are generally not reliably profitable. This entry tests the monthly form of their contrarian rule out of sample.",
   "rules": [
-    "Markets: ES=F, GC=F, CL=F, 6E=F, 6J=F, 6B=F and 6A=F. Each has a fixed slice of 1/7 of NAV in notional exposure.",
-    "Decide on the last session of each month. For each market, take its month-end closes (the last available back-adjusted close in each calendar month, with the decision date as the current month-end) and compute simple monthly returns as close divided by the previous month-end close, minus 1.",
-    "Let r be the return of the month that ends on the decision date. Let m and s be the mean and the sample standard deviation (ddof = 1) of the 24 monthly returns before it, not including r.",
-    "If r > m + s (an unusually strong month), set the market's weight to -1/7 (short).",
-    "If r < m - s (an unusually weak month), set the market's weight to +1/7 (long).",
-    "Otherwise set the market's weight to 0. Unused slices are not redistributed to other markets.",
-    "Positions are held until the next month-end, when every market is evaluated again from scratch. A market that triggers again in the same direction keeps its position.",
-    "A market with fewer than 24 prior monthly returns, a missing current return or s equal to 0 gets weight 0."
+    "Markets: the nine futures YM=F, GC=F, CL=F, 6E=F, 6J=F, 6B=F, 6A=F, 6C=F and 6S=F, each treated independently with the same rule. Decisions are made on the last session of each month.",
+    "For each market and each calendar month, compute the month's range as (highest daily close in the month minus lowest daily close in the month) divided by the lowest daily close in the month.",
+    "The month just ended is an overreaction if its range is strictly greater than the mean plus 1 standard deviation (dividing by n) of the ranges of the 30 months before it (the current month is excluded from these 30, our choice).",
+    "If the month was an overreaction, take the opposite side for the next month: go short if the month-end close is above the previous month-end close, and long if it is below (no position if unchanged). The direction measured from month-end to month-end is our choice.",
+    "Hold the position until the next month-end, when it is closed unless that month again gives a signal, which then sets the new position. No profit target or stop-loss is applied.",
+    "Each market has a fixed slice of one ninth of NAV (our choice): weight -1/9 when short, +1/9 when long and 0 without a signal. Unused slices stay uninvested, and most markets are expected to be flat in most months."
   ],
   "paper": {
     "title": "Long-term price overreactions: are markets inefficient?",
@@ -44,15 +45,15 @@
     ],
     "year": 2019,
     "journal": "Journal of Economics and Finance",
-    "volume": null,
-    "pages": null,
+    "volume": "43",
+    "pages": "657-680",
     "doi": "10.1007/s12197-018-9464-8",
     "url": "https://doi.org/10.1007/s12197-018-9464-8",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2018",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2002,
+    "sample_end": 2016,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -64,15 +65,17 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "An overreaction is defined as a monthly return more than one standard deviation above or below its mean over the previous 24 months. The threshold and window are our choice.",
-      "Every position is held for one month, with no stop-loss, profit target or intramonth exit. The paper's trading-robot entry and exit details are not known to us.",
-      "CME futures stand in for the paper's commodity, US stock market and FOREX instruments: the S&P 500 future for the stock market, gold and WTI crude for commodities, and four currency futures against the dollar. The paper's exact list of assets is not known to us.",
-      "The seven markets are combined into one portfolio with a fixed 1/7 notional slice each, so much of the capital is often unused.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "The authors ran their trading simulation only with a one-week holding period. Applying their counter-movement rule to months uses their monthly overreaction definition, which they examined only with statistical tests.",
+      "The paper's strategy also closes a trade when a profit target is reached, but it does not define the target (only an example report for one currency pair shows price levels). We apply no target and no stop-loss.",
+      "The paper measures the range from the period's high and low prices. We only have daily closes, so the range uses the highest and lowest daily close of the month, which is narrower.",
+      "The direction of the abnormal month is taken from month-end close to month-end close, and the 30-month reference window excludes the current month. The paper does not specify either point this precisely.",
+      "CME futures replace the spot and CFD prices of the paper's trading platform.",
+      "The individual US stocks and the cross rates (GBPJPY, EURJPY, GBPCHF, EURGBP) are left out. The Canadian dollar and Swiss franc futures are quoted in dollars per foreign unit, the reverse of the paper's USDCAD and USDCHF.",
+      "Equal one-ninth slices combine the markets into one portfolio, whereas the paper tests each asset separately with leverage.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily settlement prices for ES=F, GC=F, CL=F, 6E=F, 6J=F, 6B=F, 6A=F"
+      "Daily futures settlement prices for YM=F, GC=F, CL=F, 6E=F, 6J=F, 6B=F, 6A=F, 6C=F, 6S=F"
     ],
     "free_data": true
   },
@@ -81,8 +84,7 @@
   "tags": [
     "overreaction",
     "contrarian",
-    "reversal",
-    "futures",
-    "monthly"
+    "monthly reversal",
+    "futures"
   ]
 }

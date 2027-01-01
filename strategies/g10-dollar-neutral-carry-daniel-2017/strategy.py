@@ -1,93 +1,79 @@
-"""Dollar-neutral G10 carry (top three minus bottom three).
+"""Dollar-neutral G10 carry trade (above vs below the median interest rate).
 
 Paper: Daniel, K., Hodrick, R. J. and Lu, Z. (2017), "The Carry Trade: Risks
 and Drawdowns", Critical Finance Review. doi:10.1561/104.00000051
 
 Rules (meta.json "rules"):
-1. Universe: the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF,
-   CAD, NOK, SEK), each traded as its pair against USD. The dollar itself is not
-   ranked.
-2. At the last session of each month, compute for each currency its annual
-   interest rate minus the US dollar rate, as known on that date. For EUR_USD,
-   GBP_USD, AUD_USD and NZD_USD this is the pair's rate difference (base minus
-   quote). For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK it is the pair's
-   rate difference with the sign reversed.
-3. Rank the currencies by this difference from highest to lowest. Break exact
-   ties by currency code in alphabetical order, the earlier code ranking higher.
-4. Go long the three highest-ranked currencies against USD, each with a notional
-   of one third of NAV. Go short the three lowest-ranked currencies against USD,
-   each with a notional of one third of NAV.
-5. Express each position in its pair: for XXX_USD pairs, long currency XXX is a
-   weight of +1/3 and short is -1/3. For USD_XXX pairs, long currency XXX is a
-   weight of -1/3 on the pair and short is +1/3.
-6. The three middle currencies get zero weight. Long and short currency
-   notionals are each 100% of NAV, so gross exposure is 200% and net dollar
-   exposure is zero.
-7. Only currencies with a price and an interest rate on the decision date are
-   ranked. If fewer than six are available, hold no positions.
-8. Hold the positions until the next month-end, then re-rank and reset to the
-   target weights.
+1. The universe is the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY,
+   CHF, CAD, NOK, SEK), each traded against the US dollar.
+2. Rebalance once a month, on the last session of each month, and hold the
+   positions until the next month-end.
+3. On the decision date, take each of the nine currencies' interest rate
+   (measured as its annual rate difference against the dollar) and compute the
+   median of the nine. The US dollar's own rate is not part of the median.
+4. Go long against the dollar every currency whose rate is strictly above the
+   median, and short against the dollar every currency whose rate is strictly
+   below it. This is normally four longs and four shorts. A currency whose rate
+   equals the median gets zero weight.
+5. Each long or short position is 1/9 of NAV in notional, the same size as in
+   the authors' nine-currency equal-weighted carry trade. Gross exposure is
+   normally 8/9, with no volatility scaling or other filter.
 
 Implementation notes
-* The rate difference comes from ctx.carry[pair] = r(base) - r(quote).
-* The engine's one forced initial decision is not a month-end; the same ranking
-  is applied there with the rates known on that date.
-* Each position is one third of NAV shrunk by a factor of (1 - 1e-12), so that
-  floating-point rounding cannot push gross exposure above 2.
-* No price history is used, so lookback is a single row (the decision date).
+* A currency's rate against the dollar is ctx.carry[X_USD] when the dollar is the
+  quote, and -ctx.carry[USD_X] when the dollar is the base. For the USD_X pairs,
+  long the foreign currency is a negative weight on the pair.
+* Rates within TIE_TOLERANCE of the median count as equal to it.
+* If a rate is missing, the median is taken over the available currencies and
+  each position is 1/N, where N is the number available. The missing currency
+  gets zero weight. With no rates at all, nothing is held.
+* The engine's one forced initial decision, before the out-of-sample start, may
+  not be a month-end. The same rule is applied there with the rates known on that
+  date, so the portfolio is invested when reporting starts.
+* The signal uses only ctx.carry, so a short price window is enough.
 """
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-LEG_SIZE = 3
-MIN_CURRENCIES = 6
-POSITION = (1.0 / LEG_SIZE) * (1.0 - 1e-12)
+# Pairs quoted as X_USD: long the currency is a positive weight.
+USD_QUOTE_PAIRS = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]
+# Pairs quoted as USD_X: long the currency is a negative weight.
+USD_BASE_PAIRS = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]
+TIE_TOLERANCE = 1e-12
 
 
 class Strategy(BaseStrategy):
-    universe = [
-        "EUR_USD",
-        "GBP_USD",
-        "AUD_USD",
-        "NZD_USD",
-        "USD_JPY",
-        "USD_CHF",
-        "USD_CAD",
-        "USD_NOK",
-        "USD_SEK",
-    ]
+    universe = USD_QUOTE_PAIRS + USD_BASE_PAIRS
     rebalance = "M"
-    lookback = 1
+    lookback = 5
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        target = {pair: 0.0 for pair in self.universe}
-        latest = prices.iloc[-1]
+        # +1 if a positive pair weight is long the foreign currency, else -1.
+        direction = {pair: 1.0 if pair in USD_QUOTE_PAIRS else -1.0 for pair in self.universe}
 
-        # (negated rate difference vs USD, currency code, pair, direction of the pair)
-        ranked: list[tuple[float, str, str, float]] = []
+        # Each available currency's rate minus the US dollar rate.
+        rates: dict[str, float] = {}
         for pair in self.universe:
-            rate_diff = ctx.carry.get(pair)
-            if rate_diff is None or not math.isfinite(rate_diff):
-                continue
-            if pair not in latest.index or not math.isfinite(latest[pair]):
-                continue
-            base, quote = pair.split("_")
-            currency = quote if base == "USD" else base
-            direction = -1.0 if base == "USD" else 1.0
-            ranked.append((-direction * float(rate_diff), currency, pair, direction))
+            carry = ctx.carry.get(pair)
+            if carry is not None and math.isfinite(carry):
+                rates[pair] = direction[pair] * float(carry)
 
-        if len(ranked) < MIN_CURRENCIES:
+        target = {pair: 0.0 for pair in self.universe}
+        if not rates:
             return target
 
-        # Highest rate difference first; exact ties in alphabetical code order.
-        ranked.sort()
-        for _, _, pair, direction in ranked[:LEG_SIZE]:
-            target[pair] = direction * POSITION
-        for _, _, pair, direction in ranked[-LEG_SIZE:]:
-            target[pair] = -direction * POSITION
+        median = float(np.median(list(rates.values())))
+        size = 1.0 / len(rates)
+        for pair, rate in rates.items():
+            gap = rate - median
+            if gap > TIE_TOLERANCE:
+                target[pair] = direction[pair] * size
+            elif gap < -TIE_TOLERANCE:
+                target[pair] = -direction[pair] * size
         return target

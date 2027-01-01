@@ -1,6 +1,6 @@
 {
   "id": "g10-dollar-neutral-carry-daniel-2017",
-  "name": "Dollar-Neutral G10 Carry (Top Three minus Bottom Three)",
+  "name": "Dollar-Neutral G10 Carry Trade (Above vs Below Median Rate)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,19 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "The nine non-dollar G10 currencies, each traded against the US dollar.",
+  "instrument_description": "The nine non-dollar G10 currencies, each traded against the US dollar. Long and short positions offset, so there is no net dollar exposure.",
   "rebalance": "M",
-  "summary": "Each month, buy the three G10 currencies with the highest interest rates and sell the three with the lowest, in equal amounts so that the net dollar position is zero.",
-  "rationale": "High-interest currencies have tended not to fall enough to cancel their interest advantage, so borrowing in low-rate currencies to lend in high-rate ones has earned a positive average return. A common explanation is that this is payment for crash risk: the trade can lose sharply when investors cut risk and funding currencies rally.\n\nPairing equal long and short sides removes the general direction of the dollar and isolates the spread between high-rate and low-rate currencies. The paper finds that this version has positive average returns but clear negative skewness and downside risk, unlike a trade that takes a view on the dollar itself.",
+  "summary": "Each month, buy the four G10 currencies whose interest rates are above the median of the nine non-dollar currencies and sell the four below it, in equal amounts.",
+  "rationale": "High-interest currencies have tended not to depreciate enough to cancel their interest advantage, so holding them against low-interest currencies has earned a positive return. One explanation is that this is payment for bearing risk: the trade tends to lose when markets are stressed and has negatively skewed returns.\n\nThe authors separate the usual carry trade into a dollar-neutral part and a dollar-exposure part. They find that the dollar-neutral part, tested here, is related to equity market and value factors, and that its return left unexplained by those factors is not statistically significant.",
   "rules": [
-    "Universe: the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each traded as its pair against USD. The dollar itself is not ranked.",
-    "At the last session of each month, compute for each currency its annual interest rate minus the US dollar rate, as known on that date. For EUR_USD, GBP_USD, AUD_USD and NZD_USD this is the pair's rate difference (base minus quote). For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK it is the pair's rate difference with the sign reversed.",
-    "Rank the currencies by this difference from highest to lowest. Break exact ties by currency code in alphabetical order, the earlier code ranking higher.",
-    "Go long the three highest-ranked currencies against USD, each with a notional of one third of NAV. Go short the three lowest-ranked currencies against USD, each with a notional of one third of NAV.",
-    "Express each position in its pair: for XXX_USD pairs, long currency XXX is a weight of +1/3 and short is -1/3. For USD_XXX pairs, long currency XXX is a weight of -1/3 on the pair and short is +1/3.",
-    "The three middle currencies get zero weight. Long and short currency notionals are each 100% of NAV, so gross exposure is 200% and net dollar exposure is zero.",
-    "Only currencies with a price and an interest rate on the decision date are ranked. If fewer than six are available, hold no positions.",
-    "Hold the positions until the next month-end, then re-rank and reset to the target weights."
+    "The universe is the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each traded against the US dollar.",
+    "Rebalance once a month, on the last session of each month, and hold the positions until the next month-end.",
+    "On the decision date, take each of the nine currencies' interest rate (measured as its annual rate difference against the dollar) and compute the median of the nine. The US dollar's own rate is not part of the median.",
+    "Go long against the dollar every currency whose rate is strictly above the median, and short against the dollar every currency whose rate is strictly below it. This is normally four longs and four shorts. A currency whose rate equals the median gets zero weight.",
+    "Each long or short position is 1/9 of NAV in notional, the same size as in the authors' nine-currency equal-weighted carry trade. Gross exposure is normally 8/9, with no volatility scaling or other filter."
   ],
   "paper": {
     "title": "The Carry Trade: Risks and Drawdowns",
@@ -50,28 +47,32 @@
     "url": "https://doi.org/10.1561/104.00000051",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2014-08",
+    "sample_start": 1976,
+    "sample_end": 2013,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.49,
+      "annual_return": 0.0161,
+      "annual_vol": 0.0328,
+      "source_note": "Table 8, Panel A, column EQ0 (dollar-neutral equal-weighted carry), monthly returns 1976:02-2013:08, before transaction costs (NBER Working Paper 20433)."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "We go long the top three and short the bottom three of the nine non-dollar currencies in equal weights. The paper's dollar-neutral portfolio may select or weight currencies differently (for example by splitting at the median rate).",
-      "The US dollar is left out of the ranking so that the portfolio has no net dollar exposure.",
-      "Each side is sized at 100% of NAV, rebalanced monthly.",
-      "Carry is measured with central-bank and money-market rate differences and prices are ECB daily reference rates, not the paper's forward and money-market quotes."
+      "The paper trades one-month forwards. We hold spot currency positions that earn the interest-rate difference, which is equivalent when covered interest parity holds.",
+      "Interest rates come from central-bank and money-market series rather than the paper's one-month eurocurrency rates, and exchange rates are ECB reference rates.",
+      "The rules were taken from the August 2014 NBER working paper version, which may differ from the published article."
     ],
     "data_needed": [
-      "Daily exchange rates and interest rates for the nine G10 currencies against USD"
+      "Daily exchange rates and interest-rate differences for the nine G10 currencies against the US dollar"
     ],
     "free_data": true
   },
@@ -79,9 +80,8 @@
   "added": "2026-12-27",
   "tags": [
     "carry trade",
-    "G10",
-    "dollar-neutral",
-    "forex",
-    "long-short"
+    "G10 currencies",
+    "dollar neutral",
+    "forex"
   ]
 }

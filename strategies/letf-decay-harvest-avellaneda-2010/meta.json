@@ -1,30 +1,59 @@
 {
   "id": "letf-decay-harvest-avellaneda-2010",
-  "name": "Leveraged ETF Variance-Drag Harvest (Long Index, Short 2x LETF)",
+  "name": "Delta-Neutral Pair: Long ETF, Short 2x Leveraged ETF, Rebalanced Weekly",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "volatility",
+  "category": "other",
   "asset_class": [
-    "equity"
+    "equity",
+    "real-estate"
   ],
   "instruments": [
+    "QQQ",
+    "QLD",
+    "DIA",
+    "DDM",
     "SPY",
     "SSO",
-    "QQQ",
-    "QLD"
+    "IJH",
+    "MVV",
+    "IJR",
+    "SAA",
+    "IWM",
+    "UWM",
+    "IYM",
+    "UYM",
+    "IYK",
+    "UGE",
+    "IYC",
+    "UCC",
+    "IYF",
+    "UYG",
+    "IYH",
+    "RXL",
+    "IYJ",
+    "UXI",
+    "IYE",
+    "DIG",
+    "IYR",
+    "URE",
+    "IYW",
+    "ROM",
+    "IDU",
+    "UPW"
   ],
-  "instrument_description": "S&P 500 and Nasdaq-100 ETFs paired with their 2x leveraged ETFs (SSO, QLD).",
+  "instrument_description": "Sixteen pairs of a US index or sector ETF and the ProShares 2x long fund the paper matches with it: broad, mid-cap and small-cap indices, and US sectors including real estate.",
   "rebalance": "W",
-  "summary": "Each week, hold the plain index ETF long and the matching 2x leveraged ETF short at half the notional, so market exposure cancels and the leveraged fund's variance drag is harvested.",
-  "rationale": "A daily-rebalanced leveraged fund returns roughly its multiple of the index return minus a drag proportional to realized variance over the holding period. Going long the index and short half as much of the 2x fund removes the first-order market exposure and leaves a position that gains the drag when volatility is high and trending is weak.\n\nThe residual risk is path dependence: strong one-directional trends make the leveraged fund beat its multiple, which costs the spread. Weekly rebalancing resets the hedge ratio, in line with the paper's finding that roughly weekly rebalancing is enough for replication.",
+  "summary": "Hold each index or sector ETF long and short half as many dollars of its 2x leveraged ETF, resetting the hedge every week so that market exposure roughly cancels.",
+  "rationale": "A 2x fund resets its leverage every day, so over longer periods its return differs from twice the index return by an amount that depends on financing, fees and the path of the index. A position that is long the ETF and short half as much of the leveraged fund has no market exposure at the moment it is set up.\n\nRebalanced often, this hedge does not collect the full variance drag seen in a buy-and-hold comparison. What remains is mainly the fees and financing cost built into the leveraged fund, plus a smaller path effect between rebalancings: the pair gains when daily returns within the week reverse each other and loses when they trend. The paper presents the hedge as a way to manage leveraged funds, not as a profitable trade, so the expected return before costs is small.",
   "rules": [
-    "Two independent pairs, each with equal capital: (SPY, SSO) and (QQQ, QLD).",
-    "At the last session of each week, set target weights: SPY +0.50, SSO -0.25, QQQ +0.50, QLD -0.25 (gross exposure 1.5, net beta approximately 0 per pair).",
-    "Weights are reset to these targets every week, so the hedge ratio is restored after drift.",
-    "No signal filter: the position is always on. Cash earns nothing."
+    "Trade 16 pairs (underlying ETF / 2x long fund): QQQ/QLD, DIA/DDM, SPY/SSO, IJH/MVV, IJR/SAA, IWM/UWM, IYM/UYM, IYK/UGE, IYC/UCC, IYF/UYG, IYH/RXL, IYJ/UXI, IYE/DIG, IYR/URE, IYW/ROM, IDU/UPW.",
+    "In every pair, be long the underlying ETF and short the 2x fund, with the dollar value of the short equal to the dollar value of the long divided by the leverage ratio of 2. This makes the pair neutral to the underlying when it is set.",
+    "Reset all positions to these targets on the last session of each week (fixed weekly rebalancing, the paper's headline frequency of about one week). Between rebalancings the positions drift; there is no band trigger.",
+    "Give each pair an equal share (our choice): with N pairs that have a price on the decision date (normally 16), the weight of each underlying ETF is +1/N and of each 2x fund is -1/(2N). Total long is 100% of NAV, total short 50%. The position is always on, with no entry signal, filter or stop (our choice of sizing)."
   ],
   "paper": {
     "title": "Path-Dependence of Leveraged ETF Returns",
@@ -34,7 +63,7 @@
     ],
     "year": 2010,
     "journal": "SIAM Journal on Financial Mathematics",
-    "volume": "1(1)",
+    "volume": "1",
     "pages": "586-603",
     "doi": "10.1137/090760805",
     "url": "https://doi.org/10.1137/090760805",
@@ -52,15 +81,19 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper studies the return formula and dynamic replication of the index with LETFs; it does not propose this long-index/short-LETF trade. It is derived from the formula.",
-      "Weekly rebalancing, 2x funds only and the SPY and QQQ pairs are our choices.",
-      "Short borrow fees on SSO and QLD are not modelled by the engine, so the net result is probably overstated."
+      "The paper's empirical test measures how closely a dynamically rebalanced position in the 2x fund reproduces the underlying ETF's return. We trade the market-neutral form of the same hedge (long the underlying, short the 2x fund), which the paper states but does not backtest as a strategy with its own returns.",
+      "The paper compares several rebalancing schemes (bands of 1% to 10% on net delta, and fixed steps of 1 to 15 days). We use weekly rebalancing, following the abstract's finding of about one week. The text also singles out a 5% delta band as giving reasonable tracking errors; we do not use the band.",
+      "The paper's hedge holds a fixed number of underlying shares over a 6-month horizon. We reset the underlying to a constant fraction of NAV each week.",
+      "Equal weighting across pairs and total long exposure of 100% of NAV are our choices. The paper studies each pair separately.",
+      "Six of the paper's 22 double-long pairs are left out (Russell 1000 value and growth, Russell Midcap value and growth, Russell 2000 value and growth) because, to our knowledge, their leveraged funds no longer trade.",
+      "Several sector funds and their underlying ETFs have changed benchmark index since the paper, so some sector pairs may no longer track the same index, which adds unhedged risk.",
+      "QQQ is the current ticker of the paper's QQQQ.",
+      "The paper's inverse (-2x) and triple-leveraged funds are not traded: its dynamic hedging tables cover the double-long funds only."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, SSO, QQQ, QLD"
+      "Daily adjusted closes for the 16 underlying ETFs and their 16 ProShares 2x long funds"
     ],
     "free_data": true
   },
@@ -68,8 +101,9 @@
   "added": "2026-12-22",
   "tags": [
     "leveraged ETF",
-    "volatility decay",
-    "path dependence",
-    "hedged spread"
+    "delta hedging",
+    "market neutral",
+    "volatility drag",
+    "pairs"
   ]
 }
