@@ -1,10 +1,10 @@
-# Optimal Liquidity Provision in Concentrated-Liquidity Market Makers (`optimal-liquidity-cartea-2024`)
+# Optimal Liquidity Provision in a Concentrated-Liquidity Pool (`optimal-liquidity-cartea-2024`)
 
-- Outcome: **not_replicable** on 2026-12-25 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2027-01-01 (AI-generated, unverified)
 - Paper: Decentralized Finance and Automated Market Making: Predictable Loss and Optimal Liquidity Provision (Álvaro Cartea, Fayçal Drissi, Marcello Monga, 2024). https://doi.org/10.1137/23m1602103
-- Found by: openalex (`doi:10.1137/23m1602103`); text used: abstract only (open-access PDF: HTTP 403 for https://ora.ox.ac.uk/objects/uuid:c187de5c-b8de-4d5e-99b3-922866c5eb27/files/s9s161858z)
+- Found by: openalex (`doi:10.1137/23m1602103`); text used: full text (https://arxiv.org/html/2309.08431), read in memory, references and proofs removed (7,986 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: not_replicable. The strategy earns trading fees by supplying liquidity in a Uniswap v3 pool, and its range depends on pool fee income and gas costs. No free daily price series carries these, and the engine cannot hold a liquidity-range position.
+- Decision: not_replicable. The paper states and tests a liquidity-provision strategy on the Uniswap v3 ETH/USDC pool, but its range width and most of its return come from swap-level pool data (fee income, active depth, traded rates). The engine has only prices and cannot model a fee-earning liquidity position.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.

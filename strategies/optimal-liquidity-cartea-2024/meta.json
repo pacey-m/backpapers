@@ -1,8 +1,8 @@
 {
   "id": "optimal-liquidity-cartea-2024",
-  "name": "Optimal Liquidity Provision in Concentrated-Liquidity Market Makers",
+  "name": "Optimal Liquidity Provision in a Concentrated-Liquidity Pool",
   "status": "not_replicable",
-  "status_reason": "The returns come from Uniswap v3 fee income and the range width depends on pool fees, gas costs and the pool's marginal rate, which need on-chain pool data rather than daily prices. A liquidity-range position also cannot be represented by holding and rebalancing assets at daily closes.",
+  "status_reason": "It needs Uniswap v3 ETH/USDC transaction data (every swap's rate and size, the active pool depth and execution costs) to set the range width and to compute fee income. The engine has only prices and cannot hold a fee-earning liquidity position.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,14 +11,21 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "A liquidity position in a Uniswap v3 concentrated-liquidity pool of two crypto tokens.",
+  "instrument_description": "A liquidity position in the Uniswap v3 ETH/USDC pool with the 0.05% fee tier.",
   "rebalance": "I",
-  "summary": "Supply liquidity to a decentralised exchange pool within a price range that is continually reset, choosing its width from the pool's fee earnings, gas costs and expected losses, and tilting it towards the expected price move.",
-  "rationale": "A liquidity provider collects fees from traders but loses value predictably as the exchange rate moves and the pool changes the mix of tokens held. A narrow range earns a larger share of fees while the price stays inside it, but raises those losses and the risk that the price leaves the range and fee income drops.\n\nChoosing the range by weighing these effects, and skewing it when the price is expected to drift, is meant to improve on how liquidity providers have behaved in practice, who on average lost money in the data the authors studied.",
+  "summary": "Supply liquidity to the Uniswap v3 ETH/USDC pool in a price range that is reset every minute, with a width set by the pool's recent fee rate, the price volatility and the cost of the price leaving the range.",
+  "rationale": "A liquidity provider earns the fees paid by traders but loses value predictably as the price moves, because arbitrageurs trade against the pool. A narrow range earns more fees per unit of capital but raises that loss and the risk that the price leaves the range and fees stop. The authors solve this trade-off for an investor with logarithmic utility. The range widens when volatility or the concentration cost is higher, and narrows when the pool's fee rate is higher.\n\nThe theory also skews the range towards an expected price drift, but the authors' empirical test assumes no drift, so its range is symmetric. Gas fees do not enter the width formula. The reported results exclude them, and the authors find that only a very large position would cover them.",
   "rules": [
-    "Hold a liquidity position in a concentrated-liquidity pool over a price range around the current marginal exchange rate, and reset the range continually as conditions change, financing each adjustment from the position itself.",
-    "Set the width of the range from the pool's profitability (fee income net of gas fees), the predictable loss of the position and the concentration risk that the rate moves outside the range: the width balances fee income against these costs and risks.",
-    "When the marginal rate is expected to drift, shift the range asymmetrically around the current rate so as to collect more fees and gain from the expected move."
+    "Provide liquidity in the Uniswap v3 ETH/USDC pool (0.05% fee). Put all position wealth into a range around the current pool price Z, measured in USDC per ETH.",
+    "Every minute, withdraw the position, collect the fees, re-estimate the inputs from the preceding day of data and deposit again in a new range, which stays fixed for the next minute.",
+    "Volatility sigma is the standard deviation of one-minute log returns of Z over the preceding day, multiplied by the square root of 1440.",
+    "The pool fee rate pi is the total fee income of the pool over the preceding day divided by the pool size 2 * kappa * sqrt(Z), where kappa is the active depth.",
+    "The concentration cost parameter gamma is estimated by regressing spread^2 times realised fee revenue on the spread. The test uses gamma = 5e-7.",
+    "The general optimal spread is delta = (2*gamma + mu^2*sigma^2) / (4*pi - sigma^2/2 + mu*(mu - sigma^2/2)), with upper part delta/2 + mu and lower part delta/2 - mu, where mu is the expected price drift.",
+    "The test sets mu = 0, so delta = 4*gamma / (8*pi - sigma^2), split equally between the two sides.",
+    "The range bounds are sqrt(Z_upper) = sqrt(Z) / (1 - delta_upper/2) and sqrt(Z_lower) = sqrt(Z) * (1 - delta_lower/2), rounded to the nearest pool ticks.",
+    "Liquidity provision is viable only if fee income exceeds the predictable loss (4*pi - sigma^2/2 > 0 when mu = 0) and the spread stays within its admissible range (2*|mu| <= delta <= 4 - 2*|mu|). Otherwise the provider should stay out.",
+    "Between two positions, trade ETH against USDC in the pool as needed for the new deposit, paying the pool fee and an execution cost. Collected fees are kept in USDC and earn nothing. Gas fees are left out of the main results."
   ],
   "paper": {
     "title": "Decentralized Finance and Automated Market Making: Predictable Loss and Optimal Liquidity Provision",
@@ -34,10 +41,10 @@
     "doi": "10.1137/23m1602103",
     "url": "https://doi.org/10.1137/23m1602103",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "arxiv_id": "2309.08431",
+    "first_public": "2023-09",
+    "sample_start": 2021,
+    "sample_end": 2022,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -48,23 +55,23 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Described from the abstract only; the full text was not available."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Uniswap v3 pool swaps, fee income and liquidity distribution",
-      "Gas fees",
-      "Intraday marginal exchange rate of the pool"
+      "Uniswap v3 ETH/USDC swap transactions (rate, size, fees)",
+      "Active liquidity depth of the pool through time",
+      "Liquidity provider operations, for the paper's benchmark",
+      "Gas usage and gas prices, to include gas fees"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "decentralised finance",
     "automated market maker",
-    "liquidity provision",
+    "concentrated liquidity",
     "Uniswap v3",
-    "predictable loss"
+    "market making",
+    "predictable loss",
+    "DeFi"
   ]
 }

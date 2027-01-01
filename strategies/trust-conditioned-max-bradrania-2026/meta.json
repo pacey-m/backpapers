@@ -1,8 +1,8 @@
 {
   "id": "trust-conditioned-max-bradrania-2026",
-  "name": "Trust-Conditioned MAX Lottery Spread on Nasdaq Stocks",
-  "status": "not_replicable",
-  "status_reason": "Selecting the stocks requires each firm's headquarters state (Compustat) and a regional social trust index built from World Values Survey responses, neither of which is in our price data. Dropping the trust condition would leave the ordinary MAX effect, which is a different strategy.",
+  "name": "Lottery-Stock (MAX) Decile Spread",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -10,20 +10,19 @@
   "asset_class": [
     "equity"
   ],
-  "instruments": [],
-  "instrument_description": "Nasdaq-listed US common stocks, limited to firms headquartered in regions whose social trust is currently high by that region's own standard.",
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, long the decile with the lowest maximum daily return and short the decile with the highest.",
   "rebalance": "M",
-  "summary": "Among Nasdaq firms based in US regions with relatively high social trust, buy the stocks with the smallest best day of the past month and short those with the largest.",
-  "rationale": "Stocks that recently had a very large one-day gain look like lottery tickets, and demand from investors hoping for another such gain can push their prices too high, so they later do worse than calm stocks.\n\nThe authors argue that where people are more inclined to trust others, investors doubt optimistic stories about huge future payoffs less. This would strengthen the overpricing for firms headquartered there, on the view that local investors matter for Nasdaq stock prices. In their sample the spread is larger and statistically significant in the high-trust group and weaker and insignificant in the low-trust group.",
+  "summary": "Each month, buy the stocks whose best single day last month was smallest and short those whose best single day was largest, in equal weights.",
+  "rationale": "Stocks that have recently had a very large one-day gain look like lottery tickets. Investors who want a small chance of a big payoff may bid them up too far, so they tend to earn less afterwards than stocks without such jumps.\n\nThe paper finds this spread in Nasdaq stocks and argues that it is strongest where social trust is high, because investors there are less sceptical of optimistic stories. This entry tests the spread without any trust condition. In the paper, the equal-weighted spread is weaker than the value-weighted one and its raw average return is not statistically significant.",
   "rules": [
-    "Universe: all common stocks (CRSP share codes 10 and 11) traded on Nasdaq and headquartered in the US, with no price or size filter.",
-    "Assign each firm, through its headquarters state, to one of ten US regions: New England, Middle Atlantic, South Atlantic, East South Central, West South Central, East North Central, West North Central, Rocky Mountain, Northwest and California.",
-    "For each region and World Values Survey wave (1995, 1999, 2006, 2011, 2017), set trust to the share of respondents who say most people can be trusted. Interpolate linearly for the years between waves.",
-    "A firm-month belongs to the high-trust group if its region's trust in the previous month is above the median of that same region's trust over time. The comparison is with the region's own history, not with other regions.",
-    "At each month-end, compute each stock's MAX: its largest single daily return during the month just ended.",
-    "Within the high-trust group, sort stocks into ten portfolios by MAX.",
-    "Buy the lowest-MAX decile and short the highest-MAX decile, weighting stocks by market value, and hold for one month. The paper reports the opposite difference (high minus low), which is negative.",
-    "Re-form the portfolios every month."
+    "Universe: on the last session of each month, take every S&P 500 member on that date that has a close on that date and at least one daily return in the month just ended. No price, size or further history filter is applied.",
+    "Signal (MAX): for each stock, the largest simple close-to-close daily return among all sessions of the calendar month just ended. The first session's return is measured from the previous month's last close.",
+    "Rank the eligible stocks by MAX from lowest to highest and split them into 10 groups of as near equal size as possible (ties broken by ticker, our choice). Decile 1 has the lowest MAX and decile 10 the highest.",
+    "Positions: buy every stock in decile 1 in equal weights totalling +100% of NAV, and short every stock in decile 10 in equal weights totalling -100% of NAV. All other stocks get zero weight.",
+    "Form the portfolios anew every month and hold them until the next month-end rebalance."
   ],
   "paper": {
     "title": "Trust and lottery-related anomalies",
@@ -51,22 +50,25 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "none",
-    "deviations": [],
-    "data_needed": [
-      "Point-in-time headquarters state of each Nasdaq-listed firm (Compustat)",
-      "World Values Survey responses on whether most people can be trusted, by US region and survey wave",
-      "Survivorship-free daily returns and market values for all Nasdaq common stocks (CRSP)"
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts Nasdaq common stocks headquartered in the US. We use the point-in-time S&P 500 members, which are much larger companies and include stocks listed on other exchanges.",
+      "The paper reports both value-weighted and equal-weighted portfolios and leads with value-weighted. We have no market capitalisations, so we use its equal-weighted version, whose spread is weaker in the paper.",
+      "The paper reports the spread as high MAX minus low MAX, with a negative average return. We trade the mirror image (long low MAX, short high MAX), so a positive return agrees with the paper's finding.",
+      "The paper measures returns from one month-end to the next. We decide at the month-end close and trade at the next session's close.",
+      "Ties in MAX are broken by ticker, which the paper does not specify."
     ],
-    "free_data": false
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-17",
   "tags": [
     "MAX effect",
     "lottery stocks",
-    "social trust",
-    "cross-section",
+    "cross-sectional",
     "long-short"
   ]
 }
