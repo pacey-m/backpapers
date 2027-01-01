@@ -1,8 +1,8 @@
 {
   "id": "world-capital-output-timing-cooper-2013",
-  "name": "World Capital-to-Output Ratio Equity Return Predictability",
+  "name": "Timing Stock Markets with the World Capital-to-Output Ratio",
   "status": "not_replicable",
-  "status_reason": "The signal is the world capital-to-output ratio, which needs aggregated national capital stock and GDP series from macro databases. Yahoo daily prices cannot supply it or a close proxy.",
+  "status_reason": "The signal is the detrended world ratio of business capital stock to GDP, built from OECD capital stock data and GDP vintages hand-collected from past OECD Economic Outlook issues. None of this macroeconomic data is available from daily market prices.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,18 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "Stock market indices of the major industrial economies, timed using a world-level macroeconomic predictor.",
+  "instrument_description": "Stock markets of the USA, UK, Japan, France, Italy, Canada and Switzerland and the world market (MSCI total return indices in US dollars), each against the risk-free asset.",
   "rebalance": "M",
-  "summary": "Forecast country equity excess returns from a world-level capital-to-output ratio and tilt exposure toward markets when the forecast expected return is high.",
-  "rationale": "When the world's capital stock is high relative to output, the economy is in a mature phase of the business cycle. Investors then require higher compensation for risk, and expected returns should be high. A macro variable that moves slowly with global business conditions should track these shifts in risk premia better than financial-market variables, which tend to be noisy out of sample. The paper reports that it predicts stock returns, bond returns and credit spreads across countries.",
+  "summary": "Each quarter, set the allocation between a stock market and the risk-free asset from a return forecast based on how high the world's capital stock is relative to its output.",
+  "rationale": "Investment is hard to reverse, so in a worldwide downturn output falls while the capital stock stays in place, and the capital-to-output ratio rises. Investors facing more risk, or less willing to bear it, in such periods demand higher expected returns, so a high ratio should be followed by higher stock returns.\n\nBecause business cycles have become increasingly linked across countries, the authors argue that a world measure should track expected returns in many national markets. They report that it forecast out of sample better than a historical average in most of the markets studied, with Canada and Italy the exceptions on forecast error.",
   "rules": [
-    "Construct the world capital-to-output ratio by aggregating capital stock and GDP across the major industrial economies, then detrending or normalising it as the paper does (details unavailable from the abstract).",
-    "Regress each country's future excess equity return on the lagged world capital-to-output ratio, using only data available at the time (expanding window) to produce out-of-sample forecasts.",
-    "Take more equity exposure in a country when its forecast excess return is above its historical average, and less (or none) when it is below.",
-    "The exact portfolio construction, rebalancing frequency and horizon are not given in the abstract. The strategy is listed for reference only and has no code."
+    "Rebalance quarterly. Each market (USA, UK, Japan, France, Italy, Canada, Switzerland and the world index) is timed separately, as a choice between that stock market and the risk-free asset.",
+    "Build the world capital-to-output ratio: sum the real business-sector capital stock (households excluded) across the countries and divide by the sum of their real GDP, both in US dollars and taken from the OECD. The paper defines the underlying ratio using natural logs of capital and GDP.",
+    "For real-time forecasting, use GDP and deflators as first printed in the OECD Economic Outlook, converted to dollars at the corresponding exchange rate.",
+    "Detrend the ratio recursively. At each forecast date, regress the ratio on a constant and piecewise linear time trends (one for 1971-1979 and one from 1980 on), using only data up to that date. The latest residual is the signal. The trend coefficients are re-estimated every quarter.",
+    "Forecast each market's quarterly real return (MSCI US-dollar total return minus US CPI inflation) with an expanding-window regression on a constant and the lagged detrended ratio. The lag allows for the publication delay of the data; the out-of-sample equation lags the signal three quarters.",
+    "Set the weight in the stock market to (forecast return minus the risk-free rate) divided by (2 times the variance of returns estimated up to that date), where 2 is the risk aversion coefficient. Put the remainder in the risk-free asset. The paper states no limits on the weight.",
+    "Forecasts are evaluated from 1990Q1 to 2010Q4 (and separately from 2000Q1), against the same allocation rule driven by the historical average return. The measure of success is the gain in certainty equivalent return."
   ],
   "paper": {
     "title": "The World Business Cycle and Expected Returns",
@@ -29,15 +32,15 @@
     ],
     "year": 2013,
     "journal": "Review of Finance",
-    "volume": "17(3)",
+    "volume": "17",
     "pages": "1029-1064",
     "doi": "10.1093/rof/rfs014",
     "url": "https://doi.org/10.1093/rof/rfs014",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2012-05",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1970,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -48,21 +51,23 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Only the abstract was available.",
-      "The core predictor needs macroeconomic capital stock and output data that are not available as free daily prices."
-    ],
+    "deviations": [],
     "data_needed": [
-      "National capital stock and GDP series for major industrial economies (e.g. Penn World Table, OECD)"
+      "OECD quarterly business-sector capital stock for the sample countries",
+      "Real-time vintages of GDP and price deflators from OECD Economic Outlook issues",
+      "Exchange rates, US CPI and the 3-month US Treasury bill rate",
+      "MSCI country and world total return indices with a long history for estimation"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "business cycle",
     "return predictability",
-    "capital to output",
-    "macro"
+    "business cycle",
+    "capital-to-output ratio",
+    "market timing",
+    "international equities",
+    "macroeconomic"
   ]
 }

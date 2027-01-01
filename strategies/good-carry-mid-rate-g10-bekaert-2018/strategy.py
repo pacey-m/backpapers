@@ -1,37 +1,35 @@
-"""Good carry: G10 currency carry without AUD, NOK and JPY.
+"""G10 dollar carry.
 
 Paper: Bekaert, G. and Panayotov, G. (2020), "Good Carry, Bad Carry", Journal of
-Financial and Quantitative Analysis 55(4), 1063-1094.
-doi:10.1017/s0022109019000887
+Financial and Quantitative Analysis. doi:10.1017/s0022109019000887
 
 Rules (meta.json "rules"):
-1. The currency set is fixed: NZD, GBP, SEK, CAD, USD, EUR and CHF. AUD, NOK
-   and JPY are never held.
-2. On the last session of each month, measure each currency's interest-rate
-   difference against the US dollar (its rate minus the US rate; the dollar
-   itself is zero), and rank the seven currencies by it.
-3. Drop the currency with the median (fourth-ranked) difference. Go long the
-   three highest-ranked and short the three lowest-ranked currencies, each with
-   an absolute weight of 1/6. Only the rank sets the direction, not the sign of
-   the difference. Ties are ordered alphabetically by currency code (our choice).
-4. The dollar is ranked and can be one of the long or short legs, but needs no
-   trade. Each other selected currency is traded against the dollar: a long
-   currency means a positive weight in NZD_USD, GBP_USD or EUR_USD, or a
-   negative weight in USD_SEK, USD_CAD or USD_CHF, and a short currency the
-   opposite. The dropped currency has weight zero. Gross pair exposure is
-   therefore 1 when the dollar is the median currency and 5/6 otherwise.
-5. Hold the positions for one month and rebalance to equal weights at the next
-   month-end. There are no filters, stops or volatility scaling.
+1. The universe is the nine non-dollar G10 currencies (EUR, GBP, AUD, NZD, JPY,
+   CHF, CAD, NOK, SEK), each held against the USD. Being long a foreign currency
+   means a positive weight in EUR_USD, GBP_USD, AUD_USD and NZD_USD, and a
+   negative weight in USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.
+2. On the last session of each month, take for each of the nine currencies its
+   interest rate minus the US dollar rate, and average the nine differences with
+   equal weights. For pairs quoted as USD_XXX, this is the negative of the pair's
+   base-minus-quote rate difference.
+3. If the average is positive, go long all nine foreign currencies against the
+   USD, each with an absolute weight of 1/9. If it is negative, go short all nine
+   with the same weights. The dollar itself gets no separate position, and gross
+   exposure is 100% of NAV. If the average is exactly zero, hold nothing (our
+   choice).
+4. Hold the positions for one month. At the next month-end, recompute the signal
+   and reset every position to an absolute weight of 1/9.
 
 Implementation notes
-* ctx.carry[pair] is r(base) - r(quote). For XXX_USD it is already the
-  currency's rate minus the US rate; for USD_XXX the sign is flipped.
-* If any of the six rate differences is missing or not finite, the ranking
-  cannot be formed and the positions are left unchanged (return None).
-* The engine's one forced initial decision, before the start of reporting, may
-  not be a month-end. It is treated like a month-end, using the rates known on
-  that date.
-* The signal uses only ctx.carry, so a short price window is enough.
+* ctx.carry[pair] is r(base) - r(quote), so the foreign-minus-USD difference is
+  the carry itself for XXX_USD pairs and its negative for USD_XXX pairs.
+* The rules need all nine differences. If any is missing or not finite, nothing
+  is held until the next decision. This is the simplest reading of the rules; the
+  extraction note's alternative (average and weight only the available
+  currencies) is not used.
+* The signal uses only the rates, so no price history is needed (lookback = 1).
+* The engine's one forced initial decision is not a month-end; the same signal is
+  applied to the rates known on that date.
 """
 from __future__ import annotations
 
@@ -41,42 +39,35 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-# Currency -> (pair against the dollar, +1 if the currency is the base, -1 if the quote).
-PAIRS = {
-    "NZD": ("NZD_USD", 1.0),
-    "GBP": ("GBP_USD", 1.0),
-    "SEK": ("USD_SEK", -1.0),
-    "CAD": ("USD_CAD", -1.0),
-    "EUR": ("EUR_USD", 1.0),
-    "CHF": ("USD_CHF", -1.0),
+# +1 if the foreign currency is the base (XXX_USD), -1 if it is the quote (USD_XXX).
+DIRECTION = {
+    "EUR_USD": 1.0,
+    "GBP_USD": 1.0,
+    "AUD_USD": 1.0,
+    "NZD_USD": 1.0,
+    "USD_JPY": -1.0,
+    "USD_CHF": -1.0,
+    "USD_CAD": -1.0,
+    "USD_NOK": -1.0,
+    "USD_SEK": -1.0,
 }
-HOME = "USD"
-LEGS = 3
-LEG_WEIGHT = 1.0 / 6.0
+SLICE = 1.0 / len(DIRECTION)
 
 
 class Strategy(BaseStrategy):
-    universe = ["NZD_USD", "GBP_USD", "USD_SEK", "USD_CAD", "EUR_USD", "USD_CHF"]
+    universe = list(DIRECTION)
     rebalance = "M"
-    lookback = 5
+    lookback = 1
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        diffs = {HOME: 0.0}
-        for currency, (pair, sign) in PAIRS.items():
-            carry = ctx.carry.get(pair)
-            if carry is None or not math.isfinite(carry):
-                return None
-            diffs[currency] = sign * float(carry)
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        if any(pair not in ctx.carry for pair in DIRECTION):
+            return {}
+        diffs = [sign * float(ctx.carry[pair]) for pair, sign in DIRECTION.items()]
+        if not all(math.isfinite(d) for d in diffs):
+            return {}
 
-        # Highest difference first; ties in alphabetical order of currency code.
-        ranked = sorted(diffs, key=lambda code: (-diffs[code], code))
-        longs = ranked[:LEGS]
-        shorts = ranked[-LEGS:]
-
-        target = {pair: 0.0 for pair in self.universe}
-        for currency, (pair, sign) in PAIRS.items():
-            if currency in longs:
-                target[pair] = sign * LEG_WEIGHT
-            elif currency in shorts:
-                target[pair] = -sign * LEG_WEIGHT
-        return target
+        average = math.fsum(diffs) / len(diffs)
+        if average == 0.0:
+            return {}
+        side = 1.0 if average > 0.0 else -1.0
+        return {pair: side * sign * SLICE for pair, sign in DIRECTION.items()}

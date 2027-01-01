@@ -1,28 +1,28 @@
-# Good Carry: G10 Currency Carry without AUD, NOK and JPY (`good-carry-mid-rate-g10-bekaert-2018`)
+# G10 Dollar Carry (`good-carry-mid-rate-g10-bekaert-2018`)
 
 - Outcome: **published** on 2027-01-01 (AI-generated, unverified)
 - Paper: Good Carry, Bad Carry (Geert Bekaert, George Panayotov, 2020). https://doi.org/10.1017/s0022109019000887
-- Found by: openalex (`doi:10.1017/s0022109019000887`); text used: full text (https://www.nber.org/system/files/working_papers/w25420/w25420.pdf), read in memory, references and proofs removed (5,900 characters)
+- Found by: openalex (`doi:10.1017/s0022109019000887#g10-dollar-carry`); text used: full text (https://www.nber.org/system/files/working_papers/w25420/w25420.pdf), read in memory, references and proofs removed (5,900 characters)
+- One of several strategies in this paper: G10 dollar carry: Each month, go long all nine non-dollar G10 currencies against the US dollar in equal weights if their average interest rate exceeds the US rate, and short all of them otherwise.
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper defines its good carry trades in full: monthly, equal-weight, symmetric carry on fixed G-10 subsets. The first of them (G1, without AUD, NOK and JPY) needs only spot rates and interest-rate differences for its own currencies.
+- Decision: replicate. The paper defines the dollar carry trade (all nine non-dollar G10 currencies bought or sold against the USD according to the sign of their average interest differential), forms it on G10 data and reports its returns. The rule needs only exchange rates and interest differentials, which the engine has.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: 0.51, annual return: 0.0167, annual vol: 0.0329
-- Where: Table 3, row G1 (NZD, GBP, SEK, CAD, USD, EUR, CHF), monthly excess returns 12/1984-6/2014, equal weights; the text states that return calculations include bid-ask transaction costs.
+- Sharpe: None, annual return: 0.0419, annual vol: None
+- Where: Table 6, column DC, row 'avg. total ret.': 4.19% a year for the G-10 dollar carry trade, over the paper's 12/1984 to 6/2014 sample. No Sharpe ratio is given as a number for this trade.
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section III.D, fixed subsets (trade G1, Table 3))
-- Rule 2: found in the paper (Section II, carry trade design)
-- Rule 3: found in the paper (Section II, subsets of N currencies); our own choice: Alphabetical ordering of ties.
-- Rule 4: found in the paper (Section II, symmetric trade design)
-- Rule 5: found in the paper (Section II, data and return calculation)
+- Rule 1: found in the paper (Table 10 caption)
+- Rule 2: found in the paper (Section I, Introduction)
+- Rule 3: found in the paper (Section VI, opening paragraphs; Appendix OA-I footnote 2); our own choice: Holding nothing when the average is exactly zero.
+- Rule 4: found in the paper (Section II, Data and carry trade design)
 
 ## Notes from extraction to coding
-Express every difference as currency minus USD. For XXX_USD pairs use the pair's rate difference as is (assuming the engine reports base minus quote; check this). For USD_SEK, USD_CAD and USD_CHF flip the sign. Add USD with value 0 to the ranking of the seven. Sort by (difference descending, currency code ascending): positions 1-3 are long, 4 is dropped, 5-7 are short. If any of the six differences is missing on a decision date, return no change. Take the first position at the first month-end available.
+Compute each currency's foreign-minus-USD differential from the pair's rate difference: use it as is for XXX_USD pairs and flip its sign for USD_XXX pairs. The signal is the sign of the simple mean across currencies, not of a median or of each currency separately. If a differential is missing on a decision date, average over the available currencies and give each of them a weight of 1/N (edge case only). Take the position at the first month-end with data; no lookback is needed.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
