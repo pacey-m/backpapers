@@ -1,38 +1,35 @@
-"""G10 short-rate currency carry (term-structure benchmark).
+"""G10 carry, currency by currency against the US dollar.
 
 Paper: Lustig, H. N., Stathopoulos, A. and Verdelhan, A. (2019), "The Term
 Structure of Currency Carry Trade Risk Premia", American Economic Review
-109(12), 4142-4177. doi:10.1257/aer.20180098
+109(12), 4142-4177. doi:10.1257/aer.20180098 (first public 2013-11).
 
 Rules (meta.json "rules"):
-1. Universe: nine USD pairs EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY,
-   USD_CHF, USD_CAD, USD_NOK, USD_SEK.
-2. At each month-end, read each pair's annual interest-rate difference (base
-   rate minus quote rate).
-3. Convert it to the foreign currency's rate minus the US rate: for pairs with
-   USD as quote (EUR_USD, GBP_USD, AUD_USD, NZD_USD) this is the difference
-   itself; for pairs with USD as base (USD_JPY, USD_CHF, USD_CAD, USD_NOK,
-   USD_SEK) it is minus the difference.
-4. Rank the nine foreign currencies by this carry. Go long the top 3 and short
-   the bottom 3 against USD, each at 1/3 of NAV notional (long leg 100%, short
-   leg 100%, gross 2).
-5. For a pair with USD as quote, a long position in the currency is a positive
-   weight in the pair and a short position is a negative weight. For a pair
-   with USD as base, it is the reverse: a long currency position is a negative
-   weight in the pair.
-6. The three middle currencies get weight 0. Hold until the next month-end,
-   then re-rank and rebalance.
+1. Universe: the nine non-US G10 currencies of Australia, Canada, Germany
+   (traded as the euro), Japan, New Zealand, Norway, Sweden, Switzerland and
+   the United Kingdom, each against the US dollar. Decide on the last session of
+   each month and hold for one month.
+2. For each currency, compare its current short-term interest rate with the US
+   short-term rate. If the foreign rate is higher, go long the foreign currency
+   against the dollar.
+3. If the US rate is higher than the foreign rate, go short the foreign currency
+   against the dollar (long the dollar). If the two rates are exactly equal,
+   hold no position in that currency (our choice).
+4. Each currency's position has an absolute weight of 1/9 of NAV, so the
+   portfolio is the equal-weighted average of the nine single-currency
+   strategies, with gross exposure of at most 1. There is no volatility scaling,
+   filter or stop.
 
 Implementation notes
-* The rate differences come from ``ctx.carry`` (r(base) - r(quote), known on
-  the decision date); prices are not used for the signal.
-* If any of the nine pairs lacks a finite carry value, the ranking the rules
-  need cannot be formed, so the portfolio holds nothing (the contract's
-  default for missing carry data). The extraction step suggested keeping the
-  current weights instead; we follow the contract's rule.
-* Ties in carry are broken deterministically by the universe order.
-* The engine's one forced initial decision is not a month-end; the same
-  ranking is applied there.
+* ctx.carry[pair] is r(base) - r(quote), and a positive weight is long the base
+  currency. The weight is therefore sign(carry) / 9 for every pair. For X_USD
+  pairs a positive difference means the foreign rate is higher (long X). For
+  USD_X pairs it means the US rate is higher (long USD, short X).
+* A pair whose rate or latest price is missing on the decision date gets weight
+  0. The other pairs stay at 1/9 (no renormalising).
+* The signal needs no price history, so lookback = 1.
+* The engine's forced initial decision, which need not be a month-end, applies
+  the same rule to the rates known on that date.
 """
 from __future__ import annotations
 
@@ -42,38 +39,37 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-USD_QUOTE = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]
-USD_BASE = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]
-N_LEG = 3
-LEG_WEIGHT = 1.0 / 3.0
+PAIRS = [
+    "AUD_USD",
+    "USD_CAD",
+    "EUR_USD",
+    "USD_JPY",
+    "NZD_USD",
+    "USD_NOK",
+    "USD_SEK",
+    "USD_CHF",
+    "GBP_USD",
+]
+SLICE = 1.0 / 9.0
 
 
 class Strategy(BaseStrategy):
-    universe = USD_QUOTE + USD_BASE
+    universe = list(PAIRS)
     rebalance = "M"
-    lookback = 5
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        foreign_carry: dict[str, float] = {}
+        latest = prices.iloc[-1]
+        target: dict[str, float] = {}
         for pair in self.universe:
-            diff = ctx.carry.get(pair)
-            if diff is None or not math.isfinite(float(diff)):
-                return {}
-            sign = 1.0 if pair in USD_QUOTE else -1.0
-            foreign_carry[pair] = sign * float(diff)
-
-        order = {p: i for i, p in enumerate(self.universe)}
-        ranked = sorted(self.universe, key=lambda p: (-foreign_carry[p], order[p]))
-        longs = ranked[:N_LEG]
-        shorts = ranked[-N_LEG:]
-
-        out: dict[str, float] = {}
-        for pair in self.universe:
-            pair_sign = 1.0 if pair in USD_QUOTE else -1.0
-            if pair in longs:
-                out[pair] = float(pair_sign * LEG_WEIGHT)
-            elif pair in shorts:
-                out[pair] = float(-pair_sign * LEG_WEIGHT)
+            rate_diff = ctx.carry.get(pair)
+            if (
+                rate_diff is None
+                or not math.isfinite(rate_diff)
+                or not math.isfinite(latest[pair])
+                or rate_diff == 0.0
+            ):
+                target[pair] = 0.0
             else:
-                out[pair] = 0.0
-        return out
+                target[pair] = SLICE if rate_diff > 0.0 else -SLICE
+        return target

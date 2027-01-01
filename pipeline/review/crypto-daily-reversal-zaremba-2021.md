@@ -1,13 +1,13 @@
-# Short-Term Daily Reversal in Cryptocurrencies (`crypto-daily-reversal-zaremba-2021`)
+# Daily Reversal Across Thousands of Cryptocurrencies (`crypto-daily-reversal-zaremba-2021`)
 
-- Outcome: **not_replicable** on 2026-11-30 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2027-01-01 (AI-generated, unverified)
 - Paper: Up or down? Short-term reversal, momentum, and liquidity effects in cryptocurrency markets (Adam Zaremba, Mehmet Hüseyin Bilgin, Huaigang Long, Aleksander R. Mercik, Jan Jakub Szczygielski, 2021). https://doi.org/10.1016/j.irfa.2021.101908
-- Found by: openalex (`doi:10.1016/j.irfa.2021.101908`); text used: abstract only (open-access PDF: HTTP 403 for https://www.sciencedirect.com/science/article/pii/S1057521921002349/pdf)
-- Model: claude-opus-5-5
-- Decision: not_replicable. The paper's signal is a daily cross-sectional sort of more than 3,600 cryptocurrencies, and the reversal comes from the illiquid ones, so it needs a broad cross-section of coin prices and liquidity data. Yahoo has only Bitcoin with history before mid-2016, so no cross-section can be built, even as a loose proxy.
+- Found by: openalex (`doi:10.1016/j.irfa.2021.101908`); text used: full text (https://earsiv.medeniyet.edu.tr/bitstreams/3e37aa89-3fde-4d77-9ec8-605e846962e6/download), read in memory, references and proofs removed (12,739 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The authors' main strategy is a daily long-short reversal sort over more than 3,600 coins, and they show the effect comes from the small, illiquid ones, while the largest 2% do not reverse. Our data has only large surviving coins and no market values, so running the reversal on them would move the rule to the segment where the authors say it does not hold.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
 - Where: not given
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review crypto-daily-reversal-zaremba-2021 --match yes` (or `--match no --note "..."`)

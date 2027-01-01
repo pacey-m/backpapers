@@ -1,6 +1,6 @@
 {
   "id": "ma-crossover-trend-levine-2016",
-  "name": "Volatility-Scaled Moving-Average Crossover Trend on Futures",
+  "name": "12-Month Time-Series Momentum on Futures (Volatility-Sized)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,41 +11,50 @@
     "multi-asset"
   ],
   "instruments": [
-    "ES=F",
-    "RTY=F",
-    "ZN=F",
-    "ZB=F",
-    "ZF=F",
     "CL=F",
-    "NG=F",
+    "BZ=F",
+    "RB=F",
     "HO=F",
+    "NG=F",
     "GC=F",
     "SI=F",
+    "PL=F",
     "HG=F",
     "ZC=F",
     "ZS=F",
+    "ZL=F",
+    "ZM=F",
     "ZW=F",
+    "LE=F",
+    "HE=F",
+    "KT=F",
+    "CJ=F",
+    "TT=F",
+    "YO=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "ES=F",
     "6E=F",
     "6J=F",
     "6B=F",
     "6A=F",
     "6C=F",
-    "LE=F",
-    "KT=F",
-    "CJ=F"
+    "6S=F",
+    "6N=F"
   ],
-  "instrument_description": "22 CME futures across equity indices, Treasuries, energy, metals, grains, currencies, livestock and softs.",
-  "rebalance": "W",
-  "summary": "Go long or short each futures market according to the sign of a short-versus-long moving-average crossover of its price, sized to equal volatility.",
-  "rationale": "Trend followers use moving-average crossovers and time-series momentum, and the paper shows these are different representations of the same linear filter on past returns. Prices under-react to information and trend through herding and slow-moving capital, so past trend predicts returns in many markets. Diversifying across asset classes with vol-scaled positions makes the returns differ from equity beta.",
+  "instrument_description": "32 CME futures: 20 commodities, 4 US Treasury contracts, the E-mini S&P 500 and 7 currencies against the dollar.",
+  "rebalance": "D",
+  "summary": "Each day, go long every futures market that rose over the past 260 sessions and short every one that fell, sizing each position to the same volatility.",
+  "rationale": "Price trends may persist if markets absorb information slowly or if risk premiums change over time. A trend rule tries to pick up that persistence by buying what has been rising and selling what has been falling.\n\nThe paper shows that time-series momentum, moving-average crossovers and other linear filters are all weighted sums of past returns. This version puts equal weight on each of the last 260 daily returns, so it follows long-horizon trends. Sizing by inverse volatility and spreading across many different markets keeps any one market from dominating.",
   "rules": [
-    "For each futures market, build a synthetic price index from daily returns of the back-adjusted series: P_t = cumulative product of (1 + daily return), starting at 1.",
-    "Each Friday (last session of the week), compute the 16-session simple moving average (short) and the 64-session simple moving average (long) of P, including the current day.",
-    "Compute daily return volatility as the standard deviation of daily returns over the last 60 sessions.",
-    "Signal s = (MA16 - MA64) / (P * daily_vol * sqrt(64)), clipped to [-1, 1] (continuous, vol-normalised crossover). If a market has insufficient history or zero vol, its signal is 0.",
-    "Raw weight_i = s_i * (0.10 / (daily_vol_i * sqrt(260))) / N, where N is the number of markets with data; this targets about 10% annualised vol per market, diversified across N markets.",
-    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so it equals 2. Capital not allocated is uninvested.",
-    "Positions are long when the short average is above the long average and short when below; held until the next weekly rebalance. Expected to be short or flat in a substantial share of the markets over time."
+    "Trade 32 futures markets, the ones among the paper's instruments that our data covers: CL, BZ, RB, HO, NG, GC, SI, PL, HG, ZC, ZS, ZL, ZM, ZW, LE, HE, KT, CJ, TT, YO, ZT, ZF, ZN, ZB, ES, 6E, 6J, 6B, 6A, 6C, 6S and 6N (all front contracts, '=F').",
+    "Recompute all positions on every session (daily rebalancing); each day's portfolio is held until the next day's replaces it.",
+    "For each market, the signal is the log of its futures return index today minus the log of the index 260 sessions earlier (about 12 months), which equals the sum of the last 260 daily values of log(1 + return). Positive means long, negative means short, exactly zero means no position.",
+    "For each market, estimate annualised volatility as an exponentially weighted standard deviation of its daily returns with a centre of mass of 60 days (decay 60/61), using all returns available in the window up to and including today, annualised with the square root of 260 (our choice of annualisation factor).",
+    "The weight of each market, as notional exposure in fractions of NAV, is sign(signal) × 0.0065 / volatility, so every position targets 0.65% annualised volatility.",
+    "The portfolio is the plain sum of these positions, with no averaging over the number of markets and no portfolio-level volatility scaling. A market without 260 sessions of returns has weight 0 (our choice). If the absolute weights add to more than 2, scale all weights proportionally so that they add to 2 (engine limit)."
   ],
   "paper": {
     "title": "Which Trend Is Your Friend?",
@@ -56,43 +65,56 @@
     "year": 2016,
     "journal": "Financial Analysts Journal",
     "volume": "72(3)",
-    "pages": null,
+    "pages": "51-66",
     "doi": "10.2469/faj.v72.n3.3",
     "url": "https://doi.org/10.2469/faj.v72.n3.3",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1985,
+    "sample_end": 2015,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.45,
+      "annual_return": 0.142,
+      "annual_vol": 0.098,
+      "source_note": "Table 1, p. 62, row TSMOM(260): excess return over cash, before transaction costs, 58 instruments, January 1985 to April 2015."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper shows many equivalent filters; we pick one MA crossover (16 vs 64 sessions) with a vol-normalised, clipped signal.",
-      "Weekly rebalancing, 60-day vol and 10% per-market vol target are standard CTA choices, not from the paper.",
-      "Market list limited to available CME futures; the paper's universe is wider.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "32 of the paper's 58 instruments. Aluminium, nickel, zinc and gas oil are missing among commodities.",
+      "Only 4 US Treasury contracts among the 13 government bond futures: the Australian, German, Canadian, Japanese and UK bonds are missing.",
+      "Only the S&P 500 among the 9 equity indexes, so equities carry much less weight than in the paper.",
+      "7 currency futures against the US dollar instead of the paper's 12 currency pairs traded with forwards. Norwegian krone, Swedish krona and cross pairs are missing.",
+      "CME contracts stand in for the London copper, Tokyo platinum and the soft commodity contracts (look-alikes for coffee, sugar, cocoa and cotton).",
+      "The paper compares six trend versions. We take the 260-day time-series momentum, which it uses as its reference example; the 22-day and 66-day versions and the three moving-average crossovers are not built.",
+      "Positions trade at the close of the session after the signal. The paper forms a new portfolio each day and does not describe an execution delay.",
+      "Volatility is annualised with 260 days (our choice), and markets without enough history are left out (our choice).",
+      "The 0.65% risk target per market is kept although there are fewer markets, so total portfolio volatility can differ from the paper's roughly 10%.",
+      "Gross exposure is capped at 2 by proportional scaling, which the paper does not do. It can bind when short-term Treasury volatility is very low.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures prices for the 22 listed markets"
+      "Daily CME settlement prices (back-adjusted) for the 32 futures markets"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "moving average crossover",
     "time-series momentum",
     "trend following",
     "managed futures",
-    "CTA"
+    "CTA",
+    "volatility sizing"
   ]
 }

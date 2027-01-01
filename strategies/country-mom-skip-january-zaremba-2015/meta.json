@@ -1,6 +1,6 @@
 {
   "id": "country-mom-skip-january-zaremba-2015",
-  "name": "Country ETF Momentum Long-Short, Flat in January",
+  "name": "Country Composite Momentum Long-Short",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,40 +12,60 @@
   ],
   "instruments": [
     "SPY",
-    "EWJ",
-    "EWG",
-    "EWU",
-    "EWC",
     "EWA",
-    "EWH",
-    "EWS",
-    "EWT",
-    "EWY",
-    "EWZ",
-    "EWW",
-    "EWQ",
-    "EWI",
-    "EWP",
-    "EWL",
-    "EWD",
-    "EWN",
+    "EWO",
     "EWK",
-    "EZA",
+    "EWZ",
+    "EWC",
+    "ECH",
+    "MCHI",
+    "COLO",
+    "EDEN",
+    "EFNL",
+    "EWQ",
+    "EWG",
+    "GREK",
+    "EWH",
+    "INDA",
+    "EIDO",
+    "EIRL",
+    "EIS",
+    "EWI",
+    "EWJ",
     "EWM",
+    "EWW",
+    "EWN",
+    "ENZL",
+    "ENOR",
+    "EPU",
+    "EPHE",
+    "EPOL",
+    "QAT",
+    "KSA",
+    "EWS",
+    "EZA",
+    "EWY",
+    "EWP",
+    "EWD",
+    "EWL",
+    "EWT",
     "THD",
     "TUR",
-    "EPOL"
+    "UAE",
+    "EWU",
+    "VNM",
+    "ARGT"
   ],
-  "instrument_description": "24 single-country equity ETFs (US via SPY), US-listed and traded since before mid-2016.",
+  "instrument_description": "US-listed country equity ETFs (SPY for the United States) covering 44 of the paper's 78 national stock markets.",
   "rebalance": "M",
-  "summary": "Go long the top-quintile and short the bottom-quintile country ETFs by 12-1 month momentum, and stay flat during January, when country momentum was weakest in the paper.",
-  "rationale": "Country equity markets show momentum. The paper finds this momentum return concentrated in December and weak or negative in January, which is consistent with tax-loss selling and window dressing reversing at the turn of the year. Skipping January avoids the weakest month of the long-short spread.\n\nThe long-short structure removes most of the global equity beta, so returns should differ from simply holding the market.",
+  "summary": "Each month, buy the country stock markets with the strongest past returns and short those with the weakest, averaging a long-term and an intermediate-horizon momentum portfolio.",
+  "rationale": "National stock markets that have done well relative to others tend to keep doing so for some months, much as individual shares do. Common explanations are that investors react slowly to country-level news and that money chases past winners.\n\nThe paper also notes that momentum was stronger in December and weaker in January, which would fit year-end tax selling and window dressing. Those differences were not statistically significant, and the authors do not test a portfolio that trades on them.",
   "rules": [
-    "Universe: the 24 country ETFs listed in instruments.",
-    "At each month-end session compute each ETF's momentum as close(t-21 sessions) / close(t-252 sessions) - 1. This is the 12-month return skipping the most recent month.",
-    "Rank ETFs by momentum. Long the top 20% (round to 5 ETFs of 24) at equal weight, with total long weight +0.5. Short the bottom 20% (5 ETFs) at equal weight, with total short weight -0.5. All other ETFs get weight 0.",
-    "January filter: at the December month-end decision, set all weights to 0, so the portfolio is flat during January (trades fill at the next close). At the January month-end decision, resume the normal ranking and positions.",
-    "The strategy is expected to be out of the market about 1 month in 12, and is market-neutral otherwise."
+    "At the last session of each month, sort all country ETFs that have the price history a signal needs. Take month-end adjusted closes P0 (the current month-end), P1 (one month earlier), and so on. Trade the new weights and hold them until the next month-end.",
+    "Long-term momentum signal (LtMom): P1 / P12 - 1. This is the return from twelve months ago to one month ago, skipping the most recent month.",
+    "Intermediate momentum signal (IntMom): P6 / P12 - 1. This is the return from twelve to seven months before the holding month (our choice of window, following the Novy-Marx definition the paper cites).",
+    "For each signal separately, compute the 20th and 80th percentiles across the eligible ETFs. Build a portfolio that is 100% long, equally weighted, in ETFs at or above the 80th percentile, and 100% short, equally weighted, in ETFs at or below the 20th percentile.",
+    "The final target weight of each ETF is the simple average of its weights in the LtMom and IntMom portfolios. All other ETFs get zero weight. The portfolio is held in every calendar month, January and December included, with no seasonal filter, volatility scaling or stop."
   ],
   "paper": {
     "title": "The January seasonality and the performance of country-level value and momentum strategies",
@@ -60,7 +80,7 @@
     "url": "https://doi.org/10.12775/cjfa.2015.024",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2015-12",
+    "first_public": "2015",
     "sample_start": 1995,
     "sample_end": 2015,
     "reported": {
@@ -69,29 +89,37 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.51,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, p. 203, CompMom, net returns approach (after dividend taxes, closest to ETF returns): annualised SR 0.51; the gross approach gives 0.58. Sample 1995-2015, 78 markets, before transaction costs."
+    }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper tests 78 MSCI country indices in USD. We use 24 liquid country ETFs, which are a much smaller universe.",
-      "The paper only documents the seasonal pattern; the trading rule 'run country momentum but stay flat in January' is our derivation from it.",
-      "The paper's value strategies (EP, EBITDA/EV, EBITDA/P, sales/EV) need fundamentals and are not replicated.",
-      "The paper reports the long-term momentum (12-1) and intermediate momentum (12-7) variants. We implement only 12-1.",
-      "The ETFs' own December and January seasonality is only an approximation of the index-level pattern. Quintile breakpoints are rounded to 5 ETFs."
+      "US-listed country ETFs (priced in US dollars, after fees and dividend withholding) replace the MSCI, Dow Jones and STOXX country indices.",
+      "44 of the paper's 78 markets are covered. Missing: Bahrain, Bangladesh, Bulgaria, Croatia, Cyprus, Czech Republic, Egypt, Estonia, Hungary, Iceland, Jordan, Kazakhstan, Kenya, Kuwait, Latvia, Lebanon, Lithuania, Luxembourg, Malta, Morocco, Mauritius, Nigeria, Oman, Pakistan, Portugal, Romania, Russia, Serbia, Slovenia, Sri Lanka, Trinidad and Tobago, Tunisia, Ukraine and Venezuela.",
+      "The ETF list holds funds that are still listed, so closed or halted country funds (for example Russia, Nigeria, Pakistan, Egypt and Portugal) are left out, which introduces some survivorship bias.",
+      "The paper does not spell out the month windows. Long-term momentum is taken as months t-12 to t-2 and intermediate momentum as months t-12 to t-7, following the studies it cites.",
+      "Ties at the percentile breakpoints are included in the long or short group (our choice).",
+      "The paper's value strategies need accounting data and are not part of this entry."
     ],
     "data_needed": [
-      "Daily adjusted closes for the 24 country ETFs"
+      "Daily adjusted closes for the 44 country ETFs"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
     "country momentum",
-    "January effect",
-    "turn-of-the-year",
+    "intermediate momentum",
     "long-short",
-    "country ETFs"
+    "international equities",
+    "cross-sectional"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "carry-momentum-commodity-bakshi-2017",
-  "name": "Commodity Carry plus Momentum Long-Short Factors",
+  "name": "Commodity Carry Long-Short (Five Most Backwardated vs Five Most Contangoed)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,10 +12,9 @@
   ],
   "instruments": [
     "CL=F",
-    "BZ=F",
+    "HO=F",
     "NG=F",
     "RB=F",
-    "HO=F",
     "GC=F",
     "SI=F",
     "HG=F",
@@ -24,7 +23,6 @@
     "ZC=F",
     "ZS=F",
     "ZW=F",
-    "KE=F",
     "ZM=F",
     "ZL=F",
     "LE=F",
@@ -35,17 +33,17 @@
     "CJ=F",
     "TT=F"
   ],
-  "instrument_description": "23 CME commodity futures (energy, metals, grains, oilseeds, livestock, softs), front contract, with roll yield read from the front vs next contract.",
+  "instrument_description": "21 commodity futures in energy, metals, grains and oilseeds, livestock and soft commodities.",
   "rebalance": "M",
-  "summary": "Each month, go long commodities with the highest roll yield and strongest 12-month momentum and short those with the lowest, splitting capital equally between a carry book and a momentum book.",
-  "rationale": "Commodities in backwardation earn a premium for providing insurance to hedgers, and the paper shows that carry and momentum portfolios carry priced risk beyond the average commodity factor. Carry is linked to global equity volatility risk and momentum to speculative activity. The two sorts draw on different information and are only weakly correlated, so combining them diversifies the long-short return.",
+  "summary": "Each month, buy the five most backwardated commodity futures and short the five most contangoed ones, in equal weights.",
+  "rationale": "The slope of a commodity's futures curve carries information about inventories and hedging pressure. A downward-sloping curve tends to go with scarce supply and producers who pay speculators to take over their price risk, while an upward-sloping curve tends to go with ample stocks. Holding the former and shorting the latter collects that difference while largely cancelling the general movement of commodity prices.\n\nThe authors treat the resulting return as a priced risk factor. They link it to weak economic and equity-market conditions and, in the published version, to shocks in global equity volatility.",
   "rules": [
-    "Universe: the 23 commodity futures listed in instruments (front contract, back-adjusted).",
-    "At each month-end, compute for every market (a) carry = annualised roll yield of the front vs next contract on that date (positive = backwardation), and (b) momentum = cumulative return of the front-contract series over the past 252 sessions.",
-    "Carry book: rank markets by carry. Go long the top third (about 7 markets) and short the bottom third, equal weighted, with +0.5 total on the long leg and -0.5 total on the short leg.",
-    "Momentum book: same construction, ranking by 12-month momentum, long the top third and short the bottom third, with +0.5 and -0.5 in total.",
-    "Final weight of each market = 0.5 × carry-book weight + 0.5 × momentum-book weight. A market in both legs of the same side gets the combined weight, and opposite signals partly offset. Gross exposure is at most 1.0.",
-    "Drop markets with missing carry or momentum data on the date. Hold until the next month-end rebalance."
+    "Universe: the 21 commodity futures listed in the instruments. On the last session of each month, a market is eligible if it has a roll yield (front contract against the next contract) on that date.",
+    "Signal: classify each eligible market by the slope of its futures curve between the front and next contract. A positive roll yield means backwardation (the paper's ln(next price / front price) below zero) and a negative one means contango. The roll yield used is the engine's annualised one.",
+    "Long leg: among the backwardated markets only, buy the five with the most positive roll yield (the most backwardated). If fewer than five are backwardated, buy all that are (our choice).",
+    "Short leg: among the contangoed markets only, sell short the five with the most negative roll yield (the steepest contango). If fewer than five are in contango, short all that are (our choice).",
+    "Weights: each leg is equally weighted and totals 100% of NAV in notional, so with five names per side each long is +20% and each short is -20% (gross 200%, net zero). A leg with fewer names still totals 100%, split equally among them; a leg with no names is left empty (our choice). All other markets get zero weight.",
+    "Rebalance monthly: form the portfolio from the month-end signal and hold it until the next month-end, with no other filter, stop or volatility scaling."
   ],
   "paper": {
     "title": "Understanding the Sources of Risk Underlying the Cross Section of Commodity Returns",
@@ -62,40 +60,49 @@
     "url": "https://doi.org/10.1287/mnsc.2017.2840",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2017",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2012-12",
+    "sample_start": 1970,
+    "sample_end": 2011,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.73,
+      "annual_return": 0.1634,
+      "annual_vol": 0.2226,
+      "source_note": "Table 1, Panel A, column C5 (also Table Appendix-II, CARRY): annualised monthly excess returns, January 1970 to September 2011, 29 commodities, before costs; October 2013 working-paper version."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper builds the average, carry and momentum factors as an asset-pricing model. We trade a long-short carry and momentum book directly and omit the average (long-all) factor.",
-      "The tercile sort, 12-month momentum, monthly rebalancing and 50/50 mixing of the two books are standard choices, not taken from the paper.",
-      "Carry is the CME front vs next contract roll yield, not the paper's own basis measure.",
-      "Some markets (e.g. cocoa, coffee, sugar, cotton) are CME look-alike series. The paper's full commodity set may differ.",
-      "Futures contracts are large, so a small account cannot hold the exact weights."
+      "The rules are taken from the October 2013 working-paper version (titled 'A Better Specified Asset Pricing Model...'); the published Management Science version may differ in details.",
+      "21 of the paper's 29 commodities are traded. Barley, lumber, oats, orange juice, rough rice, propane, unleaded gasoline and pork bellies are not available; RBOB gasoline (in the paper too) covers gasoline.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts.",
+      "The paper sorts on the raw log price ratio of the next to the nearest contract. We sort on the engine's annualised roll yield, which has the same sign but can rank markets differently when their contract spacing differs.",
+      "The engine's front contract is the one with the most open interest, not necessarily the nearest maturity, so the slope can be measured one contract further along the curve than in the paper.",
+      "The paper holds the shortest contract whose first notice day falls after the end of the following month. We hold the engine's front contract and roll it before expiry.",
+      "Trades execute at the close of the session after the month-end signal, not at the month-end price itself.",
+      "When a side has fewer than five qualifying markets, its 100% notional is split among those that qualify; the paper does not say how this case is handled.",
+      "Futures contracts are large, so a small account cannot hold these exact weights."
     ],
     "data_needed": [
-      "CME futures daily settlements and roll yields for the 23 commodity markets"
+      "Daily futures settlement prices and roll yields (front against next contract) for the 21 commodity markets"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "commodities",
+    "commodity futures",
     "carry",
-    "momentum",
-    "long-short",
-    "futures",
-    "factor model"
+    "term structure",
+    "backwardation",
+    "long-short"
   ]
 }

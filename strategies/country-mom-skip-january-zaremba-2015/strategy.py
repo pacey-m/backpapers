@@ -1,83 +1,96 @@
-"""Country ETF momentum long-short, flat in January.
+"""Country composite momentum long-short.
 
 Paper: Zaremba, A. (2015), "The January seasonality and the performance of
 country-level value and momentum strategies", Copernican Journal of Finance &
 Accounting 4(2), 195-209. doi:10.12775/cjfa.2015.024
 
 Rules (meta.json "rules"):
-1. Universe: the 24 country ETFs listed in instruments.
-2. At each month-end session compute each ETF's momentum as
-   close(t-21 sessions) / close(t-252 sessions) - 1. This is the 12-month
-   return skipping the most recent month.
-3. Rank ETFs by momentum. Long the top 20% (round to 5 ETFs of 24) at equal
-   weight, with total long weight +0.5. Short the bottom 20% (5 ETFs) at equal
-   weight, with total short weight -0.5. All other ETFs get weight 0.
-4. January filter: at the December month-end decision, set all weights to 0,
-   so the portfolio is flat during January (trades fill at the next close).
-   At the January month-end decision, resume the normal ranking and positions.
-5. The strategy is expected to be out of the market about 1 month in 12, and
-   is market-neutral otherwise.
+1. At the last session of each month, sort all country ETFs that have the price
+   history a signal needs. Take month-end adjusted closes P0 (the current
+   month-end), P1 (one month earlier), and so on. Trade the new weights and hold
+   them until the next month-end.
+2. Long-term momentum signal (LtMom): P1 / P12 - 1. This is the return from
+   twelve months ago to one month ago, skipping the most recent month.
+3. Intermediate momentum signal (IntMom): P6 / P12 - 1. This is the return from
+   twelve to seven months before the holding month (our choice of window,
+   following the Novy-Marx definition the paper cites).
+4. For each signal separately, compute the 20th and 80th percentiles across the
+   eligible ETFs. Build a portfolio that is 100% long, equally weighted, in ETFs
+   at or above the 80th percentile, and 100% short, equally weighted, in ETFs at
+   or below the 20th percentile.
+5. The final target weight of each ETF is the simple average of its weights in
+   the LtMom and IntMom portfolios. All other ETFs get zero weight. The portfolio
+   is held in every calendar month, January and December included, with no
+   seasonal filter, volatility scaling or stop.
 
 Implementation notes
-* With t the last row of ``prices``, close(t-21) is ``iloc[-22]`` and
-  close(t-252) is ``iloc[-253]``; lookback = 300 leaves room for that.
-* The January filter applies to any decision dated in December. With monthly
-  rebalancing that is the December month-end; the engine's one forced initial
-  decision (two sessions before OOS_START, in late December) stands in for it,
-  so the portfolio is also flat during the first January.
-* ETFs without a valid momentum value are skipped; the side size is
-  round(20% of the N ranked ETFs) (half rounds up), at least 1 per side. With
-  fewer than 2 ranked ETFs the portfolio is flat.
-* Ties in momentum are broken by ticker (alphabetical) for determinism.
+* A month-end close is the close on the last session of a calendar month in the
+  window. A missing value there stays missing (no earlier price is substituted).
+* An ETF is eligible, for both signals, only if it has closes at P0, P1, P6 and
+  P12. SPY is an ordinary member of the ranking.
+* If fewer than 10 ETFs are eligible, all weights are zero (a choice made in the
+  extraction step).
+* Percentiles use numpy's default linear interpolation. Ties at a breakpoint are
+  included in the long or short group.
+* The averaged weights are not rescaled, so opposite positions net out.
+* The engine's one forced initial decision is not a month-end; there the latest
+  close stands in for P0.
+* lookback = 300 sessions always contains the 13 month-ends P0 to P12.
 """
 from __future__ import annotations
 
-import math
-
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SKIP = 21
-FORMATION = 252
-QUANTILE = 0.20
-LONG_TOTAL = 0.5
-SHORT_TOTAL = -0.5
-FLAT_MONTH = 12  # December decision -> flat during January
+LT_START = 12
+LT_END = 1
+INT_START = 12
+INT_END = 6
+LOWER_PCT = 20.0
+UPPER_PCT = 80.0
+MIN_ELIGIBLE = 10
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "SPY", "EWJ", "EWG", "EWU", "EWC", "EWA", "EWH", "EWS", "EWT", "EWY",
-        "EWZ", "EWW", "EWQ", "EWI", "EWP", "EWL", "EWD", "EWN", "EWK", "EZA",
-        "EWM", "THD", "TUR", "EPOL",
+        "SPY", "EWA", "EWO", "EWK", "EWZ", "EWC", "ECH", "MCHI", "COLO", "EDEN",
+        "EFNL", "EWQ", "EWG", "GREK", "EWH", "INDA", "EIDO", "EIRL", "EIS", "EWI",
+        "EWJ", "EWM", "EWW", "EWN", "ENZL", "ENOR", "EPU", "EPHE", "EPOL", "QAT",
+        "KSA", "EWS", "EZA", "EWY", "EWP", "EWD", "EWL", "EWT", "THD", "TUR",
+        "UAE", "EWU", "VNM", "ARGT",
     ]
     rebalance = "M"
     lookback = 300
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {t: 0.0 for t in self.universe}
-        if ctx.date.month == FLAT_MONTH or len(prices) < FORMATION + 1:
-            return flat
+        target = {t: 0.0 for t in self.universe}
 
-        recent = prices.iloc[-(SKIP + 1)]
-        past = prices.iloc[-(FORMATION + 1)]
-        mom = (recent / past - 1.0).replace([float("inf"), float("-inf")], float("nan"))
-        mom = mom[(past > 0)].dropna()
+        month_end = prices.groupby(prices.index.to_period("M")).tail(1)
+        if len(month_end) <= LT_START:
+            return target
 
-        n = len(mom)
-        if n < 2:
-            return flat
-        k = max(1, int(math.floor(QUANTILE * n + 0.5)))
-        k = min(k, n // 2)
+        # month_end.iloc[-1 - k] is Pk, the close k months before the decision.
+        needed = month_end.iloc[[-1 - k for k in (0, LT_END, INT_END, LT_START)]]
+        has_history = needed.notna().all(axis=0)
+        eligible = [t for t in self.universe if bool(has_history[t])]
+        if len(eligible) < MIN_ELIGIBLE:
+            return target
 
-        ranked = sorted(mom.items(), key=lambda kv: (-float(kv[1]), kv[0]))
-        longs = [t for t, _ in ranked[:k]]
-        shorts = [t for t, _ in ranked[-k:]]
+        closes = month_end[eligible]
+        lt_mom = closes.iloc[-1 - LT_END] / closes.iloc[-1 - LT_START] - 1.0
+        int_mom = closes.iloc[-1 - INT_END] / closes.iloc[-1 - INT_START] - 1.0
 
-        out = dict(flat)
-        for t in longs:
-            out[t] = LONG_TOTAL / k
-        for t in shorts:
-            out[t] = SHORT_TOTAL / k
-        return {t: float(w) for t, w in out.items()}
+        signals = (lt_mom, int_mom)
+        share = 1.0 / len(signals)
+        for signal in signals:
+            low, high = np.percentile(signal.to_numpy(), [LOWER_PCT, UPPER_PCT])
+            longs = signal.index[signal >= high]
+            shorts = signal.index[signal <= low]
+            for t in longs:
+                target[t] += share / len(longs)
+            for t in shorts:
+                target[t] -= share / len(shorts)
+
+        return target

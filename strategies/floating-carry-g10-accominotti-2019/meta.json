@@ -21,20 +21,20 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies traded against the US dollar. Cross rates between non-USD currencies are derived from the USD pairs to classify regimes, and carry is expressed through positions in the USD pairs.",
+  "instrument_description": "The G10 currencies, traded as nine pairs against the US dollar. All 45 cross rates among the ten currencies are used to decide which pairs are floating.",
   "rebalance": "M",
-  "summary": "Go long G10 currencies with high interest rates and short those with low rates, counting only currency pairs whose recent exchange-rate volatility is above 4% a year (the floating regime).",
-  "rationale": "Carry earns a premium because high-yielding currencies do not depreciate enough to offset their rate advantage, and that premium compensates for crash risk in bad times. The paper finds that the premium comes entirely from freely floating pairs. Pairs held within a peg or cap earn their carry but give it back when the peg breaks, so they earn nothing net. Restricting the trade to floating pairs removes that zero-return part of the universe.",
+  "summary": "A monthly G10 carry trade that weights currency pairs by their interest-rate difference, using only pairs whose recent exchange-rate volatility is at least 4% a year.",
+  "rationale": "High-interest currencies have tended not to depreciate enough to cancel their interest advantage, so borrowing in low-rate currencies to hold high-rate ones has paid. The authors find, over almost a century, that this premium comes only from currency pairs that float. In pairs held in a narrow range, the interest gain is wiped out when the peg breaks.\n\nThey read the premium partly as payment for bad times: when pegs collapse, investors flee to safe, low-rate currencies, and the floating carry trade loses through its short positions.",
   "rules": [
-    "Universe: the ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), held through the nine USD pairs listed in instruments. Rebalance on the last weekday session of each month.",
-    "Currency interest rate: for each non-USD currency i, take its annual rate difference against USD from the engine's interest-rate-difference reading for the pair (sign-adjusted so it is rate_i minus rate_USD). USD has difference 0. Call this fd_i.",
-    "Cross rates: for every pair of the ten currencies (i,j), build the daily log return of currency i in terms of currency j from the USD pairs (for example the log return of EUR per JPY is the EUR_USD log return plus the USD_JPY log return).",
-    "Regime classification: for each pair (i,j), compute an exponentially weighted volatility from daily absolute log returns: sigma = 100 * sqrt(260 * (1-0.99) * sum_{u>=0} 0.99^u * |r_{t-u}|), using up to the available history of about 700 days. The pair is floating if sigma >= 4 (percent per year), otherwise fixed.",
-    "Pair weights: for each floating pair (i,j) with i != j, raw weight w_ij = fd_i - fd_j (long i against j if positive). Fixed pairs get weight 0.",
-    "Effective currency weight vs USD: e_i = sum over j of w_ij for currency i, counting each unordered pair once as long i / short j, so e_i = sum_j w_ij*I_ij - and for the pair (j,i) the opposite sign. Equivalently e_i = sum_{j} (fd_i - fd_j) * I_ij summed over all j. USD has weight e_USD = -sum of the others, which is implicit.",
-    "Scaling: scale all e_i by one factor so that the sum of absolute weights across the nine USD pairs equals 1.5. If every pair is fixed or all weights are zero, hold cash.",
-    "Convert to positions: for pairs quoted as CCY_USD (EUR, GBP, AUD, NZD) the weight is +e_i. For pairs quoted as USD_CCY (JPY, CHF, CAD, NOK, SEK) the weight is -e_i, since long the currency means short USD_CCY.",
-    "Hold the weights until the next month-end. The strategy is always invested while any floating pair exists, so it is long and short at the same time and roughly currency-neutral."
+    "Universe: ten currencies, USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK and SEK. A pair (i, j) is any two different currencies among them, giving 45 unordered pairs.",
+    "Form the portfolio at the last session of each month and hold it until the next month-end.",
+    "Signal: for each currency i, take fd_i, its one-month interest rate advantage over the US dollar on the decision date (annual rate of i minus the USD rate, with fd_USD = 0). This stands in for the paper's one-month forward discount.",
+    "Volatility of each of the 45 cross rates, using daily data up to and including the decision date: sigma = sqrt(261) * (1 - 0.99) * sum over u = 0, 1, 2, ... of 0.99^u * |d(t-u)|, where d is the daily change in the log cross rate. Use all the history available in the window. This is an exponentially weighted mean of absolute returns, not of squared returns.",
+    "Regime: a pair is floating if sigma is at least 0.04 (4% a year), otherwise it is fixed. Fixed pairs get no position. The classification is redone at every month-end.",
+    "Scale: compute A = 2 / (sum over all ten currencies of |fd_i - mean fd|), where mean fd is the equal-weighted average of the ten fd values. With this factor, the carry trade over all currencies would have long weights summing to +1 and short weights summing to -1.",
+    "Floating carry weights: let omega be the number of floating pairs divided by 45. The weight of currency i is w_i = A / (10 * omega) * sum over all j that form a floating pair with i of (fd_i - fd_j). The weights sum to zero across the ten currencies. Do not rescale them again to unit long and short legs. If no pair is floating, or A is undefined because all rates are equal, hold nothing.",
+    "Positions: hold each non-USD currency's weight w_i against the dollar. For EUR_USD, GBP_USD, AUD_USD and NZD_USD the pair weight is w_i. For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK the pair weight is -w_i. The dollar's weight is the implied other side of these positions.",
+    "If the sum of the absolute pair weights exceeds 2, scale all pair weights down proportionally so that it equals 2 (our choice, forced by the engine's leverage limit)."
   ],
   "paper": {
     "title": "Currency Regimes and the Carry Trade",
@@ -52,7 +52,7 @@
     "url": "https://doi.org/10.1017/s002210901900019x",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2019-03",
+    "first_public": null,
     "sample_start": 1919,
     "sample_end": 2017,
     "reported": {
@@ -66,30 +66,33 @@
       "sharpe": 0.46,
       "annual_return": 0.0711,
       "annual_vol": 0.1542,
-      "source_note": "Table 3, Floating row, after transaction costs, full sample 1919-2017 (gross Sharpe 0.61, return 9.38%)."
+      "source_note": "Table 3, Floating row, after transaction costs, full sample Dec. 1919 to Dec. 2017 (log excess returns). For comparison, Table 5 Panel C (Aug. 1971 to Dec. 2017, floating, after costs) gives a Sharpe ratio of 0.55."
     }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper uses monthly one-month forward discounts against GBP from 1919-2017 data. We use the engine's interest-rate differences for G10 pairs.",
-      "The paper uses 18-19 currencies over history and the G10 only after 1999. We use only the nine USD pairs of the G10, so only G10 currencies are used.",
-      "Pair volatility uses ECB reference rates, and cross rates are derived from the USD pairs.",
-      "The paper scales each leg to sum to one against a GBP reference. We scale the sum of absolute USD-pair weights to 1.5 instead.",
-      "In the post-2018 sample almost all G10 pairs are floating, so the regime filter will rarely remove pairs, and the result is close to a plain linear carry trade."
+      "The paper's universe grows and shrinks over time, up to 18 foreign currencies against sterling before the euro. We use the G10 currencies, which the paper says is its sample after 1999. Any other currency it keeps after 1999, such as the Danish krone, is left out.",
+      "The signal uses interest-rate differences from central-bank and money-market rates instead of one-month forward discounts from bid and offered quotes.",
+      "Exchange rates are daily ECB reference rates, not the paper's London closing or 4 pm fix quotes.",
+      "Positions are expressed against the US dollar instead of sterling.",
+      "Trades are executed at the close of the session after the month-end decision, not at the month-end quote.",
+      "Gross pair exposure is capped at 2. The paper sets no cap, and its floating-pair weights can be larger when many pairs are classed as fixed."
     ],
     "data_needed": [
-      "Daily G10 FX reference rates",
-      "Interest-rate differences per currency pair from the engine"
+      "Daily rates for nine G10 currency pairs against USD",
+      "Interest-rate difference for each pair on each decision date"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "currency carry",
-    "exchange rate regimes",
+    "carry trade",
+    "currencies",
     "G10",
-    "linear carry weights"
+    "exchange rate regime",
+    "volatility filter"
   ]
 }
