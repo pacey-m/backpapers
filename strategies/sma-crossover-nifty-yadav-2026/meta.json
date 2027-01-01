@@ -1,6 +1,6 @@
 {
   "id": "sma-crossover-nifty-yadav-2026",
-  "name": "10/75-Day Moving Average Crossover on Indian Equities",
+  "name": "10/75-Day Moving Average Crossover on the Nifty 50",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,18 +11,17 @@
     "equity"
   ],
   "instruments": [
-    "INDA"
+    "INDY",
+    "^NSEI"
   ],
-  "instrument_description": "iShares MSCI India ETF (US-listed, in US dollars), used as a proxy for the Nifty 50 index.",
+  "instrument_description": "INDY, a US-listed ETF tracking the Nifty 50, is traded. The Nifty 50 price index (^NSEI) is used only to compute the signal.",
   "rebalance": "D",
-  "summary": "Hold Indian large-cap equities while their 10-day moving average is above their 75-day moving average, and hold cash otherwise.",
-  "rationale": "Stock indices tend to move in persistent trends. A crossover of a short and a medium moving average keeps the investor in the market during sustained rises and moves to cash during prolonged declines, such as the March 2020 crash. This lowers volatility and drawdowns. The cost is late re-entry after recoveries.\n\nIn the paper, this pair was the best of 74 simple rules on the Nifty 50 in 2012-2019 and still ranked near the top in 2020-2026. The authors warn that selecting the best of 74 rules creates a real risk of overfitting. An independent out-of-sample test is therefore especially informative.",
+  "summary": "Hold the Nifty 50 while its 10-day simple moving average is above its 75-day simple moving average, and hold cash otherwise.",
+  "rationale": "Large market declines often build over weeks or months, so a moving average crossover can leave the market partway through a long fall and cut drawdowns and volatility. The price is that it re-enters late and misses part of recoveries, and it loses money on repeated signals in sideways markets.\n\nThe authors stress that this pair was the best of 74 rules on the 2012-2019 selection data. Its deflated Sharpe ratio was below the usual reliability threshold, and much of its later advantage came from avoiding the March 2020 crash. It may therefore owe part of its record to selection luck.",
   "rules": [
-    "Each session, compute the 10-session simple moving average and the 75-session simple moving average of INDA's adjusted daily closes, both including the current close.",
-    "If the 10-session average is strictly above the 75-session average, the target weight in INDA is 100% of NAV.",
-    "Otherwise, the target weight in INDA is 0%, and the capital stays in cash, which earns nothing.",
-    "The decision is made at each session's close and executed by the engine at the next session's close. No leverage and no short positions are used.",
-    "Before 75 sessions of history are available, hold cash."
+    "Each day, take the daily closes of the Nifty 50 index (^NSEI) up to and including the decision date. Compute the simple average of the last 10 closes (fast) and of the last 75 closes (slow), both including the latest close.",
+    "If the fast average is strictly above the slow average, hold 100% of NAV in INDY. Otherwise hold 0% and keep everything in cash. There is no short position and no leverage. The rule is expected to be out of the market roughly a third of the time.",
+    "Evaluate the signal at every daily close and apply the resulting position from the following session. There is no other filter, stop or volatility scaling."
   ],
   "paper": {
     "title": "Do Simple Trading Rules Survive Out of Sample? Evidence On Backtest Overfitting and Trading Costs from Indian Equity Indices, With Lessons for No-Code Backtesting Platforms",
@@ -33,7 +32,7 @@
     "year": 2026,
     "journal": "Iconic Research and Engineering Journals",
     "volume": "10(5)",
-    "pages": "6636-6651",
+    "pages": null,
     "doi": "10.64388/ire1725814",
     "url": "https://doi.org/10.64388/ire1725814",
     "ssrn_id": null,
@@ -47,26 +46,29 @@
       "annual_vol": null,
       "source_note": null
     },
+    "citation_verified": false,
     "noted": {
       "sharpe": 0.89,
       "annual_return": 0.094,
       "annual_vol": 0.107,
-      "source_note": "Table 2, Nifty 50, full sample Feb 2012 to Nov 2026, SMA 10/75 rule at a cost of 0.10% per side (in-sample Sharpe 0.87 and out-of-sample Sharpe 0.91 in Table 4)."
-    },
-    "citation_verified": false
+      "source_note": "Table 2: Nifty 50 price index, SMA 10/75, full sample February 2012 to November 2026, cost 0.10% per side, zero risk-free rate, no interest on cash; annual return is CAGR."
+    }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "Uses the US-listed iShares MSCI India ETF (INDA, in US dollars, with dividends reinvested through adjusted closes) instead of the Nifty 50 price index in rupees. The signal and returns therefore include USD/INR moves and the MSCI index composition.",
-      "Trades on the NYSE calendar at US closes, not on NSE sessions.",
-      "The engine charges 5 bps per unit traded, against the paper's 0.10% per side.",
-      "Only the paper's best in-sample pair (10/75) is implemented. It was selected from 74 rules, so the paper's own results carry selection bias."
+      "Only the Nifty 50 is traded. The paper also tests its rules on Nifty Bank, where its best in-sample crossover was 20/50, but we have no instrument for that index.",
+      "INDY, a US-listed ETF on the Nifty 50, is traded instead of the index. It is priced in US dollars, so returns include the rupee-dollar exchange rate and the fund's fees and tracking error, and it includes dividends, which the paper's price index does not.",
+      "The signal is computed on the index as in the paper, but the trade is made in New York at the close of the session after the signal date. This adds a delay compared with the paper, which applies the position to the next day's whole index return.",
+      "The calendar is NYSE sessions, so index closes on days when New York is shut may be missing from the moving averages.",
+      "The paper tests 74 rules without proposing one. We use the 10/75 crossover, its best in-sample Nifty 50 rule, which was selected on 2012-2019 data."
     ],
     "data_needed": [
-      "Daily adjusted closes for INDA"
+      "Daily adjusted closes for INDY",
+      "Daily closes for ^NSEI"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-07",
@@ -75,6 +77,6 @@
     "trend following",
     "India",
     "Nifty 50",
-    "long or cash"
+    "market timing"
   ]
 }

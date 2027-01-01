@@ -1,53 +1,61 @@
-"""10/75-day moving average crossover on Indian equities (INDA).
+"""10/75-day moving average crossover on the Nifty 50.
 
-Paper: Yadav, A. and Shewale, B. (2026), "Do Simple Trading Rules Survive Out
-of Sample? Evidence On Backtest Overfitting and Trading Costs from Indian
-Equity Indices, With Lessons for No-Code Backtesting Platforms", Iconic
-Research and Engineering Journals 10(5), 6636-6651. doi:10.64388/ire1725814
+Paper: Yadav, A. and Shewale, B. (2026), "Do Simple Trading Rules Survive Out of
+Sample? Evidence On Backtest Overfitting and Trading Costs from Indian Equity
+Indices, With Lessons for No-Code Backtesting Platforms", Iconic Research and
+Engineering Journals 10(5). doi:10.64388/ire1725814
 
 Rules (meta.json "rules"):
-1. Each session, compute the 10-session simple moving average and the
-   75-session simple moving average of INDA's adjusted daily closes, both
-   including the current close.
-2. If the 10-session average is strictly above the 75-session average, the
-   target weight in INDA is 100% of NAV.
-3. Otherwise, the target weight in INDA is 0%, and the capital stays in cash,
-   which earns nothing.
-4. The decision is made at each session's close and executed by the engine at
-   the next session's close. No leverage and no short positions are used.
-5. Before 75 sessions of history are available, hold cash.
+1. Each day, take the daily closes of the Nifty 50 index (^NSEI) up to and
+   including the decision date. Compute the simple average of the last 10 closes
+   (fast) and of the last 75 closes (slow), both including the latest close.
+2. If the fast average is strictly above the slow average, hold 100% of NAV in
+   INDY. Otherwise hold 0% and keep everything in cash. There is no short
+   position and no leverage. The rule is expected to be out of the market
+   roughly a third of the time.
+3. Evaluate the signal at every daily close and apply the resulting position
+   from the following session. There is no other filter, stop or volatility
+   scaling.
 
 Implementation notes
-* The target (1.0 or 0.0) is returned every session. With a single asset held
-  at 100% of NAV and no cash, the weight does not drift, so re-sending the same
-  target trades nothing; only a crossover produces a trade.
-* Fewer than 75 valid closes, or a non-finite average, means weight 0 (cash).
-* lookback = 100 sessions, comfortably more than the 75 needed.
+* The averages use the non-missing ^NSEI closes only: NaN rows are dropped
+  before taking the last 10 and 75 values.
+* ^NSEI is a signal only and is never given a weight.
+* With fewer than 75 index closes, the strategy holds cash.
+* Equal averages mean cash.
+* A trade is sent only when the position has to change. When INDY is already
+  held (or already flat) as the signal requires, the result is None.
+* The engine executes an order at the close of the session after the decision,
+  which implements rule 3.
+* lookback = 100 NYSE sessions leaves room for missing index closes while still
+  covering the 75 needed.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKER = "INDA"
+TRADED = "INDY"
+SIGNAL = "^NSEI"
 FAST = 10
 SLOW = 75
 
 
 class Strategy(BaseStrategy):
-    universe = ["INDA"]
+    universe = ["INDY", "^NSEI"]
     rebalance = "D"
     lookback = 100
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        close = prices[TICKER].dropna()
-        if len(close) < SLOW:
-            return {TICKER: 0.0}
-        fast = float(close.iloc[-FAST:].mean())
-        slow = float(close.iloc[-SLOW:].mean())
-        if not (math.isfinite(fast) and math.isfinite(slow)):
-            return {TICKER: 0.0}
-        return {TICKER: 1.0 if fast > slow else 0.0}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        index_closes = prices[SIGNAL].dropna()
+        want_long = False
+        if len(index_closes) >= SLOW:
+            fast = float(index_closes.iloc[-FAST:].mean())
+            slow = float(index_closes.iloc[-SLOW:].mean())
+            want_long = fast > slow
+
+        is_long = ctx.holdings.get(TRADED, 0.0) > 0.0
+        if want_long == is_long:
+            return None
+        return {TRADED: 1.0 if want_long else 0.0}
