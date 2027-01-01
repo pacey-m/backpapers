@@ -1,0 +1,78 @@
+{
+  "id": "tapered-voltarget-patel-2026",
+  "name": "Volatility Targeting with a Tapered Return Window",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "VTI",
+    "BIL"
+  ],
+  "instrument_description": "VTI stands for the US equity market and BIL for Treasury bills, which hold whatever is not in equities.",
+  "rebalance": "D",
+  "summary": "Size a US equity position each day to a 10% volatility target, using a variance estimate whose old returns fade out gradually instead of dropping out of a 21-day window all at once.",
+  "rationale": "A rolling-window risk estimate can fall sharply on a day when nothing happens, simply because an old large move leaves the window, and a volatility-targeting portfolio then buys heavily on stale news. Spreading the exit of each return over many days, while keeping the same average age of information, removes most of these jumps and lowers trading.\n\nThe author's claim is about lower turnover at similar risk, not about an extra return premium. Any risk-adjusted benefit over holding equities would come from the general tendency of volatility to persist, which volatility targeting relies on.",
+  "rules": [
+    "Each day compute x, the daily excess return of the US equity market: VTI's close-to-close return minus BIL's return over the same session.",
+    "Build fixed weights by return age i (0 = the latest session). Let a = 34269/6510868, b = -119/930124 and c = 869/17887. For each integer k from 1 upwards, d(k) = max(0, a*k + b*k^2 - c), which is positive only for k = 14 to 27. The weight w(i) is the sum of d(k) over all k > i. So ages 0 to 13 each get c (about 4.858%), the weights then decline over ages 14 to 26, and ages 27 and older get zero. The weights sum to 1.",
+    "The annualised variance estimate is V = 252 times the sum over i = 0 to 26 of w(i) times x(i) squared, with no subtraction of the mean.",
+    "The VTI weight is min(1, 0.10 / sqrt(V)), and 1 if V is zero. The rest of the portfolio (1 minus the VTI weight) is held in BIL. There is no leverage and no short position. The position is rarely or never fully out of equities; it only shrinks when estimated volatility exceeds 10%.",
+    "Rebalance every session to the target, with no trading band. The signal uses returns up to and including day t, and the trade is executed at the close of day t+1."
+  ],
+  "paper": {
+    "title": "When a shock leaves the window: Trading less at the same signal age",
+    "authors": [
+      "Zeel Patel"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25791664",
+    "url": "https://doi.org/10.5281/zenodo.25791664",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1991,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.6,
+      "annual_return": 0.0851,
+      "annual_vol": 0.1029,
+      "source_note": "Page 4, US results table, 'Taper' row: 10% volatility target, 1991 to October 2026, after 5 bp trading fees. Return is annualised compound total return; Sharpe and risk use returns in excess of the bill rate."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses the Kenneth French US market excess return series; we use the VTI ETF as the tradable market proxy.",
+      "The paper holds the balance at the French risk-free rate; we hold it in the BIL ETF and use BIL's daily return as the risk-free rate when computing excess returns.",
+      "Only the US simulation, the paper's headline case, is built; the Europe, Japan, Asia Pacific, North America and developed ex-US series are not."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for VTI and BIL"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "volatility targeting",
+    "volatility managed",
+    "turnover reduction",
+    "variance filter"
+  ]
+}
