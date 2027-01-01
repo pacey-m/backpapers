@@ -1,63 +1,64 @@
-"""SMA timing rule on diversified ETFs.
+"""5-day moving average timing on the S&P 500.
 
 Paper: Scholz, P. and Walther, U. (2011), "The trend is not your friend! Why
-empirical timing success is determined by the underlying's price
-characteristics and market efficiency is irrelevant", working paper
-(econstor 10419/55525).
+empirical timing success is determined by the underlying's price characteristics
+and market efficiency is irrelevant", CPQF Working Paper Series No. 29, Frankfurt
+School of Finance & Management.
+https://www.econstor.eu/bitstream/10419/55525/1/665568843.pdf
 
 Rules (meta.json "rules"):
-1. Universe: SPY, EFA, EEM, TLT, IEF, GLD, DBC, VNQ. Each gets a fixed slice of
-   1/8 of NAV (12.5%).
-2. Each trading day, compute each ETF's 200-session simple moving average of
-   adjusted closes, including the current close.
-3. If the ETF's close is above its SMA, hold its 12.5% slice long; otherwise
-   hold 0 for that slice (cash, earning nothing).
-4. No shorting, no leverage. Trades execute at the next session close. Skip an
-   ETF with fewer than 200 sessions of history.
-5. Expected to be out of each asset roughly 25-35% of the time.
+1. Market: the S&P 500, one of the 35 national and regional equity indices in the
+   paper. The signal uses daily closes of the index (^GSPC); the position is held
+   in SPY. ^GSPC is never traded.
+2. Every session, compute the 5-day simple moving average as the unweighted mean
+   of the five index closes before today; today's close is not part of the
+   average. The paper tests 5, 10, 20, 38, 50, 100 and 200 days without naming a
+   main one; 5 is the first it lists (our choice).
+3. Buy signal: if today's index close is greater than or equal to that average,
+   hold SPY with 100% of NAV (our choice of position size). If already invested,
+   leave the position unchanged.
+4. Sell signal: if today's index close is below the average, close the position
+   and hold cash, which earns nothing. In the paper's simulations on this market
+   the rule is invested only about half of the time.
+5. There are no short positions, stop-losses or other limits on exposure.
+   Decisions are made daily on closes, and orders execute at the next session's
+   close (our engine's timing).
 
 Implementation notes
-* "Fixed slice of 12.5%" is read as a daily target: every session the full
-  target weights are returned, so held ETFs are reset to exactly 12.5% of NAV
-  each day (drift is traded back). This follows the extraction notes.
-* An ETF with fewer than 200 non-missing closes in the window, or a NaN latest
-  close, gets weight 0 ("skip").
-* Execution at the next session close is handled by the engine.
-* lookback = 260 sessions comfortably holds the 200 closes needed.
+* Missing ^GSPC values are dropped first. The decision date's close is the last
+  remaining value and the average uses the five values before it.
+* With fewer than 6 index closes the strategy stays in cash.
+* "Already invested" is read from ctx.holdings; returning None then avoids any
+  rebalancing.
+* lookback = 10 sessions covers the 6 closes needed.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_WINDOW = 200
-SLICE = 1.0 / 8.0
+SMA_DAYS = 5
+TRADED = "SPY"
+SIGNAL = "^GSPC"
+INVESTED_WEIGHT = 1.0
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "EFA", "EEM", "TLT", "IEF", "GLD", "DBC", "VNQ"]
+    universe = ["SPY", "^GSPC"]
     rebalance = "D"
-    lookback = 260
+    lookback = 10
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out: dict[str, float] = {}
-        for t in self.universe:
-            if t not in prices.columns:
-                out[t] = 0.0
-                continue
-            series = prices[t]
-            close = series.iloc[-1]
-            recent = series.iloc[-SMA_WINDOW:]
-            if len(recent) < SMA_WINDOW or recent.isna().any():
-                out[t] = 0.0
-                continue
-            sma = float(recent.mean())
-            close_f = float(close)
-            if math.isfinite(sma) and math.isfinite(close_f) and close_f > sma:
-                out[t] = SLICE
-            else:
-                out[t] = 0.0
-        return out
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        index_close = prices[SIGNAL].dropna()
+        if len(index_close) < SMA_DAYS + 1:
+            return {TRADED: 0.0}
+
+        close = float(index_close.iloc[-1])
+        average = float(index_close.iloc[-(SMA_DAYS + 1):-1].mean())
+
+        if close < average:
+            return {TRADED: 0.0}
+        if ctx.holdings.get(TRADED, 0.0) != 0.0:
+            return None
+        return {TRADED: INVESTED_WEIGHT}

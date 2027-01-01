@@ -1,6 +1,6 @@
 {
   "id": "sma-timing-diversified-scholz-2011",
-  "name": "SMA Timing Rule on Diversified ETFs",
+  "name": "5-Day Moving Average Timing on the S&P 500",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,28 +8,22 @@
   "is_benchmark": false,
   "category": "trend",
   "asset_class": [
-    "multi-asset"
+    "equity"
   ],
   "instruments": [
     "SPY",
-    "EFA",
-    "EEM",
-    "TLT",
-    "IEF",
-    "GLD",
-    "DBC",
-    "VNQ"
+    "^GSPC"
   ],
-  "instrument_description": "Eight liquid ETFs across equities, bonds, gold, commodities and real estate, each timed independently by a simple moving average.",
+  "instrument_description": "SPY is traded; the S&P 500 price index (^GSPC) gives the signal.",
   "rebalance": "D",
-  "summary": "Hold each ETF only while its close is above its 200-day simple moving average, otherwise stay in cash for that slice.",
-  "rationale": "Trend-following timing rules can look successful simply because of the statistical features of the price series, such as return autocorrelation, drift and volatility clustering, even without any real predictive power. The strategy tests whether such a rule still adds value on real out-of-sample data. The rule tends to leave an asset after prolonged declines and to hold it during steady uptrends.",
+  "summary": "Hold the S&P 500 while its daily close is at or above the average of the previous five closes, and hold cash otherwise.",
+  "rationale": "The authors do not claim that moving average rules can forecast. They argue that a rule's timing result follows from the statistical properties of the price series it is applied to. In their simulations it does better when returns are positively autocorrelated, drift is low or negative and volatility is low.\n\nShort moving averages are the most sensitive to day-to-day autocorrelation: they gain when daily moves tend to continue and lose heavily through repeated false signals when daily moves tend to reverse.",
   "rules": [
-    "Universe: SPY, EFA, EEM, TLT, IEF, GLD, DBC, VNQ. Each gets a fixed slice of 1/8 of NAV (12.5%).",
-    "Each trading day, compute each ETF's 200-session simple moving average of adjusted closes, including the current close.",
-    "If the ETF's close is above its SMA, hold its 12.5% slice long; otherwise hold 0 for that slice (cash, earning nothing).",
-    "No shorting, no leverage. Trades execute at the next session close. Skip an ETF with fewer than 200 sessions of history.",
-    "Expected to be out of each asset roughly 25-35% of the time."
+    "Market: the S&P 500, one of the 35 national and regional equity indices in the paper. The signal uses daily closes of the index (^GSPC); the position is held in SPY. ^GSPC is never traded.",
+    "Every session, compute the 5-day simple moving average as the unweighted mean of the five index closes before today; today's close is not part of the average. The paper tests 5, 10, 20, 38, 50, 100 and 200 days without naming a main one; 5 is the first it lists (our choice).",
+    "Buy signal: if today's index close is greater than or equal to that average, hold SPY with 100% of NAV (our choice of position size). If already invested, leave the position unchanged.",
+    "Sell signal: if today's index close is below the average, close the position and hold cash, which earns nothing. In the paper's simulations on this market the rule is invested only about half of the time.",
+    "There are no short positions, stop-losses or other limits on exposure. Decisions are made daily on closes, and orders execute at the next session's close (our engine's timing)."
   ],
   "paper": {
     "title": "The trend is not your friend! Why empirical timing success is determined by the underlying's price characteristics and market efficiency is irrelevant",
@@ -38,16 +32,16 @@
       "Ursula Walther"
     ],
     "year": 2011,
-    "journal": null,
+    "journal": "CPQF Working Paper Series, No. 29, Frankfurt School of Finance & Management",
     "volume": null,
     "pages": null,
     "doi": null,
     "url": "https://www.econstor.eu/bitstream/10419/55525/1/665568843.pdf",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2011",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2011-07",
+    "sample_start": 2000,
+    "sample_end": 2009,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -57,25 +51,29 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests several SMA intervals; we pick the standard 200-day SMA.",
-      "The asset set is an assumed diversified ETF basket rather than the paper's indices.",
-      "Long/flat only, equal fixed slices; the paper's exact trade rules (e.g. shorting, cash interest) are unknown.",
-      "Daily rebalance with next-close execution."
+      "Only the US market is traded, out of the paper's 35 equity indices. The others are foreign exchanges: US-listed country funds trade in New York hours and in US dollars, and many track a different index, which would distort a 5-day daily signal.",
+      "The paper lists seven moving average lengths without naming a main one. We use the first, 5 days.",
+      "SPY is held in place of the index itself. SPY returns include dividends, which the paper leaves out.",
+      "The paper buys or sells one unit of the index, with credit if cash is short. We invest 100% of NAV at each entry and use no borrowing.",
+      "The paper trades at the same price that triggers the signal. We trade at the next session's close.",
+      "The paper's formula for the average has an index range one term longer than its divisor. We follow its text: the mean of the previous 5 closes, excluding today's.",
+      "The paper evaluates the rule on reshuffled (bootstrapped) price paths built from 2000-2009 data. We run it on the actual price history."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, EFA, EEM, TLT, IEF, GLD, DBC, VNQ"
+      "Daily adjusted closes for SPY",
+      "Daily closes for ^GSPC"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
     "moving average",
     "trend following",
-    "timing",
-    "SMA"
+    "market timing",
+    "technical analysis"
   ]
 }
