@@ -1,0 +1,99 @@
+{
+  "id": "sector-industry-pairs-verma-2026",
+  "name": "Pairs Trading Sector ETFs Against Their Industry ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLE",
+    "XLB",
+    "XLF",
+    "XLV",
+    "XLK",
+    "XLY",
+    "XES",
+    "XME",
+    "KBE",
+    "KRE",
+    "KIE",
+    "KCE",
+    "XBI",
+    "XPH",
+    "XSD",
+    "XHB",
+    "XRT"
+  ],
+  "instrument_description": "Eleven long-short pairs, each an SPDR industry ETF against the Select Sector SPDR of its sector (energy, materials, financials, health care, technology, consumer discretionary).",
+  "rebalance": "D",
+  "summary": "When an industry ETF moves unusually far from its hedged sector ETF, buy the cheap side and short the rich side until the gap meets its 60-day average again.",
+  "rationale": "An industry and the sector that contains it react to much of the same news, so a sudden gap between their ETFs may partly reflect temporary selling or buying pressure that later reverses. A hedged long-short position aims to collect that reversal without taking a view on the sector's direction.\n\nThe authors are sceptical. The two funds are not substitutes, so a gap can reflect a lasting change in relative value, and the moving average drifting toward the gap can end a trade without any price recovery. In their sample this portfolio lost money after costs, and the test here checks whether that continues.",
+  "rules": [
+    "Trade eleven pairs, written as (sector fund S, industry fund I): (XLE, XES), (XLB, XME), (XLF, KBE), (XLF, KRE), (XLF, KIE), (XLF, KCE), (XLV, XBI), (XLV, XPH), (XLK, XSD), (XLY, XHB), (XLY, XRT).",
+    "Give each pair one eleventh of NAV as its gross position when it is open. A pair without a position leaves its eleventh in cash, and capital is never shifted between pairs.",
+    "For each calendar year Y and each pair, fix a hedge slope h for the whole year: the OLS slope (with intercept) of I's daily simple returns on S's daily simple returns, using the last 440 daily returns that end on the final session of year Y-1 (our choice of length; the paper uses the two full preceding calendar years).",
+    "Every session t, compute the hedged gap g = (h * ln(P_S) - ln(P_I)) / (1 + h) from adjusted closes, using the current year's h. The score is z = (g_t - mean) / sd, where mean and sd (sample standard deviation, our choice) are taken over the 60 sessions before t, not including t.",
+    "When a pair is flat and the close-based score is above +2, I looks undervalued: buy I and short S. When the score is below -2, buy S and short I. The trade executes at the next session's close. A pair that is flat on any day with |z| > 2 opens (our choice: no fresh crossing of the threshold is required).",
+    "Within a pair's eleventh, the S leg has size h/(1+h) and the I leg 1/(1+h), on opposite sides, with h fixed for the life of the trade. The weight of each ticker is the sum of its legs over all open pairs.",
+    "Close a pair when its score returns to zero: a long-I/short-S trade (opened at z > 2) exits when z <= 0, and a long-S/short-I trade (opened at z < -2) exits when z >= 0. The exit executes at the next session's close. There is no stop-loss and no time limit. A pair does not reopen on the same day as its exit signal (our choice).",
+    "Close all positions at the end of each year: from the second-to-last session of December set every weight to zero, so that the portfolio is flat at the year's last close, and open nothing until the first session of the new year, when every pair starts flat with the new h."
+  ],
+  "paper": {
+    "title": "The Cost of Waiting When Mean Reversion Fails to Pay What Investors Capture after Execution and Costs",
+    "authors": [
+      "Ajay Kumar Verma",
+      "Shravya Barkam"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.49486",
+    "ssrn_id": null,
+    "arxiv_id": "2612.49486",
+    "first_public": "2026-12",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.35,
+      "annual_return": -0.009,
+      "annual_vol": 0.025,
+      "source_note": "Table 8, column 'Full size' (also Table A5, portfolio without signals): equal-weight portfolio of the eleven test pairs after costs of 10 basis points per dollar traded, July 2008 to December 2026."
+    }
+  },
+  "replication": {
+    "confidence": "high",
+    "deviations": [
+      "The hedge slope uses the last 440 daily returns before each year (about 21 months) instead of the two full preceding calendar years, because the engine's price history is limited to about 700 sessions.",
+      "Legs in a sector ETF shared by several pairs are netted into one position, and open pairs are reset to their target weights whenever any pair trades.",
+      "The main test omits the paper's two risk overlays (stress-state signals and volatility-based sizing), which the paper presents as variants of the basic rule.",
+      "Where the paper is silent we use a sample standard deviation, allow entry on any day beyond the threshold while flat, and do not reopen a pair on its exit day."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the six Select Sector SPDRs and eleven SPDR industry ETFs"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "relative value",
+    "sector ETFs",
+    "market neutral"
+  ]
+}

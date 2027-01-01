@@ -1,0 +1,88 @@
+{
+  "id": "rf-risk-capped-etfs-inakollu-2026",
+  "name": "Random Forest Volatility Weights with a VaR Cap on US Equity ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "^VIX"
+  ],
+  "instrument_description": "Large-cap, Nasdaq-100 and small-cap US equity ETFs. The VIX index is used only as a forecasting input and is never traded.",
+  "rebalance": "D",
+  "summary": "Twice a week, weight SPY, QQQ and IWM by the inverse of random-forest volatility forecasts, cap each at 50% and move part of the portfolio to cash when forecast Value at Risk is above 1.5%.",
+  "rationale": "Volatility clusters, so recent price swings and the VIX carry information about how risky the next few days will be. Giving less weight to the riskier funds, and cutting total exposure when forecast portfolio risk is high, is meant to limit losses in turbulent markets.\n\nThe scheme has no view on returns and is always long US equities or cash. In the paper it had smaller drawdowns than buy-and-hold but also a much lower return, so much of its behaviour should resemble a scaled-down equity market.",
+  "rules": [
+    "Observation days are the Tuesday and Friday NYSE sessions, about 100 a year (our choice). A holiday on one of these days means that observation is skipped. All returns, windows and forecasts are counted in observations. The strategy trades only on observation days; on other days it returns no change. ^VIX is a signal only and always has weight 0.",
+    "For each of SPY, QQQ and IWM, compute the log return between consecutive observation closes. The six predictors at observation t are: the latest return, its absolute value, the sample standard deviations of the last 5, 21 and 60 observation returns (including the latest), and the VIX close on day t.",
+    "The training target for a row at observation t is the squared log return from t to the next observation. Only rows with all predictors available and a target already known on the fitting date are used.",
+    "Refit on the first observation day of each calendar quarter, separately for each ETF, using all preceding complete rows within the history available then (at most about 700 sessions). Keep that forest for the rest of the quarter and feed it the current predictors at every observation.",
+    "The model is a random forest regression of 200 trees with maximum depth 8, at least 5 samples in each leaf, a bootstrap sample for each tree, all six predictors considered at every split, squared-error splitting and random seed 42. The forecast is the average of the tree outputs.",
+    "The volatility forecast for each ETF is the square root of the predicted squared return, with negative predictions set to zero.",
+    "Initial weights are proportional to 1 / max(forecast volatility, 0.00001) and sum to 1 across the three ETFs.",
+    "No ETF may exceed 50%. Excess above the cap is redistributed to the uncapped ETFs in proportion to their weights (our choice of method), repeating until all are at or below 50%. No short positions and no leverage.",
+    "Build the covariance matrix from the three volatility forecasts and the correlation matrix of the last 60 observation log returns. Forecast portfolio VaR is 1.644854 times the square root of w' Σ w. Multiply all ETF weights by min(1, 0.015 / VaR) and leave the remainder in cash."
+  ],
+  "paper": {
+    "title": "Assessing the Impact of Machine Learning on Investment Risk Evaluation in AI-Powered Financial Decision-Making",
+    "authors": [
+      "Manikantha Varaprasad Inakollu",
+      "Саулет Ербулатовна Сибанбаева",
+      "Aigul Bakkozhaevna Bildebayeva",
+      "Rakhat Kalmakhambetovna Arzikulova",
+      "Ainur Akylbekovna Ashimova",
+      "Jaga Desh"
+    ],
+    "year": 2026,
+    "journal": "Computer and Decision Making: An International Journal",
+    "volume": "4(1s)",
+    "pages": "1077-1095",
+    "doi": "10.1922/comdem.v4i1s.19846",
+    "url": "https://doi.org/10.1922/comdem.v4i1s.19846",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper uses 100 selected, irregularly spaced dates a year and does not say how they were chosen. We use Tuesday and Friday closes, which affects the forecasts and how often the VaR cap binds.",
+      "The paper trains on an expanding window starting in 2015. The engine supplies at most about 700 sessions, so our window is rolling and has fewer training rows (roughly 220 against 540 or more).",
+      "The random forest is written in numpy rather than scikit-learn, so bootstrap samples and tree details differ despite the same seed and settings.",
+      "The paper compares four volatility models (Random Forest, Gradient Boosting, GARCH, EWMA) without naming a main one. We test Random Forest, the first one defined in full. Gradient Boosting's higher return in the paper was not used to choose, and the paper finds no significant difference in mean returns among the four.",
+      "The second predictor is read as the absolute return, because the formula's symbols are unclear in the available text.",
+      "The method for redistributing weight above the 50% cap is not stated; we redistribute it proportionally."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM",
+      "Daily closes of ^VIX"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "random forest",
+    "volatility forecasting",
+    "value at risk",
+    "inverse volatility",
+    "risk budgeting"
+  ]
+}
