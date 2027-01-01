@@ -1,6 +1,6 @@
 {
   "id": "candle-acceleration-30m-khoong-2026",
-  "name": "Candle Acceleration: Volume-Weighted Candle Impulse on 30-Minute Bars",
+  "name": "Candle Acceleration: Volume-Weighted Candle Impulse on 15-Minute Bars",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -18,22 +18,19 @@
     "NVDA",
     "TSLA"
   ],
-  "instrument_description": "Six large US technology and consumer stocks from the paper's ticker list, each traded independently on its own 1/6 slice of capital using 30-minute regular-hours bars.",
+  "instrument_description": "Six large US technology and growth stocks from the paper's ticker list, each with its own equal slice of capital.",
   "rebalance": "I",
-  "summary": "On 30-minute bars, hold a stock while the previous bar's volume-times-body impulse is positive and at least as large as the absolute impulse of the bar before it, and the latest bar closed up; go flat on any bar that fails these conditions.",
-  "rationale": "A bullish candle body printed on heavy volume is a crude proxy for buying pressure. If that pressure is stronger than on the bar before, and price is still rising, the short-horizon move may continue for a little while, much as order-flow imbalance predicts short-term price changes in microstructure studies.\n\nThe author borrows the word 'acceleration' from mechanics only as a label. The feature is a dimensionless ratio of consecutive volume-weighted candle bodies. The rule is long-only and exits on the first bar that does not confirm, so exposure is short-lived. The paper presents this mainly as a way to limit drawdowns, not as a proven source of return.",
+  "summary": "On 15-minute bars, hold a stock while the previous bar's volume-weighted candle body is positive and large enough relative to the one before it and the current bar closed higher, with the threshold, position size and stop-loss retuned walk-forward for each stock.",
+  "rationale": "The idea is that a bullish candle on heavy volume that is strong relative to the one before it signals a growing buying impulse, which may carry on for another bar. Requiring the latest close to be higher is a check that the price is still moving up.\n\nThe author presents this as a statistical heuristic borrowed from the language of mechanics, not as evidence of a market mechanism. The paper's tests were exploratory, short and free of trading costs, and a rule that trades this often is very exposed to costs.",
   "rules": [
-    "Universe: AAPL, AMZN, META, NFLX, NVDA, TSLA. Each stock has its own fixed slice of 1/6 of NAV and is traded independently; an inactive slice is held in cash (no interest).",
-    "Data: 30-minute bars of regular US hours (09:30-16:00 ET), each with open O, high, low, close C and volume V. The bar series is continuous across days: the bar before the first bar of a day is the previous session's last bar (15:30-16:00).",
-    "Decision times: at the end of every 30-minute bar, i.e. 10:00, 10:30, 11:00, ..., 15:30 and 'close' (16:00). Orders fill one minute later; a decision at the close fills at the next session's open.",
-    "At each decision time, t is the bar that just completed. Define the impulse Q = V * (C - O) for each bar.",
-    "Feature: a_t = Q_{t-1} / |Q_{t-2}|. This uses the two bars before the bar that just completed. If |Q_{t-2}| = 0, or any of the needed bars is missing, the feature is undefined.",
-    "Up-close condition: U_t = 1 if C_t > C_{t-1} (close of the bar just completed above the close of the previous bar), else 0.",
-    "If the feature is undefined: return no change (keep the current state of that stock).",
-    "If the feature is defined and a_t >= K with K = 1.0 (which implies a_t > 0) and U_t = 1: target weight for that stock = 1/6 (enter, or stay long if already long).",
-    "If the feature is defined and any of these conditions fails: target weight for that stock = 0 (exit, or stay flat).",
-    "Stop-loss: while long, if the latest bar close is at or below 90% of the position's entry price, set the weight to 0, overriding the signal at that decision.",
-    "No shorting and no leverage: gross exposure is at most 1."
+    "Trade AAPL, AMZN, META, NFLX, NVDA and TSLA, each independently and long or flat only. Each stock has a fixed slice of one sixth of NAV (our choice of equal slices for the paper's separate per-stock accounts). A long stock has target weight w/6, where w is the position fraction in force when the position was opened, and a flat stock has 0. There are no short positions and no leverage.",
+    "Use 15-minute regular-session bars with open, close and volume. Decide at the end of every bar (09:45, 10:00 and so on up to 15:45, and at the close), and fill at the next bar's start (the engine fills one minute after the decision, and a decision at the close fills at the next day's open). Bars are counted as one continuous sequence across days, so the previous bars may belong to the previous session.",
+    "For each stock at the just-completed bar t, define Q for a bar as its volume times (close minus open). The acceleration is a(t) = Q(t-1) / |Q(t-2)|, which uses only the two bars before bar t. If Q(t-2) is zero or any input is missing, a(t) is undefined.",
+    "Enter or keep a long position when a(t) >= K, a(t) > 0, and the close of bar t is strictly above the close of bar t-1. K is the stock's currently selected threshold.",
+    "If a(t) is defined and any of those three conditions fails, exit the position (or stay flat). If a(t) is undefined, leave the stock's current state unchanged. There is no maximum holding time.",
+    "Stop-loss: if the close of a completed bar is at or below the position's entry price times (1 - L), exit at the next fill. L is the stop fraction selected when the position was opened and stays with that position through later retunes. The stop takes priority over the signal on that bar (our choice). A later bar that meets the entry conditions may open a new position.",
+    "Walk-forward retuning: choose K, w and L separately for each stock at the first decision and again every 25 sessions (the paper's default retuning fraction of 10%, applied to its one-year sample; the session count is our conversion). Each retune uses only completed bars before the retune session, taking the whole expanding history available, up to the engine's limit of about 700 sessions. The selected values apply until the next retune.",
+    "Selection: try every combination of K in {0, 0.1, 0.25, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4}, w in {0.5, 0.6, 0.7, 0.8, 0.9, 1.0} and L in {0.05, 0.10, 0.15, 0.20, 0.25}. Simulate each on the training bars with the rules above, with fills at the next bar's open and no fees or slippage, and pick the one with the highest compounded total return of that stock. Each trade multiplies equity by 1 + w x (exit price / entry price - 1), and an open trade is marked at the last close. Ties go to the baseline (K = 1, w = 1.0, L = 0.10) if it is among them, otherwise to the first in the listed order (our choice)."
   ],
   "paper": {
     "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
@@ -62,29 +59,32 @@
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "Uses the paper's fixed baseline settings (K = 1, full position, 10% stop-loss) instead of re-tuning K, position size, stop-loss and retuning cadence by walk-forward TPE search that maximises total return.",
-      "Uses one 30-minute interval, chosen by us from the paper's tested 15-minute, 30-minute, 1-hour and 4-hour intervals.",
-      "The six stocks are combined in one equal-weight portfolio (1/6 of NAV each) instead of separate single-ticker accounts that each start with their own capital.",
-      "The leveraged ETFs NVDL and TSLL from the paper's universe are dropped.",
-      "Bars come from the engine's 1-minute regular-hours data aggregated to 30 minutes, not from Alpaca's IEX feed; volume therefore differs from IEX-only volume.",
-      "The backtest covers 2018 onward, not the paper's November 2025 to October 2026 sample.",
-      "Costs are charged at the engine's default rate; the paper's reported runs used zero fees and slippage.",
-      "Fills are one minute after the bar close, not exactly at the next bar's open.",
-      "The stop-loss is checked only at bar-end decision times on the close, as in the paper's close-based check."
+      "NVDL and TSLL from the paper's eight tickers are left out. These leveraged ETFs on NVDA and TSLA only start in 2022, and including them would delay the start of the whole backtest by about five years. We trade the other six.",
+      "The paper's reported runs search with 50 random-seeded TPE trials per fold. We search the full grid, which the paper describes as its default method.",
+      "The paper picks the retuning fraction (5%, 10% or 20%) by its result on the scored path, which uses hindsight. We fix it at the paper's default of 10% and convert it to 25 sessions.",
+      "The paper's training prefix starts at the beginning of its one-year sample. Ours is all the history the engine supplies, up to about 700 sessions.",
+      "The paper tests 15-minute, 30-minute, 1-hour and 4-hour bars without naming a main one. We use 15-minute bars, the first interval it reports.",
+      "The paper runs each stock as a separate account. We combine them with a fixed one sixth of NAV each.",
+      "Live orders fill one minute after the bar ends rather than exactly at the next bar's opening price.",
+      "Bars and volume come from our minute data rather than Alpaca's IEX feed, so volume ratios can differ.",
+      "The stock list is the author's choice of companies that were prominent in 2025-2026, so testing it from 2018 carries hindsight bias.",
+      "The stop-loss takes priority over the entry signal on the same bar, and tied parameter sets are broken in favour of the baseline (our choices).",
+      "The synthetic call-option mode of the paper is not replicated; only the share (equity) mode is."
     ],
     "data_needed": [
-      "30-minute intraday OHLCV bars (regular hours) for AAPL, AMZN, META, NFLX, NVDA, TSLA"
+      "1-minute OHLCV bars for AAPL, AMZN, META, NFLX, NVDA, TSLA, aggregated to 15 minutes"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-09",
   "tags": [
     "intraday",
-    "candle",
     "volume",
-    "physics-inspired",
-    "short-term momentum",
-    "single stocks"
+    "candlestick",
+    "technical trading",
+    "momentum",
+    "walk-forward"
   ]
 }
