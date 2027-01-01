@@ -1,0 +1,87 @@
+{
+  "id": "btc-hourly-momentum-ir-wolyniak-2026",
+  "name": "Hourly Bitcoin Momentum with Information-Ratio Threshold Selection",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 7–9 score each band on up to 8,760 past hourly rows (plus the 512-bar eligibility context), but BTC-USD intraday data starts on 2017-12-01, so the largest lookback that passes data_coverage is 744 bars (9,360 − 8,616), which would shrink the one-year scoring window to about 230 eligible rows and change the strategy, and it cannot keep state between calls or delay an intraday start; it needs ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded long, short or flat on hourly decisions.",
+  "rebalance": "I",
+  "summary": "Follow Bitcoin's last hourly price move when it exceeds a no-trade band that is re-chosen each hour by the trailing one-year information ratio of each band, with cash as the default.",
+  "rationale": "Short-horizon momentum assumes that a large hourly move carries on for at least the next hour, for example because information spreads gradually or traders chase the move. A wide no-trade band limits trading to unusual moves, and choosing the band from past net results lets the rule stand aside when following moves has not paid.\n\nThe authors use this rule as a simple control against their forecasting models. In their 2018-2025 sample it lost money after costs and was in the market only a very small fraction of the time.",
+  "rules": [
+    "Use 60-minute BTC-USD bars on the 24/7 UTC calendar. Decide at the end of every hour (01:00 through 23:00 and 24:00 UTC); the order fills one minute later.",
+    "Signal at the decision after completed bar b: e_b = close of bar b / close of bar b-1 - 1, the last observed hourly return.",
+    "For a band tau, the exposure is +1 (long 100% of NAV) if e_b > tau, -1 (short 100%) if e_b < -tau, and 0 if |e_b| <= tau. It is re-evaluated at every hourly decision, with no minimum holding period.",
+    "A decision is eligible only if the last 512 hourly bars up to and including bar b are consecutive calendar hours with none missing. Otherwise the exposure is 0. Apply the same eligibility to every past row of the candidate accounts.",
+    "The candidate bands tau are these 21 values in percent: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30.",
+    "For each band, build a hypothetical account. Its net return on row s is R_s = (1 - 0.001 * |p_s - p_(s-1)|) * (1 + p_s * r_s) - 1, where p_s is the band's exposure decided after bar s, r_s = Q_(s+1) / Q_s - 1, and Q_s is the open of the hourly bar that follows bar s (our choice of price proxy).",
+    "At the decision after bar b, the scoring window holds at most the 8,760 most recent rows whose return had ended before the decision. The newest row used is s = b-2, because the returns of rows b-1 and b end at or after the current execution time.",
+    "Score each band over the window's n rows: ARC = exp((8765.82 / n) * sum of log(1 + R_s)) - 1; ASD = sqrt(8765.82) * sample standard deviation of R_s (denominator n-1); score = ARC / ASD.",
+    "Cash scores 0. Choose the band with the highest finite positive score. Stay in cash if no band's score is above 0, if there are fewer than 24 rows, or if a band's volatility is zero or undefined (such a band cannot be chosen). If several bands tie for the highest positive score, take the largest band.",
+    "Set the BTC-USD target weight to the chosen band's exposure for the current signal e_b (+1, -1 or 0), or to 0 if cash is chosen. Uninvested capital stays in cash. The rule is expected to be flat almost all of the time (the paper reports a position on about 0.09% of hours)."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.55,
+      "annual_return": -0.063,
+      "annual_vol": 0.1069,
+      "source_note": "Momentum control, 2018 to July 2025, 10 bp per exposure unit, one-minute delay: Sharpe from Table B.2 (zero-return cash), annualised compounded return from Table 5 (ARC), volatility from Table B.1 (ASD)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase BTC-USD prices instead of the Bitstamp BTC/USD spot archive.",
+      "The hypothetical band accounts are scored on hourly bar opens (on the hour), not on the minute-bar open one minute after the hour.",
+      "The paper also requires all 60 minute records in each of the 512 context bars; we only require that no hourly bar is missing.",
+      "The paper does not say in detail what an ineligible hour holds; we set the exposure to zero (our reading).",
+      "The paper's hypothetical accounts restart flat at the boundary between 2017 calibration and the 2018 test period; we compute them on one continuous rolling window."
+    ],
+    "data_needed": [
+      "Intraday BTC-USD prices aggregated to 60-minute bars, with at least about 13 months of history before the first decision"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "bitcoin",
+    "intraday momentum",
+    "hourly",
+    "adaptive threshold",
+    "information ratio"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "btc-hourly-reversal-wolyniak-2026",
+  "name": "Hourly Bitcoin Reversal with Information-Ratio Threshold Selection",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 4–7 need about 9,274 hourly bars at each decision (8,760 scored rows, plus the 512-bar eligibility check and the excluded rows), but intraday data starts 2017-12-01, leaving only about 744 bars before the first decision; any lookback that passes data_coverage would permanently cut the scoring window to about 230 rows and change the strategy, so it needs BTC-USD hourly data from about late 20",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long, short or not at all, with decisions every hour.",
+  "rebalance": "I",
+  "summary": "Each hour, trade Bitcoin against the last hourly return when that move exceeds a threshold re-chosen from 21 candidates by their trailing information ratio, otherwise stay in cash.",
+  "rationale": "Sharp hourly moves in Bitcoin may partly reflect temporary order-flow pressure or overreaction that unwinds afterwards, so taking the other side could earn a return. Picking the threshold from past net results, with cash always available, is meant to act only on move sizes where this has recently paid after costs.\n\nThe authors use the rule as a simple control for their forecasting models. In their sample it lost a little money and was rarely in the market, although it lost less than most of the model-based accounts.",
+  "rules": [
+    "Trade BTC-USD on 60-minute bars. Make a decision at every UTC hour boundary (24 per day, including 24:00), using only bars completed by then. The order is filled one minute after the decision.",
+    "At each decision the signal is e = -(P_b / P_(b-1) - 1), where P_b is the close of the hourly bar just completed and P_(b-1) is the close of the bar one hour earlier.",
+    "For a threshold tau the position is +1 if e > tau, -1 if e < -tau, and 0 otherwise. There are 21 thresholds, in percent: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30. A position is not held for any fixed time and can change at every decision.",
+    "A nonzero signal is allowed only if the last 512 hourly bars up to and including bar b are consecutive calendar hours with none missing (our choice: hourly bar presence replaces the paper's check of 60 minute records per bar). Otherwise the position is 0, both live and in the candidate histories.",
+    "Keep a hypothetical account for each threshold. For the decision made at the end of bar s, its position p_s follows the rules above, and Q_s is the open of the hourly bar that starts at that moment (our choice, a proxy for the price one minute later). The account's net return is R_s = (1 - 0.001 * |p_s - p_(s-1)|) * (1 + p_s * (Q_(s+1) / Q_s - 1)) - 1. The 0.001 charge is part of the threshold score.",
+    "At the decision after bar b, score each threshold on its most recent R_s, at most 8,760 of them, ending with s = b-2. Rows b-1 and b are excluded because their end prices are not yet known. The history starts with decisions from the start of 2017, each account beginning flat (p = 0).",
+    "With n rows and Y = 8765.82, compute ARC = exp((Y / n) * sum(ln(1 + R_s))) - 1, ASD = sqrt(Y) * sample standard deviation of R_s (denominator n - 1), and the score ARC / ASD. Rows with a flat position count like any other, and there is no minimum number of trades.",
+    "Cash has a score of 0. A threshold replaces cash only if its score is finite and its ARC is positive. Take the highest score; cash wins a tie at zero, and among tied positive scores the largest threshold wins. Choose cash if there are fewer than 24 rows, and never choose a threshold whose volatility is zero or undefined.",
+    "The target BTC-USD weight is the chosen threshold's position for the current signal e: +1.0 (long), -1.0 (short) or 0. It is 0 when cash is chosen. The account is expected to be out of the market almost all the time (about 0.1% of hours active in the paper)."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.05,
+      "annual_return": -0.0055,
+      "annual_vol": 0.0686,
+      "source_note": "Reversal control, 2018 to July 2025, net of 10 bp per exposure unit. Sharpe (zero-return cash) from Table B.2; annual compounded return from Table 5; annualised volatility from Table B.1."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase BTC-USD prices are used instead of the paper's Bitstamp BTC/USD archive.",
+      "The paper requires 60 observed minute records in each of the last 512 hourly bars. We only require the 512 hourly bars to be present and consecutive.",
+      "Inside the threshold score, the execution price is the open of the next hourly bar, not the minute open one minute after the bar ends.",
+      "The paper's 2018 history starts with 8,209 calibration rows drawn from the intersection of its forecast samples. We use whatever 2017 hourly rows are available, up to 8,760, and do not restart the accounts flat at the 2018 boundary."
+    ],
+    "data_needed": [
+      "Hourly and one-minute BTC-USD bars from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "bitcoin",
+    "intraday",
+    "reversal",
+    "information ratio",
+    "threshold selection"
+  ]
+}
