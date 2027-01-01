@@ -1,0 +1,82 @@
+{
+  "id": "procrustes-svd-btc-aldridge-2026",
+  "name": "Procrustes-SVD Online Reinforcement Learner on Bitcoin",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Intraday data starts 2017-12-01, which allows a lookback of only about 31 daily bars, but rule 3 needs at least 61 (today plus 60 earlier days) and daily mode lacks the high and low prices; cutting the lookback would pass the check only by never running the learner, so the engine needs earlier intraday data or a later start for this strategy, and `meta.rules` also needs revising because zero initi",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, with daily high, low and close on UTC days.",
+  "rebalance": "I",
+  "summary": "An online Q-learner chooses each day whether to be fully long, half long, flat or half short Bitcoin, using a four-state trend and volatility description enriched with an aligned low-rank summary of recent state transitions.",
+  "rationale": "The paper argues that in markets the best position in a given condition changes over time, so a learner that keeps a constant step size and keeps adapting should do better than one that averages over all history.\n\nThe low-rank summary of recent state transitions is meant to give the learner less noisy inputs, and the size of what the summary leaves out signals recent change. The author presents the Bitcoin run as an additional check and notes that the ranking of learners differs from the one on US stocks.",
+  "rules": [
+    "Trade BTC-USD only. Once per UTC day, at the close (24:00 UTC), use that day's high H, low L and close C and all earlier days to set the position for the next day; the order fills one minute later.",
+    "Trend bit: 1 if C_t is above the 20-day exponential moving average of daily closes (span 20, recursive form, our choice), otherwise 0.",
+    "Volatility bit: compute the Parkinson estimate sqrt(ln(H_t/L_t)^2 / (4 ln 2)) each day. The bit is 1 if today's value exceeds the median of the values of the previous 60 days (today excluded), otherwise 0. The state is s_t = 2*trend bit + volatility bit (0 to 3).",
+    "There are four actions, each a target weight in BTC-USD: flat (0), half long (+0.5), full long (+1) and short (-0.5). The rest of the capital stays in cash.",
+    "The learner's reward for day t+1 is r = w(a_t) * (C_{t+1}/C_t - 1) - 0.0002 * |w(a_t) - w(a_{t-1})|, where the 0.0002 is the paper's 2 bp cost and is used only inside the learning target.",
+    "Each day, build a 16x4 transition matrix (rows are the (state, action) pairs, columns the next state) from the most recent 120 observed transitions (s, a, next s), using all available ones while fewer than 120 exist (our choice). Add 0.1 to every cell and normalise each row to sum to 1.",
+    "Take the SVD of that matrix P and keep rank 2. Project each row of the rank-2 reconstruction onto the probability simplex (Euclidean projection, our choice) to get the low-rank matrix P_lr. The residual is P_res = P - P_lr.",
+    "Align the SVD between days: let A be today's first two right singular vectors and B the aligned right basis of the previous day. Take the SVD A'B = X S Y' and set R = X Y'. The aligned factors are U R and A R (U = first two left singular vectors), and A R becomes the next day's reference. On the first day, use A itself (our choice).",
+    "The features of state s (30 numbers) are: a one-hot of s (4); the four rows of P_lr for (s, each action) (16); the four rows of (U R) * diag(sigma1, sigma2) for (s, each action) (8), with the unrotated singular values; the global residual size 0.25 * Frobenius norm of P_res (1); and the local residual size 0.5 * Frobenius norm of the four P_res rows of state s (1).",
+    "Q(s,a) = w_a . phi(s), with all weights starting at zero (our choice). When day t+1 is observed, delta = r + 0.95 * max over a' of w_a' . phi_{t+1}(s_{t+1}) - w_{a_t} . phi_t(s_t). Then update w_{a_t} by 0.18 * delta * phi_t(s_t) / (1e-8 + squared norm of phi_t(s_t)); this form of the normalised semi-gradient step and the constant step size are our choice.",
+    "After the update, choose the action with the largest Q in today's state and hold its weight. There is no random exploration (our choice), and ties go to the first of flat, half long, full long, short (our choice). Learning is online with no separate training period; each day it is replayed from zero weights over the price history available to the strategy (our choice)."
+  ],
+  "paper": {
+    "title": "Building AI Agents for Nonstationary Environments in Finance and Beyond",
+    "authors": [
+      "Irene Aldridge"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.30728",
+    "ssrn_id": null,
+    "arxiv_id": "2612.30728",
+    "first_public": "2026-12",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not say whether the market learners explore at random; we always take the greedy action so the result is deterministic.",
+      "The paper does not give the exact normalised update, the step-size schedule, the initial weights or the tie-breaking rule; we use a constant 0.18 step divided by the squared feature norm, zero initial weights and a fixed tie order.",
+      "The paper learns continuously from 2022; we replay the learner each day from zero over the limited price window the engine provides (about 700 days), so its weights differ from one continuous run.",
+      "The paper does not restate the setup for Bitcoin; we take the state, actions, reward and learner exactly as defined for the SPY application.",
+      "The form of the moving average, the simplex projection, the first-day reference basis and the handling of the first 120 transitions are our choices.",
+      "Daily high, low and close are built from Coinbase intraday data on UTC days, which may differ from the paper's daily bars."
+    ],
+    "data_needed": [
+      "Daily high, low and close for BTC-USD (from intraday bars)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "reinforcement learning",
+    "Q-learning",
+    "singular value decomposition",
+    "bitcoin",
+    "online learning"
+  ]
+}
