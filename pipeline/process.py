@@ -183,11 +183,11 @@ def _with_entry(cand: dict, again: dict[str, str | None], grade: dict[str, str])
 
 def without_text(paths: Paths, today: date | None = None) -> list[dict]:
     """The papers whose full text is to be looked for (texts.look): those behind a published strategy
-    first, then the others judged from their abstract, then those still to be read."""
+    first, then those still to be read, then the others judged from their abstract."""
     runs, cands = read_jsonl(paths.runs), read_jsonl(paths.candidates)
     guessed = from_abstract(runs)
     first = [c for c in cands if guessed.get(c["key"], {}).get("outcome") == "published"]
-    return first + [c for c in cands if c["key"] in guessed] + pending(paths, today=today)
+    return first + pending(paths, today=today) + [c for c in cands if c["key"] in guessed]
 
 
 def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,

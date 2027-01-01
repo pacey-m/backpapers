@@ -4,7 +4,8 @@ This uses the Claude subscription the CLI is logged in with (locally: run
 ``claude`` once and log in; in CI: the ``CLAUDE_CODE_OAUTH_TOKEN`` secret made
 with ``claude setup-token``). No API key is needed.
 
-Each call is a fresh, tool-less, single-purpose conversation:
+Each call is a fresh, tool-less, single-purpose conversation (``web=True``, only for finding free copies
+of papers in texts.py, leaves it the web search and nothing else):
 
 * the prompt goes in on stdin (no command-line length limit),
 * ``--system-prompt-file`` replaces Claude Code's own system prompt,
@@ -77,7 +78,8 @@ class ClaudeCLI:
 
     def __init__(self, model: str | None = settings.MODEL, binary: str = settings.CLAUDE_BIN,
                  timeout: float = settings.CLAUDE_TIMEOUT_S, run: Callable = subprocess.run,
-                 effort: str | None = None) -> None:
+                 effort: str | None = None, web: bool = False) -> None:
+        self.web = web
         self.model = model or None
         self.effort = effort
         self.on_call: Callable | None = None   # given each call's JSON result (pipeline/tokens.py)
@@ -91,7 +93,8 @@ class ClaudeCLI:
         """The argument list (without the prompt, which goes on stdin)."""
         exe = find_claude(self.binary) or self.binary
         cmd = [exe, "-p", "--output-format", "json", "--no-session-persistence",
-               "--disallowedTools", "*", "--strict-mcp-config", "--max-turns", "3",
+               *(("--tools", "WebSearch", "--allowedTools", "WebSearch") if self.web else ("--disallowedTools", "*")),
+               "--strict-mcp-config", "--max-turns", "8" if self.web else "3",
                "--system-prompt-file", str(system_file)]
         if self.model:
             cmd += ["--model", self.model]

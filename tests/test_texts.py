@@ -217,3 +217,61 @@ def test_a_source_that_does_not_answer_is_asked_again_the_next_day(paths):
     recs = texts.known(paths)
     assert recs[CAND["key"]]["url"] == "https://fed.gov/1.pdf" and "unasked" not in recs[other["key"]]
     assert texts.is_missing(recs[other["key"]], TODAY + timedelta(days=20))     # everyone answered: a month's rest
+
+
+# --------------------------------------------------------------------------- #
+# the web search (Claude names links, the program checks them)
+# --------------------------------------------------------------------------- #
+def searcher(*links):
+    asked = []
+
+    def llm(system, prompt):
+        asked.append(prompt)
+        return "```json\n" + json.dumps({"links": list(links)}) + "\n```"
+
+    llm.asked = asked
+    return llm
+
+
+def test_a_paper_no_catalogue_knows_is_found_on_its_authors_page(paths):
+    look(paths, Web({}))
+    web = Web({"https://uni.edu/lovelace.pdf": "%PDF-" + PAPER, "https://uni.edu/other.pdf": "%PDF-Another\n" + BODY})
+    llm = searcher("https://papers.ssrn.com/x.pdf", "http://127.0.0.1/x.pdf", "https://uni.edu/other.pdf",
+                   "https://uni.edu/lovelace.pdf")
+    assert texts.look_web(paths, [CAND], llm, TODAY, fetch=web, log=lambda m: None) == 1
+    assert web.asked == ["https://uni.edu/other.pdf", "https://uni.edu/lovelace.pdf"]
+    assert TITLE in llm.asked[0] and "Ada Lovelace" in llm.asked[0]
+    rec = texts.known(paths)[CAND["key"]]
+    assert rec["url"] == "https://uni.edu/lovelace.pdf" and "tried" not in rec and BODY[:30] not in json.dumps(rec)
+    assert texts.look_web(paths, [CAND], llm, TODAY, fetch=web, log=lambda m: None) == 0 and len(llm.asked) == 1
+
+
+def test_a_web_search_without_result_is_not_repeated_for_half_a_year(paths):
+    look(paths, Web({}))
+    llm = searcher()
+    quiet = dict(fetch=Web({}), log=lambda m: None)
+    texts.look_web(paths, [CAND], llm, TODAY, **quiet)
+    later = TODAY + timedelta(days=settings.TEXT_RETRY_DAYS)
+    texts.look(paths, [CAND], later, fetch=Web({}), post=lambda url, data: b"[null]", log=lambda m: None)
+    texts.look_web(paths, [CAND], llm, later, **quiet)                  # a later look in the catalogues keeps the date
+    assert len(llm.asked) == 1
+    texts.look_web(paths, [CAND], llm, TODAY + timedelta(days=settings.WEB_RETRY_DAYS), **quiet)
+    assert len(llm.asked) == 2
+
+
+def test_the_usage_limit_ends_the_web_search_and_loses_nothing(paths):
+    look(paths, Web({}))
+    before = paths.texts.read_bytes()
+
+    def limit(system, prompt):
+        raise texts.LLMError("You've hit your 5-hour limit")
+
+    assert texts.look_web(paths, [CAND], limit, TODAY, fetch=Web({}), log=lambda m: None) == 0
+    assert paths.texts.read_bytes() == before
+
+
+def test_only_the_web_search_has_a_tool():
+    from pipeline.llm import ClaudeCLI
+    web, other = ClaudeCLI(web=True).command(paths), ClaudeCLI().command(paths)
+    assert web[web.index("--tools") + 1] == web[web.index("--allowedTools") + 1] == "WebSearch"
+    assert "--tools" not in other and other[other.index("--disallowedTools") + 1] == "*"

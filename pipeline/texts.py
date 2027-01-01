@@ -1,4 +1,4 @@
-"""Find a free, legal copy of a paper's full text (no AI): ``python -m pipeline texts``.
+"""Find a free, legal copy of a paper's full text: ``python -m pipeline texts``.
 
 A strategy is only as good as the rules it is written from, and those are in the paper, not in its
 abstract. Journals mostly sell the paper, but the authors' own version is often free elsewhere: on
@@ -8,6 +8,10 @@ arXiv, at a university, a central bank or a working-paper series. For each paper
 2. every free location OpenAlex knows, and the open copy Semantic Scholar knows;
 3. other versions under the same title (arXiv, OpenAlex, and CORE, which lists the open archives of
    universities) and the Internet Archive's scholarly catalogue, also for a free PDF whose own link is dead.
+
+A paper none of them knows is then searched for on the web by Claude (:func:`look_web`, prompts/find.md;
+since 2027-01-01): authors often keep a free copy on their own or their employer's site. Claude only
+names links; the rest here needs no AI.
 
 A copy counts only if it is this paper (:func:`is_paper`: its title and an author at the top). The
 result, found or not, is one line in ``pipeline/queue/texts.jsonl``: where the copy is, never the text
@@ -31,6 +35,7 @@ from typing import Callable, Iterable
 
 from pipeline import discover, settings
 from pipeline.fulltext import Fetch, html_to_text, pdf_to_text, shorten
+from pipeline.llm import LLM, LLMError, ParseError, extract_json
 from pipeline.store import (HttpError, Paths, append_jsonl, http_get, norm_arxiv, norm_doi, norm_title,
                             read_jsonl)
 
@@ -39,6 +44,7 @@ Links = dict[str, list[str]]           # {paper key: links to try, best first}
 
 BATCH = 50                 # papers looked up at a time (OpenAlex takes 50 ids in one request)
 WORKERS = 16               # downloads at the same time, never two from one site
+WEB_WORKERS = 4            # web searches by Claude at the same time
 MAX_DOWNLOADS = 14         # per paper and round
 PAUSE_S = 1.0              # between two requests to one site
 ARXIV_API_PAUSE_S = 3.0    # what arXiv asks for
@@ -68,7 +74,10 @@ def paper_key(cand: dict) -> str:
 
 def known(paths: Paths) -> dict[str, dict]:
     """{paper key: its latest record in texts.jsonl}."""
-    out = {r["key"]: r for r in read_jsonl(paths.texts)}
+    out: dict[str, dict] = {}
+    for r in read_jsonl(paths.texts):
+        web = r.get("web") or out.get(r["key"], {}).get("web")      # the last web search outlives later looks
+        out[r["key"]] = r | {"web": web} if web else r
     for k, r in out.items():
         new = {s for s, day in ADDED.items() if not r.get("url") and str(r.get("date")) < day}
         if new:
@@ -291,7 +300,8 @@ def allowed(url: str) -> bool:
     """May ``url`` be opened? Also asked for every redirect: SSRN papers hide behind doi.org/10.2139/..."""
     host = urllib.parse.urlsplit(url).netloc.lower()
     return (url.lower().startswith(("http://", "https://")) and "10.2139/ssrn" not in url.lower()
-            and not any(s in host for s in SKIP_HOSTS))
+            and not any(s in host for s in SKIP_HOSTS)
+            and "." in host and not re.fullmatch(r"[\d.]+(:\d+)?|\[.*", host))      # a public name, not a bare address
 
 
 def open_link(url: str, fetch: Fetch) -> tuple[str | None, list[str]]:
@@ -472,6 +482,61 @@ def look(paths: Paths, papers: list[dict], today: date | None = None, max_minute
         n += sum(has_text(rec) for rec, _ in got.values())
         done += len(got)
         log(f"  {done} looked up, {n} found, {(time.monotonic() - started) / 60:.0f} min")
+    return n
+
+
+def web_links(cand: dict, llm: LLM) -> list[str]:
+    """Where a web search finds free copies (Claude, prompts/find.md). Nothing is known to be true yet."""
+    prompt = "\n".join([f"Title: {cand.get('title')}", f"Authors: {', '.join((cand.get('authors') or [])[:5])}",
+                        f"Year: {cand.get('year') or 'unknown'}", f"Journal: {cand.get('journal') or 'unknown'}"])
+    try:
+        links = extract_json(llm((settings.PROMPTS_DIR / "find.md").read_text(encoding="utf-8"), prompt)).get("links")
+    except ParseError:
+        return []
+    return [u for u in links if isinstance(u, str)][:5] if isinstance(links, list) else []
+
+
+def look_web(paths: Paths, papers: list[dict], llm: LLM, today: date | None = None,
+             limit: int = settings.WEB_PER_RUN, max_minutes: float | None = None, fetch: Fetch = _polite,
+             log: Log = print) -> int:
+    """Search the web for the papers the catalogues had no copy of, in the order given, at most ``limit``.
+    Returns how many were found. Stops at Claude's usage limit."""
+    today = today or date.today()
+    have, since = known(paths), (today - timedelta(days=settings.WEB_RETRY_DAYS)).isoformat()
+    todo = [c for k, c in {paper_key(c): c for c in reversed(papers)}.items()
+            if k in have and not has_text(have[k]) and str(have[k].get("web") or "") <= since][::-1][:limit]
+    if not todo:
+        return 0
+    log(f"searching the web for {len(todo)} papers the catalogues have no free copy of")
+    get, n, done, started = Downloader(fetch), 0, 0, time.monotonic()
+    for i in range(0, len(todo), WEB_WORKERS):
+        if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
+            log("  out of time; the rest is searched for in the next run")
+            break
+        some = todo[i:i + WEB_WORKERS]
+
+        def one(c: dict) -> dict | None:
+            tried: dict[str, str] = {}
+            try:
+                hit = try_links(c, web_links(c, llm), get, tried)
+            except LLMError as exc:
+                log(f"  web search: {str(exc)[:200]}")
+                return None
+            rec = {k: v for k, v in have[paper_key(c)].items() if k != "unasked" or not hit} | {"web": today.isoformat()}
+            if hit:
+                rec.pop("tried", None)
+                return rec | {"date": today.isoformat(), "url": hit[0], "chars": len(hit[1])}
+            return rec | ({"tried": dict(list((tried | (rec.get("tried") or {})).items())[:MAX_DOWNLOADS])}
+                          if tried else {})
+
+        with ThreadPoolExecutor(WEB_WORKERS) as pool:
+            recs = list(pool.map(one, some))
+        append_jsonl(paths.texts, [r for r in recs if r])
+        n += sum(has_text(r) for r in recs)
+        done += sum(bool(r) for r in recs)
+        if None in recs:
+            break
+    log(f"  {done} searched for, {n} found, {(time.monotonic() - started) / 60:.0f} min")
     return n
 
 

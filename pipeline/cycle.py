@@ -36,7 +36,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator, TextIO
 
-from pipeline import discover, metrics, process, settings, texts
+from pipeline import discover, metrics, process, settings, texts, tokens
+from pipeline.llm import ClaudeCLI
 from pipeline.store import Paths, read_jsonl
 
 Log = Callable[[str], None]
@@ -44,6 +45,7 @@ Git = Callable[..., subprocess.CompletedProcess]
 Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
+WEB_MINUTES = 20
 TEXTS_MINUTES = 60            # looking for free full texts, per look
 TRACK_EVERY_MINUTES = 90      # a long run puts its new strategies on the website this often
 PUSH_TRIES = 3
@@ -296,11 +298,18 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
 
 
 def find_papers(paths: Paths, log: Log) -> None:
-    """Discover new papers, then look for the full texts still missing (no AI)."""
+    """Discover new papers, then look for the full texts still missing: in the open catalogues (no AI), then
+    on the web (Claude, at most settings.WEB_PER_RUN papers a look)."""
     try:
         discover.run(paths)
     finally:
-        texts.look(paths, process.without_text(paths), max_minutes=TEXTS_MINUTES, log=log)
+        papers = process.without_text(paths)
+        texts.look(paths, papers, max_minutes=TEXTS_MINUTES, log=log)
+        web = ClaudeCLI(settings.WEB_MODEL, timeout=settings.WEB_TIMEOUT_S, effort=settings.WEB_EFFORT, web=True)
+        tokens.watch(web, paths, "find", {})
+        # last those that are only on SSRN or Zenodo: few have a copy elsewhere
+        papers.sort(key=lambda c: str(c.get("doi") or "").startswith(("10.2139/", "10.5281/")))
+        texts.look_web(paths, papers, web, max_minutes=WEB_MINUTES, log=log)
 
 
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,

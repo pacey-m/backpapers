@@ -91,6 +91,13 @@ MAX_VARIANTS_PER_PAPER = 3
 # looked for in pipeline/texts.py; a paper without one waits, at no cost in Claude usage, and is looked
 # up again after this many days. `process --key K --allow-abstract` overrides it for one paper.
 TEXT_RETRY_DAYS = 30
+# Papers the catalogues know no copy of are searched for on the web by Claude (texts.look_web), once
+# every WEB_RETRY_DAYS. Measured 2027-01-01 on 40 such papers: links for 21, 2 cents each at API prices.
+WEB_MODEL = os.environ.get("BACKPAPERS_WEB_MODEL", "claude-haiku-5-5")
+WEB_EFFORT = "low"
+WEB_TIMEOUT_S = 180
+WEB_PER_RUN = 150
+WEB_RETRY_DAYS = 180
 MIN_TEXT_CHARS = 10_000         # less than this is a preview or a cover page, not a paper
 TEXT_TIMEOUT_S = 30
 
