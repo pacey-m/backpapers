@@ -1,27 +1,27 @@
 {
   "id": "cnn-chart-images-jiang-2023",
-  "name": "CNN Price-Chart Image Long-Short (Weekly)",
-  "status": "not_replicable",
-  "status_reason": "The signal comes from a convolutional neural network trained once on 1993-2000 chart images (daily open, high, low, close and volume) of all NYSE, AMEX and Nasdaq stocks. The engine has only adjusted daily closes for S&P 500 members from 2016, allows only numpy, pandas and math, and cannot use a model trained outside its price window.",
+  "name": "2-12 Momentum Decile Spread (price-trend benchmark)",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "trend",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
-  "instruments": [],
-  "instrument_description": "Individual US stocks listed on NYSE, AMEX and Nasdaq (CRSP). The authors also apply the US-trained model to stocks in 26 foreign markets.",
-  "rebalance": "W",
-  "summary": "Each week, buy the tenth of US stocks whose five-day price charts a neural network rates most likely to rise and short the tenth it rates least likely.",
-  "rationale": "Past prices are known to carry information about future returns, as momentum and reversal show, but those signals were designed by hand. The authors let an image-recognition model search pictures of recent trading for whatever shapes predict the direction of the next return, which can pick up nonlinear interactions between the daily range, where the close sits, the moving average and volume.\n\nOne pattern they can approximate with a simple regression is that stocks closing near the low of their recent range tend to do better afterwards, which resembles short-term reversal and may reflect compensation for providing liquidity. Because the weekly version turns over very quickly, the authors note that it is mostly within reach of investors who trade like market makers.",
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, long the strongest tenth and short the weakest tenth by past return.",
+  "rebalance": "M",
+  "summary": "Each month, buy the tenth of stocks with the highest return from 12 to 2 months ago and short the tenth with the lowest, equally weighted, for one month.",
+  "rationale": "Stocks that have done well over the past year, leaving out the latest month, have tended to keep doing better than past losers. Common explanations are that investors react slowly to news or chase trends, and the latest month is skipped because very recent moves often partly reverse.\n\nThe paper uses this well-known signal as a yardstick for its chart-image forecasts. In its 2001-2019 test period the momentum spread was weak, far below the image-based strategies.",
   "rules": [
-    "Universe: all stocks listed on NYSE, AMEX and Nasdaq. A stock gets no image if it has its IPO or is delisted during the image window; days missing in the middle of its history are left blank.",
-    "For each stock, draw a black-and-white chart of the last 5 trading days, 3 pixels wide per day: a high-low bar with open and close ticks, a 5-day moving-average line, and volume bars in the bottom fifth. Prices are rebuilt from corporate-action-adjusted returns, and the vertical axis is scaled so the image's highest and lowest prices fill the price area; volume is scaled to its maximum in the image.",
-    "Model: a convolutional neural network with two building blocks (64 and 128 filters of size 5x3, batch normalisation, leaky ReLU, 2x1 max-pooling), then a fully connected layer with softmax that outputs the probability that the next 5-day return is positive.",
-    "Training: once only, on 1993-2000 data, with a random 70% of images for training and 30% for validation, cross-entropy loss, the Adam optimiser, 50% dropout and early stopping. The network is trained five times and the five forecasts are averaged. It is then held fixed.",
-    "Every week, sort all stocks into deciles by the predicted probability of a positive return.",
-    "Go long the top decile and short the bottom decile, equal-weighted within each (the authors also report value weights), and hold for 5 trading days until the next sort."
+    "On the last session of each month, take the S&P 500 members as of that date (our choice of universe) and rebalance; the positions are held until the next month-end.",
+    "For each member, compute 2-12 momentum from month-end adjusted closes: the close at the previous month-end divided by the close at the month-end 12 months before the decision date, minus 1. This is the return over months 2 to 12 and leaves out the most recent month. Stocks lacking either price, or without a price on the decision date, are left out (our choice).",
+    "Rank the eligible stocks on this value and split them into ten equal-sized decile groups; each extreme group holds floor(N/10) of the N eligible stocks (our choice for the rounding).",
+    "Go long the top decile (highest momentum) and short the bottom decile (lowest momentum), equally weighted within each side: each long stock gets +1/n and each short stock -1/n, so the long side is 100% and the short side 100% of NAV. No other filter, scaling or stop."
   ],
   "paper": {
     "title": "(Re‐)Imag(in)ing Price Trends",
@@ -49,30 +49,33 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 7.15,
-      "annual_return": 0.83,
+      "sharpe": 0.25,
+      "annual_return": 0.07,
       "annual_vol": null,
-      "source_note": "Table I, p. 3207, equal-weight panel, I5/R5 column, H-L row: weekly long-short decile spread, gross of trading costs, US stocks, test period 2001-2019. The value-weight version of the same strategy has a Sharpe ratio of 1.49 (p. 3208)."
+      "source_note": "Table II, top panel (p. 3212), column MOM/R20, row H-L: equal-weight decile spread with monthly holding period, all NYSE/AMEX/NASDAQ stocks, test sample 2001-2019, gross of costs."
     }
   },
   "replication": {
-    "confidence": "none",
-    "deviations": [],
-    "data_needed": [
-      "Daily open, high, low, close, volume and corporate-action-adjusted returns for all NYSE, AMEX and Nasdaq stocks from 1993, including delisted ones (CRSP)",
-      "A deep-learning framework to train the convolutional neural network on the 1993-2000 images"
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts all NYSE, AMEX and NASDAQ stocks from CRSP; we use only the point-in-time S&P 500 members, which are large stocks.",
+      "The paper holds each portfolio for 20 trading days; we rebalance at each month-end and hold for the calendar month.",
+      "The paper names the signal as 2-12 momentum without spelling out the computation; we use the standard month-end close ratio from 12 months to 1 month before the decision date.",
+      "Trades are executed at the close of the session after the signal date.",
+      "Decile rounding and the handling of stocks with missing prices are our choices."
     ],
-    "free_data": false
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "machine learning",
-    "convolutional neural network",
-    "technical analysis",
-    "price charts",
+    "momentum",
     "cross-sectional",
     "long-short",
-    "short horizon"
+    "deciles"
   ]
 }
