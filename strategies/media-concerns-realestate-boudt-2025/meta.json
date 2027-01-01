@@ -1,26 +1,29 @@
 {
   "id": "media-concerns-realestate-boudt-2025",
-  "name": "Media-Concern Early Warning for Chinese Real Estate",
+  "name": "Media-Concern Timing of Chinese Real Estate Stocks",
   "status": "not_replicable",
-  "status_reason": "The signal needs a historical news-text index of media concern about real estate, and no free daily price series carries that information.",
+  "status_reason": "The signals are built from the full text of articles in four Chinese newspapers with a Chinese sentiment lexicon, and we have no news or text data. The asset traded, the CSI 300 Real Estate Index of mainland Chinese stocks, is also not in our data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
   "category": "other",
   "asset_class": [
-    "real-estate",
-    "equity"
+    "equity",
+    "real-estate"
   ],
   "instruments": [],
-  "instrument_description": "The paper's portfolio is invested in the CSI 300 Real Estate Index.",
+  "instrument_description": "The CSI 300 Real Estate Index (mainland Chinese listed real estate stocks), or a risk-free asset when the signal is off.",
   "rebalance": "M",
-  "summary": "Move in and out of Chinese real estate stocks according to how much concern the news media express about the property sector.",
-  "rationale": "The share of listed developers flagged for special treatment reveals financial distress only after it has built up. News coverage may register worries about the sector earlier, so a rise in media concern could warn investors to cut exposure before the trouble shows in official flags or is fully priced.",
+  "summary": "Hold the CSI 300 Real Estate Index for the next month only when newspaper concern about Chinese real estate is no higher than its 6-month average and its unexpected change is not positive; otherwise stay out.",
+  "rationale": "The authors argue that many events that push Chinese property firms into financial distress appear in the news before the exchanges formally flag those firms as Special Treatment. Investors use news to revise their expected cash flows and discount rates, so rising media concern about the sector should go with worse conditions for its shares.\n\nThe rule is safety-first: it holds the sector only when concern is low relative to its recent level and has not just risen unexpectedly. The paper reports that this ended its sample well ahead of buy-and-hold and a stop-loss rule, mostly by avoiding the sector's decline from 2020.",
   "rules": [
-    "Measure the level of media concern about real estate from news articles; the authors use it as a leading indicator of the share of listed Chinese real estate firms under special treatment.",
-    "Treat low or falling concern as risk-on and hold the CSI 300 Real Estate Index.",
-    "Treat high or rising concern as risk-off and leave the real estate index.",
-    "The abstract does not give the index construction, the switching threshold, the rebalancing frequency (monthly is assumed here) or what is held during risk-off periods."
+    "Collect the articles of Economic Daily, Guangming Daily, China Youth Daily and Beijing Daily. Keep those about mainland Chinese real estate, using a keyword list, a geographic filter, a minimum length of 400 characters, a 30-topic LDA model and removal of likely false positives such as advertisements, anniversaries and COVID-19 articles.",
+    "For each article, attention is the number of real estate keywords divided by the total number of words. Concern is attention multiplied by the share of negative words among all positive and negative words, using a purpose-built real estate lexicon combined with a Chinese financial lexicon, with adjustment for valence-shifting words.",
+    "Build the monthly concern index: average article concern by newspaper and month, divide each newspaper's series by its standard deviation, average across the four newspapers, take the square root and rescale to a mean of 100.",
+    "Compute the concern shock as the residual of an ARMA(1,1) model fitted to the monthly change in the concern index. To avoid look-ahead, the model is first estimated on 2009-2012 and then re-estimated every month on an expanding window. The authors also show a 36-month rolling window as a second version.",
+    "At each month-end, the concern threshold is the average of the concern index over the latest six months, including the current one.",
+    "Hold the CSI 300 Real Estate Index over the following month if the concern index is at or below its threshold and the concern shock is zero or negative.",
+    "Otherwise hold the risk-free asset for the following month, with its return set to zero. There is no short position, and trading costs are not deducted."
   ],
   "paper": {
     "title": "The performance of Chinese real estate firms: media concerns and special treatment status",
@@ -28,17 +31,17 @@
       "Kris Boudt",
       "Xianda Liang"
     ],
-    "year": 2025,
+    "year": 2026,
     "journal": "Journal of the Asia Pacific Economy",
-    "volume": null,
-    "pages": null,
+    "volume": "31(4)",
+    "pages": "1969-2001",
     "doi": "10.1080/13547860.2025.2584029",
     "url": "https://doi.org/10.1080/13547860.2025.2584029",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2025-11",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2009,
+    "sample_end": 2024,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -49,13 +52,11 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Described from the abstract only; the signal direction and the monthly frequency are our assumptions."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Historical Chinese news articles, or the authors' media-concern index for real estate",
-      "CSI 300 Real Estate Index prices",
-      "Special treatment status of listed Chinese real estate firms"
+      "Full text of Economic Daily, Guangming Daily, China Youth Daily and Beijing Daily articles from January 2009",
+      "The authors' Chinese real estate sentiment lexicon, a Chinese financial sentiment lexicon and the topic model used to filter articles",
+      "CSI 300 Real Estate Index returns"
     ],
     "free_data": false
   },
@@ -63,9 +64,10 @@
   "added": "2026-12-25",
   "tags": [
     "news sentiment",
+    "text analysis",
+    "market timing",
     "China",
     "real estate",
-    "tactical asset allocation",
-    "early warning"
+    "tactical asset allocation"
   ]
 }
