@@ -1,0 +1,89 @@
+{
+  "id": "procrustes-svd-learner-aldridge-2026",
+  "name": "Procrustes-SVD Online Reinforcement Learner on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPDR S&P 500 ETF, held long, half long, flat or half short. Daily high, low and close are used for the signal.",
+  "rebalance": "I",
+  "summary": "An online Q-learner chooses each day whether to be fully long, half long, flat or half short SPY, using a four-state trend and volatility description enriched with an aligned low-rank summary of recent state transitions.",
+  "rationale": "The author argues that in markets the most profitable position in a given condition changes over time, so a learner that keeps adapting should do better than one that averages over all of its history. The proposed features compress how market states have recently followed one another into a rank-two summary, which is meant to filter out sampling noise. A rotation step keeps that summary stable from day to day, and the size of what it leaves unexplained signals recent change.\n\nThe paper offers no risk premium or behavioural reason for the returns. In its own sample the learner earned less than buying and holding the fund, with a smaller worst drawdown.",
+  "rules": [
+    "Trade SPY only. Decide on every NYSE session one minute before the close, so that the order fills at the close. The chosen position is the share of NAV held in SPY until the next decision.",
+    "Trend bit: 1 if the session's close (the price at the decision time) is above its 20-day exponential moving average of daily closes, including the current one (smoothing factor 2/21, our choice), else 0.",
+    "Volatility bit and state: compute the Parkinson daily volatility sqrt(ln(High/Low)^2 / (4 ln 2)) from the session's high and low. The bit is 1 if today's value exceeds the median of the values of the previous 60 sessions (today excluded), else 0. The state is s = 2 * trend bit + volatility bit (0 to 3).",
+    "Four actions, in this order: Flat (weight 0), Half-Long (+0.5), Full-Long (+1.0), Short (-0.5). The learner's internal reward for the action a chosen on day t is r = w(a) * R(t+1) - 0.0002 * |w(a) - w(previous action)|, where R(t+1) is SPY's close-to-close return on the next session. The discount factor is 0.95.",
+    "Transition estimate: on each day, take the most recent 120 completed transitions (state, action taken, next state), or all of them while fewer exist (our choice). Count them in a 16 x 4 matrix with one row per (state, action) pair and one column per next state. Add 0.1 to every cell and divide each row by its sum, giving P_hat.",
+    "Low-rank part and residual: take the singular value decomposition of P_hat, keep the two largest singular values and vectors, and project each row of that rank-2 matrix onto the probability simplex (Euclidean projection, our choice) to get P_lr. The residual is P_hat - P_lr.",
+    "Alignment: let A be the current 4 x 2 matrix of right singular vectors and B the aligned basis of the previous day. Take the SVD A'B = P S Q' and set R = P Q'. The aligned left vectors are U_aligned = U2 * R, and the new reference basis is B = A * R. On the first day R is the identity (our choice).",
+    "Features for the current state s (30 numbers): a one-hot of s (4); the P_lr rows of the four actions in state s (16); the corresponding four rows of U_aligned multiplied by the diagonal matrix of the two singular values (8); the global residual size, 1/4 of the Frobenius norm of the whole residual (1); and the local residual size, 1/2 of the Frobenius norm of the four residual rows of state s (1).",
+    "Action choice: Q(a) is the dot product of the weight vector w_a and the features, with all weight vectors starting at zero (our choice). With probability 0.10 take an action drawn uniformly from the four; otherwise take the action with the largest Q, ties going to the first in the order above (our choice). Random draws come from a generator seeded by a fixed number and the calendar date (our choice).",
+    "Learning: once the next session's close is known, compute delta = r + 0.95 * max over a' of Q(a', next day's features) - Q(a, that day's features). Update only the chosen action's weights: w_a = w_a + 0.18 * delta * features / (1 + squared norm of the features). The step size stays at 0.18; the form of the normalisation is our choice.",
+    "Order on each day, using only data up to the decision: compute the state; add the transition that just ended to the window; rebuild the estimate, alignment and features; update the previous action's weights; then choose today's action. Learning is online from zero weights with no separate training period, replayed over the history available to the strategy (our choice). Capital not in SPY stays in cash. The paper's learner was flat on a little over half of all days."
+  ],
+  "paper": {
+    "title": "Building AI Agents for Nonstationary Environments in Finance and Beyond",
+    "authors": [
+      "Irene Aldridge"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.30728",
+    "ssrn_id": null,
+    "arxiv_id": "2612.30728",
+    "first_public": "2026-12",
+    "sample_start": 2018,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.39,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 6, row Procrustes-SVD + Drift: daily SPY, March 29, 2018 to November 27, 2026, 2 bp trading cost (cumulative return 21.7%, maximum drawdown -13.7%)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not restate the exploration rate for the market test. We use 0.10, the value it uses for the same learners in its simulation.",
+      "The paper's random exploration draws are not published. We use our own fixed seed, so individual positions, and possibly the overall result, will differ from the paper's run.",
+      "The paper says the temporal-difference update is normalised but gives no formula. We divide by 1 plus the squared norm of the features.",
+      "Initial weights (zero), tie-breaking, the first alignment basis, the simplex projection method, the moving-average smoothing and the start of the 120-transition window are not stated; these are our choices.",
+      "The paper learns continuously from March 2018. We replay the learning over at most about 700 sessions of history at each decision, so older experience is dropped.",
+      "We decide one minute before the close instead of at the close, so the day's close, high and low are those known at that time.",
+      "The paper also runs the learner on Bitcoin from 2022; that is listed as a separate strategy."
+    ],
+    "data_needed": [
+      "SPY intraday bars from 2016 to form daily high, low and close"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "reinforcement learning",
+    "Q-learning",
+    "singular value decomposition",
+    "nonstationarity",
+    "market timing"
+  ]
+}
