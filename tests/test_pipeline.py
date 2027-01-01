@@ -791,15 +791,64 @@ def test_a_failed_rewrite_leaves_the_entry_and_is_tried_once_more(paths, market)
     assert (paths.strategies / sid / "meta.json").read_bytes() == before
 
 
-@pytest.mark.parametrize("decision", ["reject", "not_replicable"])
-def test_an_entry_the_whole_paper_does_not_support_is_retired(paths, market, decision):
+LOOSE = {"confidence": "low", "deviations": ["The paper has no trading rule"], "data_needed": [], "free_data": True}
+
+
+@pytest.mark.parametrize("answer", [envelope("reject"), envelope("not_replicable"), envelope(replication=LOOSE)])
+def test_an_entry_the_paper_allows_no_faithful_copy_of_is_kept_as_a_loose_one(paths, market, answer):
     sid = from_abstract(paths, market)
     append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
-    recs = run_batch(paths, market, FakeLLM([envelope(decision)]))
-    assert recs[0]["outcome"] == "retired" and recs[0]["id"] == sid
+    recs = run_batch(paths, market, FakeLLM([answer]))
+    assert recs[0]["outcome"] == "loose" and recs[0]["id"] == sid
     meta = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
-    assert meta["status"] == "retired" and meta["status_reason"] and extract.schema_problems(meta) == []
+    assert meta["status"] == "active" and extract.schema_problems(meta) == []
+    assert meta["replication"]["confidence"] == "low" and meta["replication"]["compared"] == TODAY.isoformat()
+    assert meta["replication"]["deviations"][-1].startswith("Not a faithful copy of the paper: ")
     assert (paths.strategies / sid / "strategy.py").exists() and process.pending(paths) == []
+
+
+def test_a_new_paper_without_a_faithful_copy_adds_nothing(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    recs = run_batch(paths, market, FakeLLM([envelope(replication=LOOSE)]))         # no code is written
+    assert recs[0]["outcome"] == "rejected" and "no trading rule" in recs[0]["reason"]
+    assert not any(paths.strategies.iterdir()) and process.pending(paths) == []
+
+
+def test_a_draft_only_the_program_doubts_is_tried_once_more(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    answer = envelope().replace(QUOTE, "words that are nowhere in this paper")
+    recs = run_batch(paths, market, FakeLLM([answer, answer]))
+    assert recs[0]["outcome"] == "failed" and process.pending(paths, today=TODAY) == []
+    assert process.pending(paths, today=TODAY + timedelta(days=settings.FAILED_RETRY_DAYS))
+
+
+@pytest.mark.parametrize("grade, outcome, confidence", [("exact", "published", "high"), ("close", "published", "medium"),
+                                                        ("loose", "loose", "low"), ("rewrite", "published", "high")])
+def test_entries_of_an_older_standard_are_compared_with_their_paper_once(paths, market, grade, outcome, confidence):
+    append_jsonl(paths.candidates, [cand()])
+    sid = run_batch(paths, market, FakeLLM([envelope(name="Old Entry")], [py(GOOD_CODE)]))[0]["id"]
+    assert process.pending(paths) == []                                     # written by today's standard
+    runs = read_jsonl(paths.runs)
+    paths.runs.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "standard"}) + "\n" for r in runs),
+                          encoding="utf-8")
+    assert [(c["entry"], c["audit"]) for c in process.pending(paths)] == [(sid, True)]
+    assert metrics.compute(paths)["library_to_grade"] == 1
+    code = (paths.strategies / sid / "strategy.py").read_bytes()
+    seen = []
+
+    def second(system, prompt):
+        seen.append(system)
+        return f'```json\n{json.dumps({"grade": grade, "why": "a reason"} if len(seen) == 1 else {"mistakes": []})}\n```'
+
+    again = grade == "rewrite"
+    llm = FakeLLM([envelope(name="New Entry")] * again, [py(GOOD_CODE)] * again)
+    recs = run_batch(paths, market, llm, check_llm=second)
+    assert recs[0]["outcome"] == outcome and recs[0]["id"] == sid and "grade the copy" in seen[0]
+    meta = json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))
+    assert meta["name"] == ("New Entry" if again else "Old Entry") and extract.schema_problems(meta) == []
+    assert meta["replication"]["confidence"] == confidence and meta["replication"]["compared"] == TODAY.isoformat()
+    assert (paths.strategies / sid / "strategy.py").read_bytes() == code
+    assert process.pending(paths) == []                                     # once
 
 
 def test_a_rewrite_for_another_market_is_a_new_entry(paths, market, monkeypatch):

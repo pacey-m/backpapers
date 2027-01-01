@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 
 from pipeline import settings
-from pipeline.process import TERMINAL, from_abstract, pending
+from pipeline.process import TERMINAL, from_abstract, pending, to_audit
 from pipeline.store import Paths, read_jsonl
 
 
@@ -52,6 +52,7 @@ def compute(paths: Paths) -> dict:
         "human_match": sum(1 for r in latest_review.values() if r.get("matches_paper")),
         "human_mismatch": sum(1 for r in latest_review.values() if not r.get("matches_paper")),
         "library_from_abstract": sum(r["outcome"] == "published" for r in guessed.values()),
+        "library_to_grade": len(to_audit(runs, paths.strategies)),
         "queue_eligible": len(queue),
         "queue_new": len(pending(paths, backlog=False)),
     }
@@ -74,11 +75,13 @@ def report(paths: Paths | None = None) -> str:
         f"    listed as not replicable       {_pct(o.get('not_replicable', 0), p)}",
         f"    rejected (not a strategy)      {_pct(o.get('rejected', 0), p)}",
         f"    retired after a full reading   {_pct(o.get('retired', 0), p)}",
+        f"    loose copies kept              {_pct(o.get('loose', 0), p)}",
         f"    failed                         {_pct(o.get('failed', 0), p)}   "
         + ", ".join(f"at {a} {b}" for a, b in sorted(m["failed_at_stage"].items())),
         f"    errors (will be retried)       {o.get('error', 0)}",
         f"    waiting for data               {o.get('deferred', 0)}   (minute history the vault is collecting)",
         f"  library entries written from an abstract only: {m['library_from_abstract']}   (rewritten once the text is found)",
+        f"  library entries still to compare with their paper: {m['library_to_grade']}",
         f"  reached the code stage           {c}",
         f"    validation passed first try    {_pct(m['first_try_pass'], c)}",
         f"    passed after repairs (<= {settings.CODE_REPAIR_ROUNDS})    {_pct(m['pass_after_repairs'], c)}",

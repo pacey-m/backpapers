@@ -46,14 +46,18 @@ from typing import Callable
 from engine import alpaca, data
 from engine import calendar as cal
 from engine import universe as uni
-from pipeline import coder, discover, extract, screen, settings, texts, tokens
+from pipeline import audit, coder, discover, extract, screen, settings, texts, tokens
 from pipeline.coder import safe_env
 from pipeline.llm import LLM, ClaudeCLI, LLMError
 from pipeline.store import (Paths, append_jsonl, library_papers, read_jsonl, record_identities,
                             write_json, write_text)
 
-#: A decision on the paper. "retired": the whole paper does not hold the strategy its abstract suggested.
-TERMINAL = {"published", "not_replicable", "rejected", "failed", "retired"}
+#: A decision on the paper. "loose": the paper allows no faithful copy, so its library entry stays as it is, graded
+#: low ("retired" until 2026-12-31).
+TERMINAL = {"published", "not_replicable", "rejected", "failed", "retired", "loose"}
+#: The standard a decision was made by, kept in each record. 2 = only copies of what the authors tested, on their
+#: kind of market (owner, 2027-01-01). Library entries judged by an older one are graded again (to_audit).
+STANDARD = 2
 Gate = Callable[[Paths, str, bool], tuple[bool, str]]
 Log = Callable[[str], None]
 
@@ -155,9 +159,26 @@ def to_reread(runs: list[dict], known: dict[str, dict], today: date) -> dict[str
                   if len(rs) < settings.MAX_FAILED_ATTEMPTS and str(rs[-1].get("date")) <= retry_before}
 
 
-def _with_entry(cand: dict, again: dict[str, str | None]) -> dict:
-    """The candidate, with the library entry it is to rewrite (``entry``)."""
-    return dict(cand, entry=again[cand["key"]]) if again.get(cand["key"]) else cand
+def to_audit(runs: list[dict], strategies: Path) -> dict[str, str]:
+    """{key: entry} of the active entries written from the whole paper by an older standard: they are compared with
+    the paper once more (audit.py), and written again only if a better copy is possible."""
+    latest = {r["key"]: r for r in runs if r.get("outcome") in TERMINAL}
+    out = {}
+    for k, r in latest.items():
+        path = strategies / str(r.get("id")) / "meta.json"
+        if (r["outcome"] == "published" and r.get("standard", 1) < STANDARD and path.exists()
+                and not str(r.get("text_source") or "abstract").startswith("abstract")
+                and json.loads(path.read_text(encoding="utf-8")).get("status") == "active"):
+            out[k] = r["id"]
+    return out
+
+
+def _with_entry(cand: dict, again: dict[str, str | None], grade: dict[str, str]) -> dict:
+    """The candidate, with the library entry it is to rewrite (``entry``) or to grade first (``audit``)."""
+    k = cand["key"]
+    if k in grade:
+        return dict(cand, entry=grade[k], audit=True)
+    return dict(cand, entry=again[k]) if again.get(k) else cand
 
 
 def without_text(paths: Paths, today: date | None = None) -> list[dict]:
@@ -179,7 +200,8 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     runs = read_jsonl(paths.runs)
     today = today or date.today()
     known = texts.known(paths)
-    again = to_reread(runs, known, today)
+    grade = to_audit(runs, paths.strategies)
+    again = to_reread(runs, known, today) | grade
     done = finished_keys(runs, today) - set(again)
     # Papers waiting for data: minute history the vault is to collect, or the Alpaca keys.
     for k, r in waiting(runs).items():
@@ -192,7 +214,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     cands = read_jsonl(paths.candidates)
     if keys:
         by_key = {c["key"]: c for c in cands}
-        return [_with_entry(by_key[k], again) for k in keys if k in by_key]
+        return [_with_entry(by_key[k], again, grade) for k in keys if k in by_key]
     lib = library_papers(paths.strategies)
     holders: dict[str, set[str]] = {}            # {identity: strategies whose paper has it}
     for sid, ids in lib.items():
@@ -210,7 +232,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
         found = set().union(*(holders.get(i, set()) for i in record_identities(c)))
         return bool(found - from_variants.get(c["key"], set()))
 
-    out = [_with_entry(c, again) for c in cands
+    out = [_with_entry(c, again, grade) for c in cands
            if c["key"] not in done
            and not texts.is_missing(known.get(texts.paper_key(c)), today)     # no free full text: it waits
            and errors.get(c["key"], 0) < settings.MAX_ERRORS_PER_CANDIDATE
@@ -282,6 +304,17 @@ def retire(paths: Paths, sid: str, reason: str) -> None:
     """Stop tracking a library entry. It stays listed with its code, results and live record."""
     path = paths.strategies / sid / "meta.json"
     write_json(path, dict(json.loads(path.read_text(encoding="utf-8")), status="retired", status_reason=reason[:1000]))
+
+
+def grade_entry(paths: Paths, sid: str, confidence: str, today: date, why: str = "") -> None:
+    """Record how faithful a library entry is, compared with the whole paper today. Nothing else changes."""
+    path = paths.strategies / sid / "meta.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    rep = meta["replication"]
+    rep.update(confidence=confidence, compared=today.isoformat())
+    if why and confidence == "low":
+        rep["deviations"] = [*rep["deviations"], f"Not a faithful copy of the paper: {why}"]
+    write_json(path, meta)
 
 
 def taken_ids(paths: Paths) -> set[str]:
@@ -398,14 +431,15 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     unless ``allow_abstract``. ``fetch`` (default: texts.read) gives the text and where it came from.
 
     With ``cand["entry"]`` (:func:`pending`) the paper is read again to rewrite that library entry,
-    which stays untouched until the new version has passed the gate. If the whole paper does not hold
-    the strategy, or it needs data we lack, the entry is retired: listed, but no longer tracked.
+    which stays untouched until the new version has passed the gate. With ``cand["audit"]`` the entry is
+    graded first and stays as it is if it is a faithful copy. If the paper allows no faithful copy the entry
+    stays too, graded low: the website lists it with the loose copies. A new paper without one adds nothing.
     """
     fetch = fetch or (lambda c: texts.read(c, paths, today))
     entry = cand.get("entry")
     rec = {"key": cand["key"], "date": today.isoformat(), "title": cand.get("title"), "model": model,
            "outcome": "error", "stage": "fetch", "id": None, "reason": "", "text_source": None,
-           "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None}
+           "extract_attempts": 0, "code_attempts": 0, "first_try_pass": None, "standard": STANDARD}
     if entry:
         rec["entry"] = entry
     old = json.loads((paths.strategies / entry / "meta.json").read_text(encoding="utf-8")) if entry else {}
@@ -429,6 +463,14 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
         if text is None and not allow_abstract:
             rec.update(outcome="no_text", reason=f"no free full text: looked up again after {settings.TEXT_RETRY_DAYS} days")
             return rec
+        if cand.get("audit") and text and old.get("status") == "active":
+            rec["stage"] = "audit"
+            grade, why = audit.run(cand, old, text[:settings.MAX_PAPER_CHARS], check_llm or llm)
+            log(f"  compared with the paper: {grade}. {why}")
+            if grade in audit.CONFIDENCE:
+                grade_entry(paths, entry, audit.CONFIDENCE[grade], today, why)
+                rec.update(outcome="loose" if grade == "loose" else "published", id=entry, reason=f"{grade} copy: {why}")
+                return rec
         rec["stage"] = "extract"
         ex = extract.run(cand, llm, text, rec["text_source"], today, taken_ids(paths), tickers,
                          siblings=siblings(paths, cand),
@@ -437,16 +479,28 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
         return rec
-    if old.get("status") == "active" and ex.decision != "replicate":
-        retire(paths, entry, f"Read in full, the paper does not support this strategy, which was written from "
-                             f"its abstract. {ex.reason}")
-        rec.update(outcome="retired", stage="done", id=entry, reason=ex.reason)
+    rep = (ex.meta or {}).get("replication") or {}
+    loose = (ex.decision == "replicate" and rep.get("confidence") not in ("high", "medium")
+             and not str(rec["text_source"] or "").startswith("abstract"))
+    if loose:
+        ex.reason = (rep.get("deviations") or [ex.reason])[-1]
+        if ex.reason in (extract.UNTRACED, extract.UNCORRECTED):     # the paper may still hold it: tried once more
+            rec.update(outcome="failed", reason=ex.reason)
+            return rec
+    if old.get("status") == "active" and (loose or ex.decision != "replicate"):
+        grade_entry(paths, entry, "low", today, ex.reason)
+        rec.update(outcome="loose", stage="done", id=entry, reason=ex.reason)
+        return rec
+    if loose:
+        rec.update(outcome="rejected", reason=f"No faithful copy is possible: {ex.reason}")
         return rec
     if ex.decision == "reject":
         rec.update(outcome="rejected", reason=ex.reason)
         return rec
 
     meta = ex.meta
+    if ex.decision == "replicate" and not str(rec["text_source"] or "").startswith("abstract"):
+        meta["replication"]["compared"] = today.isoformat()
     if old.get("status") == "not_replicable" or old and same_market(old, meta):
         meta.update(id=entry, added=old["added"])     # the same entry, rewritten
     sid = rec["id"] = meta["id"]
@@ -564,7 +618,8 @@ def write_register(paths: Paths) -> int:
         c = cands.get(key, {})
         outcome = {"error": "error (retried later)",
                    "deferred": "waiting for data",
-                   "retired": "retired (not in the full paper)"}.get(r.get("outcome"), r.get("outcome"))
+                   "retired": "retired (not in the full paper)",
+                   "loose": "loose copy (the paper allows no faithful one)"}.get(r.get("outcome"), r.get("outcome"))
         ids.add(r.get("id"))
         rows.append({"processed": r.get("date"), "outcome": outcome, "strategy_id": r.get("id") or "",
                      "title": c.get("title") or r.get("title") or "", "authors": "; ".join(c.get("authors") or []),
@@ -669,7 +724,7 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
     if skipped:
         log(f"skipped {skipped} paper(s) without a free full text (no Claude calls)")
     write_register(paths)
-    added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable", "retired")]
+    added = [r["id"] for r in records if r.get("outcome") in ("published", "not_replicable", "retired", "loose")]
     if commit:
         git_commit(paths, added, log)
     return records

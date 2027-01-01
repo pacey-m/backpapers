@@ -128,7 +128,7 @@ export interface Meta {
     noted?: { sharpe?: number | null; annual_return?: number | null; annual_vol?: number | null; source_note: string };
     citation_verified: boolean;
   } | null;
-  replication: { confidence: 'high' | 'medium' | 'low' | 'none'; deviations: string[]; data_needed: string[]; free_data: boolean };
+  replication: { confidence: 'high' | 'medium' | 'low' | 'none'; deviations: string[]; data_needed: string[]; free_data: boolean; /** Date of the last comparison with the whole paper (pipeline). */ compared?: string };
   cost_bps?: number | null; added: string; tags?: string[];
 }
 
@@ -326,6 +326,20 @@ export function strategyLabels(s: {
   if (s.origin === 'ai-generated') out.push('AI-generated');
   if (!s.is_benchmark) out.push(s.verified ? 'verified' : 'unverified');
   return out;
+}
+
+export const COPY_LABEL = { exact: 'Exact copy', close: 'Close copy', loose: 'Loose copy' } as const;
+
+/**
+ * How faithful a strategy is to its paper: exact = the authors' rule in full, on their market; close = in full, on
+ * part of their market or with a small change the data force; loose = anything less, or not yet compared with the
+ * whole paper. Null for benchmarks and entries without a backtest. A hand-written entry counts as exact if graded so.
+ */
+export function copyOf(meta: Meta | null | undefined): keyof typeof COPY_LABEL | null {
+  if (!meta || meta.is_benchmark || meta.status !== 'active') return null;
+  const { confidence, compared } = meta.replication;
+  if (confidence === 'high' && (compared || meta.origin === 'hand-coded')) return 'exact';
+  return confidence === 'medium' && compared ? 'close' : 'loose';
 }
 
 /** "Moskowitz, Ooi & Pedersen" style short author list. */

@@ -8,12 +8,12 @@ Report only mistakes that change the trades and that could be put right:
 - something the paper states that is missing, or replaced by another choice;
 - a choice called "our choice" that the paper does state;
 - another version than the one the authors present as their main result, if theirs can be computed from the data below;
-- a strategy that the paper does not contain at all.
+- a strategy that the paper does not contain at all, or a trading rule made up from a pattern the authors only measure.
 
 These are not mistakes:
 
 - a change that the data or the engine force, if it is as small as possible and listed in `replication.deviations`. Available: daily prices of US-listed stocks (S&P 500 members) and ETFs, indices, G10 currency pairs with their interest rates, crypto and commodity, rate, currency and equity futures (all instruments of one strategy from one of these markets), at most about 700 sessions back from each decision. Not available: accounting data, analyst forecasts, news, options, macro panels, foreign stocks;
-- other instruments than the paper's, if they are close;
+- other instruments than the paper's, if they hold the same thing (an ETF or future on the same index or commodity, S&P 500 members for US stocks). Another country, asset class or kind of market is a mistake;
 - a long-short, market-neutral or benchmark-hedged version instead of a long-only one, if the paper itself tests or reports it: the library prefers it on purpose. If the paper has no such version, adding a hedge is a mistake;
 - a side strategy of the paper, if you are told that this entry covers it, or a strategy the paper defines in full when its main one cannot be computed;
 - trading costs (the engine charges them), wording, what the authors only mention as a robustness check, and anything you merely find debatable.

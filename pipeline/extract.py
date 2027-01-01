@@ -75,16 +75,7 @@ def system_prompt(today: date) -> str:
                 CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
                 FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
                 FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",
-                FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "",
-                OTHER_MARKETS=other_markets())
-
-
-def other_markets() -> str:
-    """Where the extract prompt sends a one-market rule for a variant on another asset class."""
-    if futures_ok():
-        return ("futures across asset classes (equity indices, Treasuries, energy, metals, grains, livestock, "
-                "currencies), G10 currency pairs or crypto pairs")
-    return "G10 currency pairs, crypto pairs or ETFs of another asset class (bonds, commodities, other countries)"
+                FUTURES=futures_paragraph(), FUTURES_WORD=" (or futures)" if futures_ok() else "")
 
 
 def futures_ok() -> bool:
@@ -142,8 +133,7 @@ def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[s
         parts += ["# Which strategy to implement",
                   "Another entry covers this paper's main strategy. This one was described from the abstract alone, "
                   f"before the paper could be read: {cand['variant']}", "Now find it in the paper and describe the "
-                  "authors' own version of it, whatever the sentence above says about the details. Applying the "
-                  "authors' rule unchanged to another market also counts as theirs. If the paper has no such "
+                  "authors' own version of it, whatever the sentence above says about the details. If the paper has no such "
                   "strategy, choose reject and say so in the reason. Leave other_strategies empty.", ""]
     elif cand.get("variant"):
         parts += ["# Which strategy to implement",
@@ -174,6 +164,11 @@ def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[s
                   + (f" Known as: {cand['classic_note']}." if cand.get("classic_note") else ""), ""]
     parts.append("Answer in the format described in the instructions.")
     return "\n".join(parts)
+
+
+#: Doubts of the program, not of the reader: the paper may hold the strategy, so it is tried once more.
+UNTRACED = "Not every rule could be traced to a passage of the paper"
+UNCORRECTED = "A second reading of the paper found differences that are not corrected here"
 
 
 def _doubt(meta: dict, why: str) -> None:
@@ -270,6 +265,7 @@ def normalise(env: dict, cand: dict, today: date, taken: set[str]) -> dict:
     if noted := noted_block(env.get("reported")):
         paper["noted"] = noted
     meta["paper"] = paper
+    (meta.get("replication") or {}).pop("compared", None)      # the pipeline's own note, never the AI's
     meta.setdefault("tags", [])
     return meta
 
@@ -495,7 +491,7 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
             problems, reread = problems + unfounded, True
         if not problems:
             if unfounded:           # still not in the paper: say so where the reader looks
-                _doubt(meta, "Not every rule could be traced to a passage of the paper")
+                _doubt(meta, UNTRACED)
             result = ExtractResult(decision, meta, reason, str(env.get("notes_for_coder") or "").strip(),
                                    env.get("reported") if isinstance(env.get("reported"), dict) else None,
                                    attempt, variants=[] if cand.get("variant") else variants_of(env), evidence=evidence,
@@ -510,7 +506,7 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
                         "the rules, the evidence and the deviations; if not, leave the rule as it is"
                         for m in result.mistakes]
     if first:                       # the correction never became valid: the first draft, with its doubts in the open
-        _doubt(first.meta, "A second reading of the paper found differences that are not corrected here")
+        _doubt(first.meta, UNCORRECTED)
         return first
     return ExtractResult(None, None, "meta.json draft still invalid after repairs", attempts=rounds + 1,
                          problems=problems)

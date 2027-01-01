@@ -115,7 +115,7 @@ def finish_interrupted(paths: Paths, log: Log, run_git: Git = git) -> None:
     if not run_git(root, "status", "--porcelain").stdout.strip():
         return
     latest = {r["id"]: r for r in read_jsonl(paths.runs) if r.get("id")}
-    passed = {i for i, r in latest.items() if r.get("outcome") in ("published", "not_replicable", "retired")}
+    passed = {i for i, r in latest.items() if r.get("outcome") in ("published", "not_replicable", "retired", "loose")}
     rewritten = {r["entry"] for r in latest.values() if r.get("entry") and r["id"] in passed}
     recovered = []
     status = run_git(root, "status", "--porcelain", "--untracked-files=normal", "--", "strategies").stdout
