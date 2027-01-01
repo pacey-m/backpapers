@@ -1,0 +1,90 @@
+{
+  "id": "dormancy-trend-krol-2026",
+  "name": "Momentum plus Dormancy-Filtered Turtle Breakouts (S&P 500, Gold, Oil)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "commodities"
+  ],
+  "instruments": [
+    "SPY",
+    "GLD",
+    "USO"
+  ],
+  "instrument_description": "ETFs on the S&P 500, gold and WTI crude oil futures, traded long and short using daily open-high-low-close bars.",
+  "rebalance": "I",
+  "summary": "Add a 12-month time-series momentum position to 55-day Turtle breakouts that are taken only when 20-day average true range is at most 0.8 of the 100-day value.",
+  "rationale": "Trend following relies on price moves that persist, which is usually attributed to slow reaction to information and to investors who follow or are forced to follow past moves.\n\nThe author's addition is that a breakout from a calm, compressed market should run further than one from an already volatile market. Volatility clusters and reverts to its mean, so a quiet spell often comes before an expansion, and breakouts that start in turbulent markets may fail more often. In the paper this mainly lowered drawdowns. Its improvement in Sharpe ratio showed up only before 2018, and the filtered version traded few breakouts.",
+  "rules": [
+    "Universe: SPY, GLD and USO, each handled separately with daily regular-session bars (open, high, low, close). The function decides once a day at the close, and orders fill one minute later, which is the next session's open (our choice).",
+    "True range of a day is the largest of high minus low, |high minus previous close| and |low minus previous close|. ATR20 and ATR100 are simple averages of true range over the last 20 and 100 daily bars (simple averaging is our choice). N is ATR20.",
+    "Momentum sleeve: at the last session of each month, compare each ETF's close with its close 12 month-ends earlier. Go long if it is higher and short otherwise. The direction and size stay fixed until the next month-end (monthly review is our choice).",
+    "Momentum size, inverse to volatility: the absolute weight is 0.01 x close / (2 x N), measured at that month-end, so a 2N price move equals 1% of NAV (this particular scaling is our choice).",
+    "Breakout sleeve entry: when flat in an ETF's breakout sleeve, signal long if today's high is above the highest high of the previous 55 sessions, and short if today's low is below the lowest low of the previous 55 sessions. If both happen on one day, take no entry (our choice). Enter at the next open, with no adding to an open position (our choice).",
+    "Dormancy filter: take a breakout only if ATR20 / ATR100 is at most 0.8, both measured through the session before the breakout day. Otherwise skip that signal. A later new 55-day extreme is tested again.",
+    "Breakout exits: the stop is 2N from the entry price (below for longs, above for shorts), with N fixed at its value from the session before the breakout day. A long also exits when today's low is below the lowest low of the previous 20 sessions, and a short when today's high is above the highest high of the previous 20 sessions. A long is stopped when today's low reaches the stop, a short when today's high reaches it. Any exit triggered during the day is executed at the next open (our choice).",
+    "Breakout size: risk 1% of NAV per trade, so the absolute weight is 0.01 x entry reference close / (2 x N), with the close taken on the breakout day (our choice). The weight stays fixed for the life of the trade.",
+    "Portfolio: each ETF's target weight is the momentum weight plus the breakout weight (they may offset). If the sum of absolute weights over the three ETFs exceeds 2, scale all weights down proportionally to 2 (our choice, forced by the engine's leverage limit). Unused capital stays in cash."
+  ],
+  "paper": {
+    "title": "Steretic Logic as a Risk Filter for Trend-Following Trading Systems: Gains over Classical Rules and Limits of the Theory",
+    "authors": [
+      "Oleksandr Krol"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24969583",
+    "url": "https://doi.org/10.5281/zenodo.24969583",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1999,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.03,
+      "annual_return": 0.231,
+      "annual_vol": null,
+      "source_note": "Table 3 (also Table 1), row M + TS portfolio, 2018–2026, after costs, on five instruments including BTC and ETH, so not the same universe as ours. The same row for 2000–2017 shows Sharpe 0.64 and annual return 8.7%."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Bitcoin and Ether are left out of this portfolio because crypto cannot share a universe with stock-market instruments. The paper says crypto dominates its results after 2018, so its reported figures are not directly comparable.",
+      "SPY, GLD and USO replace the S&P 500 index, gold futures and WTI futures. ETFs are used instead of the engine's futures because only they provide the daily highs and lows that the true-range filter, breakouts and stops need.",
+      "USO changed which oil futures it holds in 2020, so it does not track front-month WTI exactly.",
+      "Momentum position size is only described as inverse to volatility. We size it so that a 2N move equals 1% of NAV, and review it monthly.",
+      "Breakout, stop and exit triggers are read from each day's high and low and filled at the next open. The paper does not state its fill prices.",
+      "ATR uses simple averages. The paper does not state the averaging method.",
+      "No pyramiding, and gross exposure is capped at 2."
+    ],
+    "data_needed": [
+      "1-minute bars (aggregated to daily OHLC) for SPY, GLD, USO"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "trend following",
+    "time-series momentum",
+    "Turtle breakout",
+    "volatility contraction",
+    "ATR"
+  ]
+}
