@@ -1,55 +1,48 @@
-"""US size premium proxy: long Russell 2000 (IWM), short S&P 500 (SPY).
+"""US size factor proxy: small caps minus large caps (SMB with style ETFs).
 
-Paper: Ding, M. (2026), "Post-Publication Decay of Classic Asset-Pricing
-Factors: An Updated International Replication through 2026", Zenodo.
+Paper: 丁铭扬 (2026), "Post-Publication Decay of Classic Asset-Pricing Factors:
+An Updated International Replication through 2026", Zenodo.
 doi:10.5281/zenodo.24852975
 
 Rules (meta.json "rules"):
-1. Universe: IWM (long leg) and SPY (short leg).
-2. On the last trading session of each month, set target weights to +1.0
-   (100% of NAV) in IWM and -1.0 (100% of NAV) in SPY. Gross exposure is 2.0
-   and net exposure is 0.
-3. There is no signal or timing condition: the position is held in every
-   month, and the monthly rebalance only resets both legs to equal dollar size.
-4. No cash is invested: the long leg is funded by the short proceeds, and
-   uninvested NAV earns nothing.
-5. Trades execute at the next session's close at the engine's default cost.
+1. Trade the size factor as a dollar-neutral spread of US small-company stocks
+   minus US large-company stocks. It is always on, with no timing signal, trend
+   filter or volatility scaling.
+2. At the last session of each month, set the long leg to +50% of NAV in IWN
+   (small value) and +50% in IWO (small growth). The equal split between value
+   and growth imitates the style balance of the Fama-French factor (our choice
+   of proxy).
+3. At the same time, set the short leg to -50% of NAV in IWD (large value) and
+   -50% in IWF (large growth), so that long and short are each 100% of NAV (our
+   choice of scale and proxy).
+4. Hold until the next month-end, then reset all four weights to these targets.
 
 Implementation notes
-* rebalance = "M": the engine calls ``weights`` on each month-end session (plus
-  its one forced initial decision, which is not a month-end). Every call returns
-  the same fixed targets, so the position is opened at the first decision and
-  reset to equal dollar legs at each month-end.
-* Between month-ends the legs drift with their prices, as rule 3 implies; the
-  engine does not rebalance them.
-* No history is needed, so lookback is small. As a defensive guard (the engine
-  guarantees prices, so this should never fire), if either latest price is
-  missing or non-positive the strategy returns None (no change) rather than
-  trading on bad data.
+* The targets are constant, so every decision returns the same four weights.
+  This includes the engine's one forced initial decision before the reporting
+  start, which is not a month-end: the spread is "always on".
+* Gross exposure is exactly 2.0, the engine's limit (0.5 is exact in floating
+  point).
+* If any of the four prices is missing on the decision date, all four weights
+  are zero, so the spread is never one-sided (the rules do not cover this case).
+* No price history is needed; lookback = 1 gives the decision date's close.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-LONG_TICKER = "IWM"
-SHORT_TICKER = "SPY"
-LONG_WEIGHT = 1.0
-SHORT_WEIGHT = -1.0
+TARGETS = {"IWN": 0.5, "IWO": 0.5, "IWD": -0.5, "IWF": -0.5}
 
 
 class Strategy(BaseStrategy):
-    universe = ["IWM", "SPY"]
+    universe = ["IWN", "IWO", "IWD", "IWF"]
     rebalance = "M"
-    lookback = 5
+    lookback = 1
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        last = prices.iloc[-1]
-        for ticker in (LONG_TICKER, SHORT_TICKER):
-            price = float(last[ticker])
-            if not math.isfinite(price) or price <= 0.0:
-                return None
-        return {LONG_TICKER: LONG_WEIGHT, SHORT_TICKER: SHORT_WEIGHT}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        latest = prices.iloc[-1]
+        if any(pd.isna(latest[t]) for t in self.universe):
+            return {t: 0.0 for t in self.universe}
+        return dict(TARGETS)

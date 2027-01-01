@@ -1,6 +1,6 @@
 {
   "id": "smb-etf-proxy-ding-2026",
-  "name": "US Size Premium Proxy: Long Russell 2000, Short S&P 500",
+  "name": "US Size Factor: Small Caps Minus Large Caps",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,19 +11,20 @@
     "equity"
   ],
   "instruments": [
-    "IWM",
-    "SPY"
+    "IWN",
+    "IWO",
+    "IWD",
+    "IWF"
   ],
-  "instrument_description": "IWM (iShares Russell 2000, US small caps) held long and SPY (SPDR S&P 500, US large caps) held short in equal dollar amounts, as a tradable stand-in for the Fama-French SMB factor.",
+  "instrument_description": "Long US small-cap value and small-cap growth ETFs, short US large-cap value and large-cap growth ETFs, as a proxy for the Fama-French SMB factor.",
   "rebalance": "M",
-  "summary": "Hold a dollar-neutral position that is long US small caps (IWM) and short US large caps (SPY), reset to equal size every month, as a proxy for the size factor that the paper finds has faded after publication.",
-  "rationale": "Early studies found that small firms earned higher returns than large firms. Proposed reasons were compensation for higher distress and liquidity risk, and less analyst attention to small companies. Later work, including this paper, finds that the premium largely disappeared after it became widely known: in 2016-2026 SMB is insignificant or negative in the US and in international universes.\n\nThe entry tracks out of sample whether a simple, investable small-minus-big spread earns anything net of costs. It also serves as a size tilt with low correlation to the momentum entry from the same paper.",
+  "summary": "Hold US small-company stocks long and large-company stocks short in equal dollar amounts, balanced across value and growth, and reset every month.",
+  "rationale": "Smaller firms have historically been argued to earn a premium as compensation for greater risk, weaker liquidity and less investor attention. The effect was widely publicised from the early 1980s and in the three-factor model of 1993, after which arbitrage and index products may have eroded it.\n\nThe paper finds the US size premium close to zero after 1993 and negative over 2016-2026, so this entry tests whether the faded premium stays faded.",
   "rules": [
-    "Universe: IWM (long leg) and SPY (short leg).",
-    "On the last trading session of each month, set target weights to +1.0 (100% of NAV) in IWM and -1.0 (100% of NAV) in SPY. Gross exposure is 2.0 and net exposure is 0.",
-    "There is no signal or timing condition: the position is held in every month, and the monthly rebalance only resets both legs to equal dollar size.",
-    "No cash is invested: the long leg is funded by the short proceeds, and uninvested NAV earns nothing.",
-    "Trades execute at the next session's close at the engine's default cost."
+    "Trade the size factor as a dollar-neutral spread of US small-company stocks minus US large-company stocks. It is always on, with no timing signal, trend filter or volatility scaling.",
+    "At the last session of each month, set the long leg to +50% of NAV in IWN (small value) and +50% in IWO (small growth). The equal split between value and growth imitates the style balance of the Fama-French factor (our choice of proxy).",
+    "At the same time, set the short leg to -50% of NAV in IWD (large value) and -50% in IWF (large growth), so that long and short are each 100% of NAV (our choice of scale and proxy).",
+    "Hold until the next month-end, then reset all four weights to these targets."
   ],
   "paper": {
     "title": "Post-Publication Decay of Classic Asset-Pricing Factors: An Updated International Replication through 2026",
@@ -39,7 +40,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": null,
+    "sample_start": 1926,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -47,31 +48,35 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0038,
+      "annual_vol": null,
+      "source_note": "Table 1, US SMB, post-publication window 1993-01 to 2026-09: annualised mean 0.38% a year (t = 0.23), gross. Table 3 gives -1.93% a year (t = -0.68) for 2016-2026. No Sharpe ratio is printed."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper studies the Fama-French SMB factor built from sorts of all NYSE/AMEX/Nasdaq stocks (and of international universes). Here it is replaced by an IWM-minus-SPY ETF spread, which only roughly matches SMB and has no value/profitability neutralisation.",
-      "US only: the paper's Developed, Developed ex-US and Emerging universes are not tested in this entry.",
-      "Leg sizes (+100% / -100% of NAV) and month-end rebalancing are our assumptions.",
-      "The paper reports gross returns. This backtest is net of trading costs, but short financing and borrow costs are not modelled beyond the engine's defaults.",
-      "The paper does not test a trading strategy. This entry turns its descriptive finding about SMB into a held long-short position."
+      "The paper uses the Kenneth French SMB series built from individual NYSE, AMEX and Nasdaq stocks; we proxy it with Russell style ETFs, which hold fewer very small stocks and use different size breakpoints and reconstitution dates.",
+      "The French factor sorts on size and book-to-market (2x3, or several such sorts in the five-factor file), including neutral portfolios; we average only value and growth ETFs on each side.",
+      "The paper does not spell out the factor's construction or weights; the monthly reset to 100% long and 100% short is our choice.",
+      "The paper also reports SMB for developed, developed ex-US and emerging markets; only the US baseline, the first universe it presents, is traded here.",
+      "The paper's returns are gross of costs; ours are net of trading and borrowing costs."
     ],
     "data_needed": [
-      "Daily adjusted closes for IWM and SPY"
+      "Daily adjusted closes for IWN, IWO, IWD, IWF"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-06",
   "tags": [
-    "size factor",
+    "size effect",
     "SMB",
-    "small minus big",
-    "factor decay",
     "long-short",
-    "post-publication"
+    "factor decay",
+    "Fama-French"
   ]
 }

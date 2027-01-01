@@ -1,6 +1,6 @@
 {
   "id": "one-month-reversal-decile-ls-eom-2026",
-  "name": "One-Month Short-Term Reversal Decile Long-Short (S&P 500)",
+  "name": "Prior-Month Total-Return Reversal, S&P 500 Long-Short",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,16 +13,16 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members; long the prior-month losers, short the prior-month winners.",
+  "instrument_description": "Point-in-time members of the S&P 500, long and short individual stocks.",
   "rebalance": "M",
-  "summary": "Each month-end buy the S&P 500 stocks with the worst return over the past month and short those with the best, holding for one month.",
-  "rationale": "Stocks that moved sharply in the last month tend to partly reverse the next month, because of liquidity-provision pressure and short-horizon overreaction. This is the opposite of the 12-month momentum effect, so a long-short reversal spread should behave differently from momentum.\n\nThe paper studies Korean stocks and finds that the 1-month formation window behaves differently from longer windows. We test the simplest total-return version on US large caps.",
+  "summary": "Each month, buy the tenth of S&P 500 stocks with the lowest total return over the month just ended and short the tenth with the highest, equally weighted.",
+  "rationale": "Stocks that moved the most over the last month tend to give part of that move back in the next one. The usual explanations are price pressure from investors demanding immediate liquidity, which fades once liquidity providers are compensated, and short-run overreaction to news or market-wide moves.\n\nThe paper finds this pattern in Korean stocks when they are ranked on raw returns, while ranking on factor-model residuals over the same month gives continuation instead. The two rankings pick very different stocks, especially among the winners.",
   "rules": [
-    "Universe: S&P 500 members as of each month-end decision date.",
-    "At each last session of the month, compute each stock's total return over the previous month: close at this month-end divided by close at the previous month-end, minus 1. Drop stocks with missing prices.",
-    "Rank stocks by this return. Go long the bottom decile (lowest returns) in equal weights totalling +0.5 of NAV, and short the top decile in equal weights totalling -0.5 of NAV (gross exposure 1.0, dollar neutral).",
-    "Hold until the next month-end, then recompute and rebalance fully. No stops.",
-    "Number of stocks per decile is floor(N/10), at least 1."
+    "At the last session of each month, start from that day's S&P 500 members. Keep a stock only if it has prices for the whole 12-calendar-month formation window ending that day, its daily return is non-zero on at least 50% of the sessions in that window, and the same 50% condition holds within the month just ended.",
+    "Among the remaining stocks, compute the standard deviation of daily returns over the same 12 months and drop the 5% with the highest volatility.",
+    "Signal: each remaining stock's total return over the month just ended, its daily returns compounded (equal to this month-end adjusted close divided by the previous month-end adjusted close, minus 1). No day or month is skipped.",
+    "Sort on the signal into ten groups. Buy the lowest-return tenth (losers) and short the highest-return tenth (winners), equally weighted within each side: +100% of NAV spread over the losers and -100% over the winners. This is the reverse of the paper's winner-minus-loser portfolio, which loses money at this horizon.",
+    "Hold for one month and rebuild both sides from scratch at the next month-end; holding periods do not overlap."
   ],
   "paper": {
     "title": "Cross-Sectional Momentum and Idiosyncratic Momentum: Different Portfolios, Same Phenomenon",
@@ -30,16 +30,16 @@
       "Cheoljun Eom"
     ],
     "year": 2026,
-    "journal": "SSRN",
-    "volume": null,
-    "pages": null,
+    "journal": "Korean Journal of Financial Studies",
+    "volume": "55(6)",
+    "pages": "559-634",
     "doi": "10.2139/ssrn.7766358",
     "url": "https://doi.org/10.2139/ssrn.7766358",
     "ssrn_id": "7766358",
     "arxiv_id": null,
-    "first_public": "2026-12",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 2000,
+    "sample_end": 2025,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -49,13 +49,14 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "S&P 500 members instead of Korean stocks.",
-      "Only the total-return (CMOM-style) version is used, not the residual-return version.",
-      "Decile cut-offs, equal weights, a gross exposure of 1.0 and the month-end rebalance are our assumptions.",
-      "Prices are adjusted closes, and a trade executes at the next session's close rather than at the month-end close."
+      "The paper studies all non-financial KOSPI and KOSDAQ stocks with December fiscal year-ends; we use the point-in-time S&P 500, which is a different market made of large caps.",
+      "The paper reports the winner-minus-loser portfolio, which earns significantly negative returns for the prior month; we trade the opposite side (losers minus winners) to capture that reversal.",
+      "The paper's exclusions of financial firms, non-December fiscal year-ends, negative book equity or size, and the smallest 5% of firms by market value need data we do not have and are not applied.",
+      "The paper's data-validity screen also requires non-zero daily trading volume; we apply it to returns only.",
+      "The paper also requires data over the holding month, which would use future information; we screen on the formation window only.",
+      "Of the paper's weighting schemes we use the equal-weighted decile portfolio, not the Lo-MacKinlay weights over all stocks."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -66,8 +67,8 @@
   "added": "2026-12-16",
   "tags": [
     "short-term reversal",
+    "cross-sectional",
     "long-short",
-    "S&P 500",
-    "decile"
+    "stocks"
   ]
 }

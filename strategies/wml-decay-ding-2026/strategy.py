@@ -1,104 +1,73 @@
-"""Winners-minus-losers momentum in US, developed ex-US and emerging markets.
+"""US stock momentum: winners minus losers (WML) on S&P 500 members.
 
 Paper: 丁铭扬 (2026), "Post-Publication Decay of Classic Asset-Pricing Factors:
 An Updated International Replication through 2026", Zenodo.
 doi:10.5281/zenodo.24852975
 
 Rules (meta.json "rules"):
-1. Trade three regional groups separately: US (the S&P 500 members on the
-   decision date), developed ex-US (EWA, EWO, EWK, EWC, EWL, EWG, EDEN, EWP,
-   EFNL, EWQ, EWU, EWH, EIRL, EWI, EWJ, EWN, ENOR, ENZL, EWD, EWS) and emerging
-   (EWZ, ECH, MCHI, INDA, EIDO, EWM, EWW, EPU, EPHE, EPOL, EZA, EWY, EWT, THD,
-   TUR, GREK, KSA, QAT, UAE). The stock and ETF proxies are our choice. The
-   paper's Developed universe is represented by the US and developed ex-US
-   groups together.
-2. Decide on the last session of each month, using adjusted closes.
-3. For every instrument, the momentum score is its return from the month-end
-   close 12 months before the decision month-end to the month-end close 1 month
-   before it (close[m-1] / close[m-12] - 1), so the latest month is skipped.
-   This is the usual Kenneth French prior 2-12 definition; the paper only refers
-   to the library (our choice). An instrument is eligible if it has both closes
-   and a price on the decision date.
-4. Within each group separately, rank the eligible instruments by score.
-   Winners are the top 30% and losers the bottom 30%, with the count on each
-   side equal to 30% of the eligible number rounded down (the French library
-   breakpoints, our choice; no size split).
-5. Each group gets one third of the portfolio: +1/3 of NAV spread equally over
-   its winners and -1/3 of NAV spread equally over its losers. All other
-   instruments get zero weight. Total gross exposure is 2 and net exposure is
-   zero (equal weighting of stocks and of groups is our choice).
-6. Hold the weights until the next month-end, with no stops, filters or
-   volatility scaling. If a group has fewer than 10 eligible instruments, it
-   holds nothing and its third stays in cash (our choice).
+1. The universe is the members of the S&P 500 on each decision date (the paper's
+   US factor covers the broad US stock market).
+2. At the last session of each month t, compute each stock's momentum as its
+   adjusted month-end close of month t-1 divided by that of month t-12, minus 1.
+   This covers the 11 monthly returns from t-11 to t-1 and skips the latest month
+   (our choice of the standard Kenneth French prior 2-12 definition).
+3. Rank all members that have both month-end prices and a price on the decision
+   date by this momentum. With N such stocks, let n be 0.3 times N rounded to
+   the nearest whole number. The n highest are winners and the n lowest are
+   losers (our choice of the French 30% breakpoints).
+4. Take a long-short winners-minus-losers position: give each winner a weight of
+   +1/n and each loser a weight of -1/n, so each side is 100% of NAV (equal
+   weighting within each side is our choice). All other stocks get weight 0.
+5. Rebalance once a month on the last session of the month and hold until the
+   next one, with no volatility scaling, trend filter or stop.
 
 Implementation notes
-* The US group is every column of ``prices`` that is in neither ETF list.
-* A month-end close is the last available close of each calendar month in the
-  window. The decision month is m (the last row), so close[m-1] is the second
-  last month and close[m-12] is the thirteenth from the end.
-* The engine's forced initial decision is not a month-end; there the current,
-  incomplete month stands in for month m.
-* Ties in the score are broken by ticker: instruments are ordered by
-  (score, ticker), losers are taken from the start and winners from the end.
-* Weights are multiplied by 1 - 1e-9 so that floating-point error cannot push
-  gross exposure above 2.
-* lookback = 300 sessions (about 14 months) always contains the 13 month-ends.
+* A month-end close is the last available close in that calendar month, up to the
+  decision date. Nothing is filled across months.
+* The current month's close is not part of the signal; it is only used to check
+  that the stock has a price on the decision date.
+* The engine's forced first decision is not a month-end. It uses the same formula,
+  with the decision date's month as month t.
+* n is rounded half up, in integer arithmetic. If n < 1, nothing is held.
+* Equal momentum values are ordered by ticker.
+* Each weight is shrunk by a negligible factor so that floating-point summation
+  cannot push gross exposure above 2.
+* lookback = 300 sessions always contains the 13 month-ends needed.
 """
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-DEVELOPED = [
-    "EWA", "EWO", "EWK", "EWC", "EWL", "EWG", "EDEN", "EWP", "EFNL", "EWQ",
-    "EWU", "EWH", "EIRL", "EWI", "EWJ", "EWN", "ENOR", "ENZL", "EWD", "EWS",
-]
-EMERGING = [
-    "EWZ", "ECH", "MCHI", "INDA", "EIDO", "EWM", "EWW", "EPU", "EPHE", "EPOL",
-    "EZA", "EWY", "EWT", "THD", "TUR", "GREK", "KSA", "QAT", "UAE",
-]
-
-MONTHS_BACK = 12
-MONTHS_SKIPPED = 1
-FRACTION = 0.30
-MIN_ELIGIBLE = 10
-GROUP_SHARE = 1.0 / 3.0
-SAFETY = 1.0 - 1e-9
+FORMATION_MONTHS = 12  # signal starts at the month-end of t-12
+SKIP_MONTHS = 1        # and ends at the month-end of t-1
+TAIL_TENTHS = 3        # 30% of stocks on each side
+ROUNDING_GUARD = 1.0 - 1e-12
 
 
 class Strategy(BaseStrategy):
-    universe = ["SP500", *DEVELOPED, *EMERGING]
+    universe = ["SP500"]
     rebalance = "M"
     lookback = 300
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
         month_end = prices.groupby(prices.index.to_period("M")).last()
-        if len(month_end) < MONTHS_BACK + 1:
+        if len(month_end) < FORMATION_MONTHS + 1:
             return {}
 
-        recent = month_end.iloc[-1 - MONTHS_SKIPPED]
-        past = month_end.iloc[-1 - MONTHS_BACK]
-        score = recent / past - 1.0
-        score = score[np.isfinite(score) & prices.iloc[-1].notna()]
+        recent = month_end.iloc[-(SKIP_MONTHS + 1)]
+        base = month_end.iloc[-(FORMATION_MONTHS + 1)]
+        momentum = recent / base - 1.0
+        eligible = momentum[np.isfinite(momentum) & prices.iloc[-1].notna()]
 
-        etfs = set(DEVELOPED) | set(EMERGING)
-        us = [t for t in prices.columns if t not in etfs]
+        n = (TAIL_TENTHS * len(eligible) + 5) // 10
+        if n < 1:
+            return {}
 
-        target: dict[str, float] = {}
-        for group in (us, DEVELOPED, EMERGING):
-            eligible = score[score.index.isin(group)]
-            if len(eligible) < MIN_ELIGIBLE:
-                continue
-            count = int(math.floor(FRACTION * len(eligible) + 1e-9))
-            # Order by ticker first, then stably by score: ties go by ticker.
-            ranked = eligible.sort_index().sort_values(kind="stable")
-            size = GROUP_SHARE / count * SAFETY
-            for ticker in ranked.index[-count:]:
-                target[ticker] = float(size)
-            for ticker in ranked.index[:count]:
-                target[ticker] = float(-size)
+        ranked = eligible.sort_index().sort_values(ascending=False, kind="stable")
+        weight = ROUNDING_GUARD / n
+        target = {ticker: weight for ticker in ranked.index[:n]}
+        target.update({ticker: -weight for ticker in ranked.index[-n:]})
         return target

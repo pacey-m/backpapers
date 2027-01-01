@@ -1,0 +1,91 @@
+{
+  "id": "risk-return-threshold-crypto-czellar-2026",
+  "name": "Dynamic Sharpe Ratio Switching on Five-Minute Crypto (Multifractal Volatility)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 5–6 need a particle filter carried forward over every five-minute bar from the start of history, but the contract forbids keeping state on `self` between calls (so the extraction note's \"keep between calls\" cannot be followed) and `prices` is only a trailing window of at most `lookback` bars (about 700, or 2.4 days), while BTC's slowest volatility component lasts about 11 months on average, ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin, Ether and Litecoin against the US dollar on five-minute bars. Each starts with an equal share of capital, which then grows or shrinks on its own.",
+  "rebalance": "I",
+  "summary": "Every five minutes, forecast each coin's next return and volatility with a multifractal model, switch long or short when their ratio passes a threshold, and otherwise keep the current position.",
+  "rationale": "Crypto volatility clusters over many horizons at once, from minutes to months. A model with many volatility components that switch at different speeds can therefore judge the current risk level better than a single-equation volatility model. Very short-term returns also show some persistence or reversal that shifts the expected next return.\n\nDividing the expected return by the forecast risk, and acting only when that ratio is large, is meant to change position only when the expected move is worth the risk and the trading fee. Any such predictability at five minutes may partly reflect the way prices are aggregated across exchanges, and it is very sensitive to trading costs.",
+  "rules": [
+    "Trade BTC-USD, ETH-USD and LTC-USD on five-minute bars. Decide every five minutes around the clock (00:05, 00:10, ..., 23:55 and the 24:00 UTC close). The return r_t is the simple return from one five-minute close to the next. Each coin has its own signal and position.",
+    "Use fixed multifractal (MSM) parameters from the paper's five-minute estimates, never re-estimated. BTC: mu=0.113e-4, nu=0.0668, rho=0.1182, m0=1.360, gbar=0.901, b=1.751, sigma=0.00201, kbar=23. ETH: mu=0.076e-4, nu=0.0462, rho=0.1176, m0=1.501, gbar=0.400, b=3.501, sigma=0.00339, kbar=8. LTC: mu=-0.033e-4, nu=-0.0899, rho=0.0418, m0=1.323, gbar=0.954, b=1.721, sigma=0.00354, kbar=21.",
+    "The conditional mean of the next return is mu_t = mu + nu * D_t + rho * r_(t-1). rho applies to the last five-minute return. nu is the daily momentum term, with D_t defined as the average of the 288 five-minute returns ending at r_(t-1) (our choice of equation and of D_t).",
+    "The volatility state has kbar components, each equal to m0 or 2-m0. The conditional variance is sigma^2 times their product. At each bar, component k (k=1..kbar) is redrawn with probability gamma_k = 1-(1-gbar)^(b^(k-kbar)), taking m0 or 2-m0 with equal chance (standard binomial MSM, our choice).",
+    "Track the state with a bootstrap particle filter. Start the particles from equal-probability components. On each completed bar, move each particle through the transition, weight it by the normal density of r_t with mean mu_t and that particle's volatility, and resample in proportion to the weights. Use 2,000 particles per coin with a fixed random seed (our choice).",
+    "At each decision, after updating the filter with the bar just closed, move the particles one step ahead without reweighting. The forecast volatility s is the square root of the average particle variance. The forecast mean m uses the formula of rule 3 for the next bar. The dynamic Sharpe ratio is DSR = m / s (our choice of definition).",
+    "The threshold for each coin is h = 0.0005 / sigma, which is the paper's 0.05% opening fee divided by the coin's MSM volatility level (our choice; about 0.249 BTC, 0.147 ETH, 0.141 LTC). The signal is long if DSR > h and short if DSR < -h.",
+    "A long signal sets the coin's position to long, and a short signal sets it to short. With no signal, or a signal in the direction already held, keep the existing position untouched. The strategy does not go flat between signals. A coin is in cash only before its first signal (our choice). No leverage is added when a position is opened.",
+    "Split the starting capital equally into three sleeves, one per coin (1/3 each). Never rebalance capital between sleeves: each sleeve compounds with its own coin's gains and losses. A position is opened with a notional equal to the sleeve's current value V, at price P0 (the close of the decision bar), and its number of units is then held fixed until the coin switches.",
+    "At price P, a long sleeve is worth V * P/P0 and a short sleeve is worth V * (2 - P/P0), floored at zero. A sleeve still in cash keeps its value. On a switch, the sleeve's current value becomes the V of the new position, with the current close as the new P0.",
+    "Send new target weights only when at least one coin changes position; otherwise return no change. NAV is the sum of the three sleeve values. A long coin's weight is +V*(P/P0)/NAV, a short coin's weight is -V*(P/P0)/NAV, and a cash coin's weight is 0, using each sleeve's own V and P0. This leaves the holdings of non-switching coins unchanged. If the absolute weights would sum to more than 2, scale them all down to 2 (our choice)."
+  ],
+  "paper": {
+    "title": "Multifractal Cryptocurrencies",
+    "authors": [
+      "Veronika Czellar",
+      "Engin Iyidogan"
+    ],
+    "year": 2026,
+    "journal": "Journal of Business and Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/07350015.2026.2776107",
+    "url": "https://doi.org/10.1080/07350015.2026.2776107",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2016,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only the abstract and the supplementary appendix were available. The main text, including the definition of the trading rule (Section 5.1) and of the model (Section 3.1), was not read.",
+      "The definition of the ratio as one-step forecast mean over forecast volatility is our assumption.",
+      "The threshold value and its form are our assumption: the paper's 0.05% opening fee divided by each coin's volatility level. This strongly affects how often the strategy trades.",
+      "The conditional mean equation, including how the daily momentum term is measured, and the binomial MSM transition rule are our assumptions.",
+      "Long or short positions held until the opposite signal are inferred from the appendix's return formulas.",
+      "DASH and XRP are left out because intraday data is not available for them, so each of the three coins starts with one third of capital instead of one fifth.",
+      "Prices come from Coinbase, not CoinMarketCap's consolidated prices, which the authors note may be smoother than prices that can be traded.",
+      "Each coin's sleeve value is tracked inside the strategy from decision-bar closes alone, so the weights sent can differ slightly from the holdings actually filled, causing small trades in coins that did not switch.",
+      "Total absolute exposure is capped at twice NAV, which can only bind after large adverse moves against short positions.",
+      "2,000 particles are used instead of the 100,000 the paper uses for forecasting.",
+      "The model parameters were estimated by the authors on September 2016 to August 2021, so our backtest over those years is not out of sample for the parameters.",
+      "Orders fill one minute after the decision."
+    ],
+    "data_needed": [
+      "Five-minute Coinbase bars for BTC-USD, ETH-USD and LTC-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2026-12-19",
+  "tags": [
+    "multifractal",
+    "MSM",
+    "dynamic Sharpe ratio",
+    "intraday",
+    "particle filter",
+    "cryptocurrency"
+  ]
+}
