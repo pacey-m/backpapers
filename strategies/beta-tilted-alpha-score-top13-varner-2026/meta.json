@@ -1,12 +1,12 @@
 {
   "id": "beta-tilted-alpha-score-top13-varner-2026",
-  "name": "Beta-Tilted Single-Index Score: Top-13 S&P 500 Stocks",
+  "name": "Beta-Tilted Single-Index Score with Forecast-Band Rebalancing (Top 13 S&P 500 Stocks)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
@@ -14,21 +14,23 @@
     "SP500",
     "SPY"
   ],
-  "instrument_description": "Point-in-time S&P 500 members (traded). SPY is used only as the market signal and is never held.",
-  "rebalance": "M",
-  "summary": "Each month, hold the 13 S&P 500 stocks with the highest score, weighted in proportion to the score with a per-stock cap and a portfolio volatility cap. The score is a stock's expected growth from a recent single-index fit against SPY, with the beta penalty set by the market's recent direction.",
-  "rationale": "The score rewards stocks whose recent single-index intercept and market loading imply strong expected growth, which makes it a trend or momentum signal on recent outperformance. The market's recent direction (a fast versus slow moving average of SPY) changes how beta is treated. After the market has been falling, the score favours low-beta names, in line with the low-beta / betting-against-beta evidence. After the market has been rising, it favours high-beta names, which ride the up-move.\n\nA tight basket of the highest-scoring names, weighted by score, with each weight capped and portfolio volatility capped at the market's historical level, keeps concentration and risk bounded. In the paper's 2025-2026 trading window, this global-score 13-name selection beat random 13-name baskets under every weighting rule. The author flags that comparison as exploratory.",
+  "instrument_description": "Long-only positions in up to 13 S&P 500 members. SPY is used only as the market signal and is never held.",
+  "rebalance": "D",
+  "summary": "Hold the 13 S&P 500 stocks with the highest beta-tilted expected-growth score under weight and volatility caps, and re-plan only after 21 sessions, when portfolio value leaves its forecast band, after an 8% drawdown, or when a scheduled re-pick changes the names.",
+  "rationale": "The score rewards a stock's recent trend, measured by a single-index fit that weights recent days more heavily, so it acts as a momentum signal. It also divides by a beta penalty whose direction follows the market: after declines it favours stocks that move less with the market, and after rises those that move more.\n\nThe re-planning controller leaves the holdings alone while the portfolio behaves as forecast. It trades early when the forecast misses or losses build up. In the paper this reduced the worst drawdown in most combinations but did not consistently raise final wealth.",
   "rules": [
-    "Universe: on each rebalance date (last session of each month), take the S&P 500 members that have a complete price history over the trailing 253 sessions (252 daily returns). SPY is used only for signals and its weight is always 0.",
-    "Daily growth rates: for every stock i and for SPY, g(t) = 252 * ln(P(t)/P(t-1)), using adjusted closes.",
-    "Single-index fit: over the trailing 252 daily growth rates, regress each stock's g_i on SPY's g_M with an intercept, using exponentially weighted least squares. The weight on the observation k days before the decision date (k=0 for the decision date) is 0.5^(k/63), a half-life of 63 sessions. This gives alpha_i (per year) and beta_i.",
-    "Market growth average gM: the exponential moving average of SPY's daily growth rate g_M with span 252 (smoothing factor 2/253), computed recursively over all available history up to the decision date.",
-    "Market state xi = -21.23 * (EMA21/EMA63 - 1), where EMA21 and EMA63 are exponential moving averages of SPY's close with spans 21 and 63 sessions (adjust=False), computed over all available history. xi is positive when the 21-day average is below the 63-day average (falling market).",
-    "Score: gamma_i = tanh( (alpha_i + beta_i * gM) / max(|beta_i|, 0.1)^xi ).",
-    "Selection: rank all eligible stocks by gamma_i and keep the 13 highest. Drop any of the 13 with gamma_i <= 0, and do not replace them. If none has a positive score, hold 100% cash.",
-    "Weights (Cobb-Douglas with a cap): set each kept stock's weight in proportion to gamma_i, summing to 1. Cap each weight at 0.115 (= max(0.10, 1.5/13)). Set any weight above the cap to the cap, re-spread the remaining budget over the uncapped names in proportion to gamma_i, and repeat until no weight exceeds the cap. If every name is capped, the leftover stays in cash.",
-    "Volatility cap: estimate the covariance of the selected stocks' daily log returns as sigma_M^2 * beta beta' + Omega. sigma_M^2 is SPY's exponentially weighted variance of daily log returns (half-life 63, over the trailing 252 sessions). beta is the vector of the EWLS betas above. Omega is the sample covariance of the residuals e_i(s) = r_i(s) - a_i - beta_i * r_M(s) over the trailing 126 sessions, where r are daily log returns and a_i is the daily intercept alpha_i/252. Annualised portfolio volatility is sqrt(252 * w' Sigma w). If it exceeds 0.173, multiply all weights by 0.173 / that volatility.",
-    "Capital not invested in stocks after the cap and the volatility scaling is held as cash. The portfolio is long-only and is rebalanced to these target weights at every month-end."
+    "Run every session after the close, using only data up to that day, and trade at the next session's close (our choice of fill). SPY is the market and is never held. Daily growth rate g = 252 × ln(close today / close previous session). Eligible stocks are current S&P 500 members with all of the last 253 closes (our choice).",
+    "For each eligible stock, fit g_i = alpha_i + beta_i × g_SPY by weighted least squares with an intercept over the last 252 growth rates (window length is our choice). The weight of an observation k sessions old is 2^(-k/63).",
+    "Market inputs from SPY: g_M is the exponential moving average of SPY's daily growth rate with a span of 252 sessions (smoothing 2/253). The market state is xi = -21.23 × (EMA21 / EMA63 - 1), where EMA21 and EMA63 are exponential moving averages of SPY's close with spans 21 and 63. Use all SPY history available for these averages.",
+    "Score each eligible stock: gamma_i = tanh((alpha_i + beta_i × g_M) / max(|beta_i|, 0.1)^xi), with growth rates in per-year units entered as plain numbers.",
+    "A pick selects the 13 eligible stocks with the highest gamma across the whole universe, with no sector quota. Ties are broken by ticker (our choice).",
+    "At a re-plan, Cobb-Douglas allocation: among the picked names with gamma > 0 (recomputed that day), choose weights w that maximise the sum of gamma_i × ln(w_i). Picked names with gamma <= 0 get zero. If no picked name has positive gamma, hold all cash.",
+    "Limits on the allocation: w_i >= 0; sum of w_i <= 1; each w_i <= 1.5/13 (about 11.54%); portfolio volatility sqrt(w' Sigma w) <= 2.741 in daily-growth units (17.3% annualised). Weights of 0.1% or less are set to zero. The remainder stays in cash. If the optimisation fails, keep the current holdings.",
+    "Sigma = s_M^2 × beta beta' + Omega, for the names being allocated. s_M^2 is the exponentially weighted variance (half-life 63 sessions) of SPY's daily growth rate. Omega is the unshrunk sample covariance of the residuals g_i - alpha_i - beta_i × g_SPY over the last 126 sessions, using today's alpha and beta.",
+    "At each re-plan on day t, forecast the new book over the next 21 sessions with a multi-asset geometric Brownian motion. Daily log-price steps are normal with mean mu_i/252 and covariance Sigma/252^2, where mu_i = alpha_i + beta_i × g_M. From these, compute for each horizon tau = 1..21 the mean and standard deviation of portfolio value relative to its value at t, with uninvested cash held flat.",
+    "Each session, update portfolio value and its running peak, let tau be the sessions since the last re-plan, and re-plan if any of these holds, checked in this order: (a) value is more than 8% below the peak, and the peak is then reset to the current value; (b) tau >= 21; (c) for tau from 1 to 20, value lies outside forecast mean ± 1.96 standard deviations for that tau (a band exit). If the last re-plan left only cash, there is no band, and the next re-plan comes after 21 sessions or on a drawdown. With no re-plan, make no trade and let the holdings drift.",
+    "Pick the names on the first day, then 21 sessions after the previous pick, and at every band exit. Between picks, re-plans reuse the same names. If a scheduled pick changes the set of names on a day with no trigger, re-plan that day as well.",
+    "The controller restarts on the first session of each calendar year (our choice): value and peak are reset, and a fresh pick and re-plan are made. The controller state on any day is rebuilt by replaying these rules from that restart."
   ],
   "paper": {
     "title": "Interpretable Allocation and Model-Predictive Rebalancing of Equity Portfolios, Tested on Real and Synthetic Markets",
@@ -55,31 +57,34 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "The model-predictive controller is dropped: no 21-day forecast band exits, no 8% drawdown stop, and no Monte Carlo GBM forecast. We rebalance at every month-end, which approximates the paper's calendar-only 21-day schedule.",
-      "The paper's EWLS fit starts from a prior equal to the 2014-2024 OLS fit, worth 63 observations. We use a pure exponentially weighted fit over the trailing 252 sessions, with no calibration prior.",
-      "The market-state gain G = 21.23 is taken as fixed from the paper (calibrated on 2014-2024) rather than recalibrated, so it is in sample before 2025.",
-      "The conic-solver Cobb-Douglas allocation under joint budget, cap, volatility and turnover limits is replaced by closed-form score-proportional weights with water-filled caps, followed by proportional scaling to the volatility cap. The turnover budget is omitted.",
-      "Hedge off: the beta cap and the zero/negative-beta hedge pool are not implemented.",
-      "Point-in-time S&P 500 members from 2018 onward, rather than the paper's 373 surviving names traded January 2025 to September 2026.",
-      "Adjusted closes (dividends included) with trades at the next close and 5 bps cost, instead of split-only prices filled at the next open with spread and impact costs. Cash earns nothing instead of the T-bill rate."
+      "The paper compares many selection and weighting combinations and names no single main one. Its per-sector rules need sector classifications that we do not have. We use its market-wide top-13 score rule with Cobb-Douglas weights, which the authors designed after seeing the per-sector results and call exploratory.",
+      "The market hedge (beta cap and hedge stocks), which the paper reports as an optional on/off setting, is off.",
+      "The universe is the point-in-time S&P 500 members, not the paper's fixed set of 373 stocks that survived 2014-2026.",
+      "The single-index fit uses a trailing 252-session weighted window without the paper's prior from a 2014-2024 fit, whose weight fades with a 63-session half-life.",
+      "The market-state gain (21.23) and volatility cap (2.741) are the paper's constants, calibrated on 2014-2024, so they contain later information for the early backtest years.",
+      "Forecast means and standard deviations are computed exactly from the lognormal model instead of from 1,000 random paths. Cash is held flat in the forecast because our cash earns nothing.",
+      "The controller restarts each calendar year and is rebuilt by replay, because only a limited price history is available. The replay ignores trading costs and uses the index members of the current decision date, so it can differ slightly from the book actually traded.",
+      "Orders fill at the next close instead of the next open.",
+      "The turnover cost limit is omitted. The paper notes that it can bind for a long-only book only with extreme share-price differences.",
+      "Dividend-adjusted closes are used, while the paper used prices without dividends."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members",
-      "Daily adjusted closes of SPY (signal only)"
+      "Daily adjusted closes of SPY"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
     "single-index model",
     "beta tilt",
-    "stock selection",
-    "trend",
-    "concentrated portfolio",
-    "volatility cap",
-    "S&P 500"
+    "momentum",
+    "model-predictive control",
+    "utility maximization",
+    "stock selection"
   ]
 }

@@ -1,61 +1,71 @@
-"""Beta-tilted single-index score: top-13 S&P 500 stocks.
+"""Beta-tilted single-index score with forecast-band rebalancing (top 13 S&P 500).
 
 Paper: Varner, J. D. (2026), "Interpretable Allocation and Model-Predictive
-Rebalancing of Equity Portfolios, Tested on Real and Synthetic Markets",
-arXiv:2611.03022.
+Rebalancing of Equity Portfolios, Tested on Real and Synthetic Markets".
+arXiv:2611.03022
 
 Rules (meta.json "rules"):
-1. Universe: on each rebalance date (last session of each month), take the
-   S&P 500 members that have a complete price history over the trailing 253
-   sessions (252 daily returns). SPY is used only for signals and its weight
-   is always 0.
-2. Daily growth rates: for every stock i and for SPY,
-   g(t) = 252 * ln(P(t)/P(t-1)), using adjusted closes.
-3. Single-index fit: over the trailing 252 daily growth rates, regress each
-   stock's g_i on SPY's g_M with an intercept, using exponentially weighted
-   least squares. The weight on the observation k days before the decision
-   date (k=0 for the decision date) is 0.5^(k/63), a half-life of 63
-   sessions. This gives alpha_i (per year) and beta_i.
-4. Market growth average gM: the exponential moving average of SPY's daily
-   growth rate g_M with span 252 (smoothing factor 2/253), computed
-   recursively over all available history up to the decision date.
-5. Market state xi = -21.23 * (EMA21/EMA63 - 1), where EMA21 and EMA63 are
-   exponential moving averages of SPY's close with spans 21 and 63 sessions
-   (adjust=False), computed over all available history. xi is positive when
-   the 21-day average is below the 63-day average (falling market).
-6. Score: gamma_i = tanh( (alpha_i + beta_i * gM) / max(|beta_i|, 0.1)^xi ).
-7. Selection: rank all eligible stocks by gamma_i and keep the 13 highest.
-   Drop any of the 13 with gamma_i <= 0, and do not replace them. If none has
-   a positive score, hold 100% cash.
-8. Weights (Cobb-Douglas with a cap): set each kept stock's weight in
-   proportion to gamma_i, summing to 1. Cap each weight at 0.115. Set any
-   weight above the cap to the cap, re-spread the remaining budget over the
-   uncapped names in proportion to gamma_i, and repeat until no weight
-   exceeds the cap. If every name is capped, the leftover stays in cash.
-9. Volatility cap: Sigma = sigma_M^2 * beta beta' + Omega, with sigma_M^2
-   SPY's exponentially weighted variance of daily log returns (half-life 63,
-   trailing 252 sessions), beta the EWLS betas, and Omega the sample
-   covariance of residuals e_i(s) = r_i(s) - alpha_i/252 - beta_i * r_M(s)
-   over the trailing 126 sessions (daily log returns). Annualised volatility
-   is sqrt(252 * w' Sigma w); if above 0.173, scale all weights by
-   0.173 / that volatility.
-10. Capital not invested after the cap and volatility scaling is cash. Long
-    only, rebalanced to these targets at every month-end.
+1. Run every session after the close, using only data up to that day, and trade
+   at the next session's close. SPY is the market and is never held. Daily
+   growth rate g = 252 x ln(close / previous close). Eligible stocks are current
+   S&P 500 members with all of the last 253 closes.
+2. For each eligible stock, fit g_i = alpha_i + beta_i x g_SPY by weighted least
+   squares with an intercept over the last 252 growth rates. The weight of an
+   observation k sessions old is 2^(-k/63).
+3. g_M is the exponential moving average of SPY's daily growth rate with a span
+   of 252 sessions. The market state is xi = -21.23 x (EMA21 / EMA63 - 1), on
+   SPY's close. Use all SPY history available for these averages.
+4. gamma_i = tanh((alpha_i + beta_i x g_M) / max(|beta_i|, 0.1)^xi).
+5. A pick selects the 13 eligible stocks with the highest gamma across the whole
+   universe. Ties are broken by ticker.
+6. At a re-plan, among the picked names with gamma > 0 (recomputed that day),
+   choose weights that maximise the sum of gamma_i x ln(w_i). Picked names with
+   gamma <= 0 get zero. If no picked name has positive gamma, hold all cash.
+7. Limits: w_i >= 0; sum of w_i <= 1; each w_i <= 1.5/13; sqrt(w' Sigma w) <=
+   2.741. Weights of 0.1% or less are set to zero. The remainder stays in cash.
+   If the optimisation fails, keep the current holdings.
+8. Sigma = s_M^2 x beta beta' + Omega. s_M^2 is the exponentially weighted
+   variance (half-life 63) of SPY's daily growth rate. Omega is the unshrunk
+   sample covariance of the residuals over the last 126 sessions, using the
+   decision day's alpha and beta.
+9. At each re-plan on day t, forecast the new book over the next 21 sessions
+   with a multi-asset geometric Brownian motion (daily log-price steps normal
+   with mean mu_i/252 and covariance Sigma/252^2, mu_i = alpha_i + beta_i x
+   g_M): mean and standard deviation of value relative to t for tau = 1..21,
+   with uninvested cash held flat.
+10. Each session, update value and its running peak, let tau be the sessions
+    since the last re-plan, and re-plan if any of these holds, checked in order:
+    (a) value is more than 8% below the peak (the peak is then reset to the
+    current value); (b) tau >= 21; (c) for tau from 1 to 20, value lies outside
+    forecast mean +/- 1.96 standard deviations (a band exit). If the last re-plan
+    left only cash there is no band. With no re-plan, make no trade.
+11. Pick the names on the first day, then 21 sessions after the previous pick,
+    and at every band exit. Between picks, re-plans reuse the same names. If a
+    scheduled pick changes the set of names on a day with no trigger, re-plan.
+12. The controller restarts on the first session of each calendar year: value
+    and peak are reset, and a fresh pick and re-plan are made. The state on any
+    day is rebuilt by replaying these rules from that restart.
 
 Implementation notes
-* lookback = 300 sessions. "All available history" for the SPY EMAs (rules 4
-  and 5) is the window passed in; EMAs use adjust=False starting from its
-  first row.
-* EWLS: weighted means, then beta = sum(w dx dy) / sum(w dx^2) and
-  alpha = mean_w(y) - beta * mean_w(x), in annualised growth units.
-* sigma_M^2 is the weighted variance about the weighted mean,
-  sum(w (r - m)^2) / sum(w). Omega uses np.cov (ddof=1) plus 1e-10 on the
-  diagonal for numerical stability.
-* Ties in gamma are broken by ticker name. Stocks with any NaN or a
-  non-positive price in the trailing 253 closes, or a non-finite score, are
-  skipped. If SPY lacks 253 clean closes, the portfolio is all cash.
-* The engine's forced first decision is not a month-end; the same rules are
-  applied to the latest close there.
+* The replay uses the members on the decision date and ignores costs. A re-plan
+  at t0 takes effect in the replayed book at the close of t0+1; before that the
+  old book applies (cash at the yearly restart). A held stock with a missing
+  price keeps its last price.
+* Weights are returned only when the replay re-plans on the decision date. If
+  nothing is held (for example on the first backtest call), the replay's latest
+  target weights are returned.
+* The first trigger that holds names the re-plan, so only a re-plan caused by
+  (c) counts as a band exit (and forces a pick).
+* lookback is 500 rows, the most the index data supports. In the last few
+  sessions of a year, the first replayed days have slightly fewer than 252
+  growth rates; the fit and eligibility then use all the rows there are.
+* All exponential averages use normalised weights (pandas default), and start at
+  the first row of the window. s_M^2 uses the same 252-session window and
+  weights as the regression, with no degrees-of-freedom correction.
+* Optimiser: if the budget-and-cap solution already meets the volatility limit
+  it is exact; otherwise a log-barrier Newton method solves the full problem. If
+  it fails, nothing is traded, the 21-session clock restarts and there is no
+  band until the next re-plan.
 """
 from __future__ import annotations
 
@@ -65,125 +75,240 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 MARKET = "SPY"
-FIT_ROWS = 253          # closes -> 252 daily returns
+ANNUAL = 252.0
+FIT_WINDOW = 252
 HALF_LIFE = 63.0
-ANN = 252.0
+OMEGA_WINDOW = 126
 GM_SPAN = 252
 EMA_FAST = 21
 EMA_SLOW = 63
-GAIN = 21.23
+STATE_GAIN = -21.23
 BETA_FLOOR = 0.1
-N_HOLD = 13
-CAP = 0.115
-VOL_CAP = 0.173
-RESID_WINDOW = 126
-DIAG_EPS = 1e-10
+N_PICK = 13
+CAP = 1.5 / N_PICK
+VOL_CAP = 2.741
+MIN_WEIGHT = 0.001
+HORIZON = 21
+PICK_EVERY = 21
+MAX_DRAWDOWN = 0.08
+BAND_Z = 1.96
 
 
-def _water_fill(gamma: np.ndarray, cap: float) -> np.ndarray:
-    """Score-proportional weights summing to 1 with each weight capped."""
+def _fit(growth: np.ndarray, market: np.ndarray, day: int, cols: np.ndarray):
+    """Weighted single-index fit on row ``day`` for the eligible stocks in ``cols``."""
+    n = min(FIT_WINDOW, day)
+    if n < OMEGA_WINDOW or len(cols) == 0:
+        return None
+    y = growth[day - n + 1 : day + 1][:, cols]
+    eligible = np.isfinite(y).all(axis=0)
+    if not eligible.any():
+        return None
+    y = y[:, eligible]
+    x = market[day - n + 1 : day + 1]
+    w = 0.5 ** (np.arange(n - 1, -1, -1) / HALF_LIFE)
+    w = w / w.sum()
+    x_mean = float(w @ x)
+    x_dev = x - x_mean
+    var_m = float(w @ (x_dev ** 2))
+    if not var_m > 0.0:
+        return None
+    beta = (w * x_dev) @ y / var_m
+    alpha = w @ y - beta * x_mean
+    return cols[eligible], alpha, beta, var_m, y, x
+
+
+def _score(alpha: np.ndarray, beta: np.ndarray, g_m: float, xi: float) -> np.ndarray:
+    return np.tanh((alpha + beta * g_m) / np.maximum(np.abs(beta), BETA_FLOOR) ** xi)
+
+
+def _barrier(w: np.ndarray, t: float, g: np.ndarray, s: np.ndarray) -> float:
+    budget = 1.0 - w.sum()
+    room = CAP - w
+    risk = 1.0 - w @ s @ w
+    if budget <= 0.0 or risk <= 0.0 or w.min() <= 0.0 or room.min() <= 0.0:
+        return np.inf
+    return float(-(t * g + 1.0) @ np.log(w) - np.log(budget) - np.log(room).sum() - np.log(risk))
+
+
+def _optimise(gamma: np.ndarray, sigma: np.ndarray) -> np.ndarray | None:
+    """Maximise sum(gamma ln w) under the budget, per-name and volatility limits."""
     n = len(gamma)
-    w = np.zeros(n)
+    g = gamma / gamma.sum()
+
+    # Exact solution without the volatility limit (water-filling).
     capped = np.zeros(n, dtype=bool)
-    while True:
+    w = np.full(n, CAP)
+    while not capped.all():
         free = ~capped
-        if not free.any():
-            break
-        budget = 1.0 - cap * capped.sum()
-        w[capped] = cap
-        w[free] = budget * gamma[free] / gamma[free].sum()
-        over = free & (w > cap + 1e-12)
+        left = 1.0 - CAP * capped.sum()
+        w = np.where(capped, CAP, left * g / g[free].sum())
+        over = free & (w > CAP)
         if not over.any():
             break
         capped = capped | over
-    w[capped] = cap
+        w = np.where(capped, CAP, w)
+    if w @ sigma @ w <= VOL_CAP ** 2:
+        return w
+
+    # The volatility limit binds: log-barrier Newton method from a feasible point.
+    s = sigma / VOL_CAP ** 2
+    w = np.full(n, 0.5 * min(CAP, 1.0 / n, 1.0 / float(np.sqrt(s.sum()))))
+    t = 10.0
+    try:
+        while t <= 1e8:
+            for _ in range(50):
+                budget = 1.0 - w.sum()
+                room = CAP - w
+                sw = s @ w
+                risk = 1.0 - w @ sw
+                grad = -(t * g + 1.0) / w + 1.0 / budget + 1.0 / room + 2.0 * sw / risk
+                hess = (
+                    np.diag((t * g + 1.0) / w ** 2 + 1.0 / room ** 2)
+                    + 1.0 / budget ** 2
+                    + 2.0 * s / risk
+                    + 4.0 * np.outer(sw, sw) / risk ** 2
+                )
+                step = -np.linalg.solve(hess, grad)
+                decrement = float(-(grad @ step))
+                if not decrement > 1e-8:
+                    break
+                current = _barrier(w, t, g, s)
+                size = 1.0
+                while size > 1e-10 and _barrier(w + size * step, t, g, s) > current - 0.25 * size * decrement:
+                    size *= 0.5
+                if size <= 1e-10:
+                    break
+                w = w + size * step
+            t *= 20.0
+    except np.linalg.LinAlgError:
+        return None
+    if not np.isfinite(w).all():
+        return None
     return w
+
+
+def _forecast(w: np.ndarray, mu: np.ndarray, sigma: np.ndarray):
+    """Mean and standard deviation of relative book value for tau = 1..HORIZON."""
+    dt = 1.0 / ANNUAL
+    taus = np.arange(1, HORIZON + 1, dtype=float)
+    growth = np.exp(np.outer(taus, mu * dt + 0.5 * np.diag(sigma) * dt ** 2))
+    legs = w * growth
+    excess = np.expm1(taus[:, None, None] * sigma * dt ** 2)
+    mean = legs.sum(axis=1) + (1.0 - w.sum())
+    var = np.einsum("ti,tij,tj->t", legs, excess, legs)
+    return mean, np.sqrt(np.maximum(var, 0.0))
 
 
 class Strategy(BaseStrategy):
     universe = ["SP500", "SPY"]
-    rebalance = "M"
-    lookback = 300
+    rebalance = "D"
+    lookback = 500
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        if MARKET not in prices.columns:
-            return {}
-        spy_all = prices[MARKET].dropna()
-        if len(spy_all) < FIT_ROWS or (spy_all <= 0).any():
-            return {}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        names = sorted(c for c in prices.columns if c != MARKET)
+        if not names:
+            return None
+        closes = prices[names]
+        raw = closes.to_numpy(dtype=float)
+        filled = closes.ffill().to_numpy(dtype=float)
+        growth = np.full(raw.shape, np.nan)
+        growth[1:] = ANNUAL * np.diff(np.log(raw), axis=0)
 
-        window = prices.iloc[-FIT_ROWS:]
-        spy_win = window[MARKET]
-        if spy_win.isna().any():
-            return {}
+        spy = prices[MARKET]
+        spy_growth = ANNUAL * np.log(spy / spy.shift(1))
+        market = spy_growth.to_numpy(dtype=float)
+        g_m = spy_growth.ewm(span=GM_SPAN).mean().to_numpy(dtype=float)
+        fast = spy.ewm(span=EMA_FAST).mean().to_numpy(dtype=float)
+        slow = spy.ewm(span=EMA_SLOW).mean().to_numpy(dtype=float)
+        xi = STATE_GAIN * (fast / slow - 1.0)
 
-        stocks = [c for c in window.columns if c != MARKET]
-        block = window[stocks]
-        ok = block.notna().all() & (block > 0).all()
-        eligible = sorted(ok.index[ok.to_numpy()])
-        if not eligible:
-            return {}
+        all_cols = np.arange(len(names))
+        start = int(np.flatnonzero(prices.index.year == ctx.date.year)[0])
+        last = len(prices) - 1
 
-        # Daily log returns (252 rows) and growth rates.
-        r_m = np.diff(np.log(spy_win.to_numpy(dtype=float)))
-        r_s = np.diff(np.log(block[eligible].to_numpy(dtype=float)), axis=0)
-        x = ANN * r_m
-        y = ANN * r_s
+        shares: dict[int, float] = {}
+        cash = 1.0
+        value = 1.0
+        peak = 1.0
+        value_at_plan = 1.0
+        pending: dict[int, float] | None = None
+        target: dict[int, float] = {}
+        band = None
+        picks: list[int] = []
+        last_plan = start
+        last_pick = start
+        planned: dict[int, float] | None = None
 
-        # EWLS weights: k = 0 for the decision date (last row).
-        n_obs = len(x)
-        k = np.arange(n_obs - 1, -1, -1, dtype=float)
-        wt = 0.5 ** (k / HALF_LIFE)
-        sw = wt.sum()
-        mx = float((wt * x).sum() / sw)
-        my = (wt[:, None] * y).sum(axis=0) / sw
-        dx = x - mx
-        sxx = float((wt * dx * dx).sum())
-        if sxx <= 0.0:
-            return {}
-        beta = (wt[:, None] * dx[:, None] * (y - my)).sum(axis=0) / sxx
-        alpha = my - beta * mx
+        for day in range(start, last + 1):
+            replan = day == start
+            pick = day == start
+            scheduled = False
+            if day > start:
+                value = cash + sum(q * filled[day, c] for c, q in shares.items())
+                if pending is not None:
+                    shares = {c: wt * value / filled[day, c] for c, wt in pending.items()}
+                    cash = value * (1.0 - sum(pending.values()))
+                    pending = None
+                peak = max(peak, value)
+                tau = day - last_plan
+                band_exit = False
+                if value < (1.0 - MAX_DRAWDOWN) * peak:
+                    replan = True
+                    peak = value
+                elif tau >= HORIZON:
+                    replan = True
+                elif band is not None:
+                    mean, sd = band
+                    if abs(value / value_at_plan - mean[tau - 1]) > BAND_Z * sd[tau - 1]:
+                        replan = True
+                        band_exit = True
+                scheduled = day - last_pick >= PICK_EVERY
+                pick = scheduled or band_exit
 
-        # Market signals over the whole window.
-        g_all = ANN * np.log(spy_all).diff().dropna()
-        g_m = float(g_all.ewm(span=GM_SPAN, adjust=False).mean().iloc[-1])
-        ema_fast = float(spy_all.ewm(span=EMA_FAST, adjust=False).mean().iloc[-1])
-        ema_slow = float(spy_all.ewm(span=EMA_SLOW, adjust=False).mean().iloc[-1])
-        xi = -GAIN * (ema_fast / ema_slow - 1.0)
+            if pick:
+                new_picks: list[int] = []
+                fit = _fit(growth, market, day, all_cols)
+                if fit is not None:
+                    cols, alpha, beta = fit[0], fit[1], fit[2]
+                    gamma = _score(alpha, beta, g_m[day], xi[day])
+                    # Columns are in ticker order, so a stable sort breaks ties by ticker.
+                    order = np.argsort(-gamma, kind="stable")[:N_PICK]
+                    new_picks = [int(cols[i]) for i in order if np.isfinite(gamma[i])]
+                if scheduled and set(new_picks) != set(picks):
+                    replan = True
+                picks = new_picks
+                last_pick = day
 
-        denom = np.maximum(np.abs(beta), BETA_FLOOR) ** xi
-        gamma = np.tanh((alpha + beta * g_m) / denom)
+            planned = None
+            if not replan:
+                continue
 
-        scores = pd.DataFrame({"ticker": eligible, "gamma": gamma})
-        scores = scores[np.isfinite(scores["gamma"])]
-        scores = scores.sort_values(["gamma", "ticker"], ascending=[False, True])
-        top = scores.head(N_HOLD)
-        top = top[top["gamma"] > 0.0]
-        if top.empty:
-            return {}
+            last_plan = day
+            value_at_plan = value
+            band = None
+            book: dict[int, float] = {}
+            fit = _fit(growth, market, day, np.array(sorted(picks), dtype=int))
+            if fit is not None:
+                cols, alpha, beta, var_m, y, x = fit
+                gamma = _score(alpha, beta, g_m[day], xi[day])
+                keep = gamma > 0.0
+                if keep.any():
+                    cols, alpha, beta, gamma = cols[keep], alpha[keep], beta[keep], gamma[keep]
+                    resid = y[-OMEGA_WINDOW:][:, keep] - alpha - np.outer(x[-OMEGA_WINDOW:], beta)
+                    sigma = var_m * np.outer(beta, beta) + np.atleast_2d(np.cov(resid, rowvar=False))
+                    w = _optimise(gamma, sigma)
+                    if w is None:
+                        continue
+                    w = np.where(w > MIN_WEIGHT, w, 0.0)
+                    book = {int(c): float(wt) for c, wt in zip(cols, w) if wt > 0.0}
+                    if book:
+                        band = _forecast(w, alpha + beta * g_m[day], sigma)
+            pending = book
+            target = book
+            planned = book
 
-        idx = [eligible.index(t) for t in top["ticker"]]
-        g_sel = top["gamma"].to_numpy(dtype=float)
-        w = _water_fill(g_sel, CAP)
-
-        # Volatility cap.
-        rm_mean = float((wt * r_m).sum() / sw)
-        sigma_m2 = float((wt * (r_m - rm_mean) ** 2).sum() / sw)
-        b_sel = beta[idx]
-        a_daily = alpha[idx] / ANN
-        resid = (r_s[-RESID_WINDOW:, idx]
-                 - a_daily[None, :]
-                 - b_sel[None, :] * r_m[-RESID_WINDOW:, None])
-        omega = np.atleast_2d(np.cov(resid, rowvar=False))
-        sigma = sigma_m2 * np.outer(b_sel, b_sel) + omega + DIAG_EPS * np.eye(len(idx))
-        port_var = float(w @ sigma @ w)
-        if np.isfinite(port_var) and port_var > 0.0:
-            vol = float(np.sqrt(ANN * port_var))
-            if vol > VOL_CAP:
-                w = w * (VOL_CAP / vol)
-
-        out: dict[str, float] = {MARKET: 0.0}
-        for t, wi in zip(top["ticker"], w):
-            if np.isfinite(wi) and wi > 0.0:
-                out[str(t)] = float(wi)
-        return out
+        if planned is not None:
+            return {names[c]: wt for c, wt in planned.items()}
+        if not ctx.holdings and target:
+            return {names[c]: wt for c, wt in target.items()}
+        return None
