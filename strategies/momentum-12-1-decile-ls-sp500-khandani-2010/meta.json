@@ -1,6 +1,6 @@
 {
   "id": "momentum-12-1-decile-ls-sp500-khandani-2010",
-  "name": "12-1 Price Momentum Decile Long-Short on S&P 500 (Quant Meltdown factor)",
+  "name": "Price Momentum Decile Long-Short Portfolio (Quant Meltdown)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,17 +13,16 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, long the top momentum decile and short the bottom decile.",
+  "instrument_description": "Point-in-time members of the S&P 500, held long and short as individual stocks.",
   "rebalance": "M",
-  "summary": "Each month, go long the S&P 500 stocks with the highest 12-month return (skipping the latest month) and short those with the lowest, dollar neutral.",
-  "rationale": "Stocks that have outperformed over the past year tend to keep outperforming over the following months, and past losers keep lagging. Explanations include slow diffusion of information and investors under-reacting to news. The Khandani-Lo paper simulates long/short factor portfolios of this kind to study how crowded quant strategies suffered in 2007.",
+  "summary": "Each month, buy the tenth of large US stocks with the strongest return over the past year, skipping the latest month, and short the weakest tenth in equal dollar amounts.",
+  "rationale": "Stocks that have done well or badly over the past year have tended to keep doing so for some months. The usual explanations are that investors absorb news slowly and later chase trends, and that the strategy carries a risk of sharp reversals for which holders are paid.\n\nThe authors use this portfolio mainly as a probe of what crowded quantitative funds were holding in 2007, not as a claim of profitability. The same crowding is a reason it can suffer sudden losses when many holders reduce leverage together.",
   "rules": [
-    "Universe: the S&P 500 members on each decision date (point-in-time), using adjusted daily closes.",
-    "Decision date: the last trading session of each month.",
-    "Signal for each stock: close at 21 sessions before the decision date divided by close at 252 sessions before the decision date, minus 1 (12-month return skipping the most recent month). Skip stocks with missing prices over this window.",
-    "Rank the valid stocks by the signal. Long the top 10% (decile) and short the bottom 10%, with at least 1 stock per side.",
-    "Weights: equal within each leg, +0.5 total on the long leg and -0.5 total on the short leg (gross exposure 1, dollar neutral, no cash needed).",
-    "Hold until the next month-end, then recompute the ranking and rebalance fully."
+    "Rebalance on the last session of each month. The candidates are the S&P 500 members on that date.",
+    "For each candidate, compute the price momentum signal as the adjusted close at the previous month-end divided by the adjusted close at the month-end twelve months before the decision date, minus 1. This is the total return over months 2 to 12 back, and the most recent month is skipped. Stocks lacking either price, or a price on the decision date, are not ranked.",
+    "Sort the N ranked stocks by the signal into ten groups. Deciles 1 to 9 each hold floor(N/10) stocks and decile 10 holds the rest. Decile 1 has the lowest past returns and decile 10 the highest. Ties are broken by ticker name (our choice).",
+    "Go long the decile 10 stocks with a total weight of +1.0 of NAV and short the decile 1 stocks with a total weight of -1.0, equally weighted within each side. All other stocks have zero weight.",
+    "Hold the positions without adjustment until the next month-end, when the ranking is redone and a new portfolio replaces the old one."
   ],
   "paper": {
     "title": "What happened to the quants in August 2007? Evidence from factors and transactions data",
@@ -31,17 +30,17 @@
       "Amir E. Khandani",
       "Andrew W. Lo"
     ],
-    "year": 2010,
+    "year": 2011,
     "journal": "Journal of Financial Markets",
-    "volume": null,
-    "pages": null,
+    "volume": "14(1)",
+    "pages": "1-46",
     "doi": "10.1016/j.finmar.2010.07.005",
     "url": "https://doi.org/10.1016/j.finmar.2010.07.005",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010-08",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2008-11",
+    "sample_start": 2007,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -51,15 +50,17 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Decile cutoffs, equal weighting within legs, month-end rebalancing and the 12-1 window are standard choices and were not taken from the paper.",
-      "The paper's universe is a broad US stock universe; here it is the S&P 500, so large caps only.",
-      "The paper's factors are simulated at higher frequency and for a different period, and this version includes transaction costs."
+      "The paper ranks S&P 1500 members; we rank point-in-time S&P 500 members only, so mid and small caps are missing.",
+      "The paper trades only US common shares (CRSP share codes 10 and 11); we cannot filter by share type and use all index members.",
+      "The paper buys each portfolio at the month-end close used for ranking; our trades execute at the next session's close.",
+      "Returns come from Yahoo adjusted closes instead of CRSP holding-period returns.",
+      "The handling of ties is our choice.",
+      "The rules were read from the 2008 NBER working-paper version, not the journal article."
     ],
     "data_needed": [
-      "Adjusted daily closes of point-in-time S&P 500 members"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -68,8 +69,8 @@
   "tags": [
     "momentum",
     "long-short",
-    "quant meltdown",
     "cross-sectional",
-    "S&P 500"
+    "deciles",
+    "quant meltdown"
   ]
 }

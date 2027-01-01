@@ -1,151 +1,229 @@
-"""Betting Against Beta across asset-class futures.
+"""Betting against beta in currency and commodity futures.
 
-Paper: Frazzini, A. and Pedersen, L. H. (2013), "Betting against beta",
-Journal of Financial Economics 111(1), 1-25. doi:10.1016/j.jfineco.2013.10.005
+Paper: Frazzini, A. and Pedersen, L. H. (2014), "Betting against beta",
+Journal of Financial Economics. doi:10.1016/j.jfineco.2013.10.005
 
 Rules (meta.json "rules"):
-1. Universe: the 22 listed futures. Use daily returns computed from the
-   back-adjusted price series.
-2. At each month-end, compute each future's daily return over the past 252
-   sessions (require at least 180 valid observations; drop instruments lacking
-   them).
-3. Market proxy: the inverse-volatility-weighted average of daily returns of all
-   instruments, where each instrument's weight is 1/its own 252-day volatility,
-   normalised to sum to 1 (weights fixed over the window).
-4. Per-instrument volatility sigma_i = std of daily returns over 252 sessions;
-   correlation rho_i with the market proxy computed from 3-day overlapping
-   returns over the past 252 sessions (daily if too few);
-   beta_i_ts = rho_i * sigma_i / sigma_m.
-5. Shrunk beta: beta_i = 0.6 * beta_i_ts + 0.4 * 1.
-6. Rank instruments by beta_i. Low-beta set = those below the median, high-beta
-   set = those above the median (if odd count, the median instrument is excluded).
-7. Rank-weighting: z_i = rank of beta_i (1 = lowest). zbar = mean rank. For the
-   low set, w_L_i = max(zbar - z_i, 0), for the high set w_H_i = max(z_i - zbar, 0);
-   each normalised to sum to 1.
-8. Beta of low leg: beta_L = sum(w_L_i * beta_i); beta of high leg:
-   beta_H = sum(w_H_i * beta_i).
-9. Target weights: w_i = w_L_i / beta_L for low, w_i = -w_H_i / beta_H for high.
-   This makes the portfolio ex-ante beta-neutral.
-10. If the sum of absolute weights exceeds 2, scale all weights proportionally
-    so it equals 2.
-11. Hold until the next month-end rebalance; no stops.
+1. There are two separate groups, each with its own betting-against-beta
+   portfolio: currencies (6E, 6J, 6B, 6A, 6C, 6S, 6N) and commodities (CL, BZ,
+   NG, RB, HO, GC, SI, HG, PL, ZC, ZS, ZW, ZM, ZL, LE, HE, GF, KT, YO, CJ, TT).
+   No market is ranked against a market of the other group.
+2. Rebalance on the last session of each month. Use daily simple returns of the
+   futures, which are already excess returns, and treat a long weight as positive
+   notional exposure.
+3. Each group has its own benchmark. The currency benchmark is a GDP-weighted
+   average of the seven currency futures' daily returns, using fixed approximate
+   2017 GDP weights: 6E 12.6, 6J 4.9, 6B 2.7, 6C 1.65, 6A 1.38, 6S 0.70,
+   6N 0.21, normalised to sum to 1. The commodity benchmark gives every
+   commodity equal risk: weights proportional to 1 divided by the standard
+   deviation of its daily returns over the last 252 sessions, normalised to sum
+   to 1. In both, weights are renormalised over the markets with data.
+4. For each market, regress its daily return over the last 252 sessions on an
+   intercept, the same-day benchmark return and the benchmark returns of each of
+   the 5 previous sessions. Require at least 200 observations. The raw beta is
+   the sum of the six slopes.
+5. Shrink each raw beta halfway towards one: beta = 0.5 x raw beta + 0.5.
+6. Within each group, rank the markets by beta in ascending order (rank 1 =
+   lowest) and subtract the average rank from each rank. Markets below the
+   average rank form the low-beta portfolio and markets above it the high-beta
+   portfolio. Each market's weight in its portfolio is proportional to the
+   absolute distance of its rank from the average, and each portfolio's weights
+   sum to 1.
+7. Compute each portfolio's beta as the weighted sum of its markets' shrunk
+   betas. The group's position is long the low-beta portfolio times 1 divided by
+   its beta, and short the high-beta portfolio times 1 divided by its beta, so
+   that the expected beta is zero.
+8. Scale each group's portfolio to 10% annualised volatility: leverage = 0.10
+   divided by the volatility of that group's own past monthly strategy returns
+   (rules 2 to 7 applied at earlier month-ends, each held for the following
+   month, before costs), using up to the last 36 completed months. Use however
+   many months the price window allows, and at least 12.
+9. Combine the two scaled group portfolios with equal weight, 50% each. A group
+   that cannot yet be computed gets no weight and the other keeps its 50%.
+10. If the sum of absolute weights across all futures exceeds 2, scale all
+    weights down proportionally to a sum of 2 (engine limit).
 
 Implementation notes
-* Daily returns are pct_change of the back-adjusted settlement prices (returns
-  only, never price levels). The window is the last 253 rows (252 returns).
-* Instruments with fewer than 180 valid returns, or zero volatility, are dropped.
-* Market proxy: on each day, the weighted average of the available instruments'
-  returns with the fixed inverse-vol weights (renormalised over the instruments
-  with a return that day; with complete data this is the plain weighted sum).
-* 3-day overlapping returns are rolling 3-day sums of daily returns, for both
-  the instrument and the market proxy. "Too few" is read as fewer than 180
-  paired 3-day observations; then daily returns are used for the correlation.
-  sigma_i and sigma_m are always daily standard deviations.
-* Ranks use ascending beta with ties broken by universe order (rank "first").
-* Per the extraction notes: if fewer than 8 instruments are valid, return None
-  (keep previous positions). As a guard (not in the rules), the same is done if
-  sigma_m is not positive or either leg's beta is not positive, since 1/beta
-  scaling is then undefined.
-* Weights are notional exposure; positions need no cash. Contracts are large.
+* Daily returns are not forward-filled: a return next to a missing price is
+  missing.
+* At each formation date the commodity benchmark's inverse-volatility weights are
+  computed once, from the 252 sessions ending that date, and applied to every day
+  of that date's regression (including the lagged days).
+* A market is eligible at a formation date if it has a price that day and at
+  least 200 complete regression rows within the last 252 sessions.
+* Tied betas get average ranks. A group needs at least 4 eligible markets. If
+  either portfolio's beta is 0.1 or less, the group is not computable for that
+  formation date.
+* A past month's factor return is the sum of formation weight x (close at the
+  next month-end / close at formation - 1). Volatility is the sample standard
+  deviation of these returns x sqrt(12). Months whose formation was not
+  computable are left out.
+* On the engine's forced initial decision (not a month-end), the positions are
+  formed at that date and the unfinished month is not used for volatility.
+* lookback = 700 sessions gives roughly 20 past factor months.
 """
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-WINDOW = 252
-MIN_OBS = 180
-OVERLAP = 3
-SHRINK = 0.6
-PRIOR_BETA = 1.0
-MIN_INSTRUMENTS = 8
+# Approximate 2017 GDP, used only as relative weights.
+GDP_WEIGHTS = {
+    "6E=F": 12.6,
+    "6J=F": 4.9,
+    "6B=F": 2.7,
+    "6C=F": 1.65,
+    "6A=F": 1.38,
+    "6S=F": 0.70,
+    "6N=F": 0.21,
+}
+CURRENCIES = ["6E=F", "6J=F", "6B=F", "6A=F", "6C=F", "6S=F", "6N=F"]
+COMMODITIES = [
+    "CL=F", "BZ=F", "NG=F", "RB=F", "HO=F",
+    "GC=F", "SI=F", "HG=F", "PL=F",
+    "ZC=F", "ZS=F", "ZW=F", "ZM=F", "ZL=F",
+    "LE=F", "HE=F", "GF=F",
+    "KT=F", "YO=F", "CJ=F", "TT=F",
+]
+
+BENCH_VOL_WINDOW = 252
+BETA_WINDOW = 252
+LAGS = 5
+MIN_OBS = 200
+SHRINK = 0.5
+MIN_MARKETS = 4
+MIN_PORTFOLIO_BETA = 0.1
+TARGET_VOL = 0.10
+MAX_VOL_MONTHS = 36
+MIN_VOL_MONTHS = 12
+GROUP_SHARE = 0.5
 MAX_GROSS = 2.0
 
 
+def _benchmark_weights(window: pd.DataFrame, gdp_weighted: bool) -> np.ndarray:
+    """Benchmark weights before the day-by-day renormalisation."""
+    if gdp_weighted:
+        raw = pd.Series(GDP_WEIGHTS).reindex(window.columns)
+    else:
+        std = window.iloc[-BENCH_VOL_WINDOW:].std()
+        raw = 1.0 / std.where(std > 0.0)
+    raw = raw.fillna(0.0)
+    total = float(raw.sum())
+    if total <= 0.0:
+        return np.zeros(len(raw))
+    return (raw / total).to_numpy(dtype=float)
+
+
+def _position(
+    returns: pd.DataFrame, closes: pd.DataFrame, row: int, gdp_weighted: bool
+) -> pd.Series | None:
+    """Rules 3 to 7 for one group, using data up to and including ``row``."""
+    window = returns.iloc[max(0, row + 1 - BETA_WINDOW - LAGS) : row + 1]
+    if len(window) < MIN_OBS:
+        return None
+
+    values = window.to_numpy(dtype=float)
+    present = np.isfinite(values)
+    base = _benchmark_weights(window, gdp_weighted)
+    total = present.astype(float) @ base
+    bench = np.full(len(window), np.nan)
+    np.divide(np.where(present, values, 0.0) @ base, total, out=bench, where=total > 0.0)
+
+    # Columns: intercept, benchmark lag 0, ..., benchmark lag LAGS.
+    design = np.full((len(window), LAGS + 2), np.nan)
+    design[:, 0] = 1.0
+    for lag in range(LAGS + 1):
+        design[lag:, lag + 1] = bench[: len(bench) - lag]
+    design = design[-BETA_WINDOW:]
+    target = values[-BETA_WINDOW:]
+    complete = np.isfinite(design).all(axis=1)
+
+    price_now = closes.iloc[row]
+    betas: dict[str, float] = {}
+    for j, ticker in enumerate(returns.columns):
+        if not np.isfinite(price_now[ticker]):
+            continue
+        use = complete & np.isfinite(target[:, j])
+        if int(use.sum()) < MIN_OBS:
+            continue
+        coef = np.linalg.lstsq(design[use], target[use, j], rcond=None)[0]
+        raw_beta = float(coef[1:].sum())
+        betas[ticker] = SHRINK * raw_beta + (1.0 - SHRINK)
+
+    if len(betas) < MIN_MARKETS:
+        return None
+    beta = pd.Series(betas)
+    rank = beta.rank(method="average")
+    distance = rank - rank.mean()
+    low = (-distance).clip(lower=0.0)
+    high = distance.clip(lower=0.0)
+    if float(low.sum()) <= 0.0 or float(high.sum()) <= 0.0:
+        return None
+    low = low / low.sum()
+    high = high / high.sum()
+    beta_low = float((low * beta).sum())
+    beta_high = float((high * beta).sum())
+    if beta_low <= MIN_PORTFOLIO_BETA or beta_high <= MIN_PORTFOLIO_BETA:
+        return None
+    return low / beta_low - high / beta_high
+
+
+def _scaled_position(
+    closes: pd.DataFrame, month_ends: list[int], gdp_weighted: bool
+) -> pd.Series | None:
+    """One group's position at the last row, scaled to the target volatility.
+
+    ``month_ends`` are the row numbers of the completed month-ends.
+    """
+    returns = closes.pct_change().replace([np.inf, -np.inf], np.nan)
+    current = _position(returns, closes, len(closes) - 1, gdp_weighted)
+    if current is None:
+        return None
+
+    periods = list(zip(month_ends[:-1], month_ends[1:]))[-MAX_VOL_MONTHS:]
+    monthly: list[float] = []
+    for start, end in periods:
+        held = _position(returns, closes, start, gdp_weighted)
+        if held is None:
+            continue
+        change = closes.iloc[end][held.index] / closes.iloc[start][held.index] - 1.0
+        monthly.append(float((held * change).sum()))
+
+    if len(monthly) < MIN_VOL_MONTHS:
+        return None
+    vol = float(np.std(monthly, ddof=1)) * math.sqrt(12.0)
+    if not math.isfinite(vol) or vol <= 0.0:
+        return None
+    return current * (TARGET_VOL / vol)
+
+
 class Strategy(BaseStrategy):
-    universe = [
-        "ES=F", "NQ=F", "RTY=F", "YM=F",
-        "ZT=F", "ZF=F", "ZN=F", "ZB=F",
-        "CL=F", "NG=F",
-        "GC=F", "SI=F", "HG=F",
-        "ZC=F", "ZS=F", "ZW=F",
-        "6E=F", "6J=F", "6B=F", "6A=F", "6C=F", "6S=F",
-    ]
+    universe = CURRENCIES + COMMODITIES
     rebalance = "M"
-    lookback = 260
+    lookback = 700
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        cols = [t for t in self.universe if t in prices.columns]
-        rets = prices[cols].iloc[-(WINDOW + 1):].pct_change().iloc[1:]
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        month_key = np.asarray(prices.index.year) * 12 + np.asarray(prices.index.month)
+        last_of_month = np.append(month_key[1:] != month_key[:-1], True)
+        month_ends = [int(i) for i in np.flatnonzero(last_of_month)]
+        if not ctx.is_month_end:
+            month_ends = month_ends[:-1]
 
-        # Rule 2: require enough valid observations; rule 4: volatility.
-        counts = rets.count()
-        sigma = rets.std()
-        valid = [t for t in cols
-                 if counts[t] >= MIN_OBS and math.isfinite(float(sigma[t])) and float(sigma[t]) > 0.0]
-        if len(valid) < MIN_INSTRUMENTS:
-            return None
-        rets = rets[valid]
-        sigma = sigma[valid]
-
-        # Rule 3: inverse-vol weighted market proxy (fixed weights).
-        inv = 1.0 / sigma
-        mw = inv / inv.sum()
-        num = rets.mul(mw, axis=1).sum(axis=1, min_count=1)
-        den = rets.notna().astype(float).mul(mw, axis=1).sum(axis=1)
-        mkt = (num / den.where(den > 0.0)).astype(float)
-        sigma_m = float(mkt.std())
-        if not math.isfinite(sigma_m) or sigma_m <= 0.0:
-            return None
-
-        # Rule 4: correlation from 3-day overlapping returns (daily if too few).
-        r3 = rets.rolling(OVERLAP).sum()
-        m3 = mkt.rolling(OVERLAP).sum()
-        betas: dict[str, float] = {}
-        for t in valid:
-            pair3 = pd.concat([r3[t], m3], axis=1).dropna()
-            if len(pair3) >= MIN_OBS:
-                rho = float(pair3.iloc[:, 0].corr(pair3.iloc[:, 1]))
-            else:
-                pair1 = pd.concat([rets[t], mkt], axis=1).dropna()
-                rho = float(pair1.iloc[:, 0].corr(pair1.iloc[:, 1]))
-            if not math.isfinite(rho):
+        target = {ticker: 0.0 for ticker in self.universe}
+        for group, gdp_weighted in ((CURRENCIES, True), (COMMODITIES, False)):
+            position = _scaled_position(prices[group], month_ends, gdp_weighted)
+            if position is None:
                 continue
-            beta_ts = rho * float(sigma[t]) / sigma_m
-            betas[t] = SHRINK * beta_ts + (1.0 - SHRINK) * PRIOR_BETA  # rule 5
-        if len(betas) < MIN_INSTRUMENTS:
-            return None
+            for ticker, value in position.items():
+                if math.isfinite(value):
+                    target[ticker] = GROUP_SHARE * float(value)
 
-        # Rules 6-7: rank weights, ties broken by universe order.
-        beta = pd.Series(betas, dtype=float)
-        z = beta.rank(method="first")
-        zbar = float(z.mean())
-        low_raw = (zbar - z).clip(lower=0.0)
-        high_raw = (z - zbar).clip(lower=0.0)
-        if low_raw.sum() <= 0.0 or high_raw.sum() <= 0.0:
-            return None
-        w_low = low_raw / low_raw.sum()
-        w_high = high_raw / high_raw.sum()
-
-        # Rule 8: leg betas.
-        beta_l = float((w_low * beta).sum())
-        beta_h = float((w_high * beta).sum())
-        if beta_l <= 0.0 or beta_h <= 0.0:
-            return None
-
-        # Rule 9: beta-neutral target weights.
-        target = w_low / beta_l - w_high / beta_h
-
-        # Rule 10: gross cap.
-        gross = float(target.abs().sum())
+        gross = sum(abs(w) for w in target.values())
         if gross > MAX_GROSS:
-            target = target * (MAX_GROSS / gross)
-
-        out = {t: 0.0 for t in self.universe}
-        for t, w in target.items():
-            wf = float(w)
-            out[str(t)] = wf if math.isfinite(wf) else 0.0
-        return out
+            scale = MAX_GROSS / gross
+            target = {ticker: w * scale for ticker, w in target.items()}
+        return target

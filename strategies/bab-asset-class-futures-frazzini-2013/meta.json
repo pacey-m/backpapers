@@ -1,6 +1,6 @@
 {
   "id": "bab-asset-class-futures-frazzini-2013",
-  "name": "Betting Against Beta across Asset-Class Futures",
+  "name": "Betting Against Beta in Currency and Commodity Futures",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,48 +8,54 @@
   "is_benchmark": false,
   "category": "factor",
   "asset_class": [
-    "multi-asset"
+    "currencies",
+    "commodities"
   ],
   "instruments": [
-    "ES=F",
-    "NQ=F",
-    "RTY=F",
-    "YM=F",
-    "ZT=F",
-    "ZF=F",
-    "ZN=F",
-    "ZB=F",
-    "CL=F",
-    "NG=F",
-    "GC=F",
-    "SI=F",
-    "HG=F",
-    "ZC=F",
-    "ZS=F",
-    "ZW=F",
     "6E=F",
     "6J=F",
     "6B=F",
     "6A=F",
     "6C=F",
-    "6S=F"
+    "6S=F",
+    "6N=F",
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
   ],
-  "instrument_description": "Liquid CME futures across equity indices, Treasuries, energy, metals, grains and currencies.",
+  "instrument_description": "Seven currency futures and 21 commodity futures (energy, metals, grains and oilseeds, livestock, softs), front contracts.",
   "rebalance": "M",
-  "summary": "Each month, go long futures with low beta to a global risk-weighted basket and short high-beta ones, scaling each leg to the same beta so the portfolio is beta-neutral.",
-  "rationale": "Investors who cannot use leverage bid up high-beta assets, so these earn lower risk-adjusted returns than low-beta assets. A beta-neutral portfolio that leverages low-beta and shorts high-beta assets harvests this. The paper finds the effect across many asset classes, including futures.",
+  "summary": "Each month, within currency futures and within commodity futures, go long the low-beta markets and short the high-beta ones with each side scaled to a beta of one, then combine the two spreads at equal risk.",
+  "rationale": "Investors who cannot or will not use much leverage reach for return by holding the riskier assets, which pushes their prices up and lowers their return per unit of market risk. Low-beta assets are left comparatively cheap.\n\nAn investor who can borrow can collect the difference by levering the low-beta side and shorting less of the high-beta side. The trade tends to lose when funding conditions tighten and levered positions must be cut. The authors find the evidence in futures much weaker for each asset class alone than for the combination.",
   "rules": [
-    "Universe: the 22 listed futures. Use daily returns computed from the back-adjusted price series.",
-    "At each month-end, compute each future's daily return over the past 252 sessions (require at least 180 valid observations; drop instruments lacking them).",
-    "Market proxy: the inverse-volatility-weighted average of daily returns of all instruments, where each instrument's weight is 1/its own 252-day volatility, normalised to sum to 1 (weights fixed over the window).",
-    "Per-instrument volatility sigma_i = std of daily returns over 252 sessions; correlation rho_i with the market proxy computed from 3-day overlapping returns over the past 252 sessions (daily if too few); beta_i_ts = rho_i * sigma_i / sigma_m.",
-    "Shrunk beta: beta_i = 0.6 * beta_i_ts + 0.4 * 1.",
-    "Rank instruments by beta_i. Low-beta set = those below the median, high-beta set = those above the median (if odd count, the median instrument is excluded).",
-    "Rank-weighting: z_i = rank of beta_i (1 = lowest). zbar = mean rank. For the low set, w_L_i = max(zbar - z_i, 0), for the high set w_H_i = max(z_i - zbar, 0); each normalised to sum to 1.",
-    "Beta of low leg: beta_L = sum(w_L_i * beta_i); beta of high leg: beta_H = sum(w_H_i * beta_i).",
-    "Target weights: long low leg scaled by 1/beta_L, short high leg scaled by 1/beta_H, i.e. w_i = w_L_i / beta_L for low, w_i = -w_H_i / beta_H for high. This makes the portfolio ex-ante beta-neutral.",
-    "If the sum of absolute weights exceeds 2, scale all weights proportionally so it equals 2.",
-    "Hold until the next month-end rebalance; no stops."
+    "There are two separate groups, each with its own betting-against-beta portfolio: currencies (6E, 6J, 6B, 6A, 6C, 6S, 6N) and commodities (CL, BZ, NG, RB, HO, GC, SI, HG, PL, ZC, ZS, ZW, ZM, ZL, LE, HE, GF, KT, YO, CJ, TT). No market is ranked against a market of the other group.",
+    "Rebalance on the last session of each month. Use daily simple returns of the futures, which are already excess returns, and treat a long weight as positive notional exposure.",
+    "Each group has its own benchmark. The currency benchmark is a GDP-weighted average of the seven currency futures' daily returns, using fixed approximate 2017 GDP weights (our choice): 6E (euro area) 12.6, 6J 4.9, 6B 2.7, 6C 1.65, 6A 1.38, 6S 0.70, 6N 0.21, normalised to sum to 1. The commodity benchmark gives every commodity equal risk: weights proportional to 1 divided by the standard deviation of its daily returns over the last 252 sessions (our choice), normalised to sum to 1. In both, weights are renormalised over the markets with data.",
+    "For each market, regress its daily return over the last 252 sessions on an intercept, the same-day benchmark return and the benchmark returns of each of the 5 previous sessions. Require at least 200 observations. The raw beta is the sum of the six slopes.",
+    "Shrink each raw beta halfway towards one: beta = 0.5 x raw beta + 0.5.",
+    "Within each group, rank the markets by beta in ascending order (rank 1 = lowest) and subtract the average rank from each rank. Markets below the average rank form the low-beta portfolio and markets above it the high-beta portfolio. Each market's weight in its portfolio is proportional to the absolute distance of its rank from the average, and each portfolio's weights sum to 1 (the exact rank-weight formula is our choice).",
+    "Compute each portfolio's beta as the weighted sum of its markets' shrunk betas. The group's position is long the low-beta portfolio times 1 divided by its beta, and short the high-beta portfolio times 1 divided by its beta, so that the expected beta is zero.",
+    "Scale each group's portfolio to 10% annualised volatility: leverage = 0.10 divided by the volatility of that group's own past monthly strategy returns (rules 2 to 7 applied at earlier month-ends, each held for the following month, before costs), using up to the last 36 completed months. Use however many months the price window allows, and at least 12 (our choice).",
+    "Combine the two scaled group portfolios with equal weight, 50% each. A group that cannot yet be computed gets no weight and the other keeps its 50% (our choice).",
+    "If the sum of absolute weights across all futures exceeds 2, scale all weights down proportionally to a sum of 2 (engine limit)."
   ],
   "paper": {
     "title": "Betting against beta",
@@ -57,36 +63,48 @@
       "Andrea Frazzini",
       "Lasse Heje Pedersen"
     ],
-    "year": 2013,
+    "year": 2014,
     "journal": "Journal of Financial Economics",
-    "volume": "111(1)",
-    "pages": "1-25",
+    "volume": null,
+    "pages": null,
     "doi": "10.1016/j.jfineco.2013.10.005",
     "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2010-12",
+    "sample_start": 1965,
+    "sample_end": 2009,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.62,
+      "annual_return": null,
+      "annual_vol": 0.0902,
+      "source_note": "Table IX, panel A, row 'All Futures' (equity indices, country bonds, FX and commodities at equal risk, 1965-2009), working-paper version. Our test uses only the FX and commodity factors; the paper reports those separately at Sharpe 0.31 and 0.22."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract and the task description only; all parameters (252-day windows, 3-day correlation, 0.6/0.4 shrinkage, inverse-vol market proxy) are standard choices from the paper's equity method and are our assumptions.",
-      "Market proxy is an inverse-volatility-weighted basket of the listed futures, approximating the global risk-weighted portfolio.",
-      "Paper's futures sample uses more markets and a longer history; only CME futures in the engine list are used.",
-      "Single-month rebalance; the paper's futures BAB may use different leverage and a cash-funded structure; gross exposure is capped at 2.",
-      "Contracts are large; a small account cannot hold the exact weights."
+      "The paper's 'All Futures' portfolio combines four factors (equity indices, country bonds, currencies, commodities). We build only the currency and commodity factors: of the paper's equity-index and government-bond markets, only the US ones are available, which is too few to rank.",
+      "Missing currencies: Norwegian krone and Swedish krona. Missing commodities: aluminium, gasoil, lead, nickel, tin and zinc.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike futures.",
+      "The paper uses AQR's internal futures, forward and swap return data up to 2009; we use CME settlement prices.",
+      "The GDP weights of the currency benchmark are fixed approximate 2017 values, with the euro-area GDP for the euro.",
+      "The volatility window of the equal-risk commodity benchmark (252 sessions) is our choice.",
+      "The rank-weight formula is not written out in the version read. We use weights proportional to the distance from the average rank.",
+      "The paper estimates each factor's volatility over 3 years. The engine's price window allows only about 20 months of reconstructed factor returns.",
+      "Gross exposure is capped at 2, which can lower the risk below the paper's target.",
+      "Implemented from the 2010 NBER working paper, not the published journal version.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures prices for the 22 listed CME markets"
+      "Daily futures returns for 7 currency and 21 commodity markets"
     ],
     "free_data": true
   },
@@ -96,7 +114,7 @@
     "betting against beta",
     "low beta",
     "futures",
-    "cross-asset",
-    "beta-neutral"
+    "market neutral",
+    "leverage constraints"
   ]
 }

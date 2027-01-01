@@ -1,10 +1,11 @@
-# Overconfidence-Driven Momentum Long-Short on S&P 500 Stocks (`overconfidence-momentum-ls-daniel-2015`)
+# Idiosyncratic Volatility Long-Short (IVOL Portfolio) (`overconfidence-momentum-ls-daniel-2015`)
 
 - Outcome: **published** on 2027-01-01 (AI-generated, unverified)
 - Paper: Overconfident Investors, Predictable Returns, and Excessive Trading (Kent Daniel, David A. Hirshleifer, 2015). https://doi.org/10.1257/jep.29.4.61
-- Found by: openalex (`doi:10.1257/jep.29.4.61`); text used: full text (https://www.nber.org/papers/w21945.pdf), read in memory, references and proofs removed (14,795 characters)
+- Found by: openalex (`doi:10.1257/jep.29.4.61#low-idiosyncratic-volatility-long-short`); text used: full text (https://www.nber.org/papers/w21945.pdf), read in memory, references and proofs removed (14,795 characters)
+- One of several strategies in this paper: Low Idiosyncratic Volatility Long-Short: Each month, go long the S&P 500 stocks with the lowest idiosyncratic volatility of daily returns over the past month and short those with the highest (the paper's IVOL portfolio, following Ang et al. 2006, with market-model residuals as a price-only choice).
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper is mainly a review of overconfidence models, but it defines a price momentum long-short portfolio (buy past risers, short past fallers) and links it to its dynamic overconfidence model. That portfolio can be built from S&P 500 daily closes.
+- Decision: replicate. The paper defines an IVOL long-short portfolio (monthly, lowest against highest idiosyncratic volatility of the past month's daily returns, measured as in Ang et al. 2006). It can be built from daily prices of S&P 500 members, with ETF proxies for the factors.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,19 +16,15 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section 2.2, price momentum paragraph); our own choice: Restricting to S&P 500 members and the price-availability requirement
-- Rule 2: found in the paper (Section 2.3, description of the UMD portfolio); our own choice: Skipping the most recent month
-- Rule 3: found in the paper (Section 2.3, description of the UMD portfolio); our own choice: Leaving out stocks with a return of exactly zero
-- Rule 4: found in the paper (Section 2.3, description of the SMB zero-investment portfolio); our own choice: Equal weighting; applying the $1 long and $1 short sizing, stated for SMB, to UMD; holding nothing if a side is empty
-- Rule 5: found in the paper (Section 2.3, description of the SMB portfolio); our own choice: Applying monthly re-formation without overlapping holdings to the momentum portfolio
-
-## What a second reading of the paper found
-Sent back for correction before the code was written.
-
-- Rules buy the top 30% and short the bottom 30% by rank. The paper's momentum portfolio (UMD definition, section 2.3) splits by sign. Buy every eligible stock whose past-period return is positive and short every one whose return is negative, instead of using rank cutoffs. (the paper: "buying stocks that rose in price in the previous time period")
+- Rule 1: found in the paper (Section 2.3, description of the seventh portfolio); our own choice: S&P 500 members as the candidate universe; deciding on the last session of the month
+- Rule 2: found in the paper (Section 2.3, description of the IVOL portfolio); our own choice: ETF proxies for the market, size and value factors
+- Rule 3: found in the paper (Section 2.3, description of the IVOL portfolio); our own choice: Minimum of 15 daily returns
+- Rule 4: found in the paper (Section 2.3, description of the IVOL portfolio); our own choice: Quintile breakpoints (from Ang et al., not restated in the paper)
+- Rule 5: found in the paper (Section 2.3, introduction to the seven portfolios); our own choice: Equal weighting within each side and 100% of NAV per side
+- Rule 6: found in the paper (Section 2.3, description of the IVOL portfolio); our own choice: One-month holding period with no overlapping portfolios
 
 ## Notes from extraction to coding
-Take month-end closes as the last session of each calendar month in the price window. With the decision at month-end t, signal = P[t-1] / P[t-12] - 1, which needs 13 month-end observations including the current one. Only use current members (the columns given on the decision date) with non-NaN prices at t, t-1 and t-12. Winners: signal > 0, each weighted 1/n_winners. Losers: signal < 0, each weighted -1/n_losers. Do not rank or apply percentile cutoffs, and do not cap individual weights. If either side is empty, or fewer than 100 stocks are eligible (a data-quality guard), hold nothing. Make sure floating-point rounding does not push the sum of absolute weights above 2 (for example scale by 0.999999).
+Compute returns on the price window without forward-filling (pct_change(fill_method=None)). The first return of the month uses the last close of the previous month. Count only days on which the stock and all four ETFs have returns. One numpy.linalg.lstsq per stock, or one joint solve for stocks with complete data, is fine. Break ties by ticker name so the result is deterministic. Exclude the four ETF columns from the ranking. If there are fewer than 5 eligible stocks, return all zeros. Make sure floating-point rounding does not push gross exposure above 2.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

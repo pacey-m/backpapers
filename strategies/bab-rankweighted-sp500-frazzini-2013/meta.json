@@ -14,19 +14,20 @@
     "SP500",
     "SPY"
   ],
-  "instrument_description": "Point-in-time S&P 500 members for the long and short legs; SPY is used only as the market return for estimating betas and is never traded.",
+  "instrument_description": "Point-in-time S&P 500 members, held long and short. SPY is used only to measure the market return for the betas and is never traded.",
   "rebalance": "M",
-  "summary": "Go long low-beta and short high-beta S&P 500 stocks, each leg scaled to the same beta so the portfolio has roughly zero market exposure.",
-  "rationale": "Investors who cannot use leverage, or face margin limits, overpay for high-beta stocks to get market exposure. This flattens the return-to-beta relationship, so low-beta stocks earn higher risk-adjusted returns. A portfolio that is long leveraged low-beta stocks and short de-leveraged high-beta stocks earns this premium with little market exposure.",
+  "summary": "Each month, buy low-beta stocks with leverage and short high-beta stocks in a smaller amount, so that both sides have a beta of one and the portfolio has no expected market exposure.",
+  "rationale": "Many investors are not allowed or not willing to borrow, so those who want more return than the market offers buy risky, high-beta assets instead. This demand raises the price of high-beta assets and leaves them with low returns for their risk, while low-beta assets offer more return per unit of risk.\n\nAn investor who can use leverage can collect the difference by levering up low-beta assets and shorting high-beta ones. The authors argue that the trade tends to lose when funding conditions tighten and leveraged investors have to cut positions, so part of the premium is payment for that risk.",
   "rules": [
-    "Universe: S&P 500 members on each month-end decision date, using the adjusted closes provided. SPY is the market proxy and is never traded (weight 0).",
-    "At each month-end, compute daily simple returns over the last 250 sessions for each stock and for SPY. Drop stocks with missing data in the window.",
-    "Raw beta = correlation(stock, SPY) * stdev(stock) / stdev(SPY). Shrunk beta = 0.6*raw beta + 0.4*1.0.",
-    "Rank the stocks by shrunk beta. Let z_i = rank_i, with the lowest beta ranked 1, and zbar = the mean of z. Low-leg raw weights are w_i = max(zbar - z_i, 0). High-leg raw weights are w_i = max(z_i - zbar, 0). Normalise each leg so its weights sum to 1.",
-    "Beta of the low leg: BL = sum of (normalised low weight * shrunk beta). Beta of the high leg: BH = the same sum over the high leg.",
-    "Raw portfolio: long the low leg at weight 1/BL and short the high leg at weight 1/BH. This is beta-neutral.",
-    "If gross exposure (1/BL + 1/BH) exceeds 2, multiply all weights by 2/gross. Otherwise keep them. Net beta stays zero either way.",
-    "Hold until the next month-end, then recompute. Cash earns nothing. Weights on every other instrument, including SPY, are 0."
+    "On the last session of each month, take the S&P 500 members on that date. The market is SPY. SPY only measures the market and its weight is always 0.",
+    "For each member, use the daily simple returns of the last 252 sessions, up to and including the decision date. A stock needs at least 200 valid daily observations in this window, otherwise it is left out that month. Raw returns are used, without subtracting a risk-free rate (our choice).",
+    "For each stock, run one least-squares regression with an intercept of its daily return on the SPY return of the same day and of each of the 5 previous sessions. The raw beta is the sum of the six slope coefficients.",
+    "Shrink each raw beta halfway towards one: beta = 0.5 x raw beta + 0.5.",
+    "Rank all eligible stocks by shrunk beta in ascending order (rank 1 = lowest, average ranks for ties). Stocks with a rank below the average rank form the low-beta portfolio, and stocks with a rank above the average rank form the high-beta portfolio.",
+    "Within each portfolio, weight each stock in proportion to the absolute distance of its rank from the average rank, so the most extreme betas weigh most (our choice of the exact rank-weighting formula). Normalise each portfolio's weights to sum to 1. The portfolios are rebuilt every month.",
+    "Compute each portfolio's beta as the weighted average of its stocks' shrunk betas (bL for low, bH for high). Scale each portfolio to a beta of one: multiply the low-beta weights by 1/bL and the high-beta weights by 1/bH.",
+    "Go long the scaled low-beta portfolio and short the scaled high-beta portfolio. This gives more dollars long than short and an expected market beta of zero.",
+    "If the gross exposure 1/bL + 1/bH is above 2, multiply all weights by 2 / (1/bL + 1/bH), which keeps the beta at zero (our choice, forced by the leverage limit). Hold the positions until the next month-end rebalance."
   ],
   "paper": {
     "title": "Betting against beta",
@@ -34,7 +35,7 @@
       "Andrea Frazzini",
       "Lasse Heje Pedersen"
     ],
-    "year": 2013,
+    "year": 2014,
     "journal": "Journal of Financial Economics",
     "volume": "111(1)",
     "pages": "1-25",
@@ -42,30 +43,38 @@
     "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010",
+    "first_public": "2010-12",
     "sample_start": 1926,
-    "sample_end": 2012,
+    "sample_end": 2009,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.75,
+      "annual_return": null,
+      "annual_vol": 0.115,
+      "source_note": "Table III, US equities 1926-2009, rightmost column (BAB factor): annualised Sharpe ratio 0.75 and volatility 11.5%, gross of trading costs, all CRSP common stocks (NBER working paper w16601)."
+    }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the construction details listed here are our assumptions, taken from the standard BAB recipe.",
-      "Universe is S&P 500 members, not all CRSP stocks. The beta spread is narrower and the stocks are more liquid.",
-      "Betas use 250 days of daily returns with a single window for both volatility and correlation. The paper uses 1-year volatility and 5-year correlation on 3-day returns. SPY is the market proxy.",
-      "The paper's pure beta-neutral legs are leveraged by 1/beta. Gross exposure here is capped at 2, which scales the whole portfolio down and leaves it beta-neutral.",
-      "Only US stocks are tested. The paper's other asset classes (international equity, bonds, futures) are not covered.",
-      "Monthly rebalancing with next-session execution and 5 bps costs, and no financing cost on leverage."
+      "The rules follow the 2010 NBER working paper (w16601), which is the text we read. The published journal version may estimate betas differently and use a longer sample.",
+      "The universe is the S&P 500's point-in-time members (large caps), not all CRSP common stocks. The beta spread and the premium are likely to differ, especially because small stocks are missing.",
+      "SPY replaces the CRSP value-weighted index as the market.",
+      "Betas are estimated from raw daily returns rather than returns in excess of the T-bill rate.",
+      "The paper says stocks are weighted by ranked betas and split into two portfolios. The exact formula (weights proportional to the distance from the average rank) is our reading of it.",
+      "Gross exposure is capped at 2. The paper's US factor is on average about 1.5 long and 0.7 short, so positions are scaled down proportionally when needed, which lowers return and volatility.",
+      "The paper's factor is measured with financing at the T-bill rate. In our test, uninvested cash earns nothing.",
+      "The paper also applies the factor to stocks in 19 other developed markets, for which we have no individual stock data. Its Treasury, credit and futures factors are separate portfolios and are not part of this US stock entry."
     ],
     "data_needed": [
-      "Daily adjusted closes of S&P 500 members (point-in-time)",
-      "SPY daily adjusted close"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
     ],
     "free_data": true
   },
@@ -74,8 +83,8 @@
   "tags": [
     "betting against beta",
     "low beta",
+    "market neutral",
     "long-short",
-    "beta-neutral",
-    "S&P 500"
+    "leverage constraints"
   ]
 }

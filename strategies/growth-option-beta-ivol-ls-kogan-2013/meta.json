@@ -1,31 +1,37 @@
 {
   "id": "growth-option-beta-ivol-ls-kogan-2013",
-  "name": "Growth-Option Proxy Long-Short (Beta and Idiosyncratic Volatility Composite)",
+  "name": "Growth-Option Spreads: Low minus High Market Beta and Idiosyncratic Volatility",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "volatility",
   "asset_class": [
     "equity"
   ],
   "instruments": [
     "SP500",
-    "SPY"
+    "SPY",
+    "XLK",
+    "XLI",
+    "XLY",
+    "XLP",
+    "XLV"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, with SPY as the market proxy for estimating beta and idiosyncratic volatility (SPY is never traded).",
-  "rebalance": "M",
-  "summary": "Go long S&P 500 stocks with low market beta and low idiosyncratic volatility, and short those with high values of both, as price-based proxies for firms with few growth options and low exposure to investment-specific technology shocks.",
-  "rationale": "The paper argues that high-beta, high-idiosyncratic-volatility, high-valuation firms are mostly growth-option-heavy firms. These firms load more on a systematic investment-specific technology shock that carries a negative risk premium, so they earn lower average returns. Low-beta, low-volatility firms with fewer growth options should earn more. A long-short sort on the price-based characteristics isolates this spread.",
+  "instrument_description": "Long and short positions in point-in-time S&P 500 stocks. SPY and five sector ETFs are used only to estimate betas and residual volatility and are never traded.",
+  "rebalance": "D",
+  "summary": "Once a year, buy the lowest-decile and short the highest-decile S&P 500 stocks by market beta, do the same by idiosyncratic volatility, and hold the two spreads in equal halves.",
+  "rationale": "The authors argue that a firm's value combines existing projects and future growth opportunities, and that the second part gains more when new capital goods become cheaper or better. Investors appear to accept a lower expected return for exposure to these investment-specific technology shocks, so firms rich in growth opportunities earn less on average.\n\nHigh market beta and high firm-specific volatility tend to mark such firms. Buying the low ones and shorting the high ones therefore collects the premium. The paper finds that spreads sorted on beta, volatility, valuation, investment and earnings yield largely move together, which points to one shared source of risk.",
   "rules": [
-    "Universe: S&P 500 members on each decision date. SPY serves only as the market series and its weight is always 0.",
-    "At each month-end, use the last 252 sessions of daily simple returns. Require at least 200 valid observations for a stock.",
-    "For each stock, regress its daily returns on SPY's daily returns. Beta is the slope. Idiosyncratic volatility is the standard deviation of the residuals.",
-    "Rank stocks cross-sectionally on beta and on idiosyncratic volatility (percentile ranks, 0 to 1). The growth-option score is the average of the two ranks.",
-    "Go long the bottom 20% of stocks by score (lowest) in equal weight, with total long weight +0.5.",
-    "Go short the top 20% of stocks by score (highest) in equal weight, with total short weight -0.5.",
-    "Gross exposure is 1.0 and the portfolio is dollar-neutral. Rebalance monthly, replacing the full target weights each month-end."
+    "Portfolios are formed once a year, at the close of the last NYSE session of December (year t), and held unchanged until the next year-end (\"no change\" on all other days). If nothing is held yet, form them at once from the most recently completed calendar year.",
+    "Eligible stocks are the S&P 500 members on the formation date with at least 50 weekly return observations in year t.",
+    "Weekly returns are log returns of adjusted closes between the last sessions of consecutive weeks, using the weeks of calendar year t only. The market return is SPY's weekly log return. The investment-minus-consumption (IMC) return is the average weekly log return of XLK and XLI minus the average of XLY, XLP and XLV (our choice of proxy). No risk-free rate is subtracted (our choice).",
+    "Market beta: for each eligible stock, the slope of an ordinary least squares regression, with intercept, of its weekly returns in year t on the market return alone.",
+    "Idiosyncratic volatility: for each eligible stock, the standard deviation of the residuals from a regression of its weekly returns in year t on an intercept, the market return and the IMC return.",
+    "Beta spread: rank eligible stocks by market beta into deciles. Buy the lowest decile and short the highest decile, equal-weighted within each (our choice, since market values are not available). Each leg is 50% of NAV.",
+    "Idiosyncratic volatility spread: rank eligible stocks by idiosyncratic volatility into deciles. Buy the lowest decile and short the highest decile, equal-weighted within each. Each leg is 50% of NAV.",
+    "The final weight of each stock is the sum of its weights in the two spreads, so the two spreads get equal capital and opposite positions net out. Gross exposure is at most 200% of NAV and is not rescaled. SPY and the sector ETFs always have zero weight. No other filter, stop or volatility scaling is applied."
   ],
   "paper": {
     "title": "Firm Characteristics and Stock Returns: The Role of Investment-Specific Shocks",
@@ -35,45 +41,54 @@
     ],
     "year": 2013,
     "journal": "Review of Financial Studies",
-    "volume": "26(11)",
-    "pages": "2718-2759",
+    "volume": null,
+    "pages": null,
     "doi": "10.1093/rfs/hht026",
     "url": "https://doi.org/10.1093/rfs/hht026",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2012",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2012-04",
+    "sample_start": 1965,
+    "sample_end": 2008,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.51,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5.3: the common factor PC1 (all five characteristics, annual data 1965-2008, gross of costs) has a Sharpe ratio stated as -0.51. PC1 is oriented long the high-beta and high-volatility side, so the sign is flipped to match our direction. The paper gives no Sharpe ratio for a beta and volatility composite alone."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's sorts use book-to-market, past investment and profitability. Those need accounting data, so only beta and idiosyncratic volatility are used.",
-      "The 252-day regression window, equal-weight average of the two ranks, 20% tails and monthly rebalancing are our standard choices.",
-      "The paper uses all NYSE/AMEX/Nasdaq stocks; this test uses S&P 500 members only.",
-      "The paper's investment-specific shock factor (investment minus consumption goods producers) is not constructed."
+      "The paper's common factor draws on five sorts (Tobin's Q, investment rate, earnings-to-price, market beta, idiosyncratic volatility). The first three need accounting data, so only the beta and volatility spreads are traded.",
+      "The paper extracts the common factor as a principal component of 20 decile portfolios and notes that it is essentially an average of the long-short spreads. We hold a plain equal-capital average of the two price-based spreads.",
+      "S&P 500 members instead of all NYSE, AMEX and NASDAQ common stocks, so the many small and very volatile firms are missing.",
+      "The paper keeps only consumption-goods producers and excludes financial firms and utilities. Industry codes are not available, so all index members are eligible.",
+      "Equal-weighted deciles instead of value-weighted ones, because market capitalisation is not available.",
+      "The paper builds the IMC portfolio from all firms classified by input-output tables. We proxy it with technology and industrial sector ETFs minus consumer discretionary, consumer staples and health care sector ETFs.",
+      "No risk-free rate is subtracted from returns in the beta regressions.",
+      "Rules were taken from the April 2012 NBER working paper version, which may differ from the journal article."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members",
-      "SPY daily adjusted closes"
+      "Daily adjusted closes for SPY, XLK, XLI, XLY, XLP, XLV"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "beta",
+    "low beta",
     "idiosyncratic volatility",
-    "growth options",
-    "investment-specific shocks",
-    "long-short"
+    "long-short",
+    "investment-specific technology shocks",
+    "growth options"
   ]
 }

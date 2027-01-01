@@ -1,0 +1,90 @@
+{
+  "id": "bab-treasury-frazzini-2014",
+  "name": "Betting Against Beta in Treasury Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "UB=F"
+  ],
+  "instrument_description": "US Treasury futures across the curve: 2-year, 5-year, 10-year, 30-year and Ultra bond.",
+  "rebalance": "M",
+  "summary": "Each month, buy short-maturity (low-beta) Treasury futures with leverage and short long-maturity (high-beta) ones in a smaller amount, so that both sides have the same beta to the Treasury market.",
+  "rationale": "Investors who cannot or will not use leverage, but want more return from bonds, buy long maturities because each dollar carries more risk. That demand can leave long bonds paying less per unit of risk than short ones.\n\nAn investor able to borrow can collect the difference by levering the short end and shorting the long end in proportions that cancel exposure to the general level of bond prices. The position can lose when funding becomes scarce or when the yield curve moves sharply against it.",
+  "rules": [
+    "Universe: the five US Treasury futures ZT=F, ZF=F, ZN=F, ZB=F and UB=F (front contracts). Their returns are treated as excess returns, so no risk-free rate is subtracted.",
+    "At the last session of each month, take each future's month-end price and compute simple monthly returns between consecutive month-ends. Use the most recent 36 monthly returns, or all that the price window holds if fewer. At least 12 are required; otherwise hold nothing. Do not use a partial month.",
+    "The bond market return of each month is the equal-weighted average of the five futures' returns in that month.",
+    "For each future, regress its monthly return by ordinary least squares, with an intercept, on the market return of the same month and of the previous month. The beta is the sum of the two slopes. No shrinkage towards 1 is applied (our choice, see deviations).",
+    "Rank the five betas in ascending order (rank 1 = lowest). Let d = rank minus the average rank, and k = 2 / sum of |d|. The low-beta portfolio has weights k*max(-d, 0) and the high-beta portfolio has weights k*max(d, 0), so each sums to 1 (with five contracts: 2/3 and 1/3 at each end, and zero on the middle one).",
+    "Compute each portfolio's beta as the weighted sum of its members' betas: bL and bH. Go long the low-beta portfolio with weights multiplied by 1/bL and short the high-beta portfolio with weights multiplied by 1/bH, so each side has a beta of 1. If bL or bH is not positive, hold nothing.",
+    "If the sum of absolute weights exceeds 2, multiply all weights by 2 divided by that sum, which keeps the two sides in the same proportion (our choice, forced by the engine's limit). Hold until the next month-end, then recompute."
+  ],
+  "paper": {
+    "title": "Betting against beta",
+    "authors": [
+      "Andrea Frazzini",
+      "Lasse Heje Pedersen"
+    ],
+    "year": 2014,
+    "journal": "Journal of Financial Economics",
+    "volume": "111(1)",
+    "pages": "1-25",
+    "doi": "10.1016/j.jfineco.2013.10.005",
+    "url": "https://doi.org/10.1016/j.jfineco.2013.10.005",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2010-12",
+    "sample_start": 1952,
+    "sample_end": 2009,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.85,
+      "annual_return": null,
+      "annual_vol": 0.0232,
+      "source_note": "Table VI, BAB factor column, US Treasury bonds 1952-2009 (cash Fama bond portfolios, excess of T-bills, gross of costs). The appendix Table B8 futures version (2-year and 30-year, 1991-2009) reports a Sharpe ratio of 0.67."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Five Treasury futures instead of the CRSP Fama maturity portfolios of cash bonds (1 month to over 10 years). The paper's appendix also tests a futures version, using only the 2-year and 30-year contracts. The shortest maturities, under two years, are missing.",
+      "The market is the equal-weighted average of the five futures rather than of all Treasury bonds.",
+      "The paper says betas are shrunk halfway towards 1 for all assets. Its Treasury tables, however, report portfolio betas far below 0.5 and a long position of about 3 dollars, which that shrinkage would not allow. We follow the Treasury tables and do not shrink.",
+      "The rank-weighting formula is our reading of the paper's statement that securities are weighted by their ranked betas.",
+      "The price window holds about 33 monthly returns, slightly fewer than the paper's 36.",
+      "Both sides are scaled down together so that gross exposure is at most 2. The paper's Treasury factor averages about 3.7, so our returns and volatility are smaller.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "Based on the December 2010 NBER working paper version of the article."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZT, ZF, ZN, ZB and UB futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "betting against beta",
+    "low beta",
+    "Treasury futures",
+    "yield curve",
+    "leverage constraints"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "id": "reversal-quant-meltdown-khandani-2010",
-  "name": "Dollar-Neutral Weekly Contrarian Equity Portfolio (Quant Meltdown Factor)",
+  "name": "Daily Dollar-Neutral Contrarian Stock Portfolio (Quant Meltdown)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,18 +13,17 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, held long/short and dollar neutral.",
-  "rebalance": "W",
-  "summary": "Each week, buy S&P 500 stocks that fell the most relative to the cross-section over the last week and short those that rose the most, in a dollar-neutral book.",
-  "rationale": "Short-term losers tend to rebound and winners to give back gains, partly because liquidity providers are paid for absorbing order-flow pressure. This contrarian long/short book was a core holding of quant equity funds, and its sharp losses in August 2007 were a symptom of crowded deleveraging. The test asks whether the premium remains after 2018 net of costs.",
+  "instrument_description": "Point-in-time members of the S&P 500, held long and short in equal dollar amounts.",
+  "rebalance": "D",
+  "summary": "Every day, buy the stocks that lagged the average stock over the previous day and short those that beat it, with positions proportional to the size of the gap and equal money on each side.",
+  "rationale": "Someone who buys what has just fallen and sells what has just risen is supplying immediacy to traders who need to transact now. Their orders push prices temporarily away from value, and the partial reversal that follows is the payment for carrying that inventory, as a market maker does.\n\nThe payment is not free of risk. When a large investor or a group of similar funds unwinds positions over several days, prices trend instead of reverting and the strategy loses, as it did in August 2007. The authors also find that competition and better technology have shrunk the profit over time.",
   "rules": [
-    "Decision dates are the last NYSE session of each week. The universe is the S&P 500 members on that date.",
-    "For each stock compute the 5-session simple return from the close 5 sessions earlier to the current close. Drop stocks with missing prices in that window.",
-    "Compute the cross-sectional mean return R_m over the remaining N stocks.",
-    "Raw weight for stock i is -(R_i - R_m). Stocks with the lowest returns get the largest long weights, and stocks with the highest returns get the largest short weights.",
-    "Scale the raw weights so that the sum of absolute weights equals 2.0. This gives about +1.0 long and -1.0 short, and the weights sum to about 0.",
-    "Cap each single-stock absolute weight at 2% before scaling. Rescale after the cap so that long and short books are each 1.0.",
-    "Hold the weights until the next weekly decision date. No cash or interest is assumed."
+    "On every session t, take the stocks that are S&P 500 members on that date and have an adjusted close on both session t and session t-1. Call their number N.",
+    "For each of these stocks, compute its one-day simple return R_i = close(t) / close(t-1) - 1.",
+    "Compute the market return R_m as the equal-weighted average of R_i over the same N stocks.",
+    "Give each stock a raw weight of -(R_i - R_m) / N: stocks below the average are bought and stocks above it are shorted, in proportion to the distance from the average. All N stocks are used, with no ranking cut-off, filter or volatility scaling.",
+    "Divide every raw weight by half the sum of the absolute raw weights, so that the long positions total +100% of NAV and the short positions total -100% (gross exposure 200%). If that sum is zero, hold nothing.",
+    "Rebalance every session: the new weights fully replace the previous ones, so each portfolio is held for one day. Stocks that are no longer eligible are closed."
   ],
   "paper": {
     "title": "What happened to the quants in August 2007? Evidence from factors and transactions data",
@@ -32,7 +31,7 @@
       "Amir E. Khandani",
       "Andrew W. Lo"
     ],
-    "year": 2010,
+    "year": 2011,
     "journal": "Journal of Financial Markets",
     "volume": "14(1)",
     "pages": "1-46",
@@ -40,9 +39,9 @@
     "url": "https://doi.org/10.1016/j.finmar.2010.07.005",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2010-08",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2008-11",
+    "sample_start": 1995,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -54,11 +53,14 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper simulates five valuation factors (such as book-to-market and earnings momentum) that need accounting data; only the price-based contrarian factor is implemented here.",
-      "The 5-session lookback, weekly rebalance, weights proportional to minus the demeaned return and the 2% cap are our choices, based on the standard Lo-MacKinlay contrarian rule.",
-      "The universe is S&P 500 members instead of all US stocks.",
-      "Intraday and high-frequency analysis is not replicated."
+      "Execution is delayed by one session: the paper forms positions at the close that ends the signal day, while we trade at the following close. The first day of reversal is therefore missed, which matters a great deal for a one-day signal.",
+      "S&P 500 members instead of the S&P 1500, so the mid and small caps, where liquidity provision is likely to pay more, are missing.",
+      "Index membership is taken as of each decision date instead of the last day of the previous month.",
+      "Yahoo adjusted closes instead of CRSP holding-period returns.",
+      "The paper also studies holding periods of 2 to 10 days; we use its basic one-day version.",
+      "The paper's 5-minute market-making version on transactions data is not replicated, because intraday data for a point-in-time stock universe is not available.",
+      "The paper's factor portfolios based on accounting data (book-to-market, earnings-to-price, cash-flow-to-market, earnings momentum) are not part of this strategy.",
+      "Written from the 2008 NBER working paper version of the article."
     ],
     "data_needed": [
       "Daily adjusted closes of point-in-time S&P 500 members"
@@ -68,10 +70,11 @@
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "contrarian",
     "short-term reversal",
-    "quant meltdown",
-    "long-short",
-    "statistical arbitrage"
+    "contrarian",
+    "market neutral",
+    "statistical arbitrage",
+    "liquidity provision",
+    "quant meltdown"
   ]
 }
