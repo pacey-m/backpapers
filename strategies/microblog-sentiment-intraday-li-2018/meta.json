@@ -1,8 +1,8 @@
 {
   "id": "microblog-sentiment-intraday-li-2018",
-  "name": "Stock Microblog Sentiment and Volume Trading Signals",
+  "name": "Stock Microblog Bullishness Stock Picking (S&P 100)",
   "status": "not_replicable",
-  "status_reason": "The signals are computed from more than 1.2 million classified tweets (sentiment, message volume, disagreement, poster influence) on S&P 100 stocks at daily and 15-minute frequency. The engine has no text data and no intraday data for this, so the signal cannot be built from free price data.",
+  "status_reason": "The ranking signal needs the buy, hold or sell classification of Twitter messages that tag each S&P 100 stock, produced by a classifier trained on hand-labelled tweets. The engine has only price data, with no tweets or text.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,18 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "S&P 100 constituent stocks, traded on microblog-derived signals.",
-  "rebalance": "I",
-  "summary": "Trade individual large-cap stocks using signals from the sentiment, volume and disagreement of related tweets, over daily and 15-minute horizons.",
-  "rationale": "Investors discuss stocks on microblogs, and that discussion may carry information that prices have not yet absorbed. Message volume and disagreement may therefore predict short-horizon returns, trading volume and volatility. Weighting messages by the poster's social influence strengthens the link, which the authors read as evidence that knowledgeable users help aggregate information.",
+  "instrument_description": "Individual S&P 100 stocks, held long only in a concentrated portfolio of one to five names.",
+  "rebalance": "D",
+  "summary": "Each day at the open, hold the S&P 100 stocks whose recent stock-related tweets have been the most bullish (with a second version ranking on how much the tweets agree).",
+  "rationale": "Tweets that tag a stock may carry opinions and information that prices have not yet fully absorbed, and individual investors' shared sentiment can move prices while arbitrage is limited.\n\nThe paper's own evidence is mixed. Bullishness is linked to same-day abnormal returns but shows little general ability to predict later returns. The trading simulation covers only about seven months, and its advantage over the index largely disappears under the more expensive trading-cost assumption.",
   "rules": [
-    "Collect stock-related tweets for S&P 100 companies and clean them: spam detection, language detection, slang removal.",
-    "Classify each message's sentiment with a computational-linguistics classifier. Aggregate per stock and per interval into bullishness, message volume and disagreement, optionally weighting messages by the poster's social influence.",
-    "Use these features to predict contemporaneous or next-interval abnormal returns, volume and volatility, on daily and 15-minute bases.",
-    "Run simulated trading strategies on the signals (the paper reports that they remain profitable after transaction costs). The exact entry and exit rules are not given in the abstract."
+    "Universe: S&P 100 stocks. Collect the Twitter messages that tag each stock's ticker with a dollar sign, remove spam and non-English messages, pre-process the text, and classify each message as buy, hold or sell with a naive Bayes classifier trained on manually labelled tweets.",
+    "For each stock and day, bullishness is ln((1 + number of buy messages) / (1 + number of sell messages)). A stock with no messages has a value of zero.",
+    "The signal is the average of the daily bullishness over the past L days. The paper tests L from 1 to 7 and portfolios of N = 1 to 5 stocks without naming a preferred combination; the first one in its results table is N = 1 and L = 1.",
+    "Each day at the market open (09:30), find the N stocks with the highest signal. Keep holdings that are still among them, sell all shares of holdings that are not, and buy the newly selected stocks. The strategy is long only.",
+    "The money available for purchases is divided equally among the stocks being bought, in whole shares at the opening price. Any remainder stays uninvested and is added to the next day's budget. Holdings that are kept are not resized.",
+    "The test starts with 100,000 US dollars, runs from 20 August 2012 to 24 March 2013 and liquidates the portfolio on 25 March 2013.",
+    "A parallel version ranks on agreement instead of bullishness: 1 - sqrt(1 - ((buy - sell) / (buy + sell))^2), averaged over the same history, with the same trading procedure."
   ],
   "paper": {
     "title": "More than just Noise? Examining the Information Content of Stock Microblogs on Financial Markets",
@@ -30,15 +33,15 @@
     ],
     "year": 2018,
     "journal": "Journal of Information Technology",
-    "volume": null,
-    "pages": null,
+    "volume": "33(1)",
+    "pages": "50-69",
     "doi": "10.1057/s41265-016-0034-2",
     "url": "https://doi.org/10.1057/s41265-016-0034-2",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 2012,
+    "sample_end": 2013,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -51,18 +54,19 @@
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Timestamped stock-related tweets with author influence metadata",
-      "15-minute stock prices and volume"
+      "Timestamped Twitter messages tagging S&P 100 tickers",
+      "A hand-labelled buy/hold/sell training set and the resulting message classifier",
+      "Daily opening prices of S&P 100 stocks"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "twitter",
-    "microblog",
     "sentiment",
-    "message volume",
-    "intraday"
+    "Twitter",
+    "stock microblogs",
+    "text analysis",
+    "S&P 100"
   ]
 }

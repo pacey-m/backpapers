@@ -2,7 +2,7 @@
   "id": "fund-consensus-overweight-ls-jiang-2014",
   "name": "Mutual Fund Consensus Overweight Minus Underweight Spread",
   "status": "not_replicable",
-  "status_reason": "The signal needs fund-level portfolio holdings and the weights of each fund's benchmark index to compute each stock's average active weight. Free daily adjusted prices cannot reconstruct this.",
+  "status_reason": "The signal needs quarterly stock-level holdings of every active US equity mutual fund (CRSP and Thomson Reuters) and the constituent weights of the 19 benchmark indexes those funds are matched to. We have only daily prices, which carry no information on who holds a stock or at what weight.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,17 @@
     "equity"
   ],
   "instruments": [],
-  "instrument_description": "U.S. common stocks held by active U.S. equity mutual funds (paper's own universe); not testable with the engine's data.",
+  "instrument_description": "Individual US common stocks listed on NYSE, AMEX and Nasdaq and priced at 5 dollars or more.",
   "rebalance": "M",
-  "summary": "Go long stocks that active mutual funds collectively overweight relative to their benchmarks and short those they collectively underweight.",
-  "rationale": "Active managers on average hold informed views, so the stocks they collectively tilt toward versus their benchmarks should earn higher subsequent returns than the stocks they collectively avoid. The edge is thought to reflect private or well-processed information that reaches prices only gradually, and the paper finds it fades once the consensus becomes public through holdings disclosure.",
+  "summary": "Each quarter, buy the tenth of US stocks that active mutual funds most overweight relative to their benchmarks and short the tenth they most underweight, equally weighted.",
+  "rationale": "Active managers pay to gather information, and a tilt away from the benchmark reveals what a manager expects of a stock. Averaging these tilts over all the funds that could own the stock pools scattered private information that prices do not yet fully reflect. The authors find that high-scoring stocks also go on to deliver better earnings news, and that their returns do not later reverse, which argues against simple buying pressure.\n\nThe advantage fades quickly. When the authors delay the trade by one or two months, which is about the time it takes for fund holdings to become public, the abnormal return shrinks sharply. With a two-month delay it is no longer statistically significant over the full sample, and it is especially weak after 1996.",
   "rules": [
-    "Each quarter, for every active U.S. equity fund, compute each stock's active weight: the weight in the fund's portfolio minus its weight in the fund's benchmark.",
-    "For each stock, aggregate the active weights across funds into a consensus measure (the average over-/underweighting, weighted by fund assets).",
-    "Sort stocks by the consensus measure.",
-    "Go long the most overweighted group and short the most underweighted group, with the portfolio rebalanced after each new holdings snapshot.",
-    "Hold until the next snapshot, then re-sort. The paper reports that returns concentrate shortly after the holdings date and fade once the information becomes public."
+    "Universe: NYSE, AMEX and Nasdaq common stocks (CRSP share codes 10 and 11), which leaves out closed-end funds, REITs, depository receipts and foreign companies. Stocks priced below 5 dollars on the formation date are dropped.",
+    "Funds: actively managed US equity mutual funds. Balanced, bond, money market, international, index and sector funds are excluded.",
+    "Benchmark: for each fund in each quarter, pick from 19 S&P, Russell and Wilshire indexes the one whose constituent weights are on average closest to the fund's portfolio weights.",
+    "A fund counts for a stock if it holds the stock or the stock is a member of its benchmark. The stock's score (deviation from benchmarks) is the simple average, over those funds, of the stock's weight in the fund minus its weight in the fund's benchmark.",
+    "At the end of each calendar quarter, sort stocks into ten groups by this score.",
+    "Buy the top group (most overweighted) and short the bottom group (most underweighted), equally weighted within each side. Hold through the following quarter, then sort again. The main result assumes the trade is made at the quarter-end itself, before the holdings are publicly disclosed."
   ],
   "paper": {
     "title": "Information Content When Mutual Funds Deviate from Benchmarks",
@@ -31,13 +32,13 @@
     ],
     "year": 2014,
     "journal": "Management Science",
-    "volume": null,
-    "pages": null,
+    "volume": "60(8)",
+    "pages": "2038-2053",
     "doi": "10.1287/mnsc.2013.1847",
     "url": "https://doi.org/10.1287/mnsc.2013.1847",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2014-03",
+    "first_public": null,
     "sample_start": 1984,
     "sample_end": 2008,
     "reported": {
@@ -50,22 +51,21 @@
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Not replicated: needs mutual fund holdings and benchmark weights, which are unavailable as free daily price data."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Quarterly mutual fund portfolio holdings",
-      "Benchmark index constituent weights per fund",
-      "Fund total net assets"
+      "Quarterly stock-level holdings of active US equity mutual funds (CRSP Mutual Fund Database, Thomson Reuters CDA/Spectrum, MFLINKS)",
+      "Constituent weights of 19 S&P, Russell and Wilshire benchmark indexes",
+      "Survivorship-free CRSP stock data for NYSE, AMEX and Nasdaq"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-24",
   "tags": [
-    "mutual funds",
-    "consensus",
-    "active weights",
-    "holdings-based"
+    "mutual fund holdings",
+    "active share",
+    "long-short",
+    "cross-sectional",
+    "informed trading"
   ]
 }

@@ -1,8 +1,8 @@
 {
   "id": "social-signals-bitcoin-garcia-2015",
-  "name": "Bitcoin Trading on Social Media Polarization and Exchange Volume Signals",
+  "name": "Bitcoin Trading on Tweet Valence, Polarization and Exchange Volume",
   "status": "not_replicable",
-  "status_reason": "The strategy relies on tweet-derived sentiment (emotional valence, opinion polarization, word-of-mouth volume), Google search volume, exchange trading volume and Bitcoin network adoption data. None of these is available as free daily Yahoo price data.",
+  "status_reason": "The main strategy needs daily emotional valence and opinion polarization scored from the text of millions of Bitcoin tweets, which we do not have. It also uses exchange volume summed over 80 Bitcoin markets.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,19 @@
     "crypto"
   ],
   "instruments": [],
-  "instrument_description": "Bitcoin against the US dollar.",
+  "instrument_description": "Bitcoin against the US dollar (Bitfinex exchange rate in the paper), held long, short or not at all.",
   "rebalance": "D",
-  "summary": "Trade Bitcoin long or out based on forecasts built from social-media polarization, emotional valence and exchange volume signals.",
-  "rationale": "Social media activity reflects the changing beliefs of a retail-dominated market. Rising polarization of opinion and rising exchange volume were found to precede price increases, and emotional valence leads both. A trader that reads these lagged signals can therefore anticipate short-term price moves. The effect is plausible where attention and sentiment drive demand, as in Bitcoin.",
+  "summary": "Each day, go long or sell and short Bitcoin according to a majority vote on whether tweet polarization, tweet valence and exchange trading volume rose or fell.",
+  "rationale": "The authors argue that disagreement among market participants fuels trading and price rises in a speculative asset. In their vector autoregression, higher opinion polarization and exchange volume came before higher Bitcoin returns, and more positive mood came before higher polarization and volume.\n\nThe evidence comes from a short test period of under a year in which Bitcoin mostly fell, and the authors warn that the pattern may not persist once traders know about it.",
   "rules": [
-    "Collect Bitcoin-related tweets and compute daily or hourly emotional valence, opinion polarization and tweet volume (the paper's sentiment measures).",
-    "Collect Bitcoin exchange volume and the BTC/USD price. Estimate lagged relations between these series, which is the paper's vector-autoregression approach.",
-    "Each period, forecast the next-period price direction from the lagged social and economic signals. Hold Bitcoin when an increase is forecast; otherwise stay in cash or short, depending on the strategy variant.",
-    "Trading costs are included when evaluating profitability."
+    "Trade one asset, BTC against USD, with one decision per day. The signals are measured over each day, and the decision is ready at the start of the next day.",
+    "Valence signal: the average emotional valence of that day's Bitcoin-related tweets, using a word-valence lexicon weighted by word frequency. The prediction is +1 if it rose from the previous day and -1 if it fell.",
+    "Polarization signal: the geometric mean of the daily ratios of positive and of negative words per Bitcoin-related tweet. The prediction is +1 if it rose from the previous day and -1 if it fell.",
+    "Exchange volume signal: the total BTC traded that day against other currencies across 80 online markets. The prediction is +1 if it rose from the previous day and -1 if it fell.",
+    "Combined prediction: the sign of the sum of the three predictions (majority vote). A value of zero leaves the previous position unchanged.",
+    "On +1, put all capital into BTC if not already holding it; otherwise keep holding.",
+    "On -1, if holding BTC, sell it all into USD. If not holding BTC, short BTC for one day only, with a size no larger than the trader's capital.",
+    "The signals and their signs were chosen from data up to 1 January 2014 and are not re-estimated afterwards; the strategy is tested on the later period."
   ],
   "paper": {
     "title": "Social signals and algorithmic trading of Bitcoin",
@@ -34,9 +38,9 @@
     "doi": "10.1098/rsos.150288",
     "url": "https://doi.org/10.1098/rsos.150288",
     "ssrn_id": null,
-    "arxiv_id": null,
-    "first_public": "2015",
-    "sample_start": 2012,
+    "arxiv_id": "1506.01513",
+    "first_public": "2015-06",
+    "sample_start": 2011,
     "sample_end": 2014,
     "reported": {
       "sharpe": null,
@@ -44,16 +48,21 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.7653,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, 'Combined' column: annualised Sharpe ratio (365 days, zero risk-free rate) over the leave-out period after 1 January 2014, BTC/USD."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [],
     "data_needed": [
-      "Bitcoin-related tweets with sentiment classification",
-      "Google search volume for Bitcoin",
-      "Exchange trading volume",
-      "Bitcoin network adoption and transaction data"
+      "Daily text of Bitcoin-related tweets, or the valence and polarization series built from it",
+      "Daily BTC exchange volume aggregated across many exchanges",
+      "Daily BTC/USD prices"
     ],
     "free_data": false
   },
@@ -61,8 +70,9 @@
   "added": "2026-12-24",
   "tags": [
     "bitcoin",
-    "twitter sentiment",
+    "social media",
+    "sentiment",
     "polarization",
-    "social media"
+    "trading volume"
   ]
 }

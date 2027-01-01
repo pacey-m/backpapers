@@ -1,13 +1,13 @@
 # Mutual Fund Consensus Overweight Minus Underweight Spread (`fund-consensus-overweight-ls-jiang-2014`)
 
-- Outcome: **not_replicable** on 2026-12-24 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2027-01-01 (AI-generated, unverified)
 - Paper: Information Content When Mutual Funds Deviate from Benchmarks (Hao Jiang, Marno Verbeek, Yu Wang, 2014). https://doi.org/10.1287/mnsc.2013.1847
-- Found by: openalex (`doi:10.1287/mnsc.2013.1847`); text used: abstract only (no open full text)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: not_replicable. The core signal is the consensus active over- or underweight of each stock across active mutual funds relative to their benchmarks. That requires quarterly fund holdings and benchmark constituent weights, which no free daily price series provides, even approximately.
+- Found by: openalex (`doi:10.1287/mnsc.2013.1847`); text used: full text (https://repub.eur.nl/pub/51768/Metis_157787.pdf), read in memory, references and proofs removed (5,345 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The paper states and tests a quarterly long-short decile strategy, but its signal is built from each active mutual fund's stock-by-stock holdings and the constituent weights of its benchmark index. Neither can be derived from prices.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: None, annual return: None, annual vol: None
 - Where: not given
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review fund-consensus-overweight-ls-jiang-2014 --match yes` (or `--match no --note "..."`)
