@@ -1,64 +1,70 @@
 """Bollinger lower-band rebound longs on 15-minute crypto bars in six UTC hours.
 
-Paper: Liu, J. and DeepSeek Harness (2026), "A Bollinger-Band Mean-Reversion
-Long Strategy on 15-Minute OKX Perpetual Futures: Signal Construction, Quality
-Tiers, and Out-of-Sample Decay", Zenodo. doi:10.5281/zenodo.24807120
+Paper: Liu, J. and DeepSeek Harness (2026), "A Bollinger-Band Mean-Reversion Long
+Strategy on 15-Minute OKX Perpetual Futures: Signal Construction, Quality Tiers,
+and Out-of-Sample Decay", Zenodo. doi:10.5281/zenodo.24807120
 
 Rules (meta.json "rules"):
-1. Data: for each of BTC-USD, ETH-USD and LTC-USD, build 15-minute OHLCV bars
-   (UTC, aligned to :00/:15/:30/:45) from 1-minute bars. A bar is labelled by
-   its open time. Use only fully closed bars.
-2. Decision times: every 15 minutes, 00:15, 00:30, ..., 23:45 and 'close'
-   (24:00 UTC). At each decision time the latest closed bar t is the one that
-   just ended. Orders fill one minute later.
-3. Indicators on bar t, per coin. Bollinger: MB = mean of the last 40 closes,
-   sigma = population standard deviation of those 40 closes, LB = MB - 2*sigma.
-   RSI(14) with Wilder smoothing of gains and losses. ATR(14) with Wilder
-   smoothing, where TR = max(H-L, |H-Cprev|, |L-Cprev|). KDJ(5,3,3):
-   RSV = 100*(C - lowest low of the last 5 bars)/(highest high of the last 5
-   bars - lowest low of the last 5 bars), K = 2/3*Kprev + 1/3*RSV,
-   D = 2/3*Dprev + 1/3*K, with K and D seeded at 50. 24h return
-   R24 = C_t / C_{t-96} - 1. Volume ratio VR = V_t / mean(V_{t-19..t}).
-4. Entry conditions, all required, evaluated only if the coin has no open
-   position: (1) the UTC hour of bar t's open time is in {1, 7, 8, 19, 21, 23};
-   (2) C_{t-1} < LB_{t-1}, C_{t-1} < O_{t-1} and C_t > C_{t-1};
-   (3) RSI14_t >= 37.9; (4) R24 <= -2.60%; (5) K_t > D_t;
-   (6) 0.3% <= ATR14_t / C_t <= 2.0%; (7) delta = clip(0.8*ATR14_t, 0.004*C_t,
-   0.015*C_t), and delta/C_t >= 0.5% is required.
-5. Quality score: depth = max(0, (LB_t - C_t)/C_t*100);
-   score = depth*100 + min(VR, 3)*10. Tiers: Q1 < 7.5; Q2 [7.5, 10);
-   Q3 [10, 13.7); Q4 [13.7, 18.7); Q5 >= 18.7.
-6. Volume cross-check: Q1 VR < 0.75; Q2 0.75 <= VR < 1.0; Q3 1.0 <= VR < 1.37;
-   Q4 1.37 <= VR < 1.87. Otherwise skip. Always skip Q5.
-7. Position size (fraction of NAV per coin): Q1 0.2, Q2 1/3, Q3 1/3, Q4 2/3.
-8. Take-profit multiple R: Q1 3.0, Q2 2.0, Q3 2.5, Q4 2.0. E = C_t,
-   stop = E - delta, target = E + R*delta.
-9. Exits are checked at every later decision time on the latest closed bar:
-   low <= stop -> close (checked first); else high >= target -> close; else
-   after 60 bars (15 hours) since entry -> close. Fills one minute later.
-10. Uninvested capital stays in cash. Coins are managed independently. Long only.
+1. Each coin is handled separately on 15-minute candles (open, high, low, close,
+   volume) in UTC. Decide at every quarter-hour close, all day. A new entry is
+   allowed only when the just-closed candle t opens in UTC hour 1, 7, 8, 19, 21
+   or 23 (our choice: the hour is that of the candle's opening time), that is,
+   closes at 01:15-02:00, 07:15-09:00, 19:15-20:00, 21:15-22:00 or 23:15-24:00.
+2. Price pattern. Bollinger lower band LB = mean of the last 40 closes minus 2
+   population standard deviations of those 40 closes. Require all of: the
+   previous candle's close is below the previous candle's LB; the previous candle
+   is bearish (close below open); candle t closes above the previous close.
+3. RSI(14) of closes at candle t, with Wilder smoothing (our choice: seeded with
+   a simple average), must be at least 37.9.
+4. The 24-hour return, close(t) / close(t-96) - 1, must be -2.60% or lower.
+5. KDJ(5,3,3): RSV = 100 x (close - lowest low of the last 5 candles) /
+   (highest high of the last 5 - that lowest low); K = 2/3 previous K + 1/3 RSV;
+   D = 2/3 previous D + 1/3 K (our choice: K and D start at 50, and RSV is 50 if
+   the 5-candle range is zero). Require K > D at candle t.
+6. ATR(14) with Wilder smoothing of the true range (our choice: seeded with a
+   simple average). ATR(t) / close(t) must lie between 0.3% and 2.0%, both
+   included.
+7. Stop distance d = 0.8 x ATR(t), limited to no less than 0.4% and no more than
+   1.5% of close(t). The stop fraction is s = d / close(t). Take the signal only
+   if s is at least 0.5%.
+8. Quality score. Volume ratio VR = volume(t) / mean volume of the last 20
+   candles including t. Depth = max(0, (LB(t) - close(t)) / close(t) x 100),
+   using candle t's band. Score = depth x 100 + min(VR, 3) x 10.
+9. Tier by score (lower bound included, upper excluded): Q1 below 7.5 (VR below
+   0.75); Q2 7.5 to 10 (VR 0.75 to 1.0); Q3 10 to 13.7 (VR 1.0 to 1.37); Q4 13.7
+   to 18.7 (VR 1.37 to 1.87); Q5 18.7 or more. Q5 is skipped. A signal is also
+   skipped if VR is not inside the volume range of the tier its score picks.
+10. Position size, long only. Each tier has a position multiple m, a risk cap r
+    and a leverage cap L: Q1 0.6, 5%, 20; Q2 1.0, 9%, 35; Q3 1.0, 9%, 35; Q4 2.0,
+    12%, 50. The paper's notional as a multiple of equity is N = m x min(r / s,
+    L). The coin's target weight is N / 48 (our choice of scale: 48 is the
+    largest possible N, a Q4 trade with s = 0.5%). So one coin is at most 100%
+    of NAV and both together at most 200%, and tighter stops get proportionally
+    larger positions. Capital not in a position stays in cash.
+11. Price exits. The stop is close(t) - d and the target is close(t) + R x d,
+    both fixed from the signal candle, with R = 3.0 for Q1, 2.0 for Q2, 2.5 for
+    Q3 and 2.0 for Q4. At each later quarter-hour close, sell the whole position
+    if that candle's low is at or below the stop, or its high is at or above the
+    target.
+    Time exit: if neither level has been reached, sell at the decision at the
+    close of the 60th candle after the signal candle (15 hours).
+12. Each coin has at most one open position: signals arriving while it is held,
+    including at the decision that closes it, are ignored (our choice). The
+    position's weight is not adjusted between entry and exit. The paper's sample
+    had only a few trades per coin per year, so the strategy is expected to be in
+    cash nearly all the time.
 
 Implementation notes
-* bar = "15Min"; the engine indexes bars by END time, so bar t's open time
-  (its label) is index - 15 minutes and the hour filter uses that open hour.
-  The bar ending at 24:00 ("close" decision) opened at 23:45, hour 23.
-* No state is kept between calls. Stop and target are recomputed at each later
-  decision from the signal bar: the last bar ending at or before
-  ctx.entry_date. All indicators are computed on a fixed slice of the
-  WINDOW = 600 bars ending at the evaluated bar, so the values (tier, delta,
-  stop, target) at an exit check are identical to those at entry.
-  lookback = 700 leaves room for the 60-bar holding period.
-* Wilder smoothing (RSI, ATR) is an exponential average with alpha = 1/14
-  seeded at the first value of the slice; after ~600 bars the seed no longer
-  matters. KDJ: K and D seeded at 50, starting at the first bar with a full
-  5-bar range; RSV = 50 when the 5-bar high equals the 5-bar low.
-* A coin is skipped for entry if its slice has any missing value, irregular
-  15-minute spacing, a zero-range signal bar, or zero mean volume.
-* Bars held = closed bars after entry (ctx.sessions_held); exit when >= 60.
-  If the signal levels cannot be recomputed for a held position, it is closed.
-* Stops and targets are checked on closed bars only and filled at market one
-  minute after the decision (not at the stop/target price).
-* Returns None when nothing enters or exits; untouched coins get None (keep).
+* Indicators use each coin's available candles (gaps are skipped, not filled).
+  The window is 500 candles, so the recursive RSI, ATR and KDJ have converged.
+  No entry is taken with fewer than 200 candles (97 plus warm-up).
+* An entry needs the latest candle to be the one that has just closed.
+* The signal candle of a held position is the one ending at the quarter hour at
+  or just before the entry fill. Its stop, target and tier are recomputed from
+  history, not anchored on the fill price.
+* The 60-candle time exit is counted as 15 hours of clock time.
+* Stops and targets are detected on completed candles and sold at market.
+* Returns None when neither coin enters or exits; an unchanged coin gets None.
 """
 from __future__ import annotations
 
@@ -67,165 +73,191 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-COINS = ["BTC-USD", "ETH-USD", "LTC-USD"]
-WINDOW = 600
-BB_LEN = 40
+COINS = ["BTC-USD", "ETH-USD"]
+FIELDS = ["open", "high", "low", "close", "volume"]
+CANDLE = pd.Timedelta(minutes=15)
+MAX_HOLD = 60 * CANDLE
+ENTRY_HOURS = (1, 7, 8, 19, 21, 23)
+MIN_CANDLES = 200
+
+BB_N = 40
 BB_K = 2.0
-RSI_LEN = 14
-ATR_LEN = 14
-KDJ_LEN = 5
-R24_BARS = 96
-VOL_LEN = 20
-ENTRY_HOURS = {1, 7, 8, 19, 21, 23}
+RSI_N = 14
 RSI_MIN = 37.9
-R24_MAX = -0.026
-ATR_MIN, ATR_MAX = 0.003, 0.020
-DELTA_ATR = 0.8
-DELTA_LO, DELTA_HI = 0.004, 0.015
-DELTA_MIN = 0.005
-MAX_BARS = 60
-BAR = pd.Timedelta(minutes=15)
+DAY_CANDLES = 96
+DAY_RETURN_MAX = -0.026
+KDJ_N = 5
+KDJ_ALPHA = 1.0 / 3.0
+ATR_N = 14
+ATR_MIN = 0.003
+ATR_MAX = 0.020
+STOP_ATR = 0.8
+STOP_MIN = 0.004
+STOP_MAX = 0.015
+MIN_STOP_FRACTION = 0.005
+VOL_N = 20
+VR_CAP = 3.0
+SCALE = 48.0
 
-# (score_lo, score_hi, vr_lo, vr_hi, weight, take-profit multiple)
-TIERS = [
-    (-np.inf, 7.5, -np.inf, 0.75, 0.2, 3.0),
-    (7.5, 10.0, 0.75, 1.0, 1.0 / 3.0, 2.0),
-    (10.0, 13.7, 1.0, 1.37, 1.0 / 3.0, 2.5),
-    (13.7, 18.7, 1.37, 1.87, 2.0 / 3.0, 2.0),
-]
-
-DECISION_TIMES = [
-    f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 15, 30, 45) if (h, m) != (0, 0)
-] + ["close"]
-
-
-def _wilder(x: np.ndarray, n: int) -> np.ndarray:
-    return pd.Series(x).ewm(alpha=1.0 / n, adjust=False).mean().to_numpy()
-
-
-def _seeded(x: np.ndarray, seed: float) -> np.ndarray:
-    s = np.concatenate([[seed], x])
-    return pd.Series(s).ewm(alpha=1.0 / 3.0, adjust=False).mean().to_numpy()[1:]
+# (score upper bound, VR low, VR high, m, r, L, R) for Q1 to Q4; above is Q5.
+TIERS = (
+    (7.5, 0.0, 0.75, 0.6, 0.05, 20.0, 3.0),
+    (10.0, 0.75, 1.0, 1.0, 0.09, 35.0, 2.0),
+    (13.7, 1.0, 1.37, 1.0, 0.09, 35.0, 2.5),
+    (18.7, 1.37, 1.87, 2.0, 0.12, 50.0, 2.0),
+)
 
 
-def _evaluate(prices: pd.DataFrame, tk: str, pos: int) -> tuple[float, float, float] | None:
-    """Entry conditions 2-7 and tiers on the WINDOW bars ending at row pos.
+def _lower_band(close: np.ndarray) -> float:
+    window = close[-BB_N:]
+    return float(window.mean() - BB_K * window.std(ddof=0))
 
-    Returns (weight, stop, target) or None if no valid signal.
-    """
-    if pos < WINDOW - 1:
+
+def _wilder(values: np.ndarray, n: int) -> float:
+    """Latest Wilder average, seeded with the simple average of the first n."""
+    seeded = np.concatenate(([values[:n].mean()], values[n:]))
+    return float(pd.Series(seeded).ewm(alpha=1.0 / n, adjust=False).mean().iloc[-1])
+
+
+def _atr(candles: pd.DataFrame) -> float:
+    high = candles["high"].to_numpy(dtype=float)[1:]
+    low = candles["low"].to_numpy(dtype=float)[1:]
+    previous = candles["close"].to_numpy(dtype=float)[:-1]
+    true_range = np.maximum(high - low, np.maximum(np.abs(high - previous), np.abs(low - previous)))
+    return _wilder(true_range, ATR_N)
+
+
+def _stop_distance(atr: float, close: float) -> float:
+    return min(max(STOP_ATR * atr, STOP_MIN * close), STOP_MAX * close)
+
+
+def _rsi(close: np.ndarray) -> float:
+    change = np.diff(close)
+    gain = _wilder(np.maximum(change, 0.0), RSI_N)
+    loss = _wilder(np.maximum(-change, 0.0), RSI_N)
+    if gain + loss <= 0.0:
+        return float("nan")
+    return 100.0 * gain / (gain + loss)
+
+
+def _k_above_d(candles: pd.DataFrame) -> bool:
+    lowest = candles["low"].rolling(KDJ_N).min()
+    highest = candles["high"].rolling(KDJ_N).max()
+    span = highest - lowest
+    rsv = (100.0 * (candles["close"] - lowest) / span).where(span > 0.0, 50.0)
+    seeded = np.concatenate(([50.0], rsv.to_numpy(dtype=float)[KDJ_N - 1:]))
+    k = pd.Series(seeded).ewm(alpha=KDJ_ALPHA, adjust=False).mean()
+    d = k.ewm(alpha=KDJ_ALPHA, adjust=False).mean()
+    return bool(k.iloc[-1] > d.iloc[-1])
+
+
+def _tier(candles: pd.DataFrame) -> tuple[float, ...] | None:
+    """Tier of the last candle, or None if it is skipped."""
+    close = candles["close"].to_numpy(dtype=float)
+    volume = candles["volume"].to_numpy(dtype=float)
+    mean_volume = float(volume[-VOL_N:].mean())
+    if mean_volume <= 0.0:
         return None
-    lo_i, hi_i = pos - WINDOW + 1, pos + 1
-    idx = prices.index[lo_i:hi_i]
-    if not bool(((idx[1:] - idx[:-1]) == BAR).all()):
+    vr = float(volume[-1]) / mean_volume
+    depth = max(0.0, (_lower_band(close) - close[-1]) / close[-1] * 100.0)
+    score = depth * 100.0 + min(vr, VR_CAP) * 10.0
+    for tier in TIERS:
+        if score < tier[0]:
+            return tier if tier[1] <= vr < tier[2] else None
+    return None
+
+
+def _entry_weight(candles: pd.DataFrame) -> float | None:
+    """Target weight if the last candle is a signal, else None."""
+    close = candles["close"].to_numpy(dtype=float)
+    last = float(close[-1])
+
+    if last / close[-1 - DAY_CANDLES] - 1.0 > DAY_RETURN_MAX:
         return None
-    o = prices["open"][tk].to_numpy(dtype=float)[lo_i:hi_i]
-    h = prices["high"][tk].to_numpy(dtype=float)[lo_i:hi_i]
-    l = prices["low"][tk].to_numpy(dtype=float)[lo_i:hi_i]
-    c = prices["close"][tk].to_numpy(dtype=float)[lo_i:hi_i]
-    v = prices["volume"][tk].to_numpy(dtype=float)[lo_i:hi_i]
-    if not all(np.isfinite(a).all() for a in (o, h, l, c, v)):
-        return None
-    if (c <= 0).any() or h[-1] <= l[-1]:
+    previous_open = float(candles["open"].iloc[-2])
+    previous_close = float(close[-2])
+    if not (previous_close < _lower_band(close[:-1])
+            and previous_close < previous_open
+            and last > previous_close):
         return None
 
-    c_t, c_p = c[-1], c[-2]
-    # (2) bearish previous bar below its lower band, then a higher close
-    prev = c[-BB_LEN - 1:-1]
-    lb_prev = prev.mean() - BB_K * prev.std()
-    if not (c_p < lb_prev and c_p < o[-2] and c_t > c_p):
+    tier = _tier(candles)
+    if tier is None:
         return None
-    # (4) 24h return
-    if c_t / c[-1 - R24_BARS] - 1.0 > R24_MAX:
+
+    atr = _atr(candles)
+    if not ATR_MIN <= atr / last <= ATR_MAX:
         return None
-    # (3) RSI(14), Wilder
-    diff = np.diff(c)
-    avg_gain = _wilder(np.maximum(diff, 0.0), RSI_LEN)[-1]
-    avg_loss = _wilder(np.maximum(-diff, 0.0), RSI_LEN)[-1]
-    rsi = 100.0 if avg_loss <= 0 else 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
-    if rsi < RSI_MIN:
+    stop_fraction = _stop_distance(atr, last) / last
+    if stop_fraction < MIN_STOP_FRACTION:
         return None
-    # (5) KDJ(5,3,3)
-    hh = pd.Series(h).rolling(KDJ_LEN).max().to_numpy()[KDJ_LEN - 1:]
-    ll = pd.Series(l).rolling(KDJ_LEN).min().to_numpy()[KDJ_LEN - 1:]
-    rng = hh - ll
-    safe = np.where(rng > 0, rng, 1.0)
-    rsv = np.where(rng > 0, 100.0 * (c[KDJ_LEN - 1:] - ll) / safe, 50.0)
-    k = _seeded(rsv, 50.0)
-    d = _seeded(k, 50.0)
-    if not k[-1] > d[-1]:
+    if not _rsi(close) >= RSI_MIN:
         return None
-    # (6) ATR(14), Wilder
-    c_prev = c[:-1]
-    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c_prev), np.abs(l[1:] - c_prev)))
-    atr = _wilder(tr, ATR_LEN)[-1]
-    if not (ATR_MIN <= atr / c_t <= ATR_MAX):
+    if not _k_above_d(candles):
         return None
-    # (7) stop distance
-    delta = min(max(DELTA_ATR * atr, DELTA_LO * c_t), DELTA_HI * c_t)
-    if delta / c_t < DELTA_MIN:
-        return None
-    # Quality score, tier and volume cross-check
-    last = c[-BB_LEN:]
-    lb_t = last.mean() - BB_K * last.std()
-    vmean = v[-VOL_LEN:].mean()
-    if vmean <= 0:
-        return None
-    vr = v[-1] / vmean
-    depth = max(0.0, (lb_t - c_t) / c_t * 100.0)
-    score = depth * 100.0 + min(vr, 3.0) * 10.0
-    for s_lo, s_hi, v_lo, v_hi, weight, r_mult in TIERS:
-        if s_lo <= score < s_hi:
-            if v_lo <= vr < v_hi:
-                return weight, c_t - delta, c_t + r_mult * delta
-            return None
-    return None  # Q5
+
+    _, _, _, multiple, risk_cap, leverage_cap, _ = tier
+    return float(multiple * min(risk_cap / stop_fraction, leverage_cap) / SCALE)
+
+
+def _should_exit(candles: pd.DataFrame, entered: pd.Timestamp, now: pd.Timestamp) -> bool:
+    signal_end = entered.floor("15min")
+    if now - signal_end >= MAX_HOLD:
+        return True
+
+    # Number of candles up to and including the signal candle.
+    count = int(candles.index.searchsorted(signal_end, side="right"))
+    if count < BB_N or count >= len(candles):
+        return False  # levels unavailable, or no candle after the signal yet
+    history = candles.iloc[:count]
+    tier = _tier(history)
+    if tier is None:
+        return False
+    close = float(history["close"].iloc[-1])
+    distance = _stop_distance(_atr(history), close)
+    stop = close - distance
+    target = close + tier[6] * distance
+    return bool(candles["low"].iloc[-1] <= stop or candles["high"].iloc[-1] >= target)
 
 
 class Strategy(BaseStrategy):
-    universe = COINS
+    universe = ["BTC-USD", "ETH-USD"]
     rebalance = "I"
-    decision_times = DECISION_TIMES
+    decision_times = [
+        f"{hour:02d}:{minute:02d}"
+        for hour in range(24)
+        for minute in (0, 15, 30, 45)
+        if hour or minute
+    ] + ["close"]
     bar = "15Min"
     fields = ["open", "high", "low", "close", "volume"]
-    lookback = 700
+    lookback = 500
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        n = len(prices)
-        if n == 0:
+        now = ctx.time
+        entry_time = (now - CANDLE).hour in ENTRY_HOURS
+        if not entry_time and not ctx.holdings:
             return None
-        out: dict[str, float | None] = {}
-        changed = False
-        for tk in self.universe:
-            if ctx.holdings.get(tk, 0.0) != 0.0:
-                entered = ctx.entry_date.get(tk)
-                levels = None
-                if entered is not None:
-                    sig_pos = int(prices.index.searchsorted(entered, side="right")) - 1
-                    if 0 <= sig_pos < n - 1:
-                        levels = _evaluate(prices, tk, sig_pos)
-                close_now = levels is None
-                if not close_now:
-                    _, stop, target = levels
-                    low = float(prices["low"][tk].iloc[-1])
-                    high = float(prices["high"][tk].iloc[-1])
-                    if np.isfinite(low) and low <= stop:
-                        close_now = True
-                    elif np.isfinite(high) and high >= target:
-                        close_now = True
-                    elif ctx.sessions_held(tk, prices) >= MAX_BARS:
-                        close_now = True
-                if close_now:
-                    out[tk] = 0.0
-                    changed = True
-                else:
-                    out[tk] = None
-            else:
-                open_hour = (prices.index[-1] - BAR).hour
-                sig = _evaluate(prices, tk, n - 1) if open_hour in ENTRY_HOURS else None
-                if sig is not None:
-                    out[tk] = float(sig[0])
-                    changed = True
-                else:
-                    out[tk] = None
-        return out if changed else None
+
+        target: dict[str, float | None] = {coin: None for coin in COINS}
+        for coin in COINS:
+            held = coin in ctx.holdings
+            if not held and not entry_time:
+                continue
+            candles = pd.DataFrame({name: prices[name][coin] for name in FIELDS}).dropna()
+
+            if held:
+                if _should_exit(candles, ctx.entry_date[coin], now):
+                    target[coin] = 0.0
+                continue
+
+            if len(candles) < MIN_CANDLES:
+                continue
+            end = candles.index[-1]
+            if now - end >= CANDLE or (end - CANDLE).hour not in ENTRY_HOURS:
+                continue
+            target[coin] = _entry_weight(candles)
+
+        if all(weight is None for weight in target.values()):
+            return None
+        return target

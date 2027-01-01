@@ -1,0 +1,93 @@
+{
+  "id": "regression-channel-zhang-2026",
+  "name": "Rising Regression Channel Bought at Its Lower Band",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "TSLA",
+    "AVGO"
+  ],
+  "instrument_description": "Eleven of the paper's twelve instruments: three US index ETFs (SPY, QQQ, IWM) and eight large technology and growth stocks. The twelfth, the bitcoin ETF IBIT, is left out because its price history is too short.",
+  "rebalance": "I",
+  "summary": "When a name's 20-day trend is rising and well fitted but its close is in the lower third of its 20-day range, buy it at the next open and sell at that day's close, splitting capital equally among all qualifying names.",
+  "rationale": "Regression-channel scripts popular with retail traders assume that a steady uptrend defines a path that price tends to return to, so a dip toward the bottom of the channel should be followed by a recovery. In economic terms this is short-term mean reversion inside an established trend, where a temporary bout of selling is absorbed and the trend resumes.\n\nThe author tested this premise with frozen conventional settings and did not find support for it. The rule passed all of the paper's checks in the first sample window and then lost money in the following one, doing worse than simply holding the same names.",
+  "rules": [
+    "Universe: SPY, QQQ, IWM, NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA and AVGO, on daily bars (regular-hours open, high, low, close).",
+    "Decide once per session at the close, using only daily bars up to and including that session. Positions chosen there are bought at the next session's open.",
+    "Trend filter, per name: fit an ordinary least-squares line of the last 20 daily closes (including today's) on the time index 0 to 19 (our choice: raw closes, not log closes). The name passes only if the slope is strictly positive and the R-squared of the fit is strictly greater than 0.5.",
+    "Channel position, per name: range position = (today's close - lowest low of the last 20 sessions) / (highest high of the last 20 sessions - lowest low of the last 20 sessions), including today (our choice: highs and lows define the range). The name passes only if this value is strictly below 0.33.",
+    "Every name that passes both tests is held long for the next session in equal weight, 1/N of NAV for N qualifying names, so the book is 100% invested whenever at least one name qualifies (with one qualifier it takes the whole book).",
+    "Hold for one session only, from the open to the close: sell everything at that session's close (decision at close-1, filled at the close). A name that qualifies again at that close is bought again at the following open. When no name qualifies the book stays in cash, which we expect to be a large share of sessions (our expectation; the paper gives no figure for this rule)."
+  ],
+  "paper": {
+    "title": "Testing the Premises Behind Popular Technical-Analysis Scripts under Pre-Registration",
+    "authors": [
+      "Henry Zhang"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.02302",
+    "ssrn_id": null,
+    "arxiv_id": "2612.02302",
+    "first_public": "2026-12",
+    "sample_start": 2019,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.655,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 6.2: P2 in the discovery window only (April 2019 to August 2023), net of 5 bps per trade, on the original bars that were not split-adjusted (+16.26 bps per session). In validation (September 2023 to February 2025) the same run had a Sharpe of -2.589. No Sharpe is given for the split-adjusted run, which earned +14.72 bps per session in discovery and -22.64 in validation (Table 1)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "IBIT, the twelfth instrument in the paper, is left out. It has no prices before January 2024, while the engine needs every instrument to have prices from 2023-01-01 or earlier; including it would delay the whole backtest to 2024 and leave less than three years. The paper's first sample window also effectively held only the other eleven, but its later windows include IBIT.",
+      "The instrument list was chosen by the author in 2026 and holds several stocks that had already risen strongly, so results before 2027 benefit from hindsight in the choice of names.",
+      "The paper takes its features from its own software without giving formulas. We assume a least-squares line on raw closes for slope and R-squared, and a range position based on the 20-session highest high and lowest low.",
+      "The paper scores the rule as an average net return per session with at least one trade. We run it as a portfolio that is equally weighted across qualifying names and in cash on other days."
+    ],
+    "data_needed": [
+      "Daily open, high, low and close bars for SPY, QQQ, IWM, NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AVGO, built from regular-hours intraday data"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "technical analysis",
+    "regression channel",
+    "mean reversion",
+    "pullback",
+    "overnight signal",
+    "open-to-close",
+    "pre-registration"
+  ]
+}
