@@ -1,0 +1,78 @@
+{
+  "id": "tapered-voltarget-futures-patel-2026",
+  "name": "Tapered Volatility Targeting on Bond, Commodity and Currency Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "bonds",
+    "commodities",
+    "currencies"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F",
+    "ZC=F",
+    "6E=F"
+  ],
+  "instrument_description": "Front-contract futures on the 10-year US Treasury note, gold, WTI crude oil, corn and the euro, each with an equal slice of the portfolio. These markets are our extension; the paper studies equity markets only.",
+  "rebalance": "D",
+  "summary": "An extension of the paper's equity sizing rule: hold five non-equity futures long in equal slices, cutting each slice when its volatility, measured with gradually fading weights on past returns, is above 10% a year.",
+  "rationale": "Volatility tends to cluster, so holding less after turbulent days can keep a position's risk steadier. A plain rolling window has a flaw: when a large return suddenly drops out of it, estimated risk falls at once and the portfolio buys heavily although nothing new has happened.\n\nLetting old returns fade out over a range of ages, while keeping the same average age as a 21-day window, should reduce that mechanical trading. The paper shows this on equity markets only and does not claim a return premium. Applying the sizing rule to bonds, commodities and a currency is our own test, not a result or proposal of the paper.",
+  "rules": [
+    "The portfolio has five equal slices of 20% of NAV, one each for ZN=F, GC=F, CL=F, ZC=F and 6E=F, all long only (our choice of markets and equal slices; the paper applies the rule to equity markets only).",
+    "For each future, take daily simple returns x from its back-adjusted closes and treat them as excess returns. Its annual variance V is 252 times the weighted sum of x squared over the latest 27 returns, with no mean subtracted; age 0 is the return ending on the decision date and age 26 is the oldest.",
+    "The weights are the same for all markets. For k from 1 to 27, d(k) = max(0, a*k + b*k^2 - c), with a = 34269/6510868, b = -119/930124 and c = 869/17887 (d is positive only for k = 14 to 27). The weight on age i is the sum of d(k) for all k greater than i. Ages 0 to 13 therefore each get weight c, later ages taper to a small weight at age 26, and the weights sum to 1.",
+    "The target weight of each future is 0.20 * min(1, 0.10 / sqrt(V)), using that future's own V; if V is zero the ratio is taken as 1. The unused part of a slice stays in cash and is not given to other markets. Every market always keeps a long position, so the strategy is never fully out.",
+    "Recompute all targets every session using returns through that day's close, and trade to them at the next session's close, with no trading band."
+  ],
+  "paper": {
+    "title": "When a shock leaves the window: Trading less at the same signal age",
+    "authors": [
+      "Zeel Patel"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (preprint)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25791664",
+    "url": "https://doi.org/10.5281/zenodo.25791664",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1991,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not test or propose this portfolio: all six of its series are equity markets. We carry its variance filter and sizing rule over to 10-year Treasury, gold, crude oil, corn and euro futures, so the paper's results are not evidence for this version. Its own US equity strategy is a separate entry in the library.",
+      "The paper sizes one market at a time against cash; we combine five markets in fixed 20% slices, each sized on its own volatility (our choice). The combined portfolio's volatility is therefore not targeted at 10% and is likely to be well below it.",
+      "Futures returns stand in for the paper's equity returns in excess of the bill rate. Cash not used by the positions earns nothing, whereas the paper holds it in bills.",
+      "A small account cannot hold the exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F, GC=F, CL=F, ZC=F and 6E=F"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "volatility targeting",
+    "tapered window",
+    "futures",
+    "turnover reduction"
+  ]
+}
