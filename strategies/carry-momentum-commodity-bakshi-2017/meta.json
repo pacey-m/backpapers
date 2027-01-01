@@ -1,49 +1,48 @@
 {
   "id": "carry-momentum-commodity-bakshi-2017",
-  "name": "Commodity Carry Long-Short (Five Most Backwardated vs Five Most Contangoed)",
+  "name": "Commodity Futures Six-Month Momentum (Five Winners minus Five Losers)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "carry",
+  "category": "momentum",
   "asset_class": [
     "commodities"
   ],
   "instruments": [
-    "CL=F",
-    "HO=F",
-    "NG=F",
-    "RB=F",
-    "GC=F",
-    "SI=F",
-    "HG=F",
-    "PL=F",
-    "PA=F",
     "ZC=F",
     "ZS=F",
     "ZW=F",
     "ZM=F",
     "ZL=F",
-    "LE=F",
-    "HE=F",
-    "GF=F",
     "KT=F",
     "YO=F",
     "CJ=F",
-    "TT=F"
+    "TT=F",
+    "CL=F",
+    "HO=F",
+    "NG=F",
+    "RB=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F"
   ],
-  "instrument_description": "21 commodity futures in energy, metals, grains and oilseeds, livestock and soft commodities.",
+  "instrument_description": "21 commodity futures in agriculture, energy, livestock and metals, front contract.",
   "rebalance": "M",
-  "summary": "Each month, buy the five most backwardated commodity futures and short the five most contangoed ones, in equal weights.",
-  "rationale": "The slope of a commodity's futures curve carries information about inventories and hedging pressure. A downward-sloping curve tends to go with scarce supply and producers who pay speculators to take over their price risk, while an upward-sloping curve tends to go with ample stocks. Holding the former and shorting the latter collects that difference while largely cancelling the general movement of commodity prices.\n\nThe authors treat the resulting return as a priced risk factor. They link it to weak economic and equity-market conditions and, in the published version, to shocks in global equity volatility.",
+  "summary": "Each month, buy the five commodity futures with the highest return over the past six months and short the five with the lowest, in equal weights.",
+  "rationale": "Commodities that have recently done well may keep doing so because supply and inventory conditions adjust slowly, so the pressures that moved prices persist for months. Investors and hedgers may also react gradually to news.\n\nThe authors treat the momentum spread as a priced risk factor, distinct from carry, and link its payoff to conditions in the commodity market such as growth in open interest. Their results show that most of the profit comes from the winners bought rather than the losers shorted.",
   "rules": [
-    "Universe: the 21 commodity futures listed in the instruments. On the last session of each month, a market is eligible if it has a roll yield (front contract against the next contract) on that date.",
-    "Signal: classify each eligible market by the slope of its futures curve between the front and next contract. A positive roll yield means backwardation (the paper's ln(next price / front price) below zero) and a negative one means contango. The roll yield used is the engine's annualised one.",
-    "Long leg: among the backwardated markets only, buy the five with the most positive roll yield (the most backwardated). If fewer than five are backwardated, buy all that are (our choice).",
-    "Short leg: among the contangoed markets only, sell short the five with the most negative roll yield (the steepest contango). If fewer than five are in contango, short all that are (our choice).",
-    "Weights: each leg is equally weighted and totals 100% of NAV in notional, so with five names per side each long is +20% and each short is -20% (gross 200%, net zero). A leg with fewer names still totals 100%, split equally among them; a leg with no names is left empty (our choice). All other markets get zero weight.",
-    "Rebalance monthly: form the portfolio from the month-end signal and hold it until the next month-end, with no other filter, stop or volatility scaling."
+    "The universe is 21 commodity futures (front contract): corn, soybeans, Chicago wheat, soybean meal, soybean oil, coffee, sugar, cocoa, cotton, WTI crude oil, heating oil, natural gas, RBOB gasoline, live cattle, lean hogs, feeder cattle, gold, silver, copper, platinum and palladium.",
+    "At the last session of each month, measure each future's return over the previous six months, including the month just ended with no skipped month: the back-adjusted close at this month-end divided by the close at the month-end six months earlier, minus 1. This ranks the same way as the geometric average of the six monthly excess returns. Only futures with prices at both dates are ranked (our choice).",
+    "Buy the five futures with the highest six-month return, each at a weight of +20% of NAV (+100% long in total).",
+    "Short the five futures with the lowest six-month return, each at a weight of -20% of NAV (-100% short in total).",
+    "Hold these positions for one month, then re-rank and reset to equal weights at the next month-end. All other futures have zero weight."
   ],
   "paper": {
     "title": "Understanding the Sources of Risk Underlying the Cross Section of Commodity Returns",
@@ -71,27 +70,27 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 0.73,
-      "annual_return": 0.1634,
-      "annual_vol": 0.2226,
-      "source_note": "Table 1, Panel A, column C5 (also Table Appendix-II, CARRY): annualised monthly excess returns, January 1970 to September 2011, 29 commodities, before costs; October 2013 working-paper version."
+      "sharpe": 0.61,
+      "annual_return": 0.1611,
+      "annual_vol": 0.2628,
+      "source_note": "Table 1, Panel C, strategy M5 (five winners minus five losers, six-month formation), monthly excess returns January 1970 to September 2011, before trading costs, 2013 working paper version."
     }
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "low",
     "deviations": [
-      "The rules are taken from the October 2013 working-paper version (titled 'A Better Specified Asset Pricing Model...'); the published Management Science version may differ in details.",
-      "21 of the paper's 29 commodities are traded. Barley, lumber, oats, orange juice, rough rice, propane, unleaded gasoline and pork bellies are not available; RBOB gasoline (in the paper too) covers gasoline.",
-      "Coffee, sugar, cocoa and cotton use CME look-alike contracts.",
-      "The paper sorts on the raw log price ratio of the next to the nearest contract. We sort on the engine's annualised roll yield, which has the same sign but can rank markets differently when their contract spacing differs.",
-      "The engine's front contract is the one with the most open interest, not necessarily the nearest maturity, so the slope can be measured one contract further along the curve than in the paper.",
-      "The paper holds the shortest contract whose first notice day falls after the end of the following month. We hold the engine's front contract and roll it before expiry.",
-      "Trades execute at the close of the session after the month-end signal, not at the month-end price itself.",
-      "When a side has fewer than five qualifying markets, its 100% notional is split among those that qualify; the paper does not say how this case is handled.",
-      "Futures contracts are large, so a small account cannot hold these exact weights."
+      "21 of the paper's 29 commodities are traded. Barley, lumber, oats, orange juice, rough rice, propane, unleaded gasoline and pork bellies are not available.",
+      "Coffee, sugar, cocoa and cotton use the CME look-alike futures.",
+      "The paper holds the shortest contract whose first notice day falls after the end of the following month. We hold the contract with the most open interest, rolled before expiry, which is often one month nearer for energy.",
+      "Trades execute at the close of the session after the month-end, whereas the paper trades at the month-end price.",
+      "The paper's text describes ranking on the previous six months. The time index in its appendix formula could be read as skipping the latest month; we include the latest month.",
+      "Ranking only futures with a full six months of prices is our choice.",
+      "Contracts are large, so a small account cannot hold the exact weights.",
+      "The rules were taken from the October 2013 working paper version (sample 1970-2011, under an earlier title), which may differ from the journal version.",
+      "Not a faithful copy of the paper: The paper does form a commodity value long-short portfolio and reports its return, but the signal divides a futures price from 60 months earlier by today's price. The engine shows a strategy at most about 700 sessions (under three years) and supplies back-adjusted futures prices rather than the raw price levels the ratio needs."
     ],
     "data_needed": [
-      "Daily futures settlement prices and roll yields (front against next contract) for the 21 commodity markets"
+      "Daily futures settlement prices for the 21 commodity markets"
     ],
     "free_data": true,
     "compared": "2027-01-01"
@@ -99,10 +98,9 @@
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "commodity futures",
-    "carry",
-    "term structure",
-    "backwardation",
-    "long-short"
+    "commodity momentum",
+    "cross-sectional momentum",
+    "long-short",
+    "futures"
   ]
 }

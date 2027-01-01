@@ -1,77 +1,74 @@
-"""Commodity carry long-short (five most backwardated vs five most contangoed).
+"""Commodity futures six-month momentum (five winners minus five losers).
 
 Paper: Bakshi, G., Gao, X. and Rossi, A. G. P. (2017), "Understanding the Sources
 of Risk Underlying the Cross Section of Commodity Returns", Management Science.
 doi:10.1287/mnsc.2017.2840
 
 Rules (meta.json "rules"):
-1. Universe: the 21 commodity futures listed in the instruments. On the last
-   session of each month, a market is eligible if it has a roll yield (front
-   contract against the next contract) on that date.
-2. Signal: classify each eligible market by the slope of its futures curve between
-   the front and next contract. A positive roll yield means backwardation (the
-   paper's ln(next price / front price) below zero) and a negative one means
-   contango. The roll yield used is the engine's annualised one.
-3. Long leg: among the backwardated markets only, buy the five with the most
-   positive roll yield (the most backwardated). If fewer than five are
-   backwardated, buy all that are (our choice).
-4. Short leg: among the contangoed markets only, sell short the five with the most
-   negative roll yield (the steepest contango). If fewer than five are in
-   contango, short all that are (our choice).
-5. Weights: each leg is equally weighted and totals 100% of NAV in notional, so
-   with five names per side each long is +20% and each short is -20% (gross 200%,
-   net zero). A leg with fewer names still totals 100%, split equally among them;
-   a leg with no names is left empty (our choice). All other markets get zero
-   weight.
-6. Rebalance monthly: form the portfolio from the month-end signal and hold it
-   until the next month-end, with no other filter, stop or volatility scaling.
+1. The universe is 21 commodity futures (front contract): corn, soybeans, Chicago
+   wheat, soybean meal, soybean oil, coffee, sugar, cocoa, cotton, WTI crude oil,
+   heating oil, natural gas, RBOB gasoline, live cattle, lean hogs, feeder cattle,
+   gold, silver, copper, platinum and palladium.
+2. At the last session of each month, measure each future's return over the
+   previous six months, including the month just ended with no skipped month: the
+   back-adjusted close at this month-end divided by the close at the month-end six
+   months earlier, minus 1. This ranks the same way as the geometric average of the
+   six monthly excess returns. Only futures with prices at both dates are ranked.
+3. Buy the five futures with the highest six-month return, each at a weight of
+   +20% of NAV (+100% long in total).
+4. Short the five futures with the lowest six-month return, each at a weight of
+   -20% of NAV (-100% short in total).
+5. Hold these positions for one month, then re-rank and reset to equal weights at
+   the next month-end. All other futures have zero weight.
 
 Implementation notes
-* The roll yield is ctx.carry[ticker]. A market with a missing or non-finite value
-  is not eligible. A roll yield of exactly zero belongs to neither side.
-* Ties are broken by instrument order (Python's sort is stable).
-* The signal needs no price history, so lookback is only a few sessions.
-* The engine's one forced initial decision is not a month-end; the same rule is
-  applied to the roll yields known on that date.
+* A month-end close is the last available close of each calendar month in the
+  window. The decision date's month supplies the current month-end. (The engine's
+  one forced initial decision is not a month-end; there the latest close stands
+  in for it.)
+* If fewer than 10 futures have a valid signal, nothing is held, so the long and
+  short legs never overlap.
+* Equal returns are ordered alphabetically by ticker.
+* The 20% weight is shaved by a negligible relative amount (1e-12) so that
+  floating-point summation cannot push gross exposure above the limit of 2.
+* lookback = 160 sessions (about 7.6 months) always contains the month-end six
+  months before the current one.
 """
 from __future__ import annotations
 
-import math
-
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-NAMES_PER_LEG = 5
-LEG_NOTIONAL = 1.0
+FORMATION_MONTHS = 6
+LEG_SIZE = 5
+WEIGHT = 0.20 * (1.0 - 1e-12)
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "CL=F", "HO=F", "NG=F", "RB=F",
-        "GC=F", "SI=F", "HG=F", "PL=F", "PA=F",
         "ZC=F", "ZS=F", "ZW=F", "ZM=F", "ZL=F",
-        "LE=F", "HE=F", "GF=F",
         "KT=F", "YO=F", "CJ=F", "TT=F",
+        "CL=F", "HO=F", "NG=F", "RB=F",
+        "LE=F", "HE=F", "GF=F",
+        "GC=F", "SI=F", "HG=F", "PL=F", "PA=F",
     ]
     rebalance = "M"
-    lookback = 5
+    lookback = 160
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        roll_yield = {
-            t: float(ctx.carry[t])
-            for t in self.universe
-            if t in ctx.carry and math.isfinite(ctx.carry[t])
-        }
-        backwardated = [t for t, y in roll_yield.items() if y > 0.0]
-        contangoed = [t for t, y in roll_yield.items() if y < 0.0]
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+        if len(month_end) <= FORMATION_MONTHS:
+            return {}
 
-        longs = sorted(backwardated, key=lambda t: -roll_yield[t])[:NAMES_PER_LEG]
-        shorts = sorted(contangoed, key=lambda t: roll_yield[t])[:NAMES_PER_LEG]
+        momentum = month_end.iloc[-1] / month_end.iloc[-1 - FORMATION_MONTHS] - 1.0
+        momentum = momentum.replace([np.inf, -np.inf], np.nan).dropna()
+        if len(momentum) < 2 * LEG_SIZE:
+            return {}
 
-        target = {t: 0.0 for t in self.universe}
-        for t in longs:
-            target[t] = LEG_NOTIONAL / len(longs)
-        for t in shorts:
-            target[t] = -LEG_NOTIONAL / len(shorts)
+        # Sort by ticker first, then stably by return, so ties are deterministic.
+        ranked = momentum.sort_index().sort_values(ascending=False, kind="stable")
+        target = {ticker: WEIGHT for ticker in ranked.index[:LEG_SIZE]}
+        target.update({ticker: -WEIGHT for ticker in ranked.index[-LEG_SIZE:]})
         return target
