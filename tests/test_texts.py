@@ -275,3 +275,8 @@ def test_only_the_web_search_has_a_tool():
     web, other = ClaudeCLI(web=True).command(paths), ClaudeCLI().command(paths)
     assert web[web.index("--tools") + 1] == web[web.index("--allowedTools") + 1] == "WebSearch"
     assert "--tools" not in other and other[other.index("--disallowedTools") + 1] == "*"
+
+
+def test_a_link_escaped_twice_is_read_right():
+    page = '<meta name="citation_pdf_url" content="https://uni.edu/cgi/view.cgi?article=7&amp;amp;context=papers">'
+    assert texts.pdf_links(page, "https://uni.edu/7") == ["https://uni.edu/cgi/view.cgi?article=7&context=papers"]

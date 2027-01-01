@@ -31,6 +31,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from difflib import SequenceMatcher
+from html import unescape
 from typing import Callable, Iterable
 
 from pipeline import discover, settings
@@ -293,7 +294,7 @@ def pdf_links(html: str, url: str) -> list[str]:
     """The PDFs a paper's web page points to, best first."""
     named = [c.group(1) for m in _META_PDF.findall(html) if (c := _CONTENT.search(m))]
     found = named + _HREF.findall(html) + _ANY_PDF.findall(urllib.parse.unquote(html))
-    return list(dict.fromkeys(urllib.parse.urljoin(url, u.replace("&amp;", "&")) for u in found))[:5]
+    return list(dict.fromkeys(urllib.parse.urljoin(url, unescape(unescape(u))) for u in found))[:5]   # some escape twice
 
 
 def allowed(url: str) -> bool:
