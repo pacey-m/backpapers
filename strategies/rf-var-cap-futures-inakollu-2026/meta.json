@@ -1,0 +1,90 @@
+{
+  "id": "rf-var-cap-futures-inakollu-2026",
+  "name": "Random-Forest Risk-Capped Weights on Treasury, Gold and Crude Oil Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "bonds",
+    "commodities"
+  ],
+  "instruments": [
+    "ZN=F",
+    "GC=F",
+    "CL=F"
+  ],
+  "instrument_description": "Front-month 10-year US Treasury note, gold and WTI crude oil futures.",
+  "rebalance": "D",
+  "summary": "Twice a week, hold Treasury, gold and crude oil futures in inverse proportion to random-forest volatility forecasts, with a 50% cap per market and a Value-at-Risk limit that moves part of the portfolio to cash.",
+  "rationale": "Volatility clusters, so a forecast of near-term risk can be used to hold less of whatever is currently turbulent and to shrink the whole book when combined risk is high. A random forest may pick up non-linear links between recent returns, recent dispersion and the size of the next move.\n\nThe paper studies this on US equity ETFs, where it lowered drawdowns but earned much less than simply holding them. Applying the same machinery to bonds, gold and oil is our extension. It has no directional signal: it is a long-only risk-weighting scheme whose returns come from the premia of the three markets.",
+  "rules": [
+    "The universe is three futures: 10-year Treasury note (ZN=F), gold (GC=F) and WTI crude oil (CL=F). Positions are long or flat only, with no leverage, and the unallocated share of the portfolio stays in cash.",
+    "Decide twice a week (our choice of days): on the first session of each calendar week, and on the first session of that week that falls on a Thursday or Friday. These are the observation dates. On all other sessions return no change.",
+    "For each market, compute the log return between consecutive observation dates. At each observation date the predictors are: this interval return, its absolute value, and the sample standard deviations of the last 5, 21 and 60 interval returns, each including the current one. The VIX predictor is not used.",
+    "The target for each observation date is the squared log return over the following observation interval. Train one model per market, using only that market's own rows.",
+    "The model is a random forest regression of 200 trees with maximum depth 8, at least 5 observations in each leaf, bootstrap samples, squared-error splits over all five predictors and random seed 42. The forecast is the average of the trees' outputs.",
+    "Re-estimate the models once per calendar quarter, using only rows whose target was known by the last observation date of the previous quarter. Train on the most recent 200 such rows (our choice; fewer if fewer exist, but at least 150, otherwise stay in cash). Within the quarter, feed each new observation date's predictors into the fitted model.",
+    "Each market's forecast volatility is the square root of the predicted squared return, with negative predictions set to zero, and floored at 0.00001.",
+    "Starting weights are proportional to one over forecast volatility and sum to 1.",
+    "No market may exceed 50%. Set any weight above the cap to 50% and share the excess among the uncapped markets in proportion to their inverse volatilities, repeating until no weight is above the cap.",
+    "Build the covariance matrix from the three forecast volatilities and the correlation matrix of the last 60 interval returns. Predicted portfolio VaR is 1.644854 times the square root of w'(covariance)w.",
+    "If predicted VaR is above 0.015 per observation interval, multiply all three weights by 0.015 divided by VaR; otherwise leave them unchanged. The final weights are the targets until the next observation date."
+  ],
+  "paper": {
+    "title": "Assessing the Impact of Machine Learning on Investment Risk Evaluation in AI-Powered Financial Decision-Making",
+    "authors": [
+      "Manikantha Varaprasad Inakollu",
+      "Саулет Ербулатовна Сибанбаева",
+      "Aigul Bakkozhaevna Bildebayeva",
+      "Rakhat Kalmakhambetovna Arzikulova",
+      "Ainur Akylbekovna Ashimova",
+      "Jaga Desh"
+    ],
+    "year": 2026,
+    "journal": "Computer and Decision Making: An International Journal",
+    "volume": "4(1s)",
+    "pages": "1077-1095",
+    "doi": "10.1922/comdem.v4i1s.19846",
+    "url": "https://doi.org/10.1922/comdem.v4i1s.19846",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper allocates among SPY, QQQ and IWM. We apply its method to 10-year Treasury, gold and WTI crude oil futures, which the paper does not test.",
+      "The VIX predictor is left out, so the forest uses five return-based predictors instead of six.",
+      "The paper uses about 100 irregularly spaced observation dates a year without saying how they were chosen. We use two fixed points in each week.",
+      "The paper trains on an expanding window starting in 2015. We use a rolling window of at most 200 observations because the engine supplies limited history.",
+      "The paper holds the forest fixed to scikit-learn. We reimplement it in numpy, so the random draws and individual trees differ.",
+      "Trades execute at the next session's close rather than at the observation close, and the engine's trading costs replace the paper's flat 5 bp.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZN=F, GC=F and CL=F futures"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "random forest",
+    "volatility forecasting",
+    "inverse volatility",
+    "value at risk",
+    "futures"
+  ]
+}

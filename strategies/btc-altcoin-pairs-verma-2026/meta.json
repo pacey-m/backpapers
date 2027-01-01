@@ -1,0 +1,90 @@
+{
+  "id": "btc-altcoin-pairs-verma-2026",
+  "name": "Bitcoin versus Altcoin Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "LTC-USD",
+    "XEM-USD",
+    "XLM-USD",
+    "NEO-USD",
+    "DASH-USD"
+  ],
+  "instrument_description": "Nine pairs, each setting Bitcoin against another coin that was among the largest in January 2018.",
+  "rebalance": "D",
+  "summary": "When the hedged price gap between Bitcoin and another large coin is more than two standard deviations from its 60-day average, buy the cheap side and short the rich side until the gap meets the average again.",
+  "rationale": "Large cryptocurrencies tend to move together, so an unusually wide gap between Bitcoin and another coin might reflect a temporary overreaction or a short burst of demand for one of them, which later fades.\n\nThe link is weak, because two different coins cannot be exchanged for each other and news can shift their relative value for good. The paper itself finds that the recovery in these pairs is not distinguishable from chance, although the average trade was positive in its sample, so this is a test of a doubtful effect.",
+  "rules": [
+    "Trade nine pairs of Bitcoin (BTC-USD, the first asset) with one other coin (the second asset): ETH, XRP, BCH, ADA, LTC, NEM (XEM), XLM, NEO and DASH, all against USD. These stand for the nine largest non-Bitcoin coins of January 2018 (the paper does not name them; the identification is ours, with DASH used in place of IOTA for lack of price history). Use daily UTC closes; every calendar day is a session.",
+    "For each calendar year Y and each pair, fix a hedge slope h: the OLS slope (with intercept) of the coin's daily simple returns on Bitcoin's daily simple returns, using closes dated 1 July to 31 December of year Y-1 (our choice of window). A pair can open trades in year Y only if that window holds at least 150 daily returns for both assets and h is positive (our choice). The same h is used for every signal of year Y.",
+    "On day t, compute for a pair the gap g = (h * ln(BTC close) - ln(coin close)) / (1 + h). The score is z = (g_t - mean) / standard deviation, where the mean and sample standard deviation (our choice) are those of the gap over the 60 days before t, excluding t, all computed with the same h. These 60 days may reach into the previous year.",
+    "A flat pair opens a position at the close of day t if z > 2 or z < -2, using the h of the current year. If z > 2, go long the coin and short Bitcoin. If z < -2, go long Bitcoin and short the coin. The engine executes at the next day's close.",
+    "An open position keeps the h of the year of its signal day for its whole life, including across New Year, and its score is computed with that h. It is closed when the score returns to zero, that is when the gap meets its moving average: a long-coin position closes on the first day with z <= 0, a long-Bitcoin position on the first day with z >= 0. There is no stop-loss, no time limit and no year-end closing. The one exception, forced by the engine's limited history (our choice): a position whose signal was in the previous year and is still open on 15 May is closed on that day. A pair holds at most one position at a time and can open again only after the earlier one has been closed.",
+    "Each pair gets an equal slice of 1/9 of NAV at full size (our choice). An open position puts h/(1+h) of the slice in Bitcoin and 1/(1+h) in the coin, on opposite sides, with the h of that trade. Bitcoin's target weight is the sum over all pairs. Slices of flat or untradable pairs stay in cash. Targets are reset only on days when at least one pair opens or closes; on other days return no change."
+  ],
+  "paper": {
+    "title": "The Cost of Waiting When Mean Reversion Fails to Pay What Investors Capture after Execution and Costs",
+    "authors": [
+      "Ajay Kumar Verma",
+      "Shravya Barkam"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.49486",
+    "ssrn_id": null,
+    "arxiv_id": "2612.49486",
+    "first_public": "2026-12",
+    "sample_start": 2008,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The text we read states that the nine coins were the largest in January 2018 but does not name them. We identified them from our own knowledge of that month's market values; the ranking moved within the month, so the paper's list may differ.",
+      "DASH replaces IOTA, which we had identified as one of the nine, because the free IOTA-USD price history starts only in September 2023.",
+      "The paper estimates the hedge from the two preceding calendar years. We use only 1 July to 31 December of the previous year, so that the hedge of a trade carried over New Year can still be computed within the engine's limited history.",
+      "Yahoo history for most of these coins starts in late 2017, so trading begins in 2019.",
+      "A trade signalled in the previous year and still open on 15 May is closed then, because its hedge can no longer be computed. The paper has no such limit.",
+      "The paper evaluates the coin pairs trade by trade and combines pairs into a portfolio only for its equity fund pairs. We apply the same equal split to the nine coin pairs.",
+      "The minimum of 150 returns and the requirement of a positive hedge slope are our assumptions.",
+      "Position sizes are reset to target whenever any pair trades, instead of holding each trade's initial amounts unchanged.",
+      "The coin list contains only coins chosen with knowledge of which have usable price histories, which can introduce survivorship bias.",
+      "The paper's stress signals and volatility-based sizing are not used; this is its full-size rule."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, XRP-USD, BCH-USD, ADA-USD, LTC-USD, XEM-USD, XLM-USD, NEO-USD, DASH-USD"
+    ],
+    "free_data": true
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "pairs trading",
+    "mean reversion",
+    "cryptocurrency",
+    "Bitcoin",
+    "market neutral"
+  ]
+}
