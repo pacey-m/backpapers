@@ -42,12 +42,14 @@ from engine import universe as uni
 log = logging.getLogger(__name__)
 
 #: Raise it when the way of judging changes: every strategy is then checked again.
-VERSION = 1
+VERSION = 2
 OLD_DATA_START = "1990-01-01"
 OLD_START = "1993-01-01"        # three years of warm-up, as the normal backtest has
 MIN_YEARS = 3.0
-#: At least this share of the paper's years must have prices, or we would be testing another period.
+#: At least this share of the paper's years must have prices, or we would be testing another period;
+#: ENOUGH_YEARS of them always do (a paper on 1926-2012 would otherwise need 29 years of prices).
 MIN_SHARE = 1 / 3
+ENOUGH_YEARS = 10.0
 TIMEOUT_S = 300
 MARKET = {cal.NYSE: "SPY", cal.FUTURES: "SPY", cal.FOREX: "SPY", cal.CRYPTO: "BTC-USD"}
 COLUMNS = ["id", "verdict", "why", "confidence", "start", "end", "years", "paper_sharpe", "our_sharpe",
@@ -129,7 +131,7 @@ def check(entry: loader.StrategyEntry, market: data.MarketData) -> dict:
     start = max(f"{first}-01-01", config.OOS_START)
 
     def too_short(years: float) -> dict | None:
-        if years >= max(MIN_YEARS, MIN_SHARE * (last - first + 1)):
+        if years >= max(MIN_YEARS, min(ENOUGH_YEARS, MIN_SHARE * (last - first + 1))):
             return None
         return row | {"verdict": "not testable", "years": round(years, 1),
                       "why": f"prices cover only {years:.1f} of the paper's years {first}-{last}"}

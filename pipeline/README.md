@@ -20,7 +20,7 @@ python -m pipeline discover --dry-run     # fetch and filter, write nothing
 python -m pipeline classics               # once: queue the pre-2010 classics in pipeline/classics.csv (processed LAST)
 python -m pipeline add 2401.01234         # queue one paper by arXiv id ...
 python -m pipeline add 10.3905/jwm.2007.674809   # ... or by DOI (bypasses the keyword filter)
-python -m pipeline texts                  # look for free full texts of the papers that lack one (no AI)
+python -m pipeline texts                  # look for free full texts in the open catalogues (no AI)
 python -m pipeline process [--limit N] [--key KEY] [--commit] [--model M] [--allow-abstract]
 python -m pipeline process --backlog --limit 30   # bulk scan: older papers too
 python -m pipeline cycle [--backlog N] [--max-minutes M]   # the scheduled run: pull, discover, every new paper (+ N backlog), push
@@ -126,7 +126,7 @@ The next daily run backtests each new strategy, registers it in `ledger/registry
 | `pipeline/__main__.py` | the command line above |
 | `pipeline/settings.py` | every pipeline setting (model, limits, sources, timeouts). Engine settings stay in `engine/config.py`. |
 | `pipeline/discover.py` | stage 1: arXiv + OpenAlex, dedupe, keyword filter, replicability guess, ranking |
-| `pipeline/texts.py` | finds a free, legal copy of each paper: arXiv, every free location in OpenAlex, Semantic Scholar, working papers under the same title, the open archives of universities (through CORE, 100 free questions a day), Internet Archive; `queue/texts.jsonl` keeps the link, never the text |
+| `pipeline/texts.py` | finds a free, legal copy of each paper: arXiv, every free location in OpenAlex, Semantic Scholar, working papers under the same title, the open archives of universities (through CORE, 100 free questions a day), Internet Archive; in the scheduled run also a web search by Claude (Haiku, `prompts/find.md`, at most 150 papers a run) for papers none of these knows: it names links, the program opens and checks them; `queue/texts.jsonl` keeps the link, never the text |
 | `pipeline/fulltext.py` | a downloaded page or PDF -> the text Claude reads, without references and proofs |
 | `pipeline/llm.py` | calls `claude -p` (no tools, empty working folder, prompt on stdin) and reads its answers |
 | `pipeline/extract.py` | stage 2: paper -> `meta.json` draft, forced fields, schema and ticker checks, repairs |

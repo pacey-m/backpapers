@@ -82,6 +82,16 @@ def test_older_returns_stay_inside_the_check(tmp_path):
             reproduce.run(inside, [])
 
 
+def test_ten_years_of_prices_are_enough_for_any_paper(tmp_path):
+    entries = [entry(tmp_path, "twelve", first=1926, last=2004, sharpe=0.5),        # 12 of 79 years
+               entry(tmp_path, "nine", first=1926, last=2001, sharpe=0.5)]          # 9 of 76
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(reproduce.check_all, "__defaults__", (fake_load, 1))
+        out = reproduce.run(tmp_path / "vault", entries).set_index("id")
+    assert out.verdict["twelve"] == "reproduced" and out.years["twelve"] == pytest.approx(12, abs=0.1)
+    assert out.verdict["nine"] == "not testable"
+
+
 def test_what_cannot_be_run_says_why(tmp_path):
     e = entry(tmp_path, "broken", "raise ValueError('no such rule')", first=2018, last=2024, sharpe=1)
     row = reproduce.check(e, synth_market(end="2024-12-31"))
