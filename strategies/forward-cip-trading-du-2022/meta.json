@@ -1,8 +1,8 @@
 {
   "id": "forward-cip-trading-du-2022",
-  "name": "Forward CIP Trading Strategy (Betting on CIP Violations Shrinking)",
+  "name": "Forward CIP Trading Strategy (Carry: Long AUD, Short JPY Forward Basis)",
   "status": "not_replicable",
-  "status_reason": "Needs forward exchange rates and matched-maturity risk-free interest rates (to compute CIP deviations and the forward-spot hedged returns), which are not available as free daily price series on the engine.",
+  "status_reason": "The signal and the profit both require forward-starting and spot 3-month OIS rates plus FX forwards at 1-month and 4-month maturities (Bloomberg data) to measure cross-currency bases. Daily spot rates, policy or money-market rates and currency futures cannot reproduce a position on the basis itself.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,15 +11,18 @@
     "currencies"
   ],
   "instruments": [],
-  "instrument_description": "G10 currency pairs traded through forward contracts, the returns of which depend on forward points and money-market rates.",
+  "instrument_description": "Forward-starting and spot 3-month overnight index swaps in AUD, JPY and USD, combined with FX forwards. The paper also studies CAD, CHF, EUR, GBP and NZD against the dollar.",
   "rebalance": "M",
-  "summary": "Take positions in currency forwards, hedged with spot, that profit when covered interest parity deviations narrow, with the largest returns in carry-trade currency pairs.",
-  "rationale": "Violations of covered interest parity reflect the shadow cost of balance-sheet constraints on financial intermediaries. A tightening of these constraints is bad news for intermediaries, so the strategy's returns covary with intermediary wealth and are plausibly compensated with a risk premium. The paper argues that this risk is priced across several asset classes.",
+  "summary": "Lock in a 3-month cross-currency basis one month ahead and unwind it a month later, long the Australian dollar leg and short the yen leg, to earn a premium for the risk that intermediary constraints tighten.",
+  "rationale": "Violations of covered interest parity persist because regulation makes it costly for intermediaries to use their balance sheets to close them, so the size of the violation indicates how tight those constraints are. Forward prices on the basis tend to imply wider future violations than actually occur. A trader who bets on the narrower outcome loses when constraints tighten, which is a bad state for intermediaries, and should therefore be paid a risk premium.\n\nThe premium is concentrated in the currencies with the largest bases, which are those typical of the carry trade. An equal-weighted basket against the dollar showed no premium in the authors' sample. The authors present the strategy as a way to learn about intermediary pricing, not as an investment recommendation, and they had no transaction cost data.",
   "rules": [
-    "For each G10 currency versus USD, compute the CIP deviation (cross-currency basis) at a fixed horizon from the spot rate, the forward rate and the matched-maturity risk-free rates in both currencies.",
-    "Take a forward position, hedged with spot, in the direction that profits if the absolute CIP deviation shrinks: this is the 'forward CIP trading strategy'.",
-    "The paper reports that the returns are highest for pairs associated with the carry trade, so positions are concentrated in the high-interest-rate and low-interest-rate currencies.",
-    "The paper uses the strategy's returns as a risk factor in asset-pricing tests across asset classes; it is not presented as a standalone portfolio recipe."
+    "For each currency against the US dollar, define the cross-currency basis as the direct dollar OIS rate minus the synthetic dollar rate obtained from the foreign OIS rate hedged into dollars with FX forwards (annualised, in logs). The spot version covers the next 3 months. The forward version covers 3 months starting 1 month ahead, using forward-starting OIS rates and the 1-month and 4-month FX forwards.",
+    "At each monthly trade date, enter the 1-month-forward 3-month basis trade: interest rate swaps in dollars and in the foreign currency starting in 1 month, plus FX forwards maturing in 1 and 4 months. This locks in the forward basis.",
+    "One month later, unwind by taking the opposite position in the then-spot 3-month basis and settling the 1-month forward.",
+    "Monthly profit per dollar of notional for one currency is approximately one quarter (3/12) of the forward basis at entry minus the spot 3-month basis one month later.",
+    "Main portfolio (carry): go long this forward trade in AUD and short it in JPY in equal notional. The dollar legs cancel, so the profit is the AUD profit minus the JPY profit.",
+    "The position is held for one month and renewed. There is no timing signal or filter: the direction is always long AUD and short JPY.",
+    "Other versions reported by the authors: each of AUD, CAD, CHF, EUR, GBP, JPY and NZD on its own, an equal-weighted long position in all seven, a 3-month forward horizon, a 1-month tenor, and interbank-rate (IBOR and FRA) instead of OIS rates."
   ],
   "paper": {
     "title": "Are Intermediary Constraints Priced?",
@@ -28,7 +31,7 @@
       "Benjamin M. Hebert",
       "Amy Wang Huber"
     ],
-    "year": 2022,
+    "year": 2023,
     "journal": "Review of Financial Studies",
     "volume": null,
     "pages": null,
@@ -36,34 +39,42 @@
     "url": "https://doi.org/10.1093/rfs/hhac050",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2022-08",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 2003,
+    "sample_end": 2018,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.38,
+      "annual_return": 0.001427,
+      "annual_vol": null,
+      "source_note": "Table 1, Panel B (August 2019 draft): Carry portfolio (AUD minus JPY), OIS 1-month-forward 3-month strategy, post-crisis sample 2010-07 to 2018-07. The annual return is 14.27 basis points per dollar of notional, before transaction costs."
+    }
   },
   "replication": {
     "confidence": "none",
     "deviations": [
-      "Only the abstract was available; the trade construction is inferred from it."
+      "Not implemented. The description is based on the August 2019 conference draft of the paper, which may differ from the published journal version."
     ],
     "data_needed": [
-      "FX forward rates",
-      "Matched-maturity OIS/LIBOR rates in each G10 currency"
+      "Daily spot and forward-starting OIS rates (1 to 12 month tenors) for USD, AUD, JPY and the other sample currencies",
+      "Daily FX forward rates at 1-month and 4-month maturities",
+      "For the robustness version, IBOR rates and forward rate agreements"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
-    "CIP deviation",
+    "covered interest parity",
+    "cross-currency basis",
+    "forward CIP",
     "intermediary asset pricing",
-    "FX forwards",
     "carry"
   ]
 }
