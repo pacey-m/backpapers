@@ -1,0 +1,91 @@
+{
+  "id": "vol-trend-refuge-soberon-2026",
+  "name": "S&P 500 Volatility Target and 210-Day Trend Filter with a Treasury Refuge (v7us)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "BIL"
+  ],
+  "instrument_description": "SPY for the S&P 500 exposure. Money not in equities goes to 7-10 year Treasuries (IEF) or T-bills (BIL).",
+  "rebalance": "D",
+  "summary": "Hold SPY sized once a month to a 15% volatility target, cut to 30% when it is below its 210-day average, with the rest in Treasury bonds while they are in their own uptrend and in T-bills otherwise.",
+  "rationale": "Volatility clusters, so a forecast made after turbulence starts can still reduce exposure while risk stays high. Large equity declines also tend to unfold over months, which a slow moving-average filter can partly avoid.\n\nTreasuries have often held up when equities fell, and a trend filter on the bonds themselves aims to avoid holding them while yields are rising steadily. The author presents the rule as a way to limit drawdowns, not as a way to beat the market.",
+  "rules": [
+    "Trade one equity market, SPY, with an equity exposure w between 0.30 and 1.00. The rule never leaves equities completely. The paper reports an average exposure of 83% on SPY for the version without the trend filter and no figure for this version.",
+    "Review the equity exposure only on the first trading day of each month, using adjusted closes up to and including that day.",
+    "At the review, fit a GARCH(1,1) with a constant mean and normal innovations by maximum likelihood to SPY's latest daily returns in percent (the paper uses 1,000; we use all available in the window, at most about 699). Sum the 21 daily variance forecasts, take the square root, divide by 100 and multiply by sqrt(252/21) to get the annualised volatility. If the fit fails or does not converge, use the sample standard deviation of the same returns times sqrt(252).",
+    "The volatility target exposure is 0.15 divided by the forecast volatility, clipped to the range 0.30 to 1.00.",
+    "Trend filter: if on the review day SPY's close is below its 210-day simple moving average (210 daily closes including that day), set the target exposure to 0.30 regardless of volatility.",
+    "Band: replace the current exposure by the new target only if the two differ by at least 0.20 (the comparison is with the previous target exposure, not the drifted weight). Otherwise keep the previous exposure until the next review. Before the first review the exposure is 1.00.",
+    "The part not in equities (1 - w) is held in IEF when IEF's close is above its own 210-day simple moving average, and in T-bills (BIL) otherwise.",
+    "Check the IEF signal every day at the close; a change moves all the non-equity money between IEF and BIL, traded at the next session's close.",
+    "Trade only when a target changes (the SPY exposure at a monthly review, or the IEF signal on any day); on all other days return no change and let the holdings drift. Weights are w in SPY and 1 - w in IEF or BIL, with no leverage and no shorts."
+  ],
+  "paper": {
+    "title": "Protecting an S&P 500 Investment in the Currency You Spend: Out-of-Sample Tests of Volatility, Trend and Local-Rate Rules across 31 Currencies",
+    "authors": [
+      "Guillermo Soberón"
+    ],
+    "year": 2026,
+    "journal": "Zenodo working paper",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25406056",
+    "url": "https://doi.org/10.5281/zenodo.25406056",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1993,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0872,
+      "annual_vol": null,
+      "source_note": "Appendix B, 'Synthetic bond against IEF': v7us on SPY with IEF as the bond, weights that drift, from June 2003 (maximum drawdown -19.6%). The paper gives no Sharpe ratio for v7us on SPY; its v7us Sharpe ratios are medians across other markets."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The GARCH model is fitted on at most about 699 daily returns instead of 1,000, because of the engine's history window.",
+      "SPY trades execute at the next session's close; the paper executes them at the next open.",
+      "IEF is traded, as in the paper's paper-trading profile; the paper's main backtests use a synthetic 10-year bond built from the ^TNX yield.",
+      "T-bills are held through the BIL ETF; the paper accrues the 13-week T-bill yield.",
+      "When only the bond signal changes, our trade also resets SPY to its target exposure; the paper trades only the bond leg and lets the equity holding drift.",
+      "Only the S&P 500 is traded. The paper also tests the rule on other country and global ETFs, each as a separate account, and never combines them into one portfolio.",
+      "The paper's local-currency version, which measures the index in the investor's spending currency and uses the local short rate as refuge, is not built here; this is its rule for dollar investors."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IEF and BIL"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "volatility targeting",
+    "GARCH",
+    "trend following",
+    "moving average",
+    "drawdown control",
+    "S&P 500"
+  ]
+}

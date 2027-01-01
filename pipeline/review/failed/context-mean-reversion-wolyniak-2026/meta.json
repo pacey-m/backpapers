@@ -1,0 +1,85 @@
+{
+  "id": "context-mean-reversion-wolyniak-2026",
+  "name": "Bitcoin Context-Mean Reversion with Information-Ratio Threshold Selection",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules score each band on up to 8,760 hourly rows after a 512-bar average (9,275 bars in all), but intraday data starts on 2017-12-01 and allows a lookback of at most 744 bars, which would permanently cut the score window from about a year to about 9.5 days (229 rows) and change the strategy; the previous code needs BTC-USD hourly data from early December 2016, or engine support for a late star",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded long, short or flat on hourly bars.",
+  "rebalance": "I",
+  "summary": "Each hour, bet that Bitcoin moves back towards its 512-hour average close when the gap exceeds a no-trade band chosen by the trailing information ratio, and otherwise stay in cash.",
+  "rationale": "A price far from its recent average may reflect an overreaction that partly reverses. The paper uses this signal as a simple, model-free control for its forecasting models, noting that forecasts which drift back towards the level of their input window behave in a similar way.\n\nIn the paper's 2018-2025 sample the rule lost heavily after costs, so it is a test of the idea and not a documented source of profit. The band is re-chosen from past results and cash is always an option, which keeps the rule out of the market most of the time.",
+  "rules": [
+    "Trade BTC-USD on 60-minute bars and decide once at the end of every UTC hour, including weekends (01:00 to 23:00 and the 24:00 close). The decision uses only bars completed by then, and the order fills one minute later.",
+    "Signal: at decision hour b, take the simple average of the last 512 hourly closes, including the just-completed close P_b, and compute e_b = average / P_b - 1.",
+    "For a band tau, the position is +1 (long 100% of NAV) if e_b > tau, -1 (short 100% of NAV) if e_b < -tau, and 0 (cash) if |e_b| <= tau. The 21 bands, in percent, are 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5 and 30.",
+    "Data eligibility: a nonzero position is allowed only if the 512 bars used are consecutive calendar hours with none missing (our choice of test for a complete hour). Otherwise the signal position is 0, both for trading and in the candidate accounts.",
+    "Candidate accounts: for every band, keep a hypothetical account that starts flat. Its net return for hourly row s is (1 - 0.001 * |p_s - p_(s-1)|) * (1 + p_s * r_s) - 1, where p_s is the band's position decided at hour s and r_s = close_(s+1) / close_s - 1 (hourly closes stand in for the delayed execution prices, our choice). The 0.001 charge is part of the selection score.",
+    "Score window: at decision b, use at most the latest 8,760 candidate-return rows ending with row b-2. The rows for b-1 and b are excluded.",
+    "Score of each band over the n rows in the window: ARC = exp((8765.82 / n) * sum(log(1 + R_s))) - 1; ASD = sqrt(8765.82) * sample standard deviation of R_s (denominator n-1); score = ARC / ASD.",
+    "Selection: cash scores 0. A band can replace cash only if its score is finite and positive (positive historical growth). Pick the highest such score, taking the largest band on a tie. Hold cash if no band qualifies, if there are fewer than 24 rows, or for any band whose volatility is zero or undefined.",
+    "Hold the position that the selected band gives for the current e_b until the next hourly decision; return no change if it equals the current position. The rule is expected to be in cash almost all the time (the paper reports a position on only about 2% of hours)."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.46,
+      "annual_return": -0.1243,
+      "annual_vol": 0.2321,
+      "source_note": "Context mean control, 2018 to July 2025, net of 10 bp per exposure unit: Sharpe from Table B.2, annualised compounded return from Table 5, annualised volatility (ASD) from Table B.1."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase BTC-USD bars instead of the Bitstamp BTC/USD archive.",
+      "The paper requires 60 observed minute records in each of the 512 context hours; we only require that no hourly bar is missing.",
+      "The candidate accounts that choose the band use hourly closes instead of the minute open one minute after each bar ends.",
+      "The paper starts its candidate histories in 2017 with separate, initially flat calibration and test accounts (8,209 rows at the start of 2018); we compute one rolling history from the available bars, so the early window can be longer."
+    ],
+    "data_needed": [
+      "Hourly BTC-USD bars from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "bitcoin",
+    "mean reversion",
+    "intraday",
+    "adaptive threshold",
+    "information ratio"
+  ]
+}
