@@ -1,0 +1,114 @@
+{
+  "id": "triple-screen-fuertes-2015",
+  "name": "Commodity Futures Triple Screen: Momentum, Term Structure and Idiosyncratic Volatility",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rule 4 needs each future's daily roll yield averaged over the 1, 3, 6 and 12 month windows, but the contract only provides the decision date's value (`ctx.carry`), with no history in `prices` or `ctx`, no state between calls, and no valid way to rebuild it from the listed front-contract prices; implementing it needs the engine to expose daily carry history, or a changed rule (such as using only th",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
+  ],
+  "instrument_description": "21 commodity futures covering energy, metals, grains and oilseeds, livestock and soft commodities.",
+  "rebalance": "M",
+  "summary": "Each month, score commodity futures jointly on past return, roll yield and low residual volatility, buy the best-scored fifth and short the worst-scored fifth.",
+  "rationale": "Momentum and roll yield are both linked to inventory conditions: scarce stocks go with backwardation and rising prices, ample stocks with contango and weak returns. Low residual volatility has also predicted higher commodity futures returns, although the reason is less settled and may reflect a missing risk factor.\n\nThe authors find that the three signals pick only partly overlapping sets of commodities. Requiring a contract to look good on all three at once should therefore give a cleaner long-short portfolio than any single signal.",
+  "rules": [
+    "Universe: the 21 commodity futures listed in instruments, using front-contract returns. On the last session of each month, form new long-short portfolios and hold them until the next month-end.",
+    "Build four separate portfolios, one for each ranking period R of 1, 3, 6 and 12 months. A window of R months runs from the month-end R months before the decision date to the decision date. All three signals of a portfolio use the same R.",
+    "Momentum signal: each future's cumulative return over the R-month window, from the month-end close R months earlier to the current close.",
+    "Term-structure signal: the average, over all sessions in the R-month window, of each future's daily roll yield (front contract against next contract, positive = backwardation). The engine's annualised roll yield is used (our choice).",
+    "Idiosyncratic volatility signal: over the daily returns in the R-month window, regress each future's return by OLS, with an intercept, on a commodity market factor and take the standard deviation of the residuals. The factor is the equal-weighted average daily return of all the universe's futures.",
+    "Scoring: with N eligible futures, rank each signal from 1 to N. N goes to the highest past return, the highest average roll yield and the lowest residual volatility; 1 goes to the opposite ends. Add the three scores into a total score.",
+    "Sort by total score. The long side is the top quintile and the short side is the bottom quintile, each holding round(N/5) futures (4 when N = 21) (rounding is our choice). Ties in total score are broken by the higher momentum score, then by the order of the instruments list (our choice).",
+    "Within each portfolio, weights are equal inside each side and the portfolio is fully collateralised: the long side totals +50% of NAV and the short side -50% (for N = 21, +12.5% and -12.5% per future).",
+    "The final target weight of each future is the simple average of its weights in the four portfolios (R = 1, 3, 6, 12), so gross exposure is at most 100% of NAV. There is no volatility scaling, stop or trend filter."
+  ],
+  "paper": {
+    "title": "Commodity Strategies Based on Momentum, Term Structure, and Idiosyncratic Volatility",
+    "authors": [
+      "Ana-María Fuertes",
+      "Joëlle Miffre",
+      "Adrián Fernández-Pérez"
+    ],
+    "year": 2015,
+    "journal": "Journal of Futures Markets",
+    "volume": "35(3)",
+    "pages": "274-297",
+    "doi": "10.1002/fut.21656",
+    "url": "https://doi.org/10.1002/fut.21656",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-02",
+    "sample_start": 1979,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.6873,
+      "annual_return": 0.0739,
+      "annual_vol": 0.1079,
+      "source_note": "Table 4, long-short portfolios, 'Average' column: simple average of the statistics of the R = 1, 3, 6 and 12 month triple-screen strategies (27 commodities, S&P-GSCI volatility benchmark, Feb 1985 to Aug 2011, excess returns, gross of costs). It is not the Sharpe ratio of the combined four-portfolio strategy."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "21 of the paper's 27 commodities are used. Frozen orange juice, rough rice, oats, electricity, frozen pork bellies and lumber are not available.",
+      "Coffee, sugar, cocoa and cotton are CME look-alike contracts instead of the contracts in the paper's Datastream data.",
+      "The paper measures residual volatility against the S&P-GSCI, which cannot be used in a futures universe. We use the equal-weighted portfolio of the traded commodities, an alternative benchmark the authors also test for the volatility signal (their Model B), though not in the triple screen.",
+      "Roll yield is the engine's annualised front-to-next figure; the paper uses the log price difference between the front and second-nearest contracts.",
+      "The front contract is rolled by the engine's open-interest rule; the paper rolls at the end of the month before maturity.",
+      "The four ranking periods are held together in equal parts, as in the paper's Figure 1. Its tables report each ranking period separately and their averages.",
+      "Quintile size rounding and tie-breaking are our choices.",
+      "Trades execute at the close of the session after the month-end decision.",
+      "Interest on collateral is not earned; the paper's main results are also excess returns without it.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement returns for the 21 commodity markets",
+      "Daily roll yield (front against next contract) for each market"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "commodity futures",
+    "momentum",
+    "term structure",
+    "idiosyncratic volatility",
+    "long-short",
+    "triple screen"
+  ]
+}

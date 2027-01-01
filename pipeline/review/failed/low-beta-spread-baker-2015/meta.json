@@ -1,0 +1,79 @@
+{
+  "id": "low-beta-spread-baker-2015",
+  "name": "Low-Beta Minus High-Beta Stock Spread (Low Risk Anomaly)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 1 and 2 require at least 24 monthly returns (25 month-end closes), which often takes 503–506 daily rows, but S&P 500 data limits `lookback` to 502, so most month-ends would have only 23 returns and hold nothing; a workable change to `meta.rules` would lower the minimum to 23 returns (with `lookback = 502`) and record it as a deviation from the paper's 24.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "VTI",
+    "^IRX"
+  ],
+  "instrument_description": "Individual S&P 500 members as of each decision date, long and short. VTI (market return) and ^IRX (Treasury bill yield) are used only to estimate beta and are never traded.",
+  "rebalance": "M",
+  "summary": "Each month, buy the 30% of stocks with the lowest trailing market beta and short the 30% with the highest, with equal money on each side.",
+  "rationale": "Stocks with high market risk have historically not earned the higher returns that standard asset pricing predicts. Suggested reasons are investors' taste for volatile, lottery-like shares, limits on borrowing that push return-seekers into high-beta stocks, benchmark-driven fund managers who favour high beta, and limits on short selling that let the mispricing persist.\n\nThe authors study this mainly among US banks, to argue that requiring more equity capital lowers a bank's beta without lowering its cost of equity. They also report the same beta sort on the whole US stock market, which is the version tested here.",
+  "rules": [
+    "Universe: at each month-end, the members of the S&P 500 on that date that have a close on that date and at least 24 valid monthly returns in the estimation window. VTI stands for the market and ^IRX for the riskless rate; neither is ever held.",
+    "Beta: take month-end adjusted closes (last session of each month) and form simple monthly returns. Subtract from each stock return and from the VTI return the monthly riskless rate, equal to the ^IRX close at the previous month-end divided by 100 and by 12 (our choice of rate series). For each stock, regress its excess return on the market excess return by ordinary least squares with an intercept, using the trailing months available up to 60 (at least 24). The slope is the beta. The engine's history limits the window to about 32 months.",
+    "Sort: on the last session of each month, rank the eligible stocks by this beta. The low-beta group is the bottom 30% and the high-beta group is the top 30%. The middle 40% is not held.",
+    "Portfolio: hold the low-beta group long, equally weighted with a total of +100% of NAV, and the high-beta group short, equally weighted with a total of -100% of NAV (equal weights because market values are not available). Rebalance to these weights every month. There is no index hedge, beta scaling, filter or stop, so the portfolio is dollar-neutral but has negative market beta."
+  ],
+  "paper": {
+    "title": "Do Strict Capital Requirements Raise the Cost of Capital? Bank Regulation, Capital Structure, and the Low-Risk Anomaly",
+    "authors": [
+      "Malcolm P. Baker",
+      "Jeffrey A. Wurgler"
+    ],
+    "year": 2015,
+    "journal": "American Economic Review",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1257/aer.p20151092",
+    "url": "https://doi.org/10.1257/aer.p20151092",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1971,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's main focus is the beta sort within US bank stocks (selected by SIC code). We have no industry codes, so the bank version is not tested. We run the authors' all-stock version of the same sort (Table 8).",
+      "S&P 500 members instead of all CRSP stocks, so the universe is large companies only and the beta spread is likely narrower.",
+      "Equal weights within each side. The paper's all-stock spread is value-weighted (its bank results are shown both ways), and we have no market capitalisations.",
+      "Beta is estimated on at most about 32 monthly returns instead of up to 60, because of the engine's price history. The minimum of 24 is the paper's, and the backtest starts once it is met.",
+      "VTI stands in for the CRSP value-weighted market return, and the ^IRX 13-week bill yield for the riskless rate."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of VTI",
+      "Daily ^IRX levels"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2026-12-18",
+  "tags": [
+    "low beta",
+    "low risk anomaly",
+    "betting against beta",
+    "long-short",
+    "cross-sectional"
+  ]
+}
