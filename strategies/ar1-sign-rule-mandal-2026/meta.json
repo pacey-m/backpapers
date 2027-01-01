@@ -1,6 +1,6 @@
 {
   "id": "ar1-sign-rule-mandal-2026",
-  "name": "AR(1) Next-Day Return Sign Rule on NVDA and JPM",
+  "name": "Ridge Next-Day Forecast Sign Rule on NVIDIA and JPMorgan",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -12,23 +12,21 @@
   ],
   "instruments": [
     "NVDA",
-    "JPM"
+    "JPM",
+    "SPY"
   ],
-  "instrument_description": "Two large US stocks studied in the paper: NVIDIA (semiconductors) and JPMorgan Chase (banks). Each gets half of NAV, held long or short.",
+  "instrument_description": "NVIDIA and JPMorgan Chase, each traded long or short in its own half of the portfolio. SPY is used only as a model input and is never traded.",
   "rebalance": "I",
-  "summary": "Each day, fit an AR(1) model to each stock's daily returns and hold the stock long or short just before the close according to the sign of the forecast next-day return.",
-  "rationale": "Daily returns of single stocks have small but sometimes persistent autocorrelation. In stressed markets it is often strongly negative, as in March 2020, when large moves partly reversed the next day. A one-lag autoregression fitted on past returns captures both the sign of that autocorrelation and the average drift. Trading the sign of its forecast bets that this structure persists.\n\nThe paper treats this model as a simple benchmark for its sentiment-augmented forecasts. On NVDA, the AR(1) sign rule earned a large return, almost all of it during the 2020 crash. On JPM it lost heavily. The authors do not regard it as evidence of a tradable edge, which makes an out-of-sample test informative.",
+  "summary": "Each day, hold NVIDIA and JPMorgan long or short according to the sign of a next-day return forecast from a ridge regression on ten price, volume and market features.",
+  "rationale": "Recent returns, volatility, the shape of the day's trading, volume and the market's move might carry a little information about the next day's return. Ridge regression shrinks the coefficients heavily when that information is weak, which limits overfitting.\n\nThe paper treats its trading result with caution. The large gain on NVIDIA came from the March to June 2020 period, the same rule lost money on JPMorgan, and pooled forecasts were not significantly better than predicting a zero return.",
   "rules": [
-    "Universe: NVDA and JPM. Each stock is handled independently and receives a slice of 50% of NAV.",
-    "Decision time: once per trading day at 'close-1' (15:59 US Eastern). Orders fill one minute later, at the 16:00 close.",
-    "Today's price for each stock is the latest available price at the decision time (close of the most recent 1-minute bar). Previous days' prices are their daily closes.",
-    "Daily simple returns: r_d = P_d / P_{d-1} - 1. Today's return uses today's price from the previous step and yesterday's daily close.",
-    "Fit window: the most recent 500 daily returns, ending with today's return. If fewer than 250 returns are available, hold no position in that stock.",
-    "Within the fit window, estimate r_d = a + b * r_{d-1} by ordinary least squares, using each consecutive pair of returns in the window.",
-    "Forecast tomorrow's return as f = a + b * r_today.",
-    "If f > 0, target weight is +0.5 in that stock. If f < 0, target weight is -0.5. If f is exactly 0, target weight is 0.",
-    "Gross exposure is therefore at most 1.0. Any NAV not in a position is uninvested cash and earns nothing.",
-    "Refit the model every day. Change a position only when the forecast sign flips."
+    "Trade NVDA and JPM independently, each with half of NAV (our choice: the paper reports each stock separately). SPY is never traded and always has weight 0. Each session's open, high, low, close and volume come from the regular-hours bars up to the decision time, for past sessions and today alike (our choice).",
+    "For each stock and session t, build ten features from data up to t: the price returns over 1, 2, 3 and 5 sessions (close_t / close_(t-k) - 1); the sample standard deviation of daily returns over the last 5 and the last 20 sessions; the intraday range (high - low) / close; the open-to-close return close / open - 1; the log volume change ln(volume_t / volume_(t-1)); and SPY's 1-session return. The exact formulas for range, volatility and volume change are our choice. The target of row t is the stock's return from the close of t to the close of t+1.",
+    "Forecast with a separate ridge regression for each stock. Standardise each feature with the mean and standard deviation of the training rows only, and leave the intercept unpenalised. Choose the penalty alpha (sum of squared errors + alpha times the sum of squared coefficients) by 5-split expanding time-series cross-validation inside the training rows, taking the lowest mean validation squared error. The grid is 13 values equally spaced in logs from 0.001 to 1000. The scaler is refitted on each split's training part. The grid, number of splits and selection score are our choice.",
+    "Refit at the start of each calendar half-year (first session of January and of July) on an expanding window ending at the last session before it, and keep the scaler, penalty and coefficients fixed until the next refit (our choice to continue the paper's two half-year folds over all years). The window starts on 2016-12-01. For JPM, fits from July 2019 onward start on 2018-09-17, as in the paper; earlier JPM fits start on 2016-12-01 (our choice). If the available history is shorter than the window, use all of it.",
+    "Within each window, the training rows run from the window's 21st session, the first with a full 20-session volatility, to its fourth-from-last session. The last three sessions of the window are purged, which keeps all targets inside the window.",
+    "If the forecast is above zero, hold the stock long at +0.5 of NAV. If it is below zero, hold it short at -0.5. If it is exactly zero, hold nothing in that stock (our choice).",
+    "Decide every session one minute before the close, so that the order fills at the close and the position earns the following day's return (our choice of execution time). Change a position only when the forecast sign changes."
   ],
   "paper": {
     "title": "Does News Sentiment Add to Return Forecasts? A Leakage-Controlled Walk-Forward Evaluation with Market-Aligned Labels",
@@ -55,31 +53,31 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "The paper's main subject, causal VADER headline sentiment, needs news text and is not used. Only the price-only AR(1) benchmark from the trading test is replicated.",
-      "The paper's ridge and LightGBM models are not replicated. Their features include volume, intraday range and open-to-close returns, and the ridge model gave the same trading result with or without sentiment.",
-      "The paper refits the AR(1) on an expanding window twice a year (end of June and end of December). We refit every day on a rolling window of the last 500 daily returns, with a 250-return minimum. Both values are our choice.",
-      "The paper trades each stock separately with a full position. We combine them into one portfolio with 50% of NAV per stock.",
-      "The decision uses the 15:59 price as a stand-in for today's close, so that orders fill at the close. The paper forecasts from the exact close and trades at it.",
-      "The paper's 5 bp one-way cost is applied at the engine default. No borrow cost is charged on shorts, as in the paper.",
-      "Two hand-picked stocks from the paper, not a broad universe. Results depend heavily on these two names.",
-      "The paper's test covers only July 2019 to June 2020. Our test covers 2018 onward."
+      "The technical-only ridge model is used. The paper's other ridge variant adds headline sentiment, which we do not have. The paper reports identical trading results for the two on NVDA but different ones on JPM.",
+      "The paper does not give the penalty grid, the number of cross-validation splits or the selection score; these are our choices.",
+      "The exact formulas for the intraday range, volatility and log volume change are not stated; we use standard definitions.",
+      "The two stocks are combined with equal 50% weights; the paper reports each separately.",
+      "The decision is taken one minute before the close instead of at the close, and daily price and volume figures are built from bars up to that time, so they exclude the final minute and closing auction.",
+      "Price and volume data come from our intraday bar source, not the paper's daily data.",
+      "The paper has two test folds (July 2019 to June 2020). We continue half-yearly refits before and after them.",
+      "The engine supplies a limited history, so the expanding training window becomes a rolling one once it grows beyond that.",
+      "JPM fits before July 2019 use data from December 2016, although the paper's JPM experiments start in September 2018."
     ],
     "data_needed": [
-      "Daily split- and dividend-adjusted closes for NVDA and JPM",
-      "1-minute intraday prices for NVDA and JPM, to read the price at 15:59"
+      "1-minute bars (open, high, low, close, volume) for NVDA, JPM and SPY from 2016, regular hours, adjusted for splits and dividends"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-06",
   "tags": [
-    "autoregression",
-    "AR(1)",
-    "next-day return",
-    "sign rule",
-    "single stocks",
-    "short-term reversal"
+    "ridge regression",
+    "return forecasting",
+    "walk-forward",
+    "long-short",
+    "single stocks"
   ]
 }
