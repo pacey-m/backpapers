@@ -1,61 +1,48 @@
-"""200-day moving average timing on energy futures.
+"""Daily moving average timing on Brent crude oil futures (MA40 to MA200).
 
-Paper: Chang, C.-L., Ilomaki, J., Laurila, H. and McAleer, M. J. (2018),
-"Moving Average Market Timing in European Energy Markets: Production Versus
-Emissions", Energies 11(12), 3281. doi:10.3390/en11123281
+Paper: Chang, C.-L., Ilomäki, J., Laurila, H. and McAleer, M. J. (2018), "Moving
+Average Market Timing in European Energy Markets: Production Versus Emissions",
+Energies 11(12), 3281. doi:10.3390/en11123281
 
 Rules (meta.json "rules"):
-1. Universe: BZ=F, CL=F, NG=F, HO=F, RB=F (front contract, back-adjusted).
-   Each market gets a fixed slice of 20% of NAV.
-2. Decide on every session (daily rebalance), using the close of the decision day.
-3. For each market, compute the simple moving average of the last 200 daily
-   closes, including the decision-day close.
-4. If the close is above this 200-day average, the market's target weight is
-   +0.20. Otherwise its weight is 0 and the slice stays in cash, which earns
-   nothing.
-5. No shorting and no leverage: total gross exposure is between 0 and 1.
-6. Each market is expected to be out roughly 40-50% of the time. A market has
-   no signal until 200 closes are available.
+1. Trade one market, Brent crude oil futures (BZ=F, front contract). Decide after
+   the close of every session.
+2. Compute nine simple moving averages of daily closes of the back-adjusted
+   futures series, over 200, 180, 160, 140, 120, 100, 80, 60 and 40 sessions.
+   Each average includes the decision date's close.
+3. Each of the nine windows is a separate rule: it is long if the decision date's
+   close is strictly above its average, and otherwise it is in cash. No short
+   positions. Trades execute at the next session's close.
+4. The target weight of BZ=F, as notional exposure, is the number of long rules
+   divided by 9, that is, the equal-weight average of the nine rules (combining
+   them into one position is our choice). The remainder is cash, so the strategy
+   is expected to be partly or fully out of the market a substantial part of the
+   time.
 
 Implementation notes
-* The SMA and the comparison use only back-adjusted closes of the same series
-  (a ratio of the close to its own average), so the back-adjustment does not
-  affect the signal.
-* Rules 2 and 4 are read literally: on every session each market's target is
-  exactly 0.20 or 0, so a held slice is reset to 0.20 daily (drift is
-  rebalanced away). This keeps gross exposure at most 1 at every decision.
-* A market with fewer than 200 non-missing closes in the window, or a missing
-  or non-positive decision-day close, gets weight 0.
+* The target weight k/9 is returned on every session.
+* The weight is 0 until 200 closes are available.
+* A close equal to its average counts as not long.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-SMA_WINDOW = 200
-SLICE = 0.20
+TICKER = "BZ=F"
+WINDOWS = (200, 180, 160, 140, 120, 100, 80, 60, 40)
 
 
 class Strategy(BaseStrategy):
-    universe = ["BZ=F", "CL=F", "NG=F", "HO=F", "RB=F"]
+    universe = ["BZ=F"]
     rebalance = "D"
-    lookback = 210
+    lookback = 200
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out: dict[str, float] = {}
-        for t in self.universe:
-            if t not in prices.columns:
-                out[t] = 0.0
-                continue
-            series = prices[t]
-            close = float(series.iloc[-1])
-            window = series.iloc[-SMA_WINDOW:].dropna()
-            if len(window) < SMA_WINDOW or not math.isfinite(close) or close <= 0.0:
-                out[t] = 0.0
-                continue
-            sma = float(window.mean())
-            out[t] = SLICE if close > sma else 0.0
-        return out
+        closes = prices[TICKER].dropna()
+        if len(closes) < max(WINDOWS):
+            return {TICKER: 0.0}
+        last = float(closes.iloc[-1])
+        n_long = sum(1 for n in WINDOWS if last > float(closes.iloc[-n:].mean()))
+        return {TICKER: n_long / len(WINDOWS)}

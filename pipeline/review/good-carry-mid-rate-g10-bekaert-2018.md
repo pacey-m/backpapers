@@ -1,19 +1,28 @@
-# Good Carry: Mid-Rate G10 Currency Carry Excluding Extreme Currencies (`good-carry-mid-rate-g10-bekaert-2018`)
+# Good Carry: G10 Currency Carry without AUD, NOK and JPY (`good-carry-mid-rate-g10-bekaert-2018`)
 
-- Outcome: **published** on 2026-12-25 (AI-generated, unverified)
-- Paper: Good Carry, Bad Carry (Geert Bekaert, George Panayotov, 2018). https://doi.org/10.1017/s0022109019000887
-- Found by: openalex (`doi:10.1017/s0022109019000887`); text used: abstract only (no open full text)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: replicate. The abstract describes carry trades built from G10 currencies that exclude the typical extreme carry currencies. This can be implemented with G10 pairs and their interest differentials, though only the abstract is available, so the exact construction is our assumption.
+- Outcome: **published** on 2027-01-01 (AI-generated, unverified)
+- Paper: Good Carry, Bad Carry (Geert Bekaert, George Panayotov, 2020). https://doi.org/10.1017/s0022109019000887
+- Found by: openalex (`doi:10.1017/s0022109019000887`); text used: full text (https://www.nber.org/system/files/working_papers/w25420/w25420.pdf), read in memory, references and proofs removed (5,900 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: replicate. The paper defines its good carry trades in full: monthly, equal-weight, symmetric carry on fixed G-10 subsets. The first of them (G1, without AUD, NOK and JPY) needs only spot rates and interest-rate differences for its own currencies.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: 0.51, annual return: 0.0167, annual vol: 0.0329
+- Where: Table 3, row G1 (NZD, GBP, SEK, CAD, USD, EUR, CHF), monthly excess returns 12/1984-6/2014, equal weights; the text states that return calculations include bid-ask transaction costs.
+
+## Where each rule comes from
+Checked: a rule marked as found has a passage in the paper's text.
+
+- Rule 1: found in the paper (Section III.D, fixed subsets (trade G1, Table 3))
+- Rule 2: found in the paper (Section II, carry trade design)
+- Rule 3: found in the paper (Section II, subsets of N currencies); our own choice: Alphabetical ordering of ties.
+- Rule 4: found in the paper (Section II, symmetric trade design)
+- Rule 5: found in the paper (Section II, data and return calculation)
 
 ## Notes from extraction to coding
-Per-currency relative rate: for X_USD pairs the currency's rate relative to USD is the pair's differential (base minus quote); for USD_X pairs it is the negative of that differential. Check the sign convention in the engine's differential data. Ties are broken alphabetically. If USD is among the selected ranks, skip that slot rather than reassigning it. Total absolute weight is at most 2.
+Express every difference as currency minus USD. For XXX_USD pairs use the pair's rate difference as is (assuming the engine reports base minus quote; check this). For USD_SEK, USD_CAD and USD_CHF flip the sign. Add USD with value 0 to the ranking of the seven. Sort by (difference descending, currency code ascending): positions 1-3 are long, 4 is dropped, 5-7 are short. If any of the six differences is missing on a decision date, return no change. Take the first position at the first month-end available.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

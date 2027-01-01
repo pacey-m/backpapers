@@ -1,6 +1,6 @@
 {
   "id": "ma-timing-energy-futures-chang-2018",
-  "name": "200-Day Moving Average Timing on Energy Futures",
+  "name": "Daily Moving Average Timing on Brent Oil Futures (MA40 to MA200)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,23 +11,17 @@
     "commodities"
   ],
   "instruments": [
-    "BZ=F",
-    "CL=F",
-    "NG=F",
-    "HO=F",
-    "RB=F"
+    "BZ=F"
   ],
-  "instrument_description": "Five energy futures, equally weighted: Brent crude, WTI crude, Henry Hub natural gas, heating oil (ULSD) and RBOB gasoline.",
+  "instrument_description": "The front Brent crude oil future.",
   "rebalance": "D",
-  "summary": "Hold each energy future long only while its price is above its 200-day moving average, otherwise sit in cash.",
-  "rationale": "If energy prices contain persistent stochastic trends, a price above its long moving average signals a positive expected return, and stepping aside during downtrends beats random timing in risk-adjusted terms. The paper finds this works for carbon, coal and renewables and gives mixed results for Brent. Applying it to a basket of energy futures tests whether the effect holds out of sample.",
+  "summary": "Each day, hold Brent crude futures in proportion to how many of nine moving averages (40 to 200 days) the latest close is above, and keep the rest in cash.",
+  "rationale": "The authors argue that moving average rules can only add value when prices develop lasting stochastic trends: a close above its past average then signals an upward trend worth holding, and a close below it signals that stepping aside is better.\n\nThey compare the rules with investing on randomly chosen days across several European energy markets. For Brent oil, the market traded here, they describe the evidence as mixed.",
   "rules": [
-    "Universe: BZ=F, CL=F, NG=F, HO=F, RB=F (front contract, back-adjusted). Each market gets a fixed slice of 20% of NAV.",
-    "Decide on every session (daily rebalance), using the close of the decision day.",
-    "For each market, compute the simple moving average of the last 200 daily closes, including the decision-day close.",
-    "If the close is above this 200-day average, the market's target weight is +0.20. Otherwise its weight is 0 and the slice stays in cash, which earns nothing.",
-    "No shorting and no leverage: total gross exposure is between 0 and 1.",
-    "Each market is expected to be out roughly 40-50% of the time. A market has no signal until 200 closes are available."
+    "Trade one market, Brent crude oil futures (BZ=F, front contract). Decide after the close of every session.",
+    "Compute nine simple moving averages of daily closes of the back-adjusted futures series, over 200, 180, 160, 140, 120, 100, 80, 60 and 40 sessions. Each average includes the decision date's close.",
+    "Each of the nine windows is a separate rule: it is long if the decision date's close is strictly above its average, and otherwise it is in cash. No short positions. Trades execute at the next session's close.",
+    "The target weight of BZ=F, as notional exposure, is the number of long rules divided by 9, that is, the equal-weight average of the nine rules (combining them into one position is our choice). The remainder is cash, so the strategy is expected to be partly or fully out of the market a substantial part of the time."
   ],
   "paper": {
     "title": "Moving Average Market Timing in European Energy Markets: Production Versus Emissions",
@@ -54,35 +48,41 @@
       "annual_vol": null,
       "source_note": null
     },
+    "citation_verified": false,
     "noted": {
       "sharpe": 0.07,
-      "annual_return": 0.025,
-      "annual_vol": 0.198,
-      "source_note": "Table A1 and Table A8, Brent Oil, MA200 daily rule (annualised return before dividends 0.025, volatility 0.198). The Sharpe ratio of 0.07 is the row average over MA40-MA200 in Table A1."
-    },
-    "citation_verified": false
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Brent Oil, daily frequency, average of MA40 to MA200, Appendix A, Table A1 (p. 19). Sample 2 December 2008 to 28 September 2018."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "EU carbon allowances, EEX coal ARA, EEX power and the Stoxx 600 Europe indices are not available. The test uses US/Brent energy futures instead, so it is a loose proxy of the paper's markets.",
-      "The paper averages many window lengths (40-200 days) and sampling frequencies. We use only the 200-day window at daily frequency, a single standard choice.",
-      "Out-of-market capital earns no interest, whereas the paper uses the 3-month Euribor.",
-      "The paper's transaction cost is 1 bp. The engine's futures cost (3 bps per unit traded, plus roll costs) applies here.",
-      "Futures contracts are large, so a small account cannot hold the exact weights."
+      "Only one of the paper's markets is traded, Brent oil.",
+      "EU carbon emission allowances, the paper's main market of interest, are left out because our data has no usable price series for the allowance futures or a fund holding only them.",
+      "EEX Coal ARA futures and the STOXX Europe 600 Renewable Energy and Oil and Gas indices are not in our data, so they are left out.",
+      "CME's Brent future (BZ=F) with its daily settlement prices stands in for ICE Brent futures.",
+      "The futures series is back-adjusted so that contract rolls create no price jumps, and the moving averages are computed on it. Rolls are charged as trades.",
+      "Of the paper's seven sampling frequencies we use the daily one, the first it defines, averaging its nine window lengths as the paper's tables do. The weekly to five-monthly versions are not traded.",
+      "Holding the average of the nine rules as a single position is our choice.",
+      "Cash earns nothing, whereas the paper invests it at the three-month Euribor rate.",
+      "Futures contracts are large, so a small account cannot hold the exact fractional weights."
     ],
     "data_needed": [
-      "Daily back-adjusted settlement prices for BZ=F, CL=F, NG=F, HO=F, RB=F"
+      "Daily settlement prices for Brent crude futures (BZ=F)"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
     "moving average",
+    "trend following",
     "market timing",
-    "energy",
+    "Brent oil",
     "futures",
-    "trend following"
+    "energy"
   ]
 }

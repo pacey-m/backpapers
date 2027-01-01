@@ -1,6 +1,6 @@
 {
   "id": "good-carry-mid-rate-g10-bekaert-2018",
-  "name": "Good Carry: Mid-Rate G10 Currency Carry Excluding Extreme Currencies",
+  "name": "Good Carry: G10 Currency Carry without AUD, NOK and JPY",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,27 +11,23 @@
     "currencies"
   ],
   "instruments": [
-    "EUR_USD",
-    "GBP_USD",
-    "AUD_USD",
     "NZD_USD",
-    "USD_JPY",
-    "USD_CHF",
+    "GBP_USD",
+    "USD_SEK",
     "USD_CAD",
-    "USD_NOK",
-    "USD_SEK"
+    "EUR_USD",
+    "USD_CHF"
   ],
-  "instrument_description": "Nine G10 currencies traded against the US dollar. The dollar is the tenth currency, used only as the numeraire and ranking reference.",
+  "instrument_description": "Seven G10 currencies (NZD, GBP, SEK, CAD, USD, EUR, CHF), with the six non-dollar ones traded against the US dollar.",
   "rebalance": "M",
-  "summary": "A G10 carry trade that goes long the higher-yielding and short the lower-yielding currencies of the middle of the interest-rate ranking, leaving out the extreme carry currencies such as AUD, NZD and JPY.",
-  "rationale": "The paper argues that carry trades differ a lot in quality. Trades built from the typical extreme carry currencies carry heavy crash risk and negative skewness, while trades built from other currency combinations have higher Sharpe ratios and no such skewness. Restricting the carry trade to the middle of the rate ranking tests whether that 'good carry' idea survives out of sample.",
+  "summary": "Each month, go long the three highest-yielding and short the three lowest-yielding of seven G10 currencies, leaving out the Australian dollar, Norwegian krone and Japanese yen.",
+  "rationale": "The carry trade earns the interest-rate gap between currencies as long as exchange rates do not move enough to cancel it. The authors find that the currencies most associated with carry (notably AUD and JPY, plus NOK) tended to lower the Sharpe ratio of a G10 carry trade and made its returns more negatively skewed. Trading only the remaining currencies gave a better record, with returns coming from both the rate gap and exchange-rate moves.\n\nThe paper offers no settled economic explanation and argues that crash-risk compensation does not account for the result. The excluded currencies were identified from the authors' own sample, and they caution that the statistical evidence for the improvement is weak once this selection is allowed for.",
   "rules": [
-    "Universe: ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK). Each non-USD currency is traded through its pair against USD.",
-    "At each month-end, read each pair's annual interest-rate difference and convert it to each currency's interest rate relative to USD (USD = 0; for USD_xxx pairs the currency's relative rate is the negative of the pair's base-minus-quote difference).",
-    "Rank the ten currencies, USD included, from highest to lowest relative rate. Exclude rank 1 (highest) and rank 10 (lowest) as the extreme carry currencies.",
-    "Long currencies: ranks 2 and 3. Short currencies: ranks 8 and 9. Each selected currency gets weight 0.5 in absolute terms, expressed against USD (long currency = long XXX_USD or short USD_XXX, and the reverse for a short).",
-    "If USD itself is selected, it takes no position (it is the implicit counterpart), so that slot is simply left unfunded.",
-    "Hold until the next month-end rebalance. Gross exposure is at most 2."
+    "The currency set is fixed: NZD, GBP, SEK, CAD, USD, EUR and CHF. AUD, NOK and JPY are never held.",
+    "On the last session of each month, measure each currency's interest-rate difference against the US dollar (its rate minus the US rate; the dollar itself is zero), and rank the seven currencies by it.",
+    "Drop the currency with the median (fourth-ranked) difference. Go long the three highest-ranked and short the three lowest-ranked currencies, each with an absolute weight of 1/6. Only the rank sets the direction, not the sign of the difference. Ties are ordered alphabetically by currency code (our choice).",
+    "The dollar is ranked and can be one of the long or short legs, but needs no trade. Each other selected currency is traded against the dollar: a long currency means a positive weight in NZD_USD, GBP_USD or EUR_USD, or a negative weight in USD_SEK, USD_CAD or USD_CHF, and a short currency the opposite. The dropped currency has weight zero. Gross pair exposure is therefore 1 when the dollar is the median currency and 5/6 otherwise.",
+    "Hold the positions for one month and rebalance to equal weights at the next month-end. There are no filters, stops or volatility scaling."
   ],
   "paper": {
     "title": "Good Carry, Bad Carry",
@@ -39,45 +35,53 @@
       "Geert Bekaert",
       "George Panayotov"
     ],
-    "year": 2018,
+    "year": 2020,
     "journal": "Journal of Financial and Quantitative Analysis",
-    "volume": null,
-    "pages": null,
+    "volume": "55(4)",
+    "pages": "1063-1094",
     "doi": "10.1017/s0022109019000887",
     "url": "https://doi.org/10.1017/s0022109019000887",
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2018",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1984,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.51,
+      "annual_return": 0.0167,
+      "annual_vol": 0.0329,
+      "source_note": "Table 3, row G1 (NZD, GBP, SEK, CAD, USD, EUR, CHF), monthly excess returns 12/1984-6/2014, equal weights; the text states that return calculations include bid-ask transaction costs."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's exact definition of good versus bad trades is not known to us. We use a simple proxy: exclude the highest and lowest yielding currencies and trade ranks 2-3 long against ranks 8-9 short.",
-      "The paper may form trades from arbitrary currency pairs; we use USD as the base for all legs.",
-      "Equal weights and monthly rebalancing are our own choices."
+      "The paper ranks on one-month forward differentials from Barclays quotes; we rank on central-bank and money-market interest-rate differences, which measure the same gap.",
+      "Returns are built from ECB daily reference rates plus interest rollover instead of one-month forward contracts with bid and ask quotes.",
+      "The paper trades at month-end quotes; our trades execute at the close of the following session.",
+      "Ties in the interest-rate ranking are ordered alphabetically (our choice).",
+      "Of the paper's good carry trades we take the first fixed one (G1). Its real-time version, which re-selects the excluded currencies using all history since 1984, needs a longer history than the engine supplies."
     ],
     "data_needed": [
-      "Daily G10 FX pair prices and interest-rate differentials provided by the engine"
+      "Daily rates and interest-rate differences for NZD_USD, GBP_USD, USD_SEK, USD_CAD, EUR_USD, USD_CHF"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-01"
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "carry",
+    "carry trade",
     "G10",
-    "currency",
-    "skewness",
-    "crash risk"
+    "currencies",
+    "good carry",
+    "long-short"
   ]
 }
