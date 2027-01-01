@@ -126,7 +126,7 @@ The next daily run backtests each new strategy, registers it in `ledger/registry
 | `pipeline/__main__.py` | the command line above |
 | `pipeline/settings.py` | every pipeline setting (model, limits, sources, timeouts). Engine settings stay in `engine/config.py`. |
 | `pipeline/discover.py` | stage 1: arXiv + OpenAlex, dedupe, keyword filter, replicability guess, ranking |
-| `pipeline/texts.py` | finds a free, legal copy of each paper: arXiv, every free location in OpenAlex, Semantic Scholar, working papers under the same title, Internet Archive; `queue/texts.jsonl` keeps the link, never the text |
+| `pipeline/texts.py` | finds a free, legal copy of each paper: arXiv, every free location in OpenAlex, Semantic Scholar, working papers under the same title, the open archives of universities (through CORE, 100 free questions a day), Internet Archive; `queue/texts.jsonl` keeps the link, never the text |
 | `pipeline/fulltext.py` | a downloaded page or PDF -> the text Claude reads, without references and proofs |
 | `pipeline/llm.py` | calls `claude -p` (no tools, empty working folder, prompt on stdin) and reads its answers |
 | `pipeline/extract.py` | stage 2: paper -> `meta.json` draft, forced fields, schema and ticker checks, repairs |

@@ -26,7 +26,8 @@ class Web:
     """URL -> page; everything else is a 404. Counts what was asked."""
 
     def __init__(self, pages: dict[str, str | int]):
-        self.pages = pages | {"https://export.arxiv.org": EMPTY_FEED, "https://api.openalex.org": NOTHING}
+        self.pages = pages | {"https://export.arxiv.org": EMPTY_FEED, "https://api.openalex.org": NOTHING,
+                              "https://api.core.ac.uk": NOTHING}
         self.asked: list[str] = []
 
     def __call__(self, url: str) -> bytes:
@@ -43,6 +44,9 @@ class Web:
 def _fast(monkeypatch):
     monkeypatch.setattr(texts, "PAUSE_S", 0)
     monkeypatch.setattr(texts, "ARXIV_API_PAUSE_S", 0)
+    monkeypatch.setattr(texts, "CORE_PAUSE_S", 0)
+    monkeypatch.setattr(texts, "CORE_WAIT_S", 0)
+    monkeypatch.setattr(texts, "ADDED", {"core": "2026-12-28"})
     monkeypatch.setattr(texts, "pdf_to_text", lambda data: data.decode()[5:])      # "%PDF-" + the text
 
 
@@ -108,6 +112,35 @@ def test_working_papers_are_found_by_title(paths):
     assert look(paths, web)["url"] == "https://fed.gov/wp12.pdf"
     assert not texts.same_paper("Overnight Momentum in Commodity Futures", ["Someone Else"], CAND)
     assert not texts.same_paper("Momentum in Bond Futures", ["Ada Lovelace"], CAND)
+
+
+def core(*works) -> str:
+    return json.dumps({"results": [{"title": t, "authors": [{"name": a}], "sourceFulltextUrls": u and [u],
+                                    "downloadUrl": "https://core.ac.uk/download/1.pdf"} for t, a, u in works]})
+
+
+def test_core_finds_the_copy_in_a_university_archive(paths):
+    pdf = "https://eprints.uni.edu/1.pdf"
+    web = Web({"https://api.core.ac.uk/v3": core((TITLE, "Lovelace, Ada", ""), ("Momentum in Bonds", "Ada Lovelace", pdf + "x"),
+                                              (TITLE, "Lovelace, Ada", pdf)), pdf: "%PDF-" + PAPER})
+    assert look(paths, web)["url"] == pdf and not any(u.endswith("pdfx") or "//core.ac.uk" in u for u in web.asked)
+
+
+def test_core_is_asked_again_when_it_was_too_busy(paths):
+    """Its allowance for the day: after a second refusal the other papers keep their turn for tomorrow."""
+    many = [dict(CAND, key=f"doi:10.1/{i}", doi=f"10.1/{i}", openalex_id=f"W{i}") for i in range(3 * texts.CORE_TITLES)]
+    web = Web({"https://api.core.ac.uk/v3": 429})
+    texts.look(paths, many, TODAY, fetch=web, post=lambda u, d: b"[null]", log=lambda m: None)
+    assert sum("core.ac.uk" in u for u in web.asked) == 2
+    assert all(rec["unasked"] == ["core"] for rec in texts.known(paths).values())
+
+
+def test_papers_looked_up_before_core_was_added_are_asked_there_only(paths):
+    pdf = "https://eprints.uni.edu/1.pdf"
+    append_jsonl(paths.texts, [{"key": CAND["key"], "date": "2026-12-27", "url": None}])
+    web = Web({"https://api.core.ac.uk/v3": core((TITLE, "Ada Lovelace", pdf)), pdf: "%PDF-" + PAPER})
+    assert look(paths, web)["url"] == pdf
+    assert all("api.core.ac.uk" in u or u == pdf for u in web.asked)
 
 
 @pytest.mark.parametrize("answer, found", [(404, True), (403, False)])

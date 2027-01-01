@@ -6,8 +6,8 @@ arXiv, at a university, a central bank or a working-paper series. For each paper
 
 1. arXiv and the PDF link discovery stored;
 2. every free location OpenAlex knows, and the open copy Semantic Scholar knows;
-3. other versions under the same title (arXiv, OpenAlex) and the Internet Archive's scholarly
-   catalogue, also for a free PDF whose own link is dead.
+3. other versions under the same title (arXiv, OpenAlex, and CORE, which lists the open archives of
+   universities) and the Internet Archive's scholarly catalogue, also for a free PDF whose own link is dead.
 
 A copy counts only if it is this paper (:func:`is_paper`: its title and an author at the top). The
 result, found or not, is one line in ``pipeline/queue/texts.jsonl``: where the copy is, never the text
@@ -42,14 +42,21 @@ WORKERS = 16               # downloads at the same time, never two from one site
 MAX_DOWNLOADS = 14         # per paper and round
 PAUSE_S = 1.0              # between two requests to one site
 ARXIV_API_PAUSE_S = 3.0    # what arXiv asks for
+CORE_PAUSE_S = 15.0        # CORE answers 100 questions a day without a key, at most 10 a minute
+CORE_WAIT_S = 60.0         # after it says "too many", before asking once more
+CORE_TITLES = 10           # titles in one question to CORE: it answers with at most 100 copies
 HOST_REFUSALS = 6          # a site that refuses this often in a row is left alone for the rest of the run
 DEAD = ("HTTP 404", "HTTP 410", "failed", "timed out", "CERTIFICATE")    # the link no longer works
 MIN_HTML_CHARS = 20_000    # a web page shorter than this is a landing page, not the paper
 #: Never opened: SSRN (rule 5), sites that forbid automatic downloads, and pirate copies.
-SKIP_HOSTS = ("ssrn.com", "researchgate.net", "academia.edu", "sci-hub", "libgen", "scribd.com", "jstor.org")
+SKIP_HOSTS = ("ssrn.com", "researchgate.net", "academia.edu", "sci-hub", "libgen", "scribd.com", "jstor.org",
+              "core.ac.uk")     # its API answers programs, its website does not
 #: Asked in this order. "own link": the arXiv id and PDF link discovery stored.
-SOURCES = ("own link", "openalex", "semantic scholar", "arxiv", "openalex titles", "internet archive")
+SOURCES = ("own link", "openalex", "semantic scholar", "arxiv", "openalex titles", "core", "internet archive")
+#: A source added later: a paper without a copy whose last look was before this day still has to be asked there.
+ADDED = {"core": "2027-01-02"}
 S2_BATCH = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=title,openAccessPdf,externalIds"
+CORE = "https://api.core.ac.uk/v3/search/outputs/"
 FATCAT = "https://api.fatcat.wiki/v0/release/lookup"
 WAYBACK = "https://web.archive.org/web/2id_/"
 
@@ -61,7 +68,12 @@ def paper_key(cand: dict) -> str:
 
 def known(paths: Paths) -> dict[str, dict]:
     """{paper key: its latest record in texts.jsonl}."""
-    return {r["key"]: r for r in read_jsonl(paths.texts)}
+    out = {r["key"]: r for r in read_jsonl(paths.texts)}
+    for k, r in out.items():
+        new = {s for s, day in ADDED.items() if not r.get("url") and str(r.get("date")) < day}
+        if new:
+            out[k] = r | {"unasked": sorted(new | set(r.get("unasked") or []))}
+    return out
 
 
 def has_text(rec: dict | None) -> bool:
@@ -200,6 +212,29 @@ def from_openalex_titles(cand: dict, fetch: Fetch) -> list[str]:
             for u in _work_links(w)]
 
 
+def from_core(papers: list[dict], fetch: Fetch) -> Links:
+    """Copies in the open archives of universities, which CORE lists, by title (at most CORE_TITLES
+    papers). The links are the archives' own: CORE's website refuses programs."""
+    titled = [c for c in papers if len(norm_title(c.get("title")) or "") >= 12]
+    if not titled:
+        return {}
+    query = " OR ".join(f'title:"{norm_title(c["title"])}"' for c in titled)
+    url = f"{CORE}?" + urllib.parse.urlencode({"q": query, "limit": 100})
+    try:
+        answer = fetch(url)
+    except HttpError as exc:
+        if "429" not in str(exc):
+            raise
+        time.sleep(CORE_WAIT_S)
+        answer = fetch(url)
+    out: Links = {}
+    for w in json.loads(answer).get("results") or []:
+        for c in titled:
+            if same_paper(w.get("title"), [a.get("name") or "" for a in w.get("authors") or []], c):
+                out.setdefault(paper_key(c), []).extend(w.get("sourceFulltextUrls") or [])
+    return out
+
+
 def from_internet_archive(cand: dict, fetch: Fetch) -> list[str]:
     """PDFs the Internet Archive collected for the paper's DOI (its open catalogue, fatcat)."""
     doi = norm_doi(cand.get("doi"))
@@ -234,7 +269,7 @@ class Downloader:
                     self.refused[host] += 1
                 raise
             finally:
-                time.sleep(ARXIV_API_PAUSE_S if host == "export.arxiv.org" else PAUSE_S)
+                time.sleep({"export.arxiv.org": ARXIV_API_PAUSE_S, "api.core.ac.uk": CORE_PAUSE_S}.get(host, PAUSE_S))
             self.refused[host] = 0
             return data
 
@@ -343,8 +378,8 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
         except Exception as exc:        # one source down must not stop the others
             if source not in closed:
                 log(f"  {source}: no answer ({type(exc).__name__}: ...{str(exc)[-80:]})")
-            if source.startswith("openalex") and re.search("429|refuses", str(exc)):
-                closed.update(x for x in SOURCES if x.startswith("openalex"))
+            if source.startswith(("openalex", "core")) and re.search("429|refuses", str(exc)):
+                closed.update(x for x in SOURCES if x.startswith(source.split()[0]))
             for c in some:
                 unasked[paper_key(c)].add(source)
             return {}
@@ -373,6 +408,12 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
     for c in left("openalex titles"):
         titles |= ask("openalex titles", [c], lambda: {paper_key(c): from_openalex_titles(c, get)})
     attempt(titles)
+    copies: Links = {}
+    waiting = left("core")
+    for i in range(0, len(waiting), CORE_TITLES):
+        some = waiting[i:i + CORE_TITLES]
+        copies |= ask("core", some, lambda: from_core(some, get))
+    attempt(copies)
     archive = left("internet archive")
     with ThreadPoolExecutor(4) as pool:
         ia = dict(zip(map(paper_key, archive), pool.map(lambda c: _quiet(lambda: from_internet_archive(c, get)), archive)))
