@@ -1,6 +1,6 @@
 {
   "id": "g10-fx-momentum-berge-2011",
-  "name": "G10 One-Month Currency Momentum",
+  "name": "G10 Currency Momentum with Interest Differential",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,17 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "The nine other G10 currencies, each traded against the US dollar.",
+  "instrument_description": "Nine G10 currencies against the US dollar, with the euro standing in for the German currency.",
   "rebalance": "M",
-  "summary": "Each month, buy the G10 currencies that gained against the dollar over the past month and sell those that lost, in equal sizes.",
-  "rationale": "Exchange-rate moves may persist for a while if investors absorb macroeconomic and policy news slowly, or if large participants such as central banks and hedgers trade gradually in one direction. A rule that follows last month's move tries to capture that persistence.\n\nThe signal depends on recent price direction rather than on interest-rate levels, so its returns should differ from those of a carry trade, which tends to suffer in sudden risk-off episodes. Such momentum profits are not guaranteed and may have weakened as currency markets became more efficient.",
+  "summary": "Each month, go long or short each G10 currency against the dollar according to whether a forecast made of part of last month's exchange-rate move plus the interest-rate gap is positive or negative.",
+  "rationale": "Exchange-rate moves have tended to persist a little from one month to the next, which may reflect slow adjustment by investors to news and policy changes. Adding the interest-rate gap counts the income earned or paid while holding the position, so a weak trend does not override a large yield difference.\n\nThe authors found that this signal held up better than plain carry through the 2007-2008 crash, with positive rather than negative skew.",
   "rules": [
-    "Universe: EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
-    "Decide on the last session of each month.",
-    "For each pair, compute its one-month price change: the close on the decision date divided by the close on the last session of the previous calendar month, minus 1. Only the spot price is used; interest-rate differences do not enter the signal.",
-    "If the pair's change is positive, set its weight to +1/9. If it is negative, set its weight to -1/9. For pairs quoted with USD as the base, this is the same as buying the foreign currency when it rose against the dollar and selling it when it fell.",
-    "If the change is exactly zero, or either price is missing, set that pair's weight to 0. The other pairs keep 1/9 each, with no rescaling.",
-    "Gross exposure is therefore at most 1. The net dollar exposure varies with the number of currencies that rose or fell. Hold the positions until the next month-end decision."
+    "Trade nine currencies against the US dollar: AUD, CAD, EUR (in place of Germany), JPY, NOK, NZD, SEK, CHF and GBP. Decide on the last session of each month.",
+    "For each currency, express the spot rate as US dollars per unit of foreign currency (invert USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK). Compute the last month's log change: the log of the rate at this month-end minus the log of the rate at the previous month-end.",
+    "Forecast next month's excess return as 0.114 times that log change, plus the one-month interest differential (the foreign annual rate minus the US annual rate on the decision date, divided by 12; our choice of conversion). The 0.114 is the authors' panel estimate for 1986-2008, held fixed (our choice). No intercept or country effect is added.",
+    "Go long the foreign currency against the dollar if the forecast is positive and short it if negative; take no position if it is exactly zero or cannot be computed (our choice).",
+    "Give every currency the same absolute weight of 1/9 of NAV, so gross exposure is at most 1. Hold until the next month-end, then recompute all positions."
   ],
   "paper": {
     "title": "Currency Carry Trades",
@@ -42,44 +41,49 @@
     ],
     "year": 2011,
     "journal": "NBER International Seminar on Macroeconomics",
-    "volume": null,
-    "pages": null,
     "doi": "10.1086/658309",
     "url": "https://doi.org/10.1086/658309",
-    "ssrn_id": null,
-    "arxiv_id": null,
     "first_public": "2010-10",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1986,
+    "sample_end": 2008,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "arxiv_id": null,
+    "noted": {
+      "sharpe": 0.51,
+      "annual_return": 0.033,
+      "annual_vol": null,
+      "source_note": "Table 2, Momentum column: out-of-sample equally weighted portfolio of nine currencies, January 2004 to December 2008, with a rolling-window estimated coefficient."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The full text was not available. The supplied abstract only discusses risk-factor regressions for carry strategies and does not describe this momentum rule.",
-      "The rule is based on our recollection that the paper uses a one-month momentum strategy as a companion to carry; the details listed here are our assumptions.",
-      "The signal is the sign of the past month's spot price change, excluding the interest-rate differential.",
-      "Equal weights of 1/9 per pair (gross exposure at most 1), rebalanced at month-end.",
-      "Prices are daily ECB reference rates, which may differ in timing from the paper's exchange-rate data.",
-      "The publication year is taken as 2011 (the later candidate); the working-paper version and the listed date are from 2010."
+      "The paper re-estimates the momentum coefficient on a rolling panel of fixed length (first window 1986-2003) with country fixed effects. The engine's history of about 700 sessions is too short for that, so we hold fixed the authors' full-sample 1986-2008 estimate of 0.114.",
+      "The paper's forecast formula for momentum shows no intercept although the regression has country fixed effects; we follow the formula.",
+      "The euro replaces the German currency.",
+      "ECB reference rates and the engine's central-bank and money-market rates replace IFS month-end exchange rates and one-month LIBOR.",
+      "Trades execute at the next session's close rather than at the month-end rate used to form the signal.",
+      "A currency with a zero or missing forecast is left flat (our choice)."
     ],
     "data_needed": [
-      "Daily exchange rates and interest rates for the nine G10 dollar pairs"
+      "Daily G10 exchange rates against the US dollar",
+      "Interest-rate differentials for each pair"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-26",
   "tags": [
-    "currency momentum",
+    "currency",
+    "momentum",
+    "carry",
     "G10",
-    "foreign exchange",
-    "time-series momentum"
+    "forecasting regression"
   ]
 }

@@ -1,33 +1,33 @@
-"""JSE beginning-of-month days 2-3 via EZA.
+"""South African beginning-of-month effect: hold trading days two and three.
 
 Paper: Darrat, A. F. (2013), "Seasonal Anomalies: A Closer Look at the
-Johannesburg Stock Exchange", Contemporary Management Research.
+Johannesburg Stock Exchange", Contemporary Management Research 9(2), 155-168.
 doi:10.7903/cmr.10629
 
 Rules (meta.json "rules"):
-1. Use daily adjusted closes of EZA on NYSE sessions.
-2. Number the trading sessions within each calendar month 1, 2, 3, ... in order.
-3. A decision on date t sets the target weight, and the trade executes at the
-   next session's close. To hold EZA during the returns of trading days 2 and 3,
-   the weight must be 1.0 on the decision dates that are trading day 1 and
-   trading day 2 of the month, and 0 otherwise.
-4. Concretely: on each session that is the 1st or the 2nd trading day of its
-   calendar month, set the target weight to +1.0 in EZA. On every other session
-   set the weight to 0 (cash).
-5. The engine fills at the next session's close, so entering on the day-1
-   decision buys at the close of day 1... wait: the decision on day 1 fills at
-   the close of day 2 under next-close execution. As specified, the signal is
-   the decision-date rule of rule 4 and is implemented exactly as written.
-6. No leverage and no shorts. Cash earns nothing.
+1. Trade one instrument, EZA. Trading days of a month are counted as NYSE
+   sessions, starting at 1 for the first session of the calendar month (our
+   choice of calendar).
+2. Entry: buy EZA with 100% of NAV at the close of the first trading day of each
+   month. Because orders fill at the next session's close, the target weight 1
+   is set on the last session of the previous month and kept at 1 on the
+   decision made on trading day 1.
+3. Exit: sell the whole position at the close of the third trading day of the
+   month, so the target weight 0 is set on the decision made on trading day 2.
+   The position therefore earns the close-to-close returns of trading days 2 and
+   3 only.
+4. At all other times the weight is 0 and the capital stays in uninvested cash
+   (our choice). There is no short position, filter or stop. The strategy is out
+   of the market on all but two sessions a month, roughly 90% of the time.
 
 Implementation notes
-* The session number within the month is ``ctx.session_of_month`` (the engine's
-  NYSE calendar), so it is correct even when the price window starts mid-month.
-* Target weight is 1.0 on sessions 1 and 2 of the month and 0.0 otherwise.
-  When the current position already matches the target (held on session 2,
-  flat on other days), the strategy returns ``None`` so the position is not
-  re-traded to undo price drift; this changes no exposure, only avoids
-  needless small rebalancing trades.
+* The target is 1 when the decision date is the last NYSE session of its month
+  (ctx.is_month_end) or the first one (ctx.session_of_month == 1), else 0. Both
+  come from the published NYSE schedule, so no future data is needed and no
+  holiday calendar has to be rebuilt here.
+* The target is stated on every decision date, including trading day 1, so the
+  position is kept between the two decision days.
+* The signal uses only the calendar, not prices.
 """
 from __future__ import annotations
 
@@ -36,18 +36,15 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "EZA"
-HOLD_SESSIONS = (1, 2)
-WEIGHT = 1.0
+INVESTED = 1.0
+FLAT = 0.0
 
 
 class Strategy(BaseStrategy):
-    universe = [TICKER]
+    universe = ["EZA"]
     rebalance = "D"
     lookback = 5
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        target = WEIGHT if ctx.session_of_month in HOLD_SESSIONS else 0.0
-        held = ctx.holdings.get(TICKER, 0.0) > 0.0
-        if (target > 0.0) == held:
-            return None
-        return {TICKER: float(target)}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        in_window = ctx.is_month_end or ctx.session_of_month == 1
+        return {TICKER: INVESTED if in_window else FLAT}

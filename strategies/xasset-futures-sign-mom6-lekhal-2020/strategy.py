@@ -1,85 +1,95 @@
-"""Cross-asset futures 6-month sign momentum.
+"""Six-month winner-minus-loser momentum across futures markets.
 
-Paper: Lekhal, M. and El Oubani, A. (2020), "Does the Adaptive Market
-Hypothesis explain the evolution of emerging markets efficiency? Evidence from
-the Moroccan financial market", Heliyon. doi:10.1016/j.heliyon.2020.e04429
+Paper: Lekhal, M. and El Oubani, A. (2020), "Does the Adaptive Market Hypothesis
+explain the evolution of emerging markets efficiency? Evidence from the Moroccan
+financial market", Heliyon. doi:10.1016/j.heliyon.2020.e04429
+(The paper ranks Casablanca stocks; this applies its ranking rule to CME futures.)
 
 Rules (meta.json "rules"):
-1. Universe: ES=F, NQ=F, ZN=F, CL=F, GC=F, 6E=F, 6J=F. Decide on the last NYSE
-   session of each month.
-2. Signal: the 6-month return of each future, computed from its back-adjusted
-   close on the current month-end versus the close 126 sessions earlier.
-   Signal = +1 if the return is above 0, -1 if below 0 (0 if exactly 0).
-3. Risk estimate: the standard deviation of each future's daily returns over
-   the last 60 sessions.
-4. Weights: each future gets a raw weight of signal / vol_i. Scale all raw
-   weights so that each slice has equal risk, i.e.
-   weight_i = signal_i * (target_vol/7) / vol_i_annualised, using
-   target_vol = 10% annualised portfolio vol
-   (vol_i_annualised = daily vol * sqrt(252)).
-5. Cap each |weight_i| at 0.75 (but the sum of absolute weights must be at
-   most 2; if above 2, scale all weights down proportionally).
-6. Hold until the next month-end. No cash interest. The portfolio is long and
-   short.
+1. Universe: the 35 futures listed in instruments, ranked together in one
+   cross-section. Use back-adjusted daily closes and only price ratios.
+2. At the last session of each month t, compute each market's six-month
+   formation return over months t-6 to t-1, skipping month t: last close of
+   month t-1 divided by last close of month t-7, minus 1.
+3. Sort the markets with a valid formation return into quintiles. The winners
+   are the top fifth and the losers the bottom fifth, each with round(N/5)
+   markets (7 per side when all 35 are available). The selection formed at
+   month t buys the winners and sells short the losers.
+4. Within each monthly selection, weight markets equally: winners share +100% of
+   NAV in notional and losers share -100%. No volatility scaling, trend filter
+   or stop is applied.
+5. Hold each selection for six months (K = 6) using overlapping portfolios. At
+   each month-end the target weight of a market is the simple average of its
+   weights in the six selections formed at month-ends t, t-1, ..., t-5, each
+   ranked on its own formation window. Offsetting long and short weights net
+   out, and the weights are reset to these targets every month.
 
 Implementation notes
-* 6-month return = close[t] / close[t-126] - 1 on back-adjusted prices
-  (a ratio, so valid for back-adjusted series).
-* Volatility is the sample standard deviation (ddof=1) of the last 60 daily
-  simple returns.
-* Slices are fixed at target_vol/7 each, even when some signals are zero.
-* A future with fewer than 127 priced observations, a NaN input, or zero vol
-  gets weight 0.
-* The engine's forced first decision is not a month-end; the latest close
-  stands in for the month-end close there.
-* lookback = 150 sessions covers the 127 rows needed for the signal.
+* A month-end close is the last available close of each calendar month in the
+  window. With m[0] the current month, the selection formed k months ago
+  (k = 0..5) ranks on m[k+1] / m[k+7] - 1, so 13 month-ends are needed.
+* A formation return is valid only if both closes are present and positive. A
+  selection with fewer than 5 valid markets cannot be formed. Until all six
+  selections can be formed, no positions are held.
+* Ties are broken by the order of the instruments list (earlier ranks higher).
+* A market with no price on the decision date gets target weight 0, applied
+  after averaging; the other weights are not rescaled.
+* Averaged weights are rounded to 12 decimals so that offsetting positions net
+  to exactly zero.
+* The engine's forced initial decision is not a month-end; there the latest
+  close stands in for the current month-end.
+* lookback = 290 sessions always contains at least 13 month-ends.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-MOM_SESSIONS = 126
-VOL_SESSIONS = 60
-TARGET_VOL = 0.10
-N_SLICES = 7
-MAX_WEIGHT = 0.75
-MAX_GROSS = 2.0
-ANNUAL = 252
+FORMATION_MONTHS = 6
+SKIP_MONTHS = 1
+HOLDING_MONTHS = 6
+QUANTILES = 5
+SIDE_EXPOSURE = 1.0
+MONTH_ENDS_NEEDED = HOLDING_MONTHS + SKIP_MONTHS + FORMATION_MONTHS
 
 
 class Strategy(BaseStrategy):
-    universe = ["ES=F", "NQ=F", "ZN=F", "CL=F", "GC=F", "6E=F", "6J=F"]
+    universe = [
+        "ES=F", "NQ=F", "YM=F",
+        "ZT=F", "ZF=F", "ZN=F", "ZB=F", "UB=F",
+        "CL=F", "BZ=F", "NG=F", "RB=F", "HO=F",
+        "GC=F", "SI=F", "HG=F", "PL=F", "PA=F",
+        "ZC=F", "ZS=F", "ZW=F", "KE=F", "ZM=F", "ZL=F",
+        "LE=F", "HE=F", "GF=F",
+        "6E=F", "6J=F", "6B=F", "6A=F", "6C=F", "6S=F", "6M=F", "6N=F",
+    ]
     rebalance = "M"
-    lookback = 150
+    lookback = 290
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        slice_vol = TARGET_VOL / N_SLICES
-        out: dict[str, float] = {}
-        for t in self.universe:
-            series = prices[t].dropna()
-            if len(series) < MOM_SESSIONS + 1:
-                out[t] = 0.0
-                continue
-            now = float(series.iloc[-1])
-            past = float(series.iloc[-1 - MOM_SESSIONS])
-            if not (math.isfinite(now) and math.isfinite(past)) or past <= 0.0:
-                out[t] = 0.0
-                continue
-            ret = now / past - 1.0
-            signal = 1.0 if ret > 0.0 else (-1.0 if ret < 0.0 else 0.0)
-            daily_vol = float(series.pct_change().iloc[-VOL_SESSIONS:].std())
-            if signal == 0.0 or not math.isfinite(daily_vol) or daily_vol <= 0.0:
-                out[t] = 0.0
-                continue
-            w = signal * slice_vol / (daily_vol * math.sqrt(ANNUAL))
-            out[t] = float(max(-MAX_WEIGHT, min(MAX_WEIGHT, w)))
+        closes = prices.reindex(columns=self.universe)
+        month_end = closes.groupby(closes.index.to_period("M")).last()
+        if len(month_end) < MONTH_ENDS_NEEDED:
+            return {}
 
-        gross = sum(abs(w) for w in out.values())
-        if gross > MAX_GROSS:
-            scale = MAX_GROSS / gross
-            out = {t: float(w * scale) for t, w in out.items()}
-        return out
+        total = pd.Series(0.0, index=self.universe)
+        for age in range(HOLDING_MONTHS):
+            end_row = -1 - age - SKIP_MONTHS
+            end = month_end.iloc[end_row]
+            start = month_end.iloc[end_row - FORMATION_MONTHS]
+            valid = (end > 0.0) & (start > 0.0)
+            returns = end[valid] / start[valid] - 1.0
+            if len(returns) < QUANTILES:
+                return {}
+            count = int(round(len(returns) / QUANTILES))
+            ranked = returns.sort_values(ascending=False, kind="stable")
+            total.loc[ranked.index[:count]] += SIDE_EXPOSURE / count
+            total.loc[ranked.index[-count:]] -= SIDE_EXPOSURE / count
+
+        target = total / HOLDING_MONTHS
+        latest = closes.iloc[-1]
+        return {
+            t: (round(float(target[t]), 12) if pd.notna(latest[t]) else 0.0)
+            for t in self.universe
+        }

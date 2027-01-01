@@ -1,6 +1,6 @@
 {
   "id": "carry-g10-peso-burnside-2010",
-  "name": "G10 Currency Carry Trade (Peso Problem Paper)",
+  "name": "Equally Weighted Dollar Carry Trades (Peso Problem Paper)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,17 +21,16 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies against the US dollar; the dollar is the tenth currency.",
+  "instrument_description": "Nine G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, go long the highest-interest-rate G10 currencies and short the lowest-rate ones, equally weighted.",
-  "rationale": "High-interest currencies have on average not depreciated enough to offset their interest advantage, so investors who lend in them and borrow in low-rate currencies earn a positive payoff that is mostly uncorrelated with standard equity risk factors. The paper attributes this to compensation for rare bad states (a peso problem) in which marginal utility is high.",
+  "summary": "Each month, buy every currency whose interest rate is above the US rate and sell every other one against the dollar, putting the same amount on each.",
+  "rationale": "Uncovered interest parity says that exchange-rate moves should cancel out interest-rate gaps, but on average they have not, so lending in higher-rate currencies and borrowing in lower-rate ones has earned money. Spreading the trade over many currencies removes much of the currency-specific risk.\n\nThe authors find that standard risk factors do not explain these profits. They argue the profits pay for a rare bad state that did not occur in their sample, in which the carry losses are moderate but investors care about them a great deal.",
   "rules": [
-    "Universe: the ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), traded through the nine listed pairs against USD.",
-    "On the last weekday of each month, compute each currency's interest rate relative to USD using the interest-rate difference supplied for each pair (for USD_xxx pairs, where USD is the base, the currency's rate is the negative of the difference; for xxx_USD pairs, it is the pair's difference). The USD itself has a relative rate of 0.",
-    "Rank the ten currencies (including USD at 0) by interest rate relative to USD.",
-    "Go long the top 3 currencies and short the bottom 3, each with absolute weight 1/3 of NAV (total gross exposure 2.0, within the cap of 2). Implement each currency leg through its USD pair: long a currency means long xxx_USD or short USD_xxx. If USD is in the long or short group, that leg is implicit and needs no position, so only trade its pair counterparts; scale so that gross exposure stays at most 2.",
-    "Where USD is in a group, the weight of the USD leg is not traded, so net exposure to the dollar is left open. Hold until the next month-end, then re-rank.",
-    "Positions earn the interest rate differential through the engine's rollover."
+    "Trade nine currencies, each separately against the US dollar: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK. There is no ranking or sorting of currencies against each other.",
+    "Decide on the last session of each month, using the interest-rate difference of each pair known on that date.",
+    "If a currency's interest rate is strictly above the US rate (it trades at a forward discount), buy it against dollars. Otherwise, including when the rates are equal, sell it against dollars. For EUR_USD, GBP_USD, AUD_USD and NZD_USD, buying the currency is a positive weight and selling it a negative one. For USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK, buying the currency is a negative weight and selling it a positive one.",
+    "Give every currency the same absolute weight, 1/n of NAV, where n is the number of currencies with a price and interest-rate data on the decision date (normally 9). Gross exposure is therefore 100% of NAV, and the net dollar position is whatever the individual signs add up to.",
+    "Hold the positions for one month and reset all signs and weights at the next month-end. There is no option hedge, no filter, no stop and no volatility scaling."
   ],
   "paper": {
     "title": "Do Peso Problems Explain the Returns to the Carry Trade?",
@@ -49,29 +48,34 @@
     "url": "https://doi.org/10.1093/rfs/hhq138",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2008",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 1976,
+    "sample_end": 2009,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.911,
+      "annual_return": 0.0482,
+      "annual_vol": 0.053,
+      "source_note": "Table 2, equally-weighted carry trade of up to 20 currencies against the US dollar, February 1976 to July 2009, annualised, without transaction costs. For comparison, Table 5 (six currencies, February 1987 to April 2009, unhedged) reports a Sharpe ratio of 0.476."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper uses forward-rate-based carry across many currencies including emerging ones; we use G10 only.",
-      "Top 3 / bottom 3 equal-weight monthly ranking is our assumption, as is the treatment of USD within the ranking.",
-      "Rollover interest comes from the engine, not from forward discounts, and the broker keeps 1% a year of it.",
-      "Publication year set to 2011 (RFS volume 24), while the given metadata says 2010 (online version); the later year is used to be conservative."
+      "Nine G10 currencies against the dollar instead of the paper's 20. The Danish krone and South African rand are not available, and the pre-euro European currencies are represented only by the euro.",
+      "The signal is the interest-rate difference between the currency and the dollar rather than the one-month forward premium. The two are equivalent under covered interest parity, which the paper finds holds closely.",
+      "Daily ECB reference rates plus interest-rate rollover replace the paper's spot and one-month forward quotes, and trades are executed one session after the month-end signal.",
+      "The paper also reports a version that stays out of a currency when the forward premium or discount is within the bid-ask spread. We follow its main mid-quote version, which always holds a position in every currency.",
+      "The paper's option-hedged carry trade, used to study peso risk, needs currency option prices and is not replicated."
     ],
     "data_needed": [
-      "G10 daily FX reference rates",
-      "Interest-rate differences per pair (provided by the engine)"
+      "Daily rates and interest-rate differences for nine G10 currency pairs against the US dollar"
     ],
     "free_data": true
   },
@@ -79,8 +83,8 @@
   "added": "2026-12-25",
   "tags": [
     "carry trade",
-    "FX",
-    "G10",
+    "forward premium puzzle",
+    "currencies",
     "peso problem"
   ]
 }

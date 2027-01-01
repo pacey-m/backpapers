@@ -1,6 +1,6 @@
 {
   "id": "xasset-futures-sign-mom6-lekhal-2020",
-  "name": "Cross-Asset Futures 6-Month Sign Momentum",
+  "name": "Six-Month Winner-Minus-Loser Momentum Across Futures Markets",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,23 +13,50 @@
   "instruments": [
     "ES=F",
     "NQ=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
     "ZN=F",
+    "ZB=F",
+    "UB=F",
     "CL=F",
+    "BZ=F",
+    "NG=F",
+    "RB=F",
+    "HO=F",
     "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
     "6E=F",
-    "6J=F"
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "6M=F",
+    "6N=F"
   ],
-  "instrument_description": "CME futures: E-mini S&P 500, E-mini Nasdaq-100, 10-year T-note, WTI crude, gold, euro and yen currency futures.",
+  "instrument_description": "35 CME front-contract futures: equity indices, US Treasuries, energy, metals, grains and oilseeds, livestock and currencies.",
   "rebalance": "M",
-  "summary": "Each month go long or short each of seven futures across equity indices, Treasuries, energy, metals and currencies according to the sign of its past 6-month return, with equal risk slices.",
-  "rationale": "The paper finds that momentum profits in an inefficient market appear and fade over time, consistent with the Adaptive Market Hypothesis. Time-series momentum is a trend effect that persists in many markets, plausibly from investor under-reaction and gradual information diffusion. Applying it to diversified futures gives returns that differ from the paper's single Moroccan index.",
+  "summary": "Each month, buy the fifth of futures markets with the strongest past six-month returns and short the weakest fifth, skipping the latest month and holding each monthly selection for six months in overlapping portfolios.",
+  "rationale": "Momentum is usually explained by investors reacting too slowly to news, or growing overconfident when a trend confirms their views, so that recent relative winners keep beating recent losers for some months. The paper argues, in the spirit of the Adaptive Market Hypothesis, that such profits come and go as market conditions change and as traders exploit them.\n\nThe authors studied this on Moroccan stocks. Applying the same ranking rule to futures on many asset classes tests whether relative momentum carries over to a very different set of markets.",
   "rules": [
-    "Universe: ES=F, NQ=F, ZN=F, CL=F, GC=F, 6E=F, 6J=F. Decide on the last NYSE session of each month.",
-    "Signal: the 6-month return of each future, computed from its back-adjusted close on the current month-end versus the close 126 sessions earlier. Signal = +1 if the return is above 0, -1 if below 0 (0 if exactly 0).",
-    "Risk estimate: the standard deviation of each future's daily returns over the last 60 sessions.",
-    "Weights: each future gets a raw weight of signal / vol_i. Scale all raw weights so that each slice has equal risk, i.e. weight_i = signal_i * (target_vol/7) / vol_i_annualised, using target_vol = 10% annualised portfolio vol (vol_i_annualised = daily vol * sqrt(252)).",
-    "Cap each |weight_i| at 0.75 (but the sum of absolute weights must be at most 2; if above 2, scale all weights down proportionally).",
-    "Hold until the next month-end. No cash interest. The portfolio is long and short, and is expected to be net long equities when equity trends are positive and short when they are negative."
+    "Universe: the 35 futures listed in instruments, ranked together in one cross-section (our choice of markets; the paper ranks all stocks listed in Casablanca). Use back-adjusted daily closes and only price ratios.",
+    "At the last session of each month t, compute each market's six-month formation return over months t-6 to t-1, skipping month t: last close of month t-1 divided by last close of month t-7, minus 1.",
+    "Sort the markets with a valid formation return into quintiles. The winners are the top fifth and the losers the bottom fifth, each with round(N/5) markets (our choice of rounding), so 7 per side when all 35 are available. The selection formed at month t buys the winners and sells short the losers.",
+    "Within each monthly selection, weight markets equally: winners share +100% of NAV in notional and losers share -100% (our choice of scale). No volatility scaling, trend filter or stop is applied.",
+    "Hold each selection for six months (K = 6) using overlapping portfolios. At each month-end the target weight of a market is the simple average of its weights in the six selections formed at month-ends t, t-1, ..., t-5, each ranked on its own formation window. Offsetting long and short weights net out, and the weights are reset to these targets every month."
   ],
   "paper": {
     "title": "Does the Adaptive Market Hypothesis explain the evolution of emerging markets efficiency? Evidence from the Moroccan financial market",
@@ -46,7 +73,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2020-07",
-    "sample_start": 1992,
+    "sample_start": 1997,
     "sample_end": 2019,
     "reported": {
       "sharpe": null,
@@ -57,24 +84,28 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper tests momentum on the Moroccan MASI index; we apply a time-series momentum rule to seven CME futures across asset classes.",
-      "The 6-month lookback, monthly rebalancing, 60-day volatility scaling, 10% target vol and 0.75 cap are our standard choices, not the paper's.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "The paper ranks stocks on the Casablanca exchange; we apply the same rule to 35 CME futures across asset classes, which is a different market and asset type.",
+      "The choice of futures is ours. SOFR, Russell 2000 and the coffee, sugar, cocoa and cotton look-alike contracts are left out.",
+      "Returns are ranked without risk adjustment, as in the paper, so volatile markets such as energy and metals are likely to be selected more often than short-term Treasuries or currencies.",
+      "Futures returns are excess returns that include roll yield, whereas the paper uses monthly stock price changes.",
+      "The paper does not state the portfolio's scale; we use 100% of NAV long and 100% short.",
+      "The number of markets per quintile is rounded to the nearest integer (our choice).",
+      "A small account cannot hold the exact weights because futures contracts are large."
     ],
     "data_needed": [
-      "CME daily settlement prices for ES, NQ, ZN, CL, GC, 6E, 6J"
+      "Daily CME settlement prices for the 35 futures listed in instruments"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
-    "time-series momentum",
+    "momentum",
+    "cross-sectional",
     "futures",
-    "adaptive market hypothesis",
-    "trend following"
+    "long-short",
+    "overlapping portfolios"
   ]
 }
