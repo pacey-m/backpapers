@@ -1,59 +1,80 @@
-"""Equally weighted commodity futures basket.
+"""Commodity futures basis: long high-basis, short low-basis.
 
 Paper: Gorton, G. and Rouwenhorst, K. G. (2006), "Facts and Fantasies about
-Commodity Futures", Financial Analysts Journal 62(2), 47-68.
-doi:10.2469/faj.v62.n2.4083
+Commodity Futures", Financial Analysts Journal 62(2). doi:10.2469/faj.v62.n2.4083
 
 Rules (meta.json "rules"):
-1. The universe is the 23 commodity futures listed in instruments, each using
-   the front contract series (CME root plus =F).
-2. Rebalance at the last session of each month.
-3. On each rebalance date, a market is eligible if it has a price on that date
-   (or within the previous 5 sessions) and at least 21 sessions of price history.
-4. Give each of the N eligible markets a long weight of +1/N of NAV, so total
-   notional exposure is 100% of NAV (no leverage, no short positions).
-5. Ineligible markets get a weight of 0. If no market is eligible, hold nothing.
-6. There is no timing signal, volatility scaling or filter: the basket stays
-   fully invested at all times.
+1. Universe: the 21 commodity futures listed in instruments, each counted on a
+   decision date only if its roll yield is available on that date.
+2. Signal: each commodity's basis is its annualised roll yield on the decision
+   date, from the front contract against the next contract, (F1 - F2) / F1
+   scaled by 365 over the days between the two expiries; positive means
+   backwardation.
+3. At the last session of each month, rank all available commodities by their
+   basis from highest to lowest.
+4. Split the ranking into two halves: the High Basis portfolio is the top
+   floor(n/2) names and the Low Basis portfolio is the bottom floor(n/2) names;
+   with an odd number n, the middle commodity gets zero weight (our choice).
+5. Go long the High Basis portfolio with total weight +100% of NAV and short the
+   Low Basis portfolio with total weight -100% of NAV, equally weighted within
+   each side (each name +1/floor(n/2) or -1/floor(n/2)).
+6. Hold for one month, then re-rank and reset both sides to equal weights; there
+   is no other filter, stop or volatility scaling.
 
 Implementation notes
-* "Within the previous 5 sessions" means at least one price in the last 6 rows
-  (the decision date and the 5 before it).
-* Price history is the number of non-missing prices in the window of
-  lookback = 40 sessions, which leaves room above the 21 required.
-* Prices are back-adjusted, so only their availability is used, not their level
-  or sign.
-* Every call returns an explicit weight for all 23 markets, including the
-  engine's forced initial decision, which need not be a month-end.
+* The basis is the engine's annualised roll yield, ctx.carry[ticker]
+  (positive = backwardation). The engine defines it as
+  (ln F_held - ln F_next) / years between the contracts, where the held contract
+  is the one with the most open interest. This stands in for the formula in
+  rule 2.
+* A commodity whose roll yield is missing or not finite is left out that month.
+* Ties in the basis are broken by ticker, in alphabetical order.
+* With fewer than two available commodities, every weight is zero.
+* Each weight is shrunk by a factor of (1 - 1e-12) so that floating-point
+  rounding cannot push gross exposure above 2.
+* The engine's one forced initial decision is not a month-end; the same ranking
+  is applied there.
+* No price history is needed, so lookback = 1.
 """
 from __future__ import annotations
+
+import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-RECENT_ROWS = 6
-MIN_HISTORY = 21
-GROSS_EXPOSURE = 1.0
+SIDE_WEIGHT = 1.0
+ROUNDING_GUARD = 1.0 - 1e-12
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "CL=F", "BZ=F", "NG=F", "RB=F", "HO=F",
+        "CL=F", "HO=F", "RB=F", "NG=F",
         "GC=F", "SI=F", "HG=F", "PL=F", "PA=F",
-        "ZC=F", "ZS=F", "ZW=F", "KE=F", "ZM=F", "ZL=F",
+        "ZC=F", "ZS=F", "ZW=F", "ZM=F", "ZL=F",
         "LE=F", "HE=F", "GF=F",
         "KT=F", "YO=F", "CJ=F", "TT=F",
     ]
     rebalance = "M"
-    lookback = 40
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        priced = prices[self.universe].notna()
-        recent = priced.iloc[-RECENT_ROWS:].any()
-        history = priced.sum()
-        eligible = [
-            t for t in self.universe if bool(recent[t]) and int(history[t]) >= MIN_HISTORY
-        ]
-        slice_weight = GROSS_EXPOSURE / len(eligible) if eligible else 0.0
-        return {t: (slice_weight if t in eligible else 0.0) for t in self.universe}
+        basis = {
+            t: float(ctx.carry[t])
+            for t in self.universe
+            if t in ctx.carry and math.isfinite(ctx.carry[t])
+        }
+        ranked = sorted(basis, key=lambda t: (-basis[t], t))
+        target = {t: 0.0 for t in self.universe}
+
+        half = len(ranked) // 2
+        if half == 0:
+            return target
+
+        size = SIDE_WEIGHT / half * ROUNDING_GUARD
+        for ticker in ranked[:half]:
+            target[ticker] = size
+        for ticker in ranked[-half:]:
+            target[ticker] = -size
+        return target

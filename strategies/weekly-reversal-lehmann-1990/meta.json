@@ -13,18 +13,16 @@
   "instruments": [
     "SP500"
   ],
-  "instrument_description": "Point-in-time members of the S&P 500, traded long and short.",
-  "rebalance": "W",
-  "summary": "Each week, buy the S&P 500 stocks that lagged the cross-sectional average and short those that beat it, in proportion to how far they deviated, then hold for one week.",
-  "rationale": "A firm's fundamental value should rarely shift in a predictable way from one week to the next, so a reliable reversal of weekly winners and losers points to prices overshooting.\n\nThe usual explanation is that urgent buying or selling moves a price further than the news justifies, and whoever takes the other side is paid for supplying liquidity as the price drifts back. Investor overreaction would produce the same pattern. The profit depends heavily on trading costs, because the portfolio turns over almost completely every week.",
+  "instrument_description": "Point-in-time members of the S&P 500, held long and short.",
+  "rebalance": "D",
+  "summary": "Once a week, buy stocks that trailed the average stock from Tuesday's close to Monday's close and short those that beat it, in proportion to the gap, from Tuesday's close to the next Tuesday's close.",
+  "rationale": "Over a few days, a firm's fundamental value or expected return should change very little, so a consistent reversal of last week's relative winners and losers points to prices overshooting. The author reads the effect as a sign of inefficiency in the market for liquidity around large price moves: traders who take the other side of those moves are paid when prices partly come back.\n\nLeaving one day between the signal and the trade keeps much of the bounce between bid and ask prices, and the effect of stale last trades, out of the measured profit. The strategy turns over heavily, so its net result depends strongly on trading costs.",
   "rules": [
-    "Decide on the last NYSE session of each week.",
-    "For every stock that is an S&P 500 member on the decision date, compute its past-week return: the adjusted close on the decision date divided by the adjusted close on the last session of the previous week, minus 1. Leave out stocks missing either price.",
-    "If fewer than 100 stocks have a valid return, hold no positions.",
-    "Compute the equal-weighted average of the valid returns, and each stock's deviation from it (its return minus the average).",
-    "Give each stock a weight equal to minus its deviation divided by half the sum of the absolute deviations of all valid stocks. Stocks below the average are held long and stocks above it short, with position size proportional to the size of the deviation.",
-    "This makes the long side total 100% of NAV and the short side total 100% of NAV (gross exposure 200%, net zero). No per-stock cap is applied.",
-    "Orders execute at the next session's close. The positions are held until the following weekly rebalance, when the whole portfolio is reset to the new weights; stocks without a new weight are closed."
+    "Universe: on each decision date, all S&P 500 members on that date that have an adjusted close both on the decision date and at the start of the signal window. No other filter on price, size or liquidity.",
+    "Timing: a week runs from Wednesday to Tuesday. Decide once a week at the close of the last NYSE session before that week's Tuesday (normally Monday; the preceding Friday if Monday is a holiday). On every other day return no change.",
+    "Signal: each stock's return R_i over the first part of the week (Wednesday through Monday), from the close that ended the previous week (the previous Tuesday, or the last session before it if that Tuesday was a holiday) to the decision date's close. The Tuesday return is left out of the signal.",
+    "Weights: let Rbar be the equal-weighted average of R_i over all eligible stocks and d_i = R_i - Rbar. Each stock's weight is w_i = -d_i / (sum of all positive d_j). Stocks below the average are bought and stocks above it are shorted, giving 100% of NAV long and 100% short.",
+    "Holding: the trades execute at the next session's close (normally Tuesday) and are held for one week, until the next weekly rebalance executes. There are no stops, trend filters or volatility scaling."
   ],
   "paper": {
     "title": "Fads, Martingales, and Market Efficiency",
@@ -39,7 +37,7 @@
     "url": "https://doi.org/10.2307/2937816",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
+    "first_public": "1988-03",
     "sample_start": 1962,
     "sample_end": 1986,
     "reported": {
@@ -48,20 +46,25 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.6281,
+      "annual_vol": 0.1699,
+      "source_note": "Table 1, Panel B (weights from the first four days of the previous week), 52-week horizon, p. 26: mean and standard deviation of summed weekly profits per $1 long and $1 short, 1962-1986, before transaction costs, NYSE and AMEX stocks. No Sharpe ratio is reported."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The universe is the point-in-time S&P 500 (large caps), not the paper's broad universe of US exchange-listed stocks. Reversal is usually weaker in large, liquid stocks.",
-      "The weights proportional to minus the deviation from the equal-weighted average follow the widely documented form of this contrarian portfolio, not a text we could check.",
-      "The portfolio is scaled to 100% long and 100% short of NAV, which is our choice of leverage.",
-      "Trades execute at the close of the session after the signal is measured, a one-day delay that also limits the effect of bid-ask bounce.",
-      "The paper's sample years (1962-1986) come from general knowledge of the study, not from the abstract."
+      "The paper trades all NYSE and AMEX stocks, including many small ones. We trade only S&P 500 members as of each decision date, which are large and liquid, so the reversal is likely to be weaker.",
+      "The paper reports two one-week strategies: one with a full Wednesday-to-Tuesday signal traded at that same Tuesday close, and one with a Wednesday-to-Monday signal. We use the second, because the engine trades one session after the decision, so only this version can be executed as the author tested it.",
+      "Returns come from adjusted daily closes (Yahoo) instead of CRSP daily returns.",
+      "A stock is selected if it is an index member with prices on the decision date. The paper instead requires it to be listed both in the signal week and in the holding week.",
+      "In the rare weeks when Tuesday is a market holiday, the trade executes at the following session's close (our choice)."
     ],
     "data_needed": [
-      "Daily adjusted closes for point-in-time S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members"
     ],
     "free_data": true
   },
@@ -70,8 +73,8 @@
   "tags": [
     "short-term reversal",
     "contrarian",
-    "weekly",
     "long-short",
-    "liquidity provision"
+    "weekly",
+    "market neutral"
   ]
 }

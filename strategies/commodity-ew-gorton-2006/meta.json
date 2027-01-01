@@ -1,21 +1,20 @@
 {
   "id": "commodity-ew-gorton-2006",
-  "name": "Equally Weighted Commodity Futures Basket",
+  "name": "Commodity Futures Basis: Long High-Basis, Short Low-Basis",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "allocation",
+  "category": "carry",
   "asset_class": [
     "commodities"
   ],
   "instruments": [
     "CL=F",
-    "BZ=F",
-    "NG=F",
-    "RB=F",
     "HO=F",
+    "RB=F",
+    "NG=F",
     "GC=F",
     "SI=F",
     "HG=F",
@@ -24,7 +23,6 @@
     "ZC=F",
     "ZS=F",
     "ZW=F",
-    "KE=F",
     "ZM=F",
     "ZL=F",
     "LE=F",
@@ -35,17 +33,17 @@
     "CJ=F",
     "TT=F"
   ],
-  "instrument_description": "Front-month futures on 23 commodities: energy, precious and industrial metals, grains and oilseeds, livestock and soft commodities.",
+  "instrument_description": "Twenty-one commodity futures covering energy, precious metals, copper, grains and oilseeds, livestock and soft commodities.",
   "rebalance": "M",
-  "summary": "Hold a long position of equal size in each of a broad set of commodity futures, rebalanced every month, with total exposure equal to the portfolio's value.",
-  "rationale": "Commodity producers who want to lock in prices sell futures, and investors who take the other side may be paid a risk premium for bearing that price risk. Spreading equally across many unrelated commodities diversifies away much of the large volatility of any single market.\n\nThe paper finds that over several decades such a basket earned a premium similar to that of stocks, while moving differently from stocks and bonds and tending to do well when inflation rose. This test shows whether the premium persisted after publication.",
+  "summary": "Each month, buy the half of commodity futures with the highest basis (most backwardated) and sell short the half with the lowest, with equal weights inside each side.",
+  "rationale": "Holders of commodity futures are paid for taking price risk off hedgers, and the size of that premium can differ between commodities and over time. The slope of the futures curve carries information about it: a nearby contract priced well above the next one tends to go with a higher expected return for the long side than a curve sloping upwards.\n\nIf every commodity required the same premium, the slope would only reflect expected spot price changes and sorting on it would earn nothing. The authors find a large gap between the two halves, which they read as evidence that premiums vary.",
   "rules": [
-    "The universe is the 23 commodity futures listed in instruments, each using the front contract series (CME root plus =F).",
-    "Rebalance at the last session of each month.",
-    "On each rebalance date, a market is eligible if it has a price on that date (or within the previous 5 sessions) and at least 21 sessions of price history.",
-    "Give each of the N eligible markets a long weight of +1/N of NAV, so total notional exposure is 100% of NAV (no leverage, no short positions).",
-    "Ineligible markets get a weight of 0. If no market is eligible, hold nothing.",
-    "There is no timing signal, volatility scaling or filter: the basket stays fully invested at all times."
+    "Universe: the 21 commodity futures listed in instruments, each counted on a decision date only if its roll yield is available on that date.",
+    "Signal: each commodity's basis is its annualised roll yield on the decision date, from the front contract against the next contract, (F1 - F2) / F1 scaled by 365 over the days between the two expiries; positive means backwardation.",
+    "At the last session of each month, rank all available commodities by their basis from highest to lowest.",
+    "Split the ranking into two halves: the High Basis portfolio is the top floor(n/2) names and the Low Basis portfolio is the bottom floor(n/2) names; with an odd number n, the middle commodity gets zero weight (our choice).",
+    "Go long the High Basis portfolio with total weight +100% of NAV and short the Low Basis portfolio with total weight -100% of NAV, equally weighted within each side (each name +1/floor(n/2) or -1/floor(n/2)).",
+    "Hold for one month, then re-rank and reset both sides to equal weights; there is no other filter, stop or volatility scaling."
   ],
   "paper": {
     "title": "Facts and Fantasies about Commodity Futures",
@@ -56,12 +54,12 @@
     "year": 2006,
     "journal": "Financial Analysts Journal",
     "volume": "62(2)",
-    "pages": "47-68",
+    "pages": null,
     "doi": "10.2469/faj.v62.n2.4083",
     "url": "https://doi.org/10.2469/faj.v62.n2.4083",
-    "ssrn_id": null,
+    "ssrn_id": "560042",
     "arxiv_id": null,
-    "first_public": "2004",
+    "first_public": "2004-06",
     "sample_start": 1959,
     "sample_end": 2004,
     "reported": {
@@ -70,21 +68,28 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.76,
+      "annual_return": 0.1004,
+      "annual_vol": 0.1316,
+      "source_note": "Table 8, column 'High - Low', 1959/7-2004/12, monthly rebalanced basis halves across all commodities, before costs (February 2005 working-paper version)."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The basket uses 23 CME-listed or CME look-alike commodity futures. The paper's broader historical set of markets, including some traded elsewhere or since delisted, is not fully available.",
-      "Coffee, sugar, cocoa and cotton use CME look-alike contracts rather than the primary exchange contracts.",
-      "No interest is earned on collateral, so results correspond to the futures excess return, not the fully collateralized total return the paper reports.",
-      "The front contract is the one with the most open interest, rolled before expiry, which may differ from the paper's roll rule.",
-      "Related energy and grain contracts (for example WTI and Brent, or two wheat contracts) are each given a full equal weight, which tilts the basket toward those groups.",
-      "Contracts are large, so a small account cannot hold the exact equal weights."
+      "21 of the paper's 36 commodities are traded. Missing: oats, pork bellies, orange juice, lumber, rough rice, propane, milk, butter, coal, electricity, aluminium, nickel, zinc, lead and tin.",
+      "Unleaded gasoline is represented by the RBOB gasoline future.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts instead of the original exchange contracts.",
+      "The front contract is the one with the most open interest, rolled before expiry; the paper holds the nearest contract that does not expire in the current month. Both the returns and the basis use these contracts.",
+      "Trades execute at the close of the session after the month-end ranking, not at the month-end close itself.",
+      "With an odd number of commodities the middle one is left out (our choice); the paper only says the universe is split into two portfolios.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "The description and figures come from the February 2005 working-paper version of the article."
     ],
     "data_needed": [
-      "Daily settlement prices for 23 CME commodity futures"
+      "Daily futures settlement prices and front-to-next roll yields for the 21 commodity futures"
     ],
     "free_data": true
   },
@@ -92,9 +97,10 @@
   "added": "2026-12-25",
   "tags": [
     "commodity futures",
-    "equal weight",
-    "risk premium",
-    "inflation hedge",
-    "diversification"
+    "basis",
+    "carry",
+    "term structure",
+    "backwardation",
+    "long-short"
   ]
 }
