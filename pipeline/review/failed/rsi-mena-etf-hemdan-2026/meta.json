@@ -1,0 +1,80 @@
+{
+  "id": "rsi-mena-etf-hemdan-2026",
+  "name": "Monthly RSI 30/70 Rule on MENA Equity Markets",
+  "status": "failed",
+  "status_reason": "publish gate failed: run.py --only exited 1: ] imports: only allowed modules (__future__, dataclasses, engine.interface, math, numpy, pandas, typing)\n  [PASS] forbidden_calls: no I/O, dynamic code, clock, randomness, introspection or global state\n  [PASS] interface: Strategy(BaseStrategy): 5 tickers, rebalance M, lookback 600\n  [PASS] universe_matches_instruments: universe == instruments (5 tickers)\n  [PASS] data_coverage: all tickers priced from 2020-09-03 (warm-up start) to 2026-12-31; late start 2023-01-25: KWT is priced only from 2020-09-03 and the strategy needs 600 sessions of its prices before the first trade\n  [PASS] weights_sane: 24 decision dates 2023-01-23..2026-12-31: finite weights, keys in universe, max gross 0.00\n  [PASS] deterministic: identical weights on repeated calls (3 dates)\n  [PASS] no_input_mutation: prices unchanged after weights()\n\nid                                     status              CAGR      vol Sharpe    maxDD   turn    DSR\n---------------------------",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "KSA",
+    "EIS",
+    "QAT",
+    "UAE",
+    "KWT"
+  ],
+  "instrument_description": "US-listed country ETFs for the stock markets of Saudi Arabia, Israel, Qatar, the United Arab Emirates and Kuwait.",
+  "rebalance": "M",
+  "summary": "Buy a MENA country stock market when its 14-month RSI drops below 30 and hold it until the RSI rises above 70, treating each market separately.",
+  "rationale": "The rule is a contrarian technical signal: a very low RSI marks a market that has fallen persistently and may be oversold, while a very high one marks a market that may have run too far. If prices in less liquid or less mature markets overreact, buying after long declines and selling after long advances could earn more than a random walk would allow.\n\nThe paper uses the rule as a test of weak-form efficiency and finds that it does not earn abnormal returns, and in several markets does clearly worse than holding the index.",
+  "rules": [
+    "The portfolio has five equal slices of 20% (our choice), one each for KSA (Saudi Arabia), EIS (Israel), QAT (Qatar), UAE (United Arab Emirates) and KWT (Kuwait). Each slice follows its own signal.",
+    "On the last session of each month, compute each ETF's 14-period Relative Strength Index on month-end closes with Wilder's smoothing: start the average gain and average loss as the simple means of the first 14 monthly changes in the available history, then update each as (previous average × 13 + current gain or loss) / 14. RSI = 100 − 100 / (1 + average gain / average loss). An ETF without 15 month-end closes has no RSI and its slice stays in cash.",
+    "If a slice is in cash and its month-end RSI is below 30, buy that ETF with the 20% slice.",
+    "If a slice is invested and its month-end RSI is above 70, sell it to cash. Otherwise keep the slice as it is, invested or in cash. There are no short positions, and the strategy is expected to be in cash much more than a third of the time."
+  ],
+  "paper": {
+    "title": "Testing Weak-Form Market Efficiency in MENA Equity Markets: Evidence from Traditional Econometrics and Machine Learning Approaches",
+    "authors": [
+      "Mostafa Mohamed Hemdan"
+    ],
+    "year": 2026,
+    "journal": "Arado Business Journal",
+    "volume": "2(1)",
+    "pages": "171-196",
+    "doi": "10.64190/abj.2026.82",
+    "url": "https://doi.org/10.64190/abj.2026.82",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only five of the paper's eleven markets are traded: Saudi Arabia, Israel, Qatar, the UAE and Kuwait.",
+      "Bahrain, Oman, Lebanon, Tunisia and Morocco are left out for lack of a usable fund. Egypt is left out because its US-listed ETF was closed.",
+      "The Kuwait ETF (KWT) dates only from 2020, so the backtest of the whole portfolio starts later than 2018, once KWT has enough monthly history for the 14-period RSI (around late 2021).",
+      "US-listed country ETFs, priced in US dollars with dividends included, replace the local headline indices in local currency. Their holdings differ from those indices, and the UAE fund covers Dubai as well as Abu Dhabi.",
+      "The paper tests each market on its own; we combine the five into one portfolio with fixed 20% slices, and unused slices stay in cash.",
+      "The paper does not say how Wilder's averages are started; we use the simple mean of the first 14 monthly changes in the price window.",
+      "We read the buy and exit signals as opening a position that is held until the exit signal, starting from cash."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for KSA, EIS, QAT, UAE, KWT"
+    ],
+    "free_data": true,
+    "compared": "2027-01-01"
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "RSI",
+    "technical trading",
+    "mean reversion",
+    "MENA",
+    "market efficiency"
+  ]
+}
