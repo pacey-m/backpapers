@@ -1,41 +1,45 @@
-"""Overnight-only holding of commodity ETFs.
+"""Commodity ETFs: long overnight, reversal by day.
 
-Paper: Wu, Z. and Pinsky, E. (2026), "Overnight and Daytime Returns in
-Commodity ETFs: Do Session Anomalies Survive Trading Costs and Multiple
-Testing?", Commodities 5(4), 26. doi:10.3390/commodities5040026
+Paper: Wu, Z. and Pinsky, E. (2026), "Overnight and Daytime Returns in Commodity
+ETFs: Do Session Anomalies Survive Trading Costs and Multiple Testing?",
+Commodities 5(4), 26. doi:10.3390/commodities5040026
 
 Rules (meta.json "rules"):
-1. Universe: DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO and UNG, using 1-minute
-   regular-hours bars.
-2. Decision at 'close-1' (15:59 US Eastern) on every trading day: set target
-   weights to 1/9 of NAV long in each of the nine ETFs. The orders fill one
-   minute later, at the 16:00 close.
-3. Decision at '09:30' on every trading day: set all target weights to 0
-   (flat). The orders fill at 09:31, close to the open.
-4. The portfolio is fully in cash during the trading day (09:31 to 15:59).
-   Cash earns nothing.
-5. There is no signal, filter, leverage or shorting. Gross exposure is 1.0
-   overnight and 0 during the day.
-6. If an ETF has no bar at a decision time, skip it for that leg and leave its
-   weight at 0. Renormalise nothing.
+1. Trade nine ETFs: DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV and USO. Each has its
+   own slice of 1/9 of NAV, long or short, so gross exposure is at most 100%
+   (equal weighting of the funds is our choice; the paper runs each fund
+   separately).
+2. Split each NYSE session into two holding periods: overnight, from the
+   regular-hours close to the next regular-hours open, and daytime, from that
+   open to the same day's close (normally 09:30 to 16:00 US Eastern; early
+   closes follow the exchange calendar).
+3. Overnight leg: on every session, decide one minute before the close to set
+   each ETF's weight to +1/9, filled at the close and held to the next open. No
+   signal or condition applies to this leg.
+4. Daytime signal: at each session's close, compute for each ETF the daytime
+   return of that session, its close divided by its open minus 1. This is the
+   most recent daytime return before the next day's session; the overnight move
+   is not part of it.
+5. Daytime leg (reversal): at the close, send the targets that fill at the next
+   session's open and are held until that session's close. The weight is -1/9 if
+   the signal return was positive, +1/9 if it was negative, and 0 (cash) if it
+   was exactly zero.
+6. At both the open and the close, trade each position back to its target weight,
+   including small rebalancing trades when the direction does not change. No
+   filters, stops or volatility scaling are used.
+7. If an ETF has no valid open or close price in the signal session, its next
+   daytime weight is 0 (our choice).
 
 Implementation notes
-* The engine accepts clock-time decisions only from 09:31 (the end of the
-  first regular-hours minute bar), so "09:30" cannot be used. The morning exit
-  is scheduled at "09:31", the earliest allowed decision time, and fills at
-  09:32: one minute later than rule 3 states, still "close to the open".
-* "close-1" is used instead of the clock time 15:59, so on early-close days the
-  entry is one minute before that day's actual close (it fills at the close).
-* The leg is identified from ctx.time: a decision before noon is the morning
-  exit, anything later is the close-1 entry.
-* "No bar at a decision time" (rule 6) is read as: at the close-1 decision the
-  latest completed 1-minute bar belongs to today's session and has a finite,
-  positive close for that ETF. Otherwise that ETF gets weight 0 and the other
-  weights stay at 1/9 (no renormalisation).
-* The morning leg returns all weights at 0; no bar is needed to go flat, so
-  every ETF is closed whatever its data.
-* Each evening the weights are reset to exactly 1/9 (positions are closed
-  every morning, so there is no drift to carry over).
+* "close-1" fills at the session's close (overnight leg); "close" fills at the
+  next session's opening price (daytime leg). Both follow early closes.
+* One "1Day" bar is enough: at the "close" decision the last bar is the session
+  just completed, with its regular-hours open and close. Both prices are from the
+  same day, so split and dividend adjustment does not change their ratio.
+* If the last bar is not from the decision's own session, there is no valid
+  signal and every daytime weight is 0.
+* Explicit weights are returned at every decision, so positions are traded back
+  to target each time.
 """
 from __future__ import annotations
 
@@ -45,34 +49,39 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-TICKERS = ["DBA", "DBB", "DBC", "DBE", "DBO", "GLD", "SLV", "USO", "UNG"]
-WEIGHT = 1.0 / 9.0
-MORNING_CUTOFF_HOUR = 12
+TICKERS = ["DBA", "DBB", "DBC", "DBE", "DBO", "DBP", "GLD", "SLV", "USO"]
+SLICE = 1.0 / len(TICKERS)
 
 
 class Strategy(BaseStrategy):
-    universe = TICKERS
+    universe = list(TICKERS)
     rebalance = "I"
-    decision_times = ["09:31", "close-1"]
-    bar = "1Min"
-    fields = ["close"]
-    lookback = 5
+    decision_times = ["close-1", "close"]
+    bar = "1Day"
+    fields = ["open", "close"]
+    lookback = 1
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {t: 0.0 for t in self.universe}
-        if ctx.time is None or ctx.time.hour < MORNING_CUTOFF_HOUR:
-            return flat  # morning leg: go to cash for the trading day
+        if not ctx.is_close:
+            # Overnight leg: filled at this session's close.
+            return {t: SLICE for t in self.universe}
 
-        # close-1 leg: long 1/9 in each ETF that has a bar now.
-        if len(prices) == 0:
-            return flat
-        last_ts = prices.index[-1]
-        if last_ts.normalize() != ctx.time.normalize():
-            return flat  # no bar from today's session
-        last = prices.iloc[-1]
-        out: dict[str, float] = {}
-        for t in self.universe:
-            px = last.get(t)
-            ok = px is not None and math.isfinite(float(px)) and float(px) > 0.0
-            out[t] = WEIGHT if ok else 0.0
-        return out
+        # Daytime leg: filled at the next session's open.
+        targets = {t: 0.0 for t in self.universe}
+        if len(prices) == 0 or prices.index[-1].date() != ctx.time.date():
+            return targets
+
+        opens = prices["open"].iloc[-1]
+        closes = prices["close"].iloc[-1]
+        for ticker in self.universe:
+            day_open = float(opens[ticker])
+            day_close = float(closes[ticker])
+            if not (math.isfinite(day_open) and math.isfinite(day_close)):
+                continue
+            if day_open <= 0.0 or day_close <= 0.0:
+                continue
+            if day_close > day_open:
+                targets[ticker] = -SLICE
+            elif day_close < day_open:
+                targets[ticker] = SLICE
+        return targets
