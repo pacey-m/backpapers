@@ -1,68 +1,75 @@
-"""Short carry in currency stress periods.
+"""Short carry for two months after a currency stress jump.
 
-Paper: Kohler, M. (2010), "Exchange Rates During Financial Crises", BIS Quarterly
-Review, March 2010. https://www.bis.org/publ/qtrpdf/r_qt1003f.htm
-(The trading rule is our own derivation from the article's finding.)
+Paper: Kohler, M. (2010), "Exchange Rates During Financial Crises", BIS
+Quarterly Review, March 2010. https://www.bis.org/publ/qtrpdf/r_qt1003f.htm
+The paper measures the crisis pattern but tests no trade: the trading rule is
+ours.
 
 Rules (meta.json "rules"):
-1. Decide on the last session of each week, using daily closes up to and
-   including that date.
-2. For each of the nine foreign currencies, form its daily log return against the
-   US dollar: the log return of the pair for EUR_USD, GBP_USD, AUD_USD and
-   NZD_USD, and minus the log return of the pair for USD_JPY, USD_CHF, USD_CAD,
-   USD_NOK and USD_SEK.
-3. For each day, compute each currency's realised volatility as the standard
-   deviation of its last 21 daily returns, annualised with the square root of 260.
-   The stress measure V is the simple average of the nine volatilities.
-4. The market is in stress if today's V is strictly above the 80th percentile of
-   the daily values of V over the last 500 sessions, today included.
-5. If the market is not in stress, set all weights to zero.
-6. If the market is in stress, take each currency's annual interest rate minus
-   the US rate on the decision date (the pair's rate difference for the X_USD
-   pairs, its negative for the USD_X pairs), and include the US dollar itself
-   with a value of zero.
-7. Rank these ten currencies by that value. Give each of the three highest an
-   exposure of -1/3 of NAV and each of the three lowest an exposure of +1/3 of
-   NAV. The other four get zero.
-8. Turn currency exposures into pair weights: for an X_USD pair the weight equals
-   the currency's exposure; for a USD_X pair it is minus the exposure. If the US
-   dollar is among the selected six, it needs no order of its own, and its slot
-   is left without a pair.
-9. Gross exposure is therefore at most 2 times NAV. Positions are reset to the
-   target weights each week.
+1. Universe: the ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD,
+   NOK, SEK), held through nine pairs against the dollar. A currency's interest
+   rate is measured relative to the dollar: the pair's rate difference for EUR,
+   GBP, AUD and NZD, its negative for JPY, CHF, CAD, NOK and SEK, and zero for
+   USD.
+2. Stress measure, computed every weekday: for each of the nine pairs, the
+   annualised standard deviation of its daily returns over the last 21 weekdays;
+   then the simple average of the nine (our choice; it stands in for the jump in
+   uncertainty and risk aversion that the paper reads from the VIX and
+   currency-option volatility).
+3. A crisis date is a weekday on which the stress measure is above the 90th
+   percentile of its own values over the previous 1,300 weekdays (today
+   excluded), after being at or below its threshold on the previous weekday (our
+   choice). Signals that occur while an earlier crisis window is still open are
+   ignored.
+4. On the crisis date, average each currency's relative interest rate over the
+   130 weekdays (about six months) ending that day, and rank the ten currencies
+   on this average.
+5. Sell short the three currencies with the highest average rate and buy the
+   three with the lowest, each with a weight of one third of NAV (three per side
+   and equal weights are our choice). A weight on a currency quoted as USD_XXX
+   is entered on the pair with the opposite sign; the dollar needs no trade of
+   its own, and the other four currencies are not held.
+6. Keep this selection unchanged for two calendar months after the crisis date,
+   then close all positions (on the first weekday on or after the date two
+   months later).
+7. Outside these two-month windows hold no position, which is expected to be
+   well over two thirds of the time (our choice).
 
 Implementation notes
-* 500 values of V, each from 21 returns, need 520 returns, i.e. 521 closes. With
-  less history, or any missing price in that window, all weights are zero.
-* The standard deviation is the sample one (ddof = 1).
-* The 80th percentile uses numpy's default linear interpolation.
-* ctx.carry[pair] is r(base) - r(quote). If it is missing (or not finite) for any
-  pair, the ranking cannot be formed and all weights are zero.
-* Ranking ties are broken by the order EUR, GBP, AUD, NZD, USD, JPY, CHF, CAD,
-  NOK, SEK (stable sort of one descending ranking: the first three are the
-  highest, the last three the lowest).
+* The crisis windows are path dependent, so the whole history is used
+  (expanding = True) and the sequence of crisis dates is rebuilt on every call,
+  starting with the first day on which a crossing can be measured.
+* The threshold of day t uses the stress values of days t-1300 to t-1; the
+  previous day is compared with its own threshold.
+* The standard deviation is the sample one, annualised with 260 weekdays. The
+  90th percentile is linearly interpolated.
+* A window opened on d is open for weekdays before d plus two calendar months.
+  A crossing on the exit day or later can open a new window.
+* Weights are set on the crisis date and then left to drift ("no change"). If
+  the first decision falls inside an open window, the selection fixed at that
+  window's crisis date is entered.
+* Ties in the ranking are broken by currency code. If the rates needed for the
+  ranking are not available, nothing is held.
 """
 from __future__ import annotations
 
 import math
 
-import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-VOL_WINDOW = 21
-STRESS_WINDOW = 500
-STRESS_PERCENTILE = 80.0
-ANNUALISATION = 260.0
-PRICE_ROWS = STRESS_WINDOW + VOL_WINDOW  # 520 returns need 521 closes
-LEG_SIZE = 3
-LEG_EXPOSURE = 1.0 / 3.0
+STRESS_DAYS = 21
+THRESHOLD_DAYS = 1300
+THRESHOLD_QUANTILE = 0.90
+RATE_DAYS = 130
+HOLD_MONTHS = 2
+N_SIDE = 3
+WEIGHT = 1.0 / 3.0
+DAYS_PER_YEAR = 260
 
-# Currency order used to break ranking ties.
-CURRENCIES = ["EUR", "GBP", "AUD", "NZD", "USD", "JPY", "CHF", "CAD", "NOK", "SEK"]
-# Foreign currency -> (pair, sign). Sign +1: X_USD pair; -1: USD_X pair.
-PAIRS = {
+# currency -> (pair, sign): sign is +1 if the currency is the base of the pair, -1 if it is the quote
+CURRENCY_PAIRS = {
     "EUR": ("EUR_USD", 1.0),
     "GBP": ("GBP_USD", 1.0),
     "AUD": ("AUD_USD", 1.0),
@@ -77,49 +84,66 @@ PAIRS = {
 
 class Strategy(BaseStrategy):
     universe = [
-        "EUR_USD",
-        "GBP_USD",
-        "AUD_USD",
-        "NZD_USD",
-        "USD_JPY",
-        "USD_CHF",
-        "USD_CAD",
-        "USD_NOK",
-        "USD_SEK",
+        "EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD", "USD_JPY",
+        "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK",
     ]
-    rebalance = "W"
-    lookback = PRICE_ROWS
+    rebalance = "D"
+    # 21 returns, 1,300 earlier stress values, and the previous day's threshold
+    lookback = STRESS_DAYS + THRESHOLD_DAYS + 2
+    expanding = True
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {pair: 0.0 for pair in self.universe}
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        today = prices.index[-1]
+        crisis = self._last_crisis_date(prices)
+        if crisis is None or today >= crisis + pd.DateOffset(months=HOLD_MONTHS):
+            if ctx.holdings:
+                return {pair: 0.0 for pair in self.universe}
+            return None
+        if today > crisis and ctx.holdings:
+            return None
+        return self._selection(ctx, crisis)
 
-        window = prices[self.universe].iloc[-PRICE_ROWS:]
-        if len(window) < PRICE_ROWS or bool(window.isna().any().any()):
-            return flat
+    def _last_crisis_date(self, prices: pd.DataFrame) -> pd.Timestamp | None:
+        """Walk forward through the upward crossings and return the latest accepted crisis date."""
+        returns = prices[self.universe].ffill().pct_change()
+        volatility = returns.rolling(STRESS_DAYS).std() * math.sqrt(DAYS_PER_YEAR)
+        stress = volatility.mean(axis=1, skipna=False)
+        threshold = stress.rolling(THRESHOLD_DAYS).quantile(THRESHOLD_QUANTILE).shift(1)
+        above = stress > threshold
+        at_or_below = stress <= threshold
+        crossing = above & at_or_below.shift(1, fill_value=False)
 
-        signs = pd.Series({pair: sign for pair, sign in PAIRS.values()})
-        returns = np.log(window).diff().iloc[1:] * signs[self.universe]
-        vols = returns.rolling(VOL_WINDOW).std() * math.sqrt(ANNUALISATION)
-        stress = vols.iloc[VOL_WINDOW - 1:].mean(axis=1).to_numpy()
-        threshold = float(np.percentile(stress, STRESS_PERCENTILE))
-        if not float(stress[-1]) > threshold:
-            return flat
+        crisis = None
+        window_end = None
+        for date in prices.index[crossing.to_numpy(dtype=bool)]:
+            if window_end is None or date >= window_end:
+                crisis = date
+                window_end = date + pd.DateOffset(months=HOLD_MONTHS)
+        return crisis
 
-        rate_gap = {"USD": 0.0}
-        for currency, (pair, sign) in PAIRS.items():
-            carry = ctx.carry.get(pair)
-            if carry is None or not math.isfinite(carry):
-                return flat
-            rate_gap[currency] = sign * float(carry)
+    def _selection(self, ctx: Context, crisis: pd.Timestamp) -> dict[str, float]:
+        """The long-short weights fixed at the crisis date."""
+        target = {pair: 0.0 for pair in self.universe}
+        if ctx.carry_history is None:
+            return target
+        history = ctx.carry_history.loc[:crisis].iloc[-RATE_DAYS:]
+        if len(history) < RATE_DAYS:
+            return target
 
-        ranked = sorted(CURRENCIES, key=lambda c: -rate_gap[c])
-        exposure = {currency: 0.0 for currency in CURRENCIES}
-        for currency in ranked[:LEG_SIZE]:
-            exposure[currency] = -LEG_EXPOSURE
-        for currency in ranked[-LEG_SIZE:]:
-            exposure[currency] = LEG_EXPOSURE
+        rates = {"USD": 0.0}
+        for currency, (pair, sign) in CURRENCY_PAIRS.items():
+            if pair not in history.columns:
+                return target
+            average = float(history[pair].mean())
+            if not math.isfinite(average):
+                return target
+            rates[currency] = sign * average
 
-        return {
-            pair: (sign * exposure[currency] if exposure[currency] != 0.0 else 0.0)
-            for currency, (pair, sign) in PAIRS.items()
-        }
+        ranked = sorted(rates, key=lambda currency: (rates[currency], currency))
+        positions = {currency: WEIGHT for currency in ranked[:N_SIDE]}
+        positions.update({currency: -WEIGHT for currency in ranked[-N_SIDE:]})
+        for currency, weight in positions.items():
+            if currency != "USD":
+                pair, sign = CURRENCY_PAIRS[currency]
+                target[pair] = sign * weight
+        return target

@@ -5,101 +5,76 @@ performance of stock return predictive regression models: an international
 perspective", Quantitative Finance. doi:10.1080/14697680903468971
 
 Rules (meta.json "rules"):
-1. Decide at the last session of each month. The only traded assets are SPY
-   (stocks) and BIL (the risk-free instrument). ^IRX is a signal only and always
-   has weight 0.
-2. Take month-end values as the last available session of each calendar month in
-   the history window. The predictor z_t is the month-end ^IRX yield (percent,
-   level, no log) minus the simple average of the last 12 month-end ^IRX yields,
-   including the current one (our choice to include it).
-3. The stock return y_t is the log of SPY's adjusted month-end close divided by
-   the previous month-end close. The one-month risk-free return known at
-   month-end t is i_t = ln(1 + ^IRX_t / 100 / 12). Both are nominal because no
-   price index is available.
-4. Estimate by ordinary least squares, with no small-sample bias correction:
-   y_(s+1) = alpha + beta * z_s + gamma * y_s + error. This is the one-month
-   horizon, with the current month's stock return as a control.
-5. Use every month s in the history window for which z_s, y_s and y_(s+1) are
-   all known by the decision date. The paper uses a recursive (expanding) window
-   starting with 100 months; the engine's history limit leaves about 21
-   observations, so the window here is in effect rolling. Require at least 15
-   observations (our choice); otherwise hold BIL.
-6. The theory says beta should be negative. If the estimate is positive, set beta
-   to 0 and keep alpha and gamma as estimated. The forecast is
-   f = alpha + beta * z_t + gamma * y_t. A forecast equity premium f - i_t below
-   zero is truncated to zero.
-7. If f > i_t, hold 100% SPY. Otherwise (including a zero premium after
-   truncation, our choice for ties) hold 100% BIL. There is no leverage or
-   shorting. The paper does not report how often the rule is out of stocks.
+1. Decide on the last session of each month R, using only data up to that date,
+   and trade at the next session's close. The portfolio is either 100% SPY or
+   100% BIL, never short and never leveraged. ^IRX is a signal only (weight 0).
+2. For each month t, take the last available SPY adjusted close of the month and
+   compute the monthly total log return y_t = ln(P_t / P_{t-1}). Returns are
+   nominal.
+3. Let b_t be the last ^IRX value of month t (annual yield in percent). The
+   predictor is z_t = b_t minus the average of the 12 month-end values b_{t-11}
+   to b_t (the current month is included: our choice).
+4. At month-end R, estimate by OLS y_{t+1} = alpha + beta * z_t + gamma * y_t
+   over every month t from the first one with both z_t and y_t through R-1. The
+   window is recursive (expanding). Make no decision until 100 month-end closes
+   are available (counting them from the start of the data is our choice).
+5. The expected sign of beta is negative. If the estimated beta is positive, set
+   it to zero for the forecast and keep the estimated alpha and gamma unchanged
+   (applying this restriction to the trading forecast is our reading).
+6. Forecast the next month's stock return as alpha + beta * z_R + gamma * y_R,
+   and compare it with the one-month T-bill return known at R, b_R / 1200.
+7. If the forecast is strictly above b_R / 1200, hold 100% SPY; otherwise hold
+   100% BIL (a tie goes to BIL: our choice). The paper does not report how often
+   the rule is out of stocks.
 
 Implementation notes
-* ^IRX is forward-filled over gaps before month-end values are taken.
-* The first month in the window may be partial; its last session is still a valid
-  month-end. The decision date's row is the current month's value. (The engine's
-  one forced initial decision, two sessions before OOS_START, is not a
-  month-end; there the latest close stands in for it.)
-* lookback = 700 sessions (about 33 month-ends) gives a little over 20
-  regression observations.
-* Truncating the premium at zero and then requiring it to be strictly positive is
-  the same as requiring f > i_t.
-* If the current z_t or y_t is unavailable, BIL is held.
+* expanding = True: the regression uses every month since the data begins.
+  lookback = 2095 sessions is what the first decision needs: January 2015 to
+  April 2023 holds 100 month-end closes.
+* A missing ^IRX value is forward-filled before taking month-end values.
+* If a decision date is not a month-end (the engine's forced initial decision),
+  the unfinished month is dropped, so only true month-end values are used.
 """
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-STOCK = "SPY"
-BILL = "BIL"
-YIELD = "^IRX"
 AVERAGE_MONTHS = 12
-MIN_OBSERVATIONS = 15
+MIN_MONTHS = 100
 
 
 class Strategy(BaseStrategy):
     universe = ["SPY", "BIL", "^IRX"]
     rebalance = "M"
-    lookback = 700
+    lookback = 2095
+    expanding = True
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        in_stocks = self._premium(prices) > 0.0
-        return {
-            STOCK: 1.0 if in_stocks else 0.0,
-            BILL: 0.0 if in_stocks else 1.0,
-            YIELD: 0.0,
-        }
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        month_end = prices.ffill().groupby(prices.index.to_period("M")).last()
+        if not ctx.is_month_end:
+            month_end = month_end.iloc[:-1]
+        if len(month_end) < MIN_MONTHS:
+            return None
 
-    def _premium(self, prices: pd.DataFrame) -> float:
-        """Forecast equity premium f - i_t, truncated at zero (0 if no forecast)."""
-        month = prices.index.to_period("M")
-        irx = prices[YIELD].ffill().groupby(month).last()
-        spy = prices[STOCK].groupby(month).last()
+        spy = month_end["SPY"]
+        bill = month_end["^IRX"]
+        y = np.log(spy / spy.shift(1)).to_numpy(dtype=float)
+        z = (bill - bill.rolling(AVERAGE_MONTHS).mean()).to_numpy(dtype=float)
 
-        z = irx - irx.rolling(AVERAGE_MONTHS).mean()
-        y = np.log(spy / spy.shift(1))
+        # Pairs (z_t, y_t) -> y_{t+1} for t up to R-1.
+        x_z, x_y, target = z[:-1], y[:-1], y[1:]
+        valid = np.isfinite(x_z) & np.isfinite(x_y) & np.isfinite(target)
+        design = np.column_stack([np.ones(int(valid.sum())), x_z[valid], x_y[valid]])
+        alpha, beta, gamma = np.linalg.lstsq(design, target[valid], rcond=None)[0]
+        beta = min(beta, 0.0)
 
-        sample = pd.DataFrame({"z": z, "y": y, "y_next": y.shift(-1)}).dropna()
-        if len(sample) < MIN_OBSERVATIONS:
-            return 0.0
-
-        z_now = float(z.iloc[-1])
-        y_now = float(y.iloc[-1])
-        irx_now = float(irx.iloc[-1])
-        if not (math.isfinite(z_now) and math.isfinite(y_now) and math.isfinite(irx_now)):
-            return 0.0
-
-        design = np.column_stack(
-            [np.ones(len(sample)), sample["z"].to_numpy(), sample["y"].to_numpy()]
-        )
-        coef = np.linalg.lstsq(design, sample["y_next"].to_numpy(), rcond=None)[0]
-        alpha = float(coef[0])
-        beta = min(float(coef[1]), 0.0)
-        gamma = float(coef[2])
-
-        forecast = alpha + beta * z_now + gamma * y_now
-        risk_free = math.log(1.0 + irx_now / 100.0 / 12.0)
-        return max(forecast - risk_free, 0.0)
+        forecast = float(alpha + beta * z[-1] + gamma * y[-1])
+        threshold = float(bill.iloc[-1]) / 1200.0
+        if not (np.isfinite(forecast) and np.isfinite(threshold)):
+            return None
+        if forecast > threshold:
+            return {"SPY": 1.0, "BIL": 0.0}
+        return {"SPY": 0.0, "BIL": 1.0}

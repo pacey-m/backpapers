@@ -1,6 +1,6 @@
 {
   "id": "crisis-carry-unwind-kohler-2010",
-  "name": "Short Carry in Currency Stress Periods",
+  "name": "Short Carry for Two Months After a Currency Stress Jump",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,20 +21,18 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "The nine G10 currencies against the US dollar.",
-  "rebalance": "W",
-  "summary": "Only when currency-market volatility is unusually high, sell the three highest-yielding G10 currencies and buy the three lowest-yielding ones; otherwise hold nothing.",
-  "rationale": "Carry trades build up positions that borrow in low-rate currencies and lend in high-rate ones. In a financial crisis investors cut risk and funding becomes scarce, so these positions are closed together. That pushes high-yielding currencies down and funding currencies up.\n\nThe article argues that interest-rate differences accounted for more of the currency moves in the 2008-09 crisis than in earlier ones, which it links to the larger role of carry trading. A rule that bets against carry only during stress tests whether this pattern has persisted.",
+  "instrument_description": "The ten G10 currencies, traded as nine pairs against the US dollar.",
+  "rebalance": "D",
+  "summary": "When G10 currency volatility suddenly jumps, short the three currencies with the highest prior interest rates and buy the three with the lowest for two months; the paper measures this crisis pattern but trades nothing, so the trading rule is ours.",
+  "rationale": "Investors borrow in low-rate currencies to hold high-rate ones, which slowly pushes the high-rate currencies up. When uncertainty and risk aversion jump, these leveraged positions are closed in a hurry, so the high-rate currencies fall and the funding currencies rise.\n\nThe paper compares the 1997, 1998 and 2008 crises and finds that the link between a currency's prior interest rate and its fall against the yen was absent in 1997, clear in 1998 and much stronger in 2008. The author suggests that the growth of carry trading may explain this.",
   "rules": [
-    "Decide on the last session of each week, using daily closes up to and including that date.",
-    "For each of the nine foreign currencies, form its daily log return against the US dollar: the log return of the pair for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and minus the log return of the pair for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
-    "For each day, compute each currency's realised volatility as the standard deviation of its last 21 daily returns, annualised with the square root of 260. The stress measure V is the simple average of the nine volatilities.",
-    "The market is in stress if today's V is strictly above the 80th percentile of the daily values of V over the last 500 sessions, today included.",
-    "If the market is not in stress, set all weights to zero. The strategy is expected to be out of the market about 80% of the time.",
-    "If the market is in stress, take each currency's annual interest rate minus the US rate on the decision date (the pair's rate difference for the X_USD pairs, its negative for the USD_X pairs), and include the US dollar itself with a value of zero.",
-    "Rank these ten currencies by that value. Give each of the three highest an exposure of -1/3 of NAV and each of the three lowest an exposure of +1/3 of NAV. The other four get zero.",
-    "Turn currency exposures into pair weights: for an X_USD pair the weight equals the currency's exposure; for a USD_X pair it is minus the exposure. If the US dollar is among the selected six, it needs no order of its own, and its slot is left without a pair.",
-    "Gross exposure is therefore at most 2 times NAV. Positions are reset to the target weights each week."
+    "Universe: the ten G10 currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), held through nine pairs against the dollar. A currency's interest rate is measured relative to the dollar: the pair's rate difference for EUR, GBP, AUD and NZD, its negative for JPY, CHF, CAD, NOK and SEK, and zero for USD.",
+    "Stress measure, computed every weekday: for each of the nine pairs, the annualised standard deviation of its daily returns over the last 21 weekdays; then the simple average of the nine (our choice; it stands in for the jump in uncertainty and risk aversion that the paper reads from the VIX and currency-option volatility).",
+    "A crisis date is a weekday on which the stress measure is above the 90th percentile of its own values over the previous 1,300 weekdays (today excluded), after being at or below its threshold on the previous weekday (our choice). Signals that occur while an earlier crisis window is still open are ignored.",
+    "On the crisis date, average each currency's relative interest rate over the 130 weekdays (about six months) ending that day, and rank the ten currencies on this average.",
+    "Sell short the three currencies with the highest average rate and buy the three with the lowest, each with a weight of one third of NAV (three per side and equal weights are our choice). A weight on a currency quoted as USD_XXX is entered on the pair with the opposite sign; the dollar needs no trade of its own, and the other four currencies are not held.",
+    "Keep this selection unchanged for two calendar months after the crisis date, then close all positions (on the first weekday on or after the date two months later).",
+    "Outside these two-month windows hold no position, which is expected to be well over two thirds of the time (our choice)."
   ],
   "paper": {
     "title": "Exchange Rates During Financial Crises",
@@ -63,25 +61,30 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The article explains past exchange rate movements and does not propose a trading rule; the strategy is our own derivation from its finding on interest differentials.",
-      "Crisis periods are detected in real time from G10 currency volatility (21-session volatility above its 80th percentile over 500 sessions), whereas the article dates crises after the fact.",
-      "Only G10 currencies are used; the article also covers emerging-market currencies, which are not available.",
-      "Currencies are measured bilaterally against the US dollar rather than with effective exchange rate indices, which we assume the article may use.",
-      "Three currencies on each side, equal weights and weekly rebalancing are our choices."
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper forms no portfolio and tests no trade: it regresses crisis-period currency moves on prior interest rates. The long-short trading rule is ours.",
+      "The paper dates its crises after the fact: two by specific events (1997, 1998) and the 2008 one by a sudden rise in risk aversion seen in the VIX, with no threshold. We use a jump of realised G10 currency volatility above its 90th percentile, because the engine cannot combine the VIX with currency pairs. The measure, window and threshold are our choice.",
+      "The paper uses 33 advanced and emerging economies; we use only the G10 currencies, which have much smaller interest-rate gaps.",
+      "The paper measures moves against the yen in a cross-sectional regression; we trade the three highest-rate against the three lowest-rate currencies. This captures the slope, not the general rise of the yen against all currencies.",
+      "Interest rates are the engine's central-bank and money-market rates rather than IMF money market, treasury bill or deposit rates.",
+      "The paper also relates the months after a crisis to interest rates, but finds no consistent pattern across its three episodes, so no position is taken after the two-month window.",
+      "Trades are executed at the close after the crisis date is detected."
     ],
     "data_needed": [
-      "Daily G10 exchange rates against the US dollar",
-      "Short-term interest rate differentials for the same currencies"
+      "Daily reference rates for the nine G10 dollar pairs",
+      "Daily interest-rate differences for the same pairs"
     ],
-    "free_data": true
+    "free_data": true,
+    "from_pattern": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-26",
   "tags": [
-    "carry unwind",
+    "carry trade unwind",
     "financial crisis",
-    "safe haven",
-    "foreign exchange"
+    "G10 currencies",
+    "volatility trigger",
+    "long-short"
   ]
 }
