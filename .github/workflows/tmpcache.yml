@@ -1,0 +1,38 @@
+# Temporary, this branch only: can two Claude calls share one reading of the same text? (4 tiny Haiku calls)
+name: tmpcache
+on:
+  push:
+    branches: [claude/inspiring-pascal-civi9a]
+    paths: [.github/workflows/tmpcache.yml]
+permissions:
+  contents: read
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v7
+        with: {node-version: "24"}
+      - run: npm install -g @anthropic-ai/claude-code@latest >/dev/null && claude --version
+      - env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FORCE_PROMPT_CACHING_5M: "1"
+        run: |
+          cat > t.py <<'P'
+          import json, subprocess, random
+          random.seed(7)
+          text = " ".join(random.choice("price stock month return sells buys trend average index bond".split()) for _ in range(9000))
+          open("s.md", "w").write("You answer questions about a text in one word.")
+          def call(q, mark, salt):
+              blocks = [{"type": "text", "text": salt + text}, {"type": "text", "text": q}]
+              if mark: blocks[0]["cache_control"] = {"type": "ephemeral"}
+              msg = json.dumps({"type": "user", "message": {"role": "user", "content": blocks}})
+              p = subprocess.run(["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--disallowedTools", "*", "--strict-mcp-config", "--max-turns", "1", "--system-prompt-file", "s.md", "--model", "haiku"], input=msg + "\n", capture_output=True, text=True)
+              r = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")]
+              r = [x for x in r if x.get("type") == "result"]
+              print(mark, q, r and (r[-1].get("result", "")[:60], {k: v for k, v in r[-1]["usage"].items() if "token" in k}), p.stderr[-200:], flush=True)
+          for mark in (False, True):
+              salt = f"[{mark}] "
+              call("What is the first word?", mark, salt); call("Is the word bond in it?", mark, salt)
+          P
+          python3 t.py
