@@ -1,0 +1,85 @@
+{
+  "id": "profit-target-full-exit-chen-2026",
+  "name": "Sell Everything at +30%, Rebuy after a 20% Drawdown (Taiwan and Semiconductor ETFs)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EWT",
+    "SOXX"
+  ],
+  "instrument_description": "EWT (Taiwanese equities, standing in for 0050.TW) and SOXX (US-listed semiconductor stocks, standing in for 00830.TW), each run as a separate half of the portfolio.",
+  "rebalance": "D",
+  "summary": "In each fund a monthly savings account sells all its shares once they show a 30% gain on cost, keeps investing new deposits, and puts the sale money back only when the price is 20% or more below its one-year high.",
+  "rationale": "The idea behind the rule is that a large gain is worth locking in because a correction will later offer a cheaper price, and a 20% fall from the recent high is used to get back in. It would pay off in markets that swing widely around a flat or slowly rising level.\n\nThe author tests it as a negative control and reports that it lost to never selling on every ETF tried. In markets with a strong upward drift, prices often keep rising well past the sale level, so the proceeds wait in cash and are reinvested higher, if at all.",
+  "rules": [
+    "The portfolio has two sleeves of 50% of NAV each, EWT and SOXX. Each sleeve keeps its own virtual savings account on its own price, holding shares and cash. The sleeve's target weight is 0.5 x share value / (share value + virtual cash), where share value = shares x close.",
+    "Each virtual account runs from the first available session (2015), with no shares and no cash before its first deposit (the sleeve counts as fully invested until then). At the start of every session, virtual cash grows by the daily rate (1.015)^(1/252) - 1, that is 1.5% a year.",
+    "Monthly deposit: on the first session on or after the 15th of each month, deposit a fixed 1 unit and buy shares with it at that close after a 0.0855% commission (shares added = 1 / (close x 1.000855), cost basis rises by 1). This happens every month, including while money from an earlier sale is still waiting in cash.",
+    "Profit target, checked at every daily close whenever the account holds shares, after any deposit: gain = shares x close / cost basis - 1. If gain >= 30%, sell all shares: virtual cash increases by shares x close x (1 - 0.001855), and shares and cost basis are reset to zero. The same test applies to shares bought by later deposits while earlier proceeds are still in cash.",
+    "Buyback, checked at every daily close while virtual cash is above zero: drawdown = close / highest close of the last 252 sessions including today - 1 (use the sessions available if fewer). If drawdown <= -20%, invest all virtual cash at that close (shares added = cash / (close x 1.000855), cost basis rises by the cash spent, virtual cash becomes zero). Investing all of it at once is our choice.",
+    "Stale-drawdown guard: if the drawdown is already -20% or worse on the day of a sale, the buyback is blocked until the drawdown has first closed above -20%; after that the normal buyback test applies (the exact form of the guard is our choice).",
+    "There is no cooldown, no cap on cash and no other stop or filter. A sleeve makes at most one sale or buyback per session (never both on the same day). Signals use the day's close and orders trade at the next session's close.",
+    "Return new target weights for both sleeves (rule 1) on the first decision and on any day when, in at least one sleeve, there is a sale, a buyback, or a monthly deposit made while virtual cash is above zero. On all other days return no change (our choice). The paper reports an average cash weight of about 30% for this version across its six ETFs."
+  ],
+  "paper": {
+    "title": "Decoupling Take-Profit, Reset Rules, and Reinvestment Anchors in Long-Horizon ETF Dollar-Cost Averaging",
+    "authors": [
+      "Cheng-An Chen"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25409579",
+    "url": "https://doi.org/10.5281/zenodo.25409579",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2007,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "EWT (MSCI Taiwan, priced in US dollars, unhedged) replaces 0050.TW (Taiwan 50, priced in Taiwan dollars); the index, stock weights and currency differ.",
+      "SOXX replaces 00830.TW (PHLX Semiconductor); SOXX has followed a closely related ICE semiconductor index since 2021.",
+      "The paper's other ETFs (0052, 00881, 00891, 00892) have no stand-in holding the same stocks and are left out.",
+      "The paper tests each ETF separately; we combine two of them as 50% sleeves, which are reset to half of NAV each whenever new weights are sent.",
+      "We build the full exit that keeps investing monthly deposits (S3). The cash-wait control (S4) is not built.",
+      "Monthly deposits exist only in a virtual account, which sets the exit dates and the invested fraction. Portfolio returns are those of holding that fraction, with no external cash flows.",
+      "The virtual account starts in 2015 instead of 2007, so its cost basis, cash balance and exit dates differ from the paper's path.",
+      "The paper's 1.5% yield on idle cash is applied only inside the virtual account; the portfolio's actual uninvested cash earns nothing.",
+      "The paper does not spell out the stale-drawdown guard or the share of cash redeployed in Study 3; we use a re-arming block and redeploy all cash (our choices)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWT and SOXX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "take-profit",
+    "buy the dip",
+    "drawdown",
+    "dollar-cost averaging",
+    "Taiwan",
+    "semiconductors",
+    "market timing"
+  ]
+}

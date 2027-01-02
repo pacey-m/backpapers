@@ -1,0 +1,85 @@
+{
+  "id": "random-forest-mena-etfs-abdelbakey-2026",
+  "name": "Random Forest Monthly Direction Forecast on MENA Country ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "EIS",
+    "KSA",
+    "KWT",
+    "QAT",
+    "UAE"
+  ],
+  "instrument_description": "iShares MSCI country ETFs for Israel, Saudi Arabia, Kuwait, Qatar and the United Arab Emirates, standing in for the local equity indices.",
+  "rebalance": "M",
+  "summary": "Each month, hold each of five MENA country ETFs only when a random forest fed with its last two monthly returns and 5-month average price predicts a rise; the paper measures how accurate such forecasts are, and the trading rule is ours.",
+  "rationale": "The author argues that some MENA markets are not weak-form efficient: thin liquidity, herding, trading frictions and slow spread of information may leave short-term momentum and reversal patterns in prices. A tree-based classifier can pick up non-linear combinations of recent returns and trend that linear autocorrelation tests miss.\n\nThe evidence is weak. The paper's accuracy figures come from only about 25 test months per market and report no trading profits, so the forecasts may well add nothing after costs.",
+  "rules": [
+    "Universe: EIS, KSA, KWT, QAT and UAE. Each ETF has its own separately trained model and its own fixed slice of 20% of NAV (equal slices are our choice).",
+    "At the last session of each month, take the adjusted month-end closes of each ETF (the last close of every calendar month since its first available price, up to and including the decision date). The monthly return is the percentage change between consecutive month-end closes.",
+    "Features for month t: Lag1 = the return of month t; Lag2 = the return of month t-1; MA5 = the simple average of the month-end closes of months t-4 to t. Averaging prices rather than returns, and dating the lags this way, is our choice.",
+    "Target for month t: 1 if the return of month t+1 is above zero, otherwise 0. A labelled sample for month t exists only once month t+1 has closed, so no future data enters training.",
+    "Split: at each decision date, order the labelled samples in time and train on the oldest 80% (number rounded down); the newest 20% are left out of training, as the test part of the paper's split. The history is an expanding window and the model is refitted every month (the walk-forward refit is our choice). An ETF is modelled only once it has at least 24 labelled months (our choice); before that its slice stays in cash.",
+    "Model (all settings our choice, the usual library defaults): a random forest of 100 classification trees, each grown on a bootstrap sample of the training rows with replacement and of the same size; Gini impurity; one randomly drawn feature tried at each split; trees grown until leaves are pure or cannot be split; fixed random seed 42. The probability of a rise is the average over trees of the share of class 1 in the reached leaf.",
+    "Predict from the features of the month just ended. If the probability of a rise is above 0.5, hold the ETF at +20% of NAV for the next month; otherwise that 20% stays in cash. No short positions, stops or filters (long or cash is our choice). Each slice is expected to be in cash a substantial part of the time, roughly a third or more (our expectation)."
+  ],
+  "paper": {
+    "title": "Testing Weak-Form Market Efficiency in MENA Equity Markets: Evidence from Traditional Econometrics and Machine Learning Approaches",
+    "authors": [
+      "Mostafa Mohamed Hemdan"
+    ],
+    "year": 2026,
+    "journal": "ARADO Business Journal",
+    "volume": "2(1)",
+    "pages": "171-196",
+    "doi": "10.64190/abj.2026.82",
+    "url": "https://doi.org/10.64190/abj.2026.82",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "from_pattern": true,
+    "deviations": [
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper says predictions were checked in simulated trading but gives neither the rule nor its returns; holding when a rise is predicted and staying in cash otherwise, in equal slices, is our rule.",
+      "US-listed MSCI country ETFs (in US dollars, New York hours) stand in for the local headline indices; their holdings and weights differ from those indices.",
+      "Only five of the eleven markets are traded: Egypt, Bahrain, Oman, Lebanon, Tunisia and Morocco have no suitable ETF in our list.",
+      "The paper does not give the forest's settings (number of trees, depth, features per split, seed); we use common defaults and our own numpy implementation.",
+      "The paper does not define the moving average or the lags precisely; we use a 5-month average of month-end adjusted prices and the returns of the last two completed months.",
+      "The paper evaluates one 80/20 split of its full sample; we repeat the split every month on the history available then, training on the oldest 80%, with at least 24 labelled months.",
+      "KWT only began trading in 2020, so the backtest of the whole strategy starts late, around 2023."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EIS, KSA, KWT, QAT, UAE"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "machine learning",
+    "random forest",
+    "MENA",
+    "country ETFs",
+    "direction forecast"
+  ]
+}

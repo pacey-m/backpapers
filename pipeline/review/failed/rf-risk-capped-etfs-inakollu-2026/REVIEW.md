@@ -4,7 +4,7 @@
 - Paper: Assessing the Impact of Machine Learning on Investment Risk Evaluation in AI-Powered Financial Decision-Making (Manikantha Varaprasad Inakollu, Саулет Ербулатовна Сибанбаева, Aigul Bakkozhaevna Bildebayeva, Rakhat Kalmakhambetovna Arzikulova, Ainur Akylbekovna Ashimova, Jaga Desh, 2026). https://doi.org/10.1922/comdem.v4i1s.19846
 - Found by: openalex (`doi:10.1922/comdem.v4i1s.19846`); text used: full text (https://comdem.org/index.php/comdem/article/download/19846/13186), read in memory, references and proofs removed (12,270 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper states and tests a risk-constrained portfolio on SPY, QQQ and IWM that can be rebuilt from daily closes and the VIX. It names no main model, so the random-forest version is taken as the first machine-learning model defined in full, not Gradient Boosting for its higher return; the text trades no Treasury, gold or crude oil futures, so the library's futures entry from this paper should be checked.
+- Decision: replicate. The paper states and reports a long-only portfolio rule on SPY, QQQ and IWM (its only traded market) that daily prices and the VIX can rebuild. It names no main forecaster, so we take Random Forest, the first it defines in full, and not Gradient Boosting, which is singled out only for its higher return.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -15,36 +15,37 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section 3.10)
-- Rule 2: found in the paper (Section 3.2); our own choice: Which sessions are the 100 observations of each year.
-- Rule 3: found in the paper (Section 3.3); our own choice: Reading the second predictor as the absolute return.
-- Rule 4: found in the paper (Section 3.3)
-- Rule 5: found in the paper (Section 3.5.1); our own choice: All six predictors considered at every split.
-- Rule 6: found in the paper (Section 3.4); our own choice: Starting the portfolio right after the training sample instead of in 2023.
-- Rule 7: found in the paper (Section 3.4); our own choice: Re-estimation on the first observation of each quarter, also during 2021-2022.
-- Rule 8: found in the paper (Section 3.3)
-- Rule 9: found in the paper (Section 3.10)
-- Rule 10: found in the paper (Section 3.10); our own choice: Proportional redistribution of the excess.
-- Rule 11: found in the paper (Section 3.10)
-- Rule 12: found in the paper (Section 3.10)
-- Rule 13: found in the paper (Section 3.2); our own choice: Letting positions drift between observation dates.
+- Rule 1: found in the paper (Section 3.2, Dataset and Sample); our own choice: Which sessions are the observation dates (evenly spaced within each year).
+- Rule 2: found in the paper (Section 3.3, Data Preparation and Predictors); our own choice: Reading the second predictor as the absolute return; ddof of 1 follows from 'sample' standard deviation.
+- Rule 3: found in the paper (Section 3.3, Data Preparation and Predictors); our own choice: Requiring the paper's initial 540 training rows before the first trade.
+- Rule 4: found in the paper (Section 3.4, Chronological Data Partition and Re-estimation); our own choice: Re-estimating on the first observation of each quarter, and doing so from 2021.
+- Rule 5: found in the paper (Section 3.5.1, Random Forest Regression); our own choice: All predictors at each split (the scikit-learn default, not stated in the paper). Random Forest as the forecaster, being the first of the four the paper defines.
+- Rule 6: found in the paper (Section 3.10, Risk-Constrained Portfolio Evaluation)
+- Rule 7: found in the paper (Section 3.10, Risk-Constrained Portfolio Evaluation); our own choice: Proportional, iterative redistribution of the excess.
+- Rule 8: found in the paper (Section 3.10, Risk-Constrained Portfolio Evaluation); our own choice: The correlation window ends with the current interval return.
 
 ## What a second reading of the paper found
 Sent back for correction before the code was written.
 
-- The rules use Random Forest, but the abstract, results and conclusion headline Gradient Boosting as the best constrained strategy. Use per-ETF Gradient Boosting: 200 iterations, learning rate 0.05, depth 3, minimum leaf 5, squared-error loss, seed 42, with the same predictors, re-estimation and allocation. (the paper: "Gradient Boosting achieved the highest cumulative return among the")
+- The rules use Random Forest forecasts. Among the constrained strategies, the paper's abstract and conclusion single out Gradient Boosting (42.19%, best mean/SD; RF 37.15%). Use per-ETF Gradient Boosting: 200 boosting stages, learning rate 0.05, depth 3, minimum leaf 5, squared-error loss, seed 42. Keep the same predictors and portfolio rules. (the paper: "Gradient Boosting achieved the highest cumulative return among the constrained strategies")
 
 ## Notes from extraction to coding
-Ask for the full history from 2015-01-02, because the observation count and the expanding window start there. Integer form of the date rule: q(n) = min((100*n + 251)//252, 100), and session n is an observation when q(n) > q(n-1), with q(0) = 0. Number sessions within each calendar year from the price index. This gives 600 observations for 2015-2020, so the first decision is the 601st observation (the first session of 2021). Return 'no change' before that and on non-observation sessions.
+The paper year is 2026 (online 18 December 2026), although the journal issue is dated 2027.
 
-Rows: 1-based observation k has a full set of predictors from k = 61. A fit made at observation c uses rows 61..c-1 (the target of row c-1 is r_c squared). For the first fit this is exactly 540 rows. The fit cutoff is always the first observation date of the current quarter, so the result must not depend on when the function was first called. Cache the forests by ETF and cutoff.
+Observation dates: derive k from the price index, counting sessions within each calendar year from the first session (history begins with the first session of 2015). Test today's date with the same formula; no future dates are needed. A 253-session year gives 101 observations.
 
-Forest in numpy: create np.random.default_rng(42) afresh for each fit. Each tree draws as many rows as the training set, with replacement. Choose the split with the largest reduction in squared error over all six features, with thresholds midway between consecutive distinct values. Require at least 5 drawn rows (repeats counted, our choice) on each side, allow depth up to 8, split any node with positive variance that permits it, and use the mean target as the leaf value. Use cumulative sums for the split search to keep it fast.
+History and start: the strategy needs all history since 2015 (expanding window). The first trade should be the first observation of 2021, and the backtest should start there rather than sit in cash from 2018. At that date rows 60 to about 600 have known targets. Apply the 540-row test to the quarter's training set.
 
-Standard deviations use ddof=1. Carry the last VIX close forward if it is missing on a date. The correlation matrix uses the 60 observation log returns ending at the decision date. ^VIX always gets weight 0.
+Training set: it depends only on the quarter's first observation date, never on when the function is first called. Cache the fitted forests by (ticker, quarter).
+
+Forest: to mimic scikit-learn, draw n indices with replacement, use the draw counts as sample weights, and apply the 5-row leaf minimum to distinct rows. Split thresholds are midpoints between adjacent distinct feature values. Stop at depth 8, when no valid split exists, or when the node target is constant. Create numpy.random.RandomState(42) afresh for each fit so results are reproducible. The targets are very small (around 1e-4), so do not use an absolute tolerance that blocks splits; scaling targets by 1e4 for fitting and back afterwards is safe.
+
+Speed: about 24 quarters x 3 ETFs x 200 trees with up to about 1,100 rows. Vectorise the split search with cumulative sums over pre-sorted features.
+
+If VaR is 0, use a scale of 1. Always give ^VIX a weight of 0. Return 'no change' on non-observation days so that weights drift.
 
 ## Validation
-- Code attempts: 1 (passed on the first try: no)
+- Code attempts: 1 (passed on the first try: yes)
 
 ## Human review checklist
 
