@@ -1,6 +1,6 @@
 {
   "id": "forward-curve-bond-timing-wei-2011",
-  "name": "Term-Structure Forecast of Excess Bond Returns (Reverse-Regression Paper)",
+  "name": "Yield-Curve Slope Timing of Intermediate Treasuries",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,21 +11,20 @@
     "bonds"
   ],
   "instruments": [
+    "IEI",
     "IEF",
     "^TNX",
-    "^FVX",
     "^IRX"
   ],
-  "instrument_description": "IEF (7-10 year Treasury ETF) is the only traded instrument. The 3-month, 5-year and 10-year Treasury yield indices (^IRX, ^FVX, ^TNX) are signal-only and always carry zero weight.",
+  "instrument_description": "Intermediate US Treasury ETFs (3-7 and 7-10 years) are traded. The 10-year Treasury yield and the 13-week bill rate are used only as signals.",
   "rebalance": "M",
-  "summary": "Go long or short intermediate Treasuries each month depending on whether a forward-rate-based term-structure factor is above or below its recent average.",
-  "rationale": "Excess returns on Treasuries have been found to be predictable from the shape of the forward-rate curve: a steep curve with a high forward-rate factor tends to precede higher excess bond returns, as a compensation for bearing duration risk. The paper revisits inference for these long-horizon predictive regressions and finds some real forecastability. This implementation turns a simplified version of that forecast into a monthly long/short duration position.",
+  "summary": "The paper finds that a steeper Treasury yield curve is followed by higher 12-month excess bond returns but tests no trade, so our rule goes long intermediate Treasuries after upward-sloping month-ends and short after inverted ones, holding each monthly call for twelve months.",
+  "rationale": "A steep curve can signal that investors are being paid more to carry interest-rate risk, so longer bonds tend to do better than short-term money afterwards. An inverted curve signals the opposite.\n\nThe authors stress that long-horizon regressions overstate how precisely this is known. With their more cautious intervals the slope effect at one year is only marginally different from zero, and they find little evidence of it at two and three years.",
   "rules": [
-    "Decide at the last session of each month. Read the closing levels of ^IRX (3-month yield), ^FVX (5-year yield) and ^TNX (10-year yield), each in percent.",
-    "Compute the forward-rate factor f = (^TNX - ^IRX) + 0.5*((^FVX - ^IRX) - (^TNX - ^FVX)). This is the slope plus a curvature adjustment that proxies the tent-shaped forward-rate combination.",
-    "Compute f at every session-end available in the last 500 sessions of history. Take the median of those values, M.",
-    "If today's f is greater than M, set the IEF weight to +1.0. Otherwise set it to -0.5. The expected time short is roughly half.",
-    "All other weights are 0 (signal tickers are never traded). Uninvested cash earns nothing."
+    "At the last session of each month, compute the yield-curve slope as the close of the 10-year Treasury yield (^TNX) minus the close of the 13-week Treasury bill rate (^IRX), both in percent.",
+    "Give that month-end a call of +1 if the slope is above zero, -1 if it is below zero and 0 if it is exactly zero. The positive direction is the paper's finding; using only the sign, with the cut at zero, is our choice.",
+    "Each call is held for twelve months, the horizon of the paper's finding. The position p is the simple average of the calls of the latest twelve month-ends, including the current one, which is equivalent to twelve overlapping holdings of 1/12 each (our choice of implementation). Hold nothing until twelve month-end calls exist.",
+    "Set the weight of IEI to 0.5 × p and the weight of IEF to 0.5 × p (equal split is our choice), so gross exposure is at most 100% of NAV; negative values are short positions. The rest stays in cash. Weights are reset at every month-end and trade at the next close."
   ],
   "paper": {
     "title": "REVERSE REGRESSIONS AND LONG‐HORIZON FORECASTING",
@@ -33,17 +32,17 @@
       "Min Wei",
       "Jonathan H. Wright"
     ],
-    "year": 2011,
+    "year": 2013,
     "journal": "Journal of Applied Econometrics",
-    "volume": null,
-    "pages": null,
+    "volume": "28(3)",
+    "pages": "353-371",
     "doi": "10.1002/jae.1274",
     "url": "https://doi.org/10.1002/jae.1274",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2011",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2008-11",
+    "sample_start": 1952,
+    "sample_end": 2007,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -54,25 +53,32 @@
   },
   "replication": {
     "confidence": "low",
+    "from_pattern": true,
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper's regressions use the full cross-section of forward rates, and there is no trading rule. We replace them with a simple factor built from three constant-maturity yield indices.",
-      "The coefficients (a 0.5 curvature weight, a median threshold, and +1/-0.5 position sizes) are our own choices, not estimated.",
-      "The median is taken over at most 500 sessions, because the engine gives about 700 sessions of history, instead of the paper's long samples.",
-      "The traded asset is IEF, not the paper's zero-coupon bond excess returns, and no financing leg is modelled.",
-      "The stock-return application is not implemented."
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper forms no portfolio. It reports a predictive regression of excess bond returns on the yield-curve slope, and the trading rule built on it is ours.",
+      "The paper's regression is continuous in the slope and reports no intercept. We use only the sign of the slope, long above zero and short below.",
+      "The 12-month holding period is applied as twelve overlapping monthly holdings.",
+      "Signal: Yahoo's 10-year yield (^TNX) and 13-week bill rate (^IRX) replace the paper's 10-year zero-coupon yield and Fama-Bliss one-month risk-free rate.",
+      "The paper's zero-coupon bonds of 5 to 10 years are replaced by the IEI (3-7 years) and IEF (7-10 years) ETFs in equal weight.",
+      "The paper measures returns in excess of the one-month rate; the ETF positions earn total returns, with no separate financing leg. Treasury futures are not used because they cannot be combined with the yield signals.",
+      "The paper's regressions on forward rates are not built, because the 1-year and 3-year yields they need are not in our data.",
+      "The rules follow the 2009 Federal Reserve working-paper version; the published journal version may differ. The bond sample period is not stated there, and the sample years given are those of its stock application."
     ],
     "data_needed": [
-      "Daily closes for IEF, ^IRX, ^FVX, ^TNX"
+      "Daily adjusted closes for IEI and IEF",
+      "Daily closes of ^TNX and ^IRX"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
+    "term spread",
+    "yield curve",
     "bond return predictability",
-    "forward rates",
-    "term structure",
-    "duration timing"
+    "reverse regression",
+    "treasuries"
   ]
 }

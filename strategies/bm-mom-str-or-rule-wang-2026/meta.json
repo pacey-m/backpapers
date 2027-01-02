@@ -1,0 +1,93 @@
+{
+  "id": "bm-mom-str-or-rule-wang-2026",
+  "name": "Value OR Momentum OR Short-Term Reversal Boolean Rule",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members excluding financial firms, with at least three years of price history and the filed accounts needed for the paper's twelve signals.",
+  "rebalance": "M",
+  "summary": "Each month, go long stocks that pass at least one of three median screens (high book-to-market, high past-year momentum, low last-month return) and short those that fail all three, using capped value weights.",
+  "rationale": "The rule combines three well-documented effects: cheap stocks, past winners and last month's losers have each tended to earn higher returns. Taking their union means that only stocks unfavourable on all three are shorted, so the portfolio is mainly a bet against expensive stocks with weak past-year returns that have just risen.\n\nThe authors found this rule by searching every three-signal Boolean rule on 1973-2004 data and picking the strongest. Its in-sample statistic is therefore inflated by selection, and the paper reports that the best searched rules weakened considerably in later years.",
+  "rules": [
+    "On the last session of each month t, take the S&P 500 members on that date and drop financial firms (SIC codes 6000-6999). Keep one security per company, the one with the largest market value. A stock is eligible only if all twelve of the paper's signals are available (the rules below); the universe is rebuilt every month.",
+    "Book-to-market (used in the trading rule): take the latest annual report filed before the decision date whose fiscal year ended at least six months and at most 548 days before it. Book equity = equity (if missing, assets minus liabilities minus minority_interest, our choice) + deferred_tax (0 if missing) - preferred (0 if missing). Nonpositive book equity counts as missing. Divide by the market value at the end of month t (our choice of market value date). A higher ratio is favourable.",
+    "Momentum (used in the trading rule): adjusted close at the end of month t-1 divided by the adjusted close at the end of month t-12, minus 1, so the latest month is skipped (our reading of the paper's month t-12 to t-1). A higher return is favourable.",
+    "Short-term reversal (used in the trading rule): the return during month t, from the month-end close of t-1 to the month-end close of t. A lower return is favourable.",
+    "Price-based eligibility: besides momentum and reversal, the stock needs a market value (size signal), daily returns within month t (volatility signal), at least 24 monthly returns (beta) and at least 36 monthly returns (long-term reversal, measured from up to 60 months back to 12 months back). In practice, require a month-end close for each of the months t-36 through t (our reading of the 36-month minimum).",
+    "Accounting-based eligibility, using the same latest annual report and the one for the fiscal year before it. Gross profitability: positive assets and either gross_profit or revenue (our choice). Return on equity: net_income and positive book equity. Asset growth: assets in both years. Sales growth: positive revenue in both years (one-year growth, our choice). Net share issuance: shares (or shares_basic if missing) in both years (our choice). These five signals and the four price-based ones in the previous rule only decide eligibility; their values do not affect positions.",
+    "Among eligible stocks, rank book-to-market, momentum and short-term reversal so that the favourable side ranks high (average ranks for ties) and divide each rank by the number of eligible stocks N. A signal's literal is 1 if this rank u is strictly greater than 0.5, and 0 otherwise.",
+    "The rule value f is 1 for a stock if at least one of the three literals (book-to-market, momentum, short-term reversal) is 1, and 0 only if all three are 0.",
+    "Base weight omega_i = min(market value_i, cap) divided by the sum of min(market value, cap) over eligible stocks. The cap is the 25th percentile of eligible stocks' market values that month (our choice, a stand-in for the paper's 80th NYSE percentile).",
+    "Target weight of stock i = omega_i * (f_i - fbar), where fbar is the sum of omega_i * f_i over eligible stocks. This is long the stocks that pass the rule and short those that fail all three screens, with weights summing to zero. Do not rescale: gross exposure equals 2 * fbar * (1 - fbar), typically around 0.2 of NAV, and the rest stays in cash.",
+    "Rebalance monthly and hold the positions over the following month. Stocks that are no longer eligible get weight 0."
+  ],
+  "paper": {
+    "title": "The Logic of Factor Portfolios: Boolean Rules, Interactions, and Trading Costs",
+    "authors": [
+      "Ziyao Wang",
+      "Svetlozar T. Rachev",
+      "Frank J. Fabozzi"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.09834",
+    "ssrn_id": null,
+    "arxiv_id": "2611.09834",
+    "first_public": "2026-11",
+    "sample_start": 1973,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ common stocks above the 20th NYSE size percentile, excluding financials. We use S&P 500 members excluding financials, which are larger companies.",
+      "The paper caps base weights at the 80th NYSE market value percentile. We have no NYSE breakpoints and cap at the 25th percentile of eligible S&P 500 members (our choice), so weights are close to equal for most stocks.",
+      "Book equity comes from SEC filings instead of Compustat. There is no separate investment tax credit item, preferred stock is the single reported item rather than redemption, liquidating or par value, and assets minus liabilities minus minority interest is the fallback for missing equity.",
+      "The nine signals that only decide eligibility are checked for availability, not computed. Gross profitability counts as available when revenue is reported without gross profit or cost of goods sold, because those items are often absent from SEC data.",
+      "The paper does not give the horizon of sales growth; we require one year of it. Net share issuance availability is checked with share counts from annual reports.",
+      "The paper says long-term reversal needs 36 months of returns without saying how partial windows are treated. We require 36 monthly returns of price history.",
+      "Prices for index members start in 2016, so the 36-month requirement makes the backtest start around 2019.",
+      "The paper does not say which date's market value enters book-to-market. We use the end of month t.",
+      "The 548-day limit on accounting data is counted from the fiscal year end (our reading).",
+      "Momentum is read as the price change from the end of month t-12 to the end of month t-1.",
+      "The paper reports only the absolute t-statistic of this rule. We take the positive direction (long the stocks that pass), which matches how the signals are oriented.",
+      "The rule was selected as the best of all three-signal rules on 1973-2004 data, so its reported statistic carries selection bias."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Annual equity, deferred tax, preferred stock, assets, liabilities, minority interest, revenue, gross profit, net income and share counts from SEC filings",
+      "Market value and SIC code of each member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "boolean rule",
+    "value",
+    "momentum",
+    "short-term reversal",
+    "long-short",
+    "composite screen"
+  ]
+}

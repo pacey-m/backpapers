@@ -1,64 +1,76 @@
-"""Counter-cyclical equity timing after strong multi-year returns.
+"""Long-horizon market reversal: fade strong years two to five years later.
 
-Paper: Fuster, A., Hebert, B. M. and Laibson, D. (2011), "Natural Expectations,
+Paper: Fuster, A., Hebert, B. M. and Laibson, D. (2012), "Natural Expectations,
 Macroeconomic Dynamics, and Asset Pricing", NBER Macroeconomics Annual 26.
 doi:10.1086/663989
 
+The paper measures the pattern but tests no trade on it: the trading rule is ours.
+
 Rules (meta.json "rules"):
-1. At each month-end, compute R = ES=F cumulative return over the last 504
-   sessions (about two years), from the back-adjusted price series.
-2. If R > 40%, set the ES=F weight to -0.5 (short).
-3. If 20% < R <= 40%, set the weight to 0 (flat).
-4. If R <= 20%, set the weight to +1.0.
-5. Hold until the next month-end. Expect the rule to be flat or short only a
-   minority of the time, mostly after strong rallies.
-6. Do nothing until 504 sessions of history are available.
+1. Trade only the E-mini S&P 500 future (ES=F). Evaluate at the last session of
+   each month. The target can change only at the turn of the calendar year, so
+   the decision at the last session of December sets the position for the coming
+   year and the other month-ends reapply the current year's target.
+2. For each completed calendar year t, compute the stock market's annual excess
+   return as the back-adjusted ES=F settlement on the last session of year t
+   divided by the settlement on the last session of year t-1, minus 1. A futures
+   return is already net of the risk-free rate, so nothing is subtracted.
+3. Give each year t a direction: -1 (short) if its excess return is above 7.44%,
+   the paper's 1929-2010 average annual equity premium; +1 (long) if it is below
+   7.44%; 0 if exactly equal (splitting at this average is our choice).
+4. The direction set by year t is held during calendar years t+2, t+3, t+4 and
+   t+5, with year t+1 skipped. During year Y the active directions are therefore
+   those of years Y-5, Y-4, Y-3 and Y-2.
+5. The ES=F weight (notional as a fraction of NAV) is 0.25 times the sum of the
+   four active directions, giving -1, -0.5, 0, +0.5 or +1. Each annual slice has
+   an equal quarter of the capital (our choice). A net of zero means cash.
+6. Hold cash until all four annual returns needed for the year are available
+   (our choice).
 
 Implementation notes
-* R = close[t] / close[t-504] - 1, where close[t] is the last row of ``prices``
-  (the decision date's close). This needs 505 rows, so lookback = 505.
-* With fewer than 505 rows, or a missing or non-positive price, the strategy
-  holds no position (weight 0).
-* The back-adjusted series gives real contract returns across rolls, so the
-  ratio of two prices is a valid cumulative return.
-* The engine makes one forced first decision that is not a month-end. The rule
-  is applied there in the same way, using the latest close.
+* The year being positioned for is Y = d.year + 1 for a decision date d in
+  December and d.year otherwise. The latest return used (year Y-2) is therefore
+  always from a completed year. The engine's forced initial decision, late in
+  December but not a month-end, follows the same formula.
+* A year-end price is the last settlement dated in that calendar year. A year has
+  a return only if both it and the year before have a price, so the first year of
+  the history never gets one.
+* All history is used (expanding = True). lookback = 1500 sessions is about six
+  calendar years: the base year-end, the four signal years and the skipped year
+  needed for the first target.
+* The target is returned on every month-end call, so the weight is reset to it
+  each month.
 """
 from __future__ import annotations
 
-import math
-
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
 TICKER = "ES=F"
-HORIZON = 504
-UPPER = 0.40
-LOWER = 0.20
-SHORT_WEIGHT = -0.5
-FLAT_WEIGHT = 0.0
-LONG_WEIGHT = 1.0
+PREMIUM = 0.0744           # simple annual excess return that splits long from short
+LAGS = (5, 4, 3, 2)        # during year Y, the signal years are Y-5 ... Y-2
+SLICE = 0.25
 
 
 class Strategy(BaseStrategy):
     universe = ["ES=F"]
     rebalance = "M"
-    lookback = HORIZON + 1
+    lookback = 1500
+    expanding = True
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        close = prices[TICKER]
-        if len(close) < HORIZON + 1:
-            return {TICKER: 0.0}
-        now = float(close.iloc[-1])
-        then = float(close.iloc[-(HORIZON + 1)])
-        if not (math.isfinite(now) and math.isfinite(then)) or then <= 0.0:
-            return {TICKER: 0.0}
-        r = now / then - 1.0
-        if r > UPPER:
-            w = SHORT_WEIGHT
-        elif r > LOWER:
-            w = FLAT_WEIGHT
-        else:
-            w = LONG_WEIGHT
-        return {TICKER: float(w)}
+        close = prices[TICKER].dropna()
+        year_end = close.groupby(close.index.year).last()
+        target_year = ctx.date.year + 1 if ctx.date.month == 12 else ctx.date.year
+
+        total = 0.0
+        for lag in LAGS:
+            year = target_year - lag
+            if year not in year_end.index or year - 1 not in year_end.index:
+                return {TICKER: 0.0}
+            annual_return = float(year_end[year]) / float(year_end[year - 1]) - 1.0
+            total += float(np.sign(PREMIUM - annual_return))
+
+        return {TICKER: SLICE * total}

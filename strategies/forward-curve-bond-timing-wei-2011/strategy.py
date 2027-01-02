@@ -1,68 +1,69 @@
-"""Term-structure forecast of excess bond returns (forward-rate factor timing).
+"""Yield-curve slope timing of intermediate Treasuries.
 
-Paper: Wei, M. and Wright, J. H. (2011), "Reverse Regressions and Long-Horizon
-Forecasting", Journal of Applied Econometrics. doi:10.1002/jae.1274
+Paper: Wei, M. and Wright, J. H. (2013), "Reverse Regressions and Long-Horizon
+Forecasting", Journal of Applied Econometrics 28(3), 353-371.
+doi:10.1002/jae.1274
+
+The paper reports a predictive regression and tests no trade: the trading rule
+below is ours.
 
 Rules (meta.json "rules"):
-1. Decide at the last session of each month. Read the closing levels of ^IRX
-   (3-month yield), ^FVX (5-year yield) and ^TNX (10-year yield), each in percent.
-2. Compute the forward-rate factor
-   f = (^TNX - ^IRX) + 0.5*((^FVX - ^IRX) - (^TNX - ^FVX)). This is the slope
-   plus a curvature adjustment that proxies the tent-shaped forward-rate
-   combination.
-3. Compute f at every session-end available in the last 500 sessions of
-   history. Take the median of those values, M.
-4. If today's f is greater than M, set the IEF weight to +1.0. Otherwise set it
-   to -0.5. The expected time short is roughly half.
-5. All other weights are 0 (signal tickers are never traded). Uninvested cash
-   earns nothing.
+1. At the last session of each month, compute the yield-curve slope as the close
+   of the 10-year Treasury yield (^TNX) minus the close of the 13-week Treasury
+   bill rate (^IRX), both in percent.
+2. Give that month-end a call of +1 if the slope is above zero, -1 if it is below
+   zero and 0 if it is exactly zero. The positive direction is the paper's
+   finding; using only the sign, with the cut at zero, is our choice.
+3. Each call is held for twelve months, the horizon of the paper's finding. The
+   position p is the simple average of the calls of the latest twelve month-ends,
+   including the current one, which is equivalent to twelve overlapping holdings
+   of 1/12 each (our choice of implementation). Hold nothing until twelve
+   month-end calls exist.
+4. Set the weight of IEI to 0.5 x p and the weight of IEF to 0.5 x p (equal split
+   is our choice), so gross exposure is at most 100% of NAV; negative values are
+   short positions. The rest stays in cash. Weights are reset at every month-end
+   and trade at the next close.
 
 Implementation notes
-* The extraction notes say "month-end closes", but rule 3 asks for f at every
-  session-end in the last 500 sessions; the rules win. f is computed on daily
-  closes, and "today's f" is the decision date's close, which on a monthly
-  decision is the month-end close.
-* The 500-session window includes the decision date. Rows where any yield is
-  NaN are dropped before computing the factor.
-* Data guard from the extraction notes: if fewer than 250 valid factor values
-  are available, or today's f is missing, hold no position (IEF weight 0). With
-  complete data and lookback = 500 this never fires.
-* The engine's forced first decision is not a month-end; the latest close
-  stands in for the month-end close there.
-* The ^ tickers always get weight 0.
+* ^TNX and ^IRX are signals only and always have weight 0 (they are left out of
+  the returned weights).
+* A month-end value is the last available close of each series on or before that
+  month's last session (gaps are forward-filled).
+* The calls are rebuilt from prices at every decision. Only the latest twelve
+  month-ends matter, so lookback = 300 sessions (about 14 months) is enough.
+* Only completed months get a call. The engine's one forced initial decision is
+  not a month-end, so there the unfinished month is dropped and the twelve calls
+  end at the previous month-end.
+* If any of the twelve slopes is unknown, nothing is held.
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-WINDOW = 500
-MIN_OBS = 250
-CURVATURE_WEIGHT = 0.5
-LONG_WEIGHT = 1.0
-SHORT_WEIGHT = -0.5
+LONG_YIELD = "^TNX"
+SHORT_RATE = "^IRX"
+BONDS = ("IEI", "IEF")
+HOLD_MONTHS = 12
+BOND_SHARE = 0.5
 
 
 class Strategy(BaseStrategy):
-    universe = ["IEF", "^TNX", "^FVX", "^IRX"]
+    universe = ["IEI", "IEF", "^TNX", "^IRX"]
     rebalance = "M"
-    lookback = WINDOW
+    lookback = 300
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        out = {"IEF": 0.0, "^TNX": 0.0, "^FVX": 0.0, "^IRX": 0.0}
+        yields = prices[[LONG_YIELD, SHORT_RATE]].ffill()
+        month_end = yields.groupby(yields.index.to_period("M")).last()
+        if not ctx.is_month_end:
+            month_end = month_end.iloc[:-1]
 
-        window = prices.iloc[-WINDOW:]
-        yields = window[["^TNX", "^FVX", "^IRX"]]
-        last_valid = bool(yields.iloc[-1].notna().all())
-        yields = yields.dropna()
-        if not last_valid or len(yields) < MIN_OBS:
-            return out
+        slope = (month_end[LONG_YIELD] - month_end[SHORT_RATE]).iloc[-HOLD_MONTHS:]
+        if len(slope) < HOLD_MONTHS or slope.isna().any():
+            return {t: 0.0 for t in BONDS}
 
-        tnx, fvx, irx = yields["^TNX"], yields["^FVX"], yields["^IRX"]
-        f = (tnx - irx) + CURVATURE_WEIGHT * ((fvx - irx) - (tnx - fvx))
-
-        today = float(f.iloc[-1])
-        median = float(f.median())
-        out["IEF"] = LONG_WEIGHT if today > median else SHORT_WEIGHT
-        return out
+        position = float(np.sign(slope.to_numpy()).mean())
+        return {t: BOND_SHARE * position for t in BONDS}

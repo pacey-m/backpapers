@@ -1,6 +1,6 @@
 {
   "id": "natural-expectations-reversal-timing-fuster-2011",
-  "name": "Counter-Cyclical Equity Timing After Strong Multi-Year Returns",
+  "name": "Long-Horizon Market Reversal: Fade Strong Years Two to Five Years Later",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -13,17 +13,17 @@
   "instruments": [
     "ES=F"
   ],
-  "instrument_description": "E-mini S&P 500 front futures.",
+  "instrument_description": "E-mini S&P 500 futures (front contract), standing in for the US stock market's return over the risk-free rate.",
   "rebalance": "M",
-  "summary": "Hold S&P 500 futures long unless the trailing two-year return is unusually high, in which case step aside or go modestly short, following the paper's prediction that past strong returns forecast low future returns.",
-  "rationale": "In the paper's model, agents extrapolate short-run momentum in fundamentals and miss long-run mean reversion, so prices overreact and later partially reverse. Excess returns are therefore negatively predicted by lagged returns, and a sophisticated investor should hold less equity after booms and more after busts.",
+  "summary": "The paper measures that stronger stock-market years tend to be followed by weaker excess returns two to five years later; our rule for trading this goes short after above-average years and long after below-average ones, in four overlapping annual slices.",
+  "rationale": "Economic fundamentals may gain momentum in the short run and then partly revert over several years. Investors who forecast with simple models with few lags pick up the momentum but miss most of the reversion, so they become too optimistic after good news and too pessimistic after bad news.\n\nPrices therefore overshoot and later correct, which makes a strong year a sign of weaker returns some years afterwards. The authors stress that the samples are short and the statistical support is weak: the correlation this rule relies on is not significant at the 10% level.",
   "rules": [
-    "At each month-end, compute R = ES=F cumulative return over the last 504 sessions (about two years), from the back-adjusted price series.",
-    "If R > 40%, set the ES=F weight to -0.5 (short).",
-    "If 20% < R <= 40%, set the weight to 0 (flat).",
-    "If R <= 20%, set the weight to +1.0.",
-    "Hold until the next month-end. Expect the rule to be flat or short only a minority of the time, mostly after strong rallies.",
-    "Do nothing until 504 sessions of history are available."
+    "Trade only the E-mini S&P 500 future (ES=F). Evaluate at the last session of each month. The target can change only at the turn of the calendar year, so the decision at the last session of December sets the position for the coming year and the other month-ends reapply the current year's target.",
+    "For each completed calendar year t, compute the stock market's annual excess return as the back-adjusted ES=F settlement on the last session of year t divided by the settlement on the last session of year t-1, minus 1. A futures return is already net of the risk-free rate, so nothing is subtracted.",
+    "Give each year t a direction: -1 (short) if its excess return is above 7.44%, the paper's 1929-2010 average annual equity premium; +1 (long) if it is below 7.44%; 0 if exactly equal (splitting at this average is our choice).",
+    "The direction set by year t is held during calendar years t+2, t+3, t+4 and t+5, with year t+1 skipped. During year Y the active directions are therefore those of years Y-5, Y-4, Y-3 and Y-2.",
+    "The ES=F weight (notional as a fraction of NAV) is 0.25 times the sum of the four active directions, giving -1, -0.5, 0, +0.5 or +1. Each annual slice has an equal quarter of the capital (our choice). A net of zero means cash.",
+    "Hold cash until all four annual returns needed for the year are available (our choice)."
   ],
   "paper": {
     "title": "Natural Expectations, Macroeconomic Dynamics, and Asset Pricing",
@@ -32,7 +32,7 @@
       "Benjamin M. Hebert",
       "David Laibson"
     ],
-    "year": 2011,
+    "year": 2012,
     "journal": "NBER Macroeconomics Annual",
     "volume": "26",
     "pages": null,
@@ -41,8 +41,8 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2011-08",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1929,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -53,25 +53,30 @@
   },
   "replication": {
     "confidence": "low",
+    "from_pattern": true,
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The paper gives no trading rule. It describes the negative predictability of excess returns by lagged returns and P/E, and counter-cyclical allocation.",
-      "P/E and consumption growth are not available, so only lagged returns are used.",
-      "A two-year lookback (the history limit is about 700 sessions) replaces the multi-year horizons typical of long-run reversal.",
-      "The thresholds (20% and 40%) and weights (+1, 0, -0.5) are arbitrary choices.",
-      "Futures contracts are large, so a small account cannot hold the exact weights."
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper reports a correlation between one year's excess return and the cumulative excess return of years two to five after it, and tests no trade. The trading rule is ours.",
+      "Turning the correlation into a long or short position split at the average is our choice. The 7.44% threshold is the paper's 1929-2010 mean equity premium, held fixed because our price history is too short to estimate a long-run average.",
+      "Holding each year's signal as one of four equally weighted overlapping annual slices is our choice for trading a four-year return window.",
+      "The paper uses the CRSP value-weighted return on NYSE, AMEX and NASDAQ stocks minus the one-month T-bill rate. We use S&P 500 futures returns, which leave out smaller companies and reflect the futures financing rate instead of the T-bill rate.",
+      "The paper's other two return predictors (price over ten-year average earnings, and consumption growth) need data we do not have and are not part of this rule.",
+      "The paper says this correlation (-0.22) lies inside the 90% bootstrap confidence interval for no predictability.",
+      "Futures contracts are large (one E-mini S&P 500 is about $300k), so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "ES=F daily back-adjusted futures prices"
+      "Daily back-adjusted settlement prices for ES=F from 2012"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
-    "overreaction",
-    "extrapolation",
     "long-term reversal",
-    "equity timing"
+    "return predictability",
+    "overreaction",
+    "market timing",
+    "natural expectations"
   ]
 }
