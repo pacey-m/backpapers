@@ -6,6 +6,9 @@ scraping SSRN), removes papers already seen or already in the library, applies a
 cheap keyword filter, guesses whether free data could replicate the paper, and
 appends the survivors to pipeline/queue/candidates.jsonl.
 
+Older papers that look exactly copyable (:func:`is_copyable`) are found by :func:`search_archive`, which
+texts.yml runs; every part of that archive is searched once.
+
 Usage (from the repo root)::
 
     python -m pipeline discover               # daily: newest arXiv + recent OpenAlex works
@@ -211,6 +214,27 @@ def _hits(patterns: list[str], text: str) -> list[str]:
     return out
 
 
+# A paper we can probably copy exactly: it names a market the engine trades and a rule its authors tested,
+# needs no data we lack and no trained model, and is not about a foreign stock market (settings.ARCHIVE_QUERIES
+# has the measurement).
+OWN_MARKET_TERMS = [
+    r"\betfs?\b", r"exchange[- ]traded fund", r"\bfutures\b", r"bitcoin", r"crypto", r"ethereum", r"currenc(y|ies)",
+    r"exchange rates?", r"carry trade", r"\bfx\b", r"s&p ?500", r"\bspy\b", r"(index|market) timing", r"dow jones", r"nasdaq",
+]
+TESTED_RULE_TERMS = [r"back-?test", r"trading strateg", r"trading rule", r"sharpe"]
+FOREIGN_TERMS = [
+    r"chin(a|ese)", r"\bindia", r"japan", r"korea", r"taiwan", r"europe", r"emerging", r"brazil", r"turk(ey|ish)", r"vietnam",
+    r"pakistan", r"africa",
+]
+
+
+def is_copyable(rec: dict) -> bool:
+    """Does the paper's title or abstract promise an exact copy (see OWN_MARKET_TERMS)?"""
+    text = f"{rec.get('title') or ''}\n{rec.get('abstract') or ''}".lower()
+    return (all(_hits(terms, text) for terms in (OWN_MARKET_TERMS, TESTED_RULE_TERMS))
+            and not any(_hits(terms, text) for terms in (FOREIGN_TERMS, NOT_FREE_TERMS, HARD_TO_CODE_TERMS)))
+
+
 def assess(title: str, abstract: str, strict: bool = False) -> dict:
     """Cheap filter + replicability guess for one paper.
 
@@ -257,12 +281,16 @@ def is_top_source(rec: dict) -> bool:
             or any(j in journal for j in settings.TOP_JOURNALS))
 
 
+COPYABLE_BONUS = 10.0
+
+
 def priority(rec: dict) -> float:
     """Processing order (higher first).
 
     likely_free first; then empirical-rule words in the title, keywords, free-data
     words, open full text (arXiv or an open-access PDF: extraction works far better
-    from the paper than from the abstract) and citations; active trading papers are
+    from the paper than from the abstract) and citations; papers that promise an exact copy
+    (:func:`is_copyable`) come before nearly all others; active trading papers are
     ranked up and passive allocation / rotation papers down (:func:`style_score`);
     papers built on ML training pipelines are ranked down. Papers queued by hand
     (``pipeline add``) come first.
@@ -272,6 +300,7 @@ def priority(rec: dict) -> float:
     score = {"likely_free": 10.0, "unknown": 5.0}.get(rec.get("replicability"), 0.0)
     score += 1.5 if (rec.get("arxiv_id") or rec.get("pdf_url")) else 0.0
     score += 2.5 if is_top_source(rec) else 0.0
+    score += COPYABLE_BONUS if is_copyable(rec) else 0.0
     score += 2.0 * min(len(rec.get("title_hits") or []), 2)
     score += min(len(rec.get("keep_hits") or []), 6) * 0.5
     score += min(len(rec.get("free_hits") or []), 3) * 0.5
@@ -292,9 +321,11 @@ def _clean(s: str | None) -> str:
     return re.sub(r"\s+", " ", s or "").strip()
 
 
-def arxiv_url(start: int = 0, max_results: int = settings.ARXIV_MAX_RESULTS) -> str:
-    """arXiv API query for the q-fin categories, newest submissions first."""
+def arxiv_url(start: int = 0, max_results: int = settings.ARXIV_MAX_RESULTS, year: int | None = None) -> str:
+    """arXiv API query for the q-fin categories, newest submissions first (of one ``year``)."""
     q = " OR ".join(f"cat:{c}" for c in settings.ARXIV_CATEGORIES)
+    if year:
+        q = f"({q}) AND submittedDate:[{year}01010000 TO {year}12312359]"
     params = {"search_query": q, "sortBy": "submittedDate", "sortOrder": "descending",
               "start": start, "max_results": max_results}
     return f"{settings.ARXIV_API}?{urllib.parse.urlencode(params)}"
@@ -362,9 +393,9 @@ OPENALEX_SELECT = ("id,doi,display_name,publication_year,publication_date,author
                    "best_oa_location,cited_by_count,abstract_inverted_index,type")
 
 
-def openalex_url(query: str, from_date: str, sort: str, page: int = 1) -> str:
+def openalex_url(query: str, from_date: str, sort: str, page: int = 1, free_only: bool = False) -> str:
     """OpenAlex works search (title and abstract) in the Finance subfield."""
-    filt = ",".join([
+    filt = ",".join((["open_access.is_oa:true"] if free_only else []) + [
         f"primary_topic.subfield.id:{settings.OPENALEX_SUBFIELD}",
         f"type:{settings.OPENALEX_TYPES}",
         "has_abstract:true",
@@ -509,10 +540,68 @@ def fetch_ssrn(from_date: str, fetch: Fetch = http_get, max_pages: int = 20) -> 
 
 
 # --------------------------------------------------------------------------- #
+# the archive: older papers, every part searched once
+# --------------------------------------------------------------------------- #
+def _arxiv_year(year: int, fetch: Fetch, pause_s: float) -> list[dict]:
+    """Every q-fin paper of one year."""
+    out: list[dict] = []
+    while True:
+        time.sleep(pause_s)
+        got = parse_arxiv(fetch(arxiv_url(start=len(out), year=year)))
+        out += got
+        if len(got) < settings.ARXIV_MAX_RESULTS:
+            return out
+
+
+def _openalex_archive(query: str, fetch: Fetch) -> list[dict]:
+    """The most cited papers with a free full text for one question."""
+    out: list[dict] = []
+    for page in range(1, settings.ARCHIVE_PAGES + 1):
+        got = parse_openalex(json.loads(fetch(openalex_url(query, "1990-01-01", "cited_by_count:desc", page, free_only=True))))
+        out += got
+        if len(got) < settings.OPENALEX_PER_PAGE:
+            break
+    return out
+
+
+def search_archive(paths: Paths, fetch: Fetch = http_get, today: date | None = None, pause_s: float = 3.0,
+                   log: Callable[[str], None] = print) -> int:
+    """Queue the older papers that look exactly copyable. Each part (a year of arXiv, a question to OpenAlex)
+    is noted in queue/archive.jsonl once it is through; one that fails is asked again by the next run.
+    Returns how many papers were queued."""
+    today = today or date.today()
+    done = {r["part"] for r in read_jsonl(paths.archive)}
+    parts = {f"arxiv {y}": (lambda y=y: _arxiv_year(y, fetch, pause_s))
+             for y in range(today.year - 1, settings.ARCHIVE_FIRST_YEAR - 1, -1)}
+    parts |= {f"openalex {q}": (lambda q=q: _openalex_archive(q, fetch)) for q in settings.ARCHIVE_QUERIES}
+    queued, silent = 0, set()
+    for part, search in parts.items():
+        source = part.split()[0]
+        if part in done or source in silent:
+            continue
+        try:
+            got = search()
+        except (HttpError, ET.ParseError, ValueError) as exc:
+            log(f"  archive, {part}: {str(exc)[:200]}; the next run tries again")
+            silent.add(source)
+            continue
+        cands, seen, _ = triage(got, paths, today, copyable_only=True)
+        append_jsonl(paths.seen, seen)
+        append_jsonl(paths.candidates, cands)
+        append_jsonl(paths.archive, [{"part": part, "date": today.isoformat(), "found": len(got), "new": len(seen),
+                                      "queued": len(cands)}])
+        queued += len(cands)
+        log(f"  archive, {part}: {len(got)} papers, {len(seen)} new, {len(cands)} queued")
+    return queued
+
+
+# --------------------------------------------------------------------------- #
 # dedupe + filter + write
 # --------------------------------------------------------------------------- #
-def triage(records: Iterable[dict], paths: Paths, today: date | None = None) -> tuple[list[dict], list[dict], int]:
-    """Drop known papers, assess the rest. Returns (new candidates, new seen records, n duplicates)."""
+def triage(records: Iterable[dict], paths: Paths, today: date | None = None,
+           copyable_only: bool = False) -> tuple[list[dict], list[dict], int]:
+    """Drop known papers, assess the rest. Returns (new candidates, new seen records, n duplicates).
+    ``copyable_only``: keep only what looks exactly copyable (the archive)."""
     today_s = (today or date.today()).isoformat()
     known = library_identities(paths.strategies)
     for rec in read_jsonl(paths.seen) + read_jsonl(paths.candidates):
@@ -525,6 +614,8 @@ def triage(records: Iterable[dict], paths: Paths, today: date | None = None) -> 
             continue
         known |= ids
         a = assess(rec.get("title", ""), rec.get("abstract", ""), strict=rec.get("source") == "ssrn")
+        if copyable_only and a["kept"] and not (is_copyable(rec) and not is_allocation(rec) and not is_vol_dial(rec)):
+            a = a | {"kept": False, "reason": ARCHIVE_REASON}
         key = candidate_key(rec)
         seen.append({"key": key, "doi": rec.get("doi"), "arxiv_id": rec.get("arxiv_id"), "title": rec.get("title"),
                      "source": rec.get("source"), "kept": a["kept"], "reason": a["reason"],
@@ -542,6 +633,7 @@ def make_candidate(rec: dict, a: dict, today_s: str) -> dict:
     return cand
 
 
+ARCHIVE_REASON = "older paper, no exact copy expected"
 NOT_FREE_REASON = "likely needs data that is not free"
 
 

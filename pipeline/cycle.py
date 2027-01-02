@@ -340,9 +340,11 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
 
 
 def find_texts(paths: Paths, log: Log = print, max_minutes: float = 300, run_git: Git = git,
-               web: LLM | None = None, clock: Callable[[], float] = time.monotonic) -> int:
-    """Look for the full texts still missing and push what was found every WEB_BATCH papers (texts.yml, a job of
-    its own, so reading papers never waits for it): on the web by Claude, then in the open catalogues (no AI)."""
+               web: LLM | None = None, clock: Callable[[], float] = time.monotonic,
+               archive: Callable[[Paths], object] | None = None) -> int:
+    """Queue the older papers worth copying (discover.search_archive, once each), then look for the full texts
+    still missing and push what was found every WEB_BATCH papers (texts.yml, a job of its own, so reading papers
+    never waits for it): on the web by Claude, then in the open catalogues (no AI)."""
     if not update(paths, log, run_git):
         return 1
     if web is None:
@@ -356,9 +358,11 @@ def find_texts(paths: Paths, log: Log = print, max_minutes: float = 300, run_git
             process.git_commit(paths, [], log)
         return push(paths, log, run_git)
 
-    # last those that are only on SSRN or Zenodo: few have a copy elsewhere
-    papers = sorted(process.without_text(paths),
-                    key=lambda c: str(c.get("doi") or "").startswith(("10.2139/", "10.5281/")))
+    (archive or partial(discover.search_archive, log=log))(paths)
+    pushed = save()
+    # first the papers that promise an exact copy, last those only on SSRN or Zenodo: few have a copy elsewhere
+    papers = sorted(process.without_text(paths), key=lambda c: (
+        not discover.is_copyable(c), str(c.get("doi") or "").startswith(("10.2139/", "10.5281/"))))
     for _ in range(0, settings.WEB_PER_RUN, WEB_BATCH):
         if left() <= 0:
             break

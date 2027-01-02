@@ -271,6 +271,49 @@ def test_discover_run_dedupes_and_writes(paths):
     assert len(read_jsonl(paths.seen)) == 2
 
 
+@pytest.mark.parametrize("abstract, yes", [
+    ("We backtest a trading strategy on US sector ETFs.", True),
+    ("A trading rule for currencies earns a Sharpe ratio of 0.8.", True),
+    ("We backtest a trading strategy on Chinese index futures.", False),      # a market the engine lacks
+    ("We backtest a deep learning trading strategy on bitcoin.", False),      # a trained model
+    ("We backtest a trading strategy on ETFs with analyst forecasts.", False),  # data the engine lacks
+    ("ETF flows and volatility are related.", False),                         # no tested rule
+])
+def test_copyable_papers_are_recognised_and_come_first(abstract, yes):
+    paper = cand(title="A paper", abstract=abstract)
+    assert discover.is_copyable(paper) is yes
+    famous = cand(title="A paper", abstract="Firms and momentum", journal="Journal of Finance", cited_by_count=900)
+    assert not yes or discover.priority(paper) > discover.priority(famous)
+
+
+def test_the_archive_is_searched_once_and_only_copyable_papers_are_queued(paths, monkeypatch):
+    monkeypatch.setattr(settings, "ARCHIVE_FIRST_YEAR", 2025)
+    monkeypatch.setattr(settings, "ARCHIVE_QUERIES", ["etf", "gold"])
+    good = {"display_name": "Gold reversals", "abstract_inverted_index":
+            {w: [i] for i, w in enumerate("We backtest a trading strategy on gold futures".split())}}
+    work = lambda n, **kw: OPENALEX["results"][0] | {"id": f"https://openalex.org/W{n}", "doi": f"https://doi.org/10.1/{n}"} | kw  # noqa: E731
+    calls, broken = [], [True]
+
+    def fetch(url):
+        calls.append(url)
+        if "arxiv" in url:
+            if broken[0]:
+                raise discover.HttpError("HTTP 503")
+            return ATOM
+        return json.dumps({"results": [work(1, **good), work(2, display_name="Carry here")]}).encode()
+
+    search = lambda: discover.search_archive(paths, fetch, TODAY, pause_s=0, log=lambda m: None)  # noqa: E731
+    assert search() == 1 and [c["title"] for c in read_jsonl(paths.candidates)] == ["Gold reversals"]
+    assert "open_access.is_oa" in calls[-1]
+    assert {r["title"]: r["kept"] for r in read_jsonl(paths.seen)} == {"Gold reversals": True, "Carry here": False}
+    broken[0] = False
+    calls.clear()
+    search()                                        # arXiv did not answer: only its part is asked again
+    assert len(calls) == 1 and "submittedDate%3A%5B2025" in calls[0]
+    calls.clear()
+    assert search() == 0 and not calls
+
+
 def test_arxiv_pages_back_until_the_discovery_window(monkeypatch):
     monkeypatch.setattr(settings, "ARXIV_MAX_RESULTS", 2)
     monkeypatch.setattr(settings, "DISCOVER_DAYS", 35)

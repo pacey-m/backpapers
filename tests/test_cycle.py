@@ -349,11 +349,12 @@ def test_full_texts_are_found_by_a_job_of_their_own_and_pushed_in_batches(paths,
     monkeypatch.setattr(cycle.texts, "look_web", web)
     monkeypatch.setattr(cycle.texts, "look", lambda *a, **k: order.append("catalogues"))
     git = FakeGit()
-    assert cycle.find_texts(paths, lambda m: None, run_git=git, web=object()) == 0
-    assert order == ["web", "web", "web", "catalogues"] and git.count("push") == 4      # short batch: nothing left
+    assert cycle.find_texts(paths, lambda m: None, run_git=git, web=object(), archive=lambda p: order.append("archive")) == 0
+    assert order == ["archive", "web", "web", "web", "catalogues"] and git.count("push") == 5     # short batch: nothing left
     order.clear()
     times = iter([0.0] + [99 * 60.0] * 9)
-    cycle.find_texts(paths, lambda m: None, max_minutes=90, run_git=FakeGit(), web=object(), clock=lambda: next(times))
+    cycle.find_texts(paths, lambda m: None, max_minutes=90, run_git=FakeGit(), web=object(), clock=lambda: next(times),
+                     archive=lambda p: None)
     assert order == []
 
 

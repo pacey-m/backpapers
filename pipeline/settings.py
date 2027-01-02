@@ -187,5 +187,23 @@ TOP_JOURNALS = [
     "american economic review", "journal of political economy", "quarterly journal of economics",
     "national bureau of economic research", "journal of alternative investments",
 ]
+# The archive: papers from before the pipeline existed, read only if they look exactly copyable
+# (discover.is_copyable). Measured 2027-01-02 on 2,749 judged papers: of those that name a market the engine
+# trades and a tested rule, half of what was built was a faithful copy and 1 paper in 20 an exact one; of the
+# others a quarter, and 1 in 200. Every part below is searched once (queue/archive.jsonl); a new line in the
+# list is searched by the next run.
+ARCHIVE_FIRST_YEAR = 2008        # arXiv's q-fin categories begin here; each year is one part
+ARCHIVE_PAGES = 5                # pages of 100 per OpenAlex question, most-cited first, free full text only
+ARCHIVE_QUERIES = [
+    "ETF trading strategy", "exchange-traded funds momentum", "ETF pairs trading", "ETF mean reversion",
+    "leveraged ETF rebalancing", "country ETF", "sector ETF strategy", "bond ETF timing",
+    "futures trading strategy", "commodity futures momentum", "commodity futures carry", "trend following futures",
+    "time series momentum", "futures term structure strategy", "crude oil trading strategy", "gold trading strategy",
+    "currency trading strategy", "currency momentum", "currency value", "foreign exchange technical trading rules",
+    "bitcoin trading strategy", "cryptocurrency momentum", "cryptocurrency pairs trading", "bitcoin technical analysis",
+    "S&P 500 trading rule", "moving average trading rule", "S&P 500 market timing", "turn of the month S&P 500",
+    "overnight intraday returns ETF", "holiday effect strategy", "Treasury bond trading strategy",
+    "VIX futures trading strategy", "intermarket stock bond strategy", "industry momentum strategy",
+]
 BACKFILL_FROM = "2010-01-01"
 BACKFILL_PAGES = 2               # pages per query, most-cited first
