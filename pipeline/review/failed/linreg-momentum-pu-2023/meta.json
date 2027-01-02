@@ -1,0 +1,130 @@
+{
+  "id": "linreg-momentum-pu-2023",
+  "name": "Own-Momentum Regression on Futures (LinReg)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: RTY=F is priced only from 2017-06-02 and the engine starts every market's `prices` window only once all instruments are priced, so rule 7's first fit on 2012-2021 cannot be done (a shorter `lookback` would pass coverage but silently train from mid-2017, about 3 usable years after feature warm-up); to proceed, either the engine must supply futures history from 2012 with NaN before a market starts, ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "BZ=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F",
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6A=F",
+    "6B=F",
+    "6C=F",
+    "6E=F",
+    "6J=F",
+    "6M=F",
+    "6S=F"
+  ],
+  "instrument_description": "37 CME futures standing in for the paper's universe: 22 commodities, 4 US equity indices, 4 US Treasury futures and 7 currencies.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short every futures market according to the sign of a pooled linear forecast of its next-day return, built from eight momentum and trend measures of its own price, with each position sized by inverse volatility.",
+  "rationale": "Prices in many asset classes have tended to keep moving in the direction of their past trend, which is usually explained by slow reaction to information, herding, and hedging or risk-management flows. The best horizon is not fixed, and some horizons tend to reverse. A regression pooled over all markets lets the data set the weight and sign of each lookback and trend indicator, instead of fixing a trend rule in advance.\n\nThe paper uses this model as its own-momentum comparison for a network-based signal. In its sample it earned more, with less drawdown, than a fixed trend rule or a constant long position.",
+  "rules": [
+    "Trade 37 CME futures: BZ, CL, NG, RB, GC, SI, HG, PL, PA, ZC, ZS, ZW, KE, ZM, ZL, LE, HE, GF, KT, YO, CJ, TT, ES, NQ, RTY, YM, ZT, ZF, ZN, ZB, 6A, 6B, 6C, 6E, 6J, 6M, 6S. Decide every session. A market takes part on a date only once all eight features below can be computed with full windows (our choice); N is the number of markets taking part that day.",
+    "For each market, take daily simple returns from the continuous series, and a price index compounded from those returns. The daily volatility is the exponentially weighted standard deviation of daily returns with a span of 60 days.",
+    "Five return features: the return over the past 1, 21, 63, 126 and 252 sessions, each divided by (daily volatility times the square root of the number of sessions in that return).",
+    "Three MACD features for the short/long scales (8,24), (16,48) and (32,96): take the difference between the short and long exponential moving averages of price (smoothing factor 1/scale), divide it by the 63-session rolling standard deviation of price, then divide that result by its own 252-session rolling standard deviation. The three are separate features; no position-scaling function is applied.",
+    "Limit outliers: clip each feature of each market to its exponentially weighted moving average plus or minus 5 exponentially weighted moving standard deviations (half-life 252 sessions), using only data up to that date.",
+    "Fit one ordinary least squares regression with an intercept, pooled over all markets and days with equal weight per observation. Inputs are the eight features of each market, standardised with the training sample's mean and standard deviation; the target is that market's next-day return divided by its daily volatility on the feature date.",
+    "Refit every 5 years on an expanding window. The first model uses ten calendar years of prices, 2012-2021 (the start of that span serves as feature warm-up): it is trained on all observations whose target return ends by 31 December 2021 and used for decisions in 2022-2026. The next is trained through 2026 and used in 2027-2031, and so on (refit dates are our choice, set by the start of the data). No positions are taken before the first model.",
+    "Forecast each market's next-day scaled return from its current features. Go long if the forecast is positive and short if it is negative (zero if it is exactly zero). There is no threshold, filter or stop.",
+    "Each market's weight is its sign times 0.15 divided by its annualised volatility (daily volatility times the square root of 252), divided by N. Weights are reset every session as notional exposure.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally so that it equals 2 (engine limit). No extra volatility target is applied to the portfolio as a whole."
+  ],
+  "paper": {
+    "title": "Network Momentum across Asset Classes",
+    "authors": [
+      "Xingyue Pu",
+      "Stephen Roberts",
+      "Xiaowen Dong",
+      "Stefan Zohren"
+    ],
+    "year": 2023,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2308.11294",
+    "ssrn_id": null,
+    "arxiv_id": "2308.11294",
+    "first_public": "2023-08",
+    "sample_start": 1990,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.943,
+      "annual_return": 0.041,
+      "annual_vol": 0.043,
+      "source_note": "Table 1, Panel A (raw signals, per-market volatility scaling only), LinReg row, out-of-sample 2000-2022, 64 futures. With the extra portfolio-level rescaling to 15% (Panel B), the paper reports a Sharpe ratio of 1.128."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades 64 Pinnacle continuous futures; we trade 37 CME markets that hold the same thing. Missing: Brent gasoil, milk, the GSCI index future, orange juice, lumber, Minneapolis wheat, oats, rough rice, DAX, CAC 40, Hang Seng, FTSE 100, S&P 400, the two Euro Stoxx indices, Australian index, Bund, Gilt, Bobl, Canadian 10-year bond, US Dollar Index and Nikkei.",
+      "Where the paper lists several series for one market (crude oil, natural gas, CBOT wheat, S&P 500), we hold that market once.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts instead of the original exchange contracts.",
+      "The paper's data start in 1990 and it refits from 2000 every 5 years. Our futures data start in 2012, so keeping the paper's 10-year first training window (2012-2021, including feature warm-up) puts the first trades in 2022, with a single fitted model for 2022-2026.",
+      "Orders fill at the next session's close, so each position starts one session later than in the paper, which earns the return immediately after the signal date. This can matter because one of the features is the 1-day return.",
+      "The paper's second set of results rescales the whole portfolio to 15% volatility. This needs more leverage than the engine allows, so we follow the per-market sizing only and compare with the paper's unrescaled figures.",
+      "Gross exposure is capped at 2 times NAV.",
+      "The paper does not say how much history a market needs before it joins, or how the price series enters the MACD beyond its definition; we require full windows and use a compounded return index.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices of 37 CME continuous futures from 2012"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "trend following",
+    "futures",
+    "linear regression",
+    "MACD",
+    "volatility scaling"
+  ]
+}

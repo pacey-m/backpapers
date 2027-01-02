@@ -1,0 +1,95 @@
+{
+  "id": "signed-path-fx-dias-2020",
+  "name": "Signed Path Dependence on Currencies (Monthly Dynamic Moving Average)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The engine prices these pairs only from 2015-01-01 (not 1999), so the required 110 monthly returns are first available at the March 2024 tuning, leaving about 2.75 years of possible trading (under the 3-year minimum); a shorter lookback would only pass the check by padding the backtest with months in cash, and a shorter window would break rule 3, so the previous code should stay unchanged until ea",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "EUR_USD",
+    "GBP_USD",
+    "NZD_USD",
+    "USD_CAD",
+    "USD_CHF",
+    "USD_JPY",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies against the US dollar, out of the 16 currencies studied in the paper.",
+  "rebalance": "M",
+  "summary": "For each currency, a rolling statistical test decides whether the sign of recent monthly returns predicts the next month's return, and if so the currency is bought or sold, following or fading its recent move.",
+  "rationale": "If the direction of a currency's cumulative move over the past few months is correlated with its next monthly return, that sign can be traded: as continuation when the link is positive and as reversal when it is negative. The paper does not commit to an economic cause; slow incorporation of information would give continuation, and temporary price pressure would give reversal.\n\nThe authors found this dependence in some currencies but judged it too weak to be economically useful under their trading rule, in contrast to their results for equity indices.",
+  "rules": [
+    "Trade nine currencies against the US dollar, each treated separately. Prices are taken at the last session of each month. r(t) is the monthly log-return of the foreign currency priced in dollars: the log change of the pair for AUD_USD, EUR_USD, GBP_USD and NZD_USD, and minus the log change for USD_CAD, USD_CHF, USD_JPY, USD_NOK and USD_SEK.",
+    "The signal uses these monthly spot log-returns only, without interest. The portfolio is decided once a month, on the last session of the month, using the returns up to and including that month.",
+    "Estimation uses a rolling window of the latest z = 110 monthly returns (half of the paper's sample, made even); the oldest return drops out as a new one arrives. A currency with fewer than 110 returns at the tuning date gets zero weight.",
+    "The tuning stage (rules 5 and 6) is redone every 6 months, on the window ending at the most recent end of March or end of September up to and including the decision date (our choice of anchor). The training stage (rule 7) is redone every month on the window ending at the decision date.",
+    "Tuning, test statistic: let m be the mean of the 110 window returns and x(t) = r(t) - m. For t = 6..110 compute w(t) = (1/5) * sum over i = 1..5 of sign(x(t-i) + ... + x(t-1)), and d(t) = x(t) * w(t). Let N = 105, dbar the mean of the N values of d, and gamma(tau) = (1/N) * sum of (d(j) - dbar) * (d(j - |tau|) - dbar) over the available pairs. The statistic is H = dbar / sqrt((sum over tau = -5..5 of gamma(tau)) / N).",
+    "Tuning, decision: the currency is traded only if |H| > 1.96 (two-sided test at 5%, our choice). Its dependence sign zeta is +1 if H > 1.96 (continuation) and -1 if H < -1.96 (reversal). Keep m as the long-run mean used for prediction. Otherwise the currency has zero weight until the next tuning. If the variance sum is not positive, do not trade it.",
+    "Training: split the latest 110-return window into a first half (returns 1-55) and a second half (returns 56-110), and let m1 be the mean of the first half. For each candidate lookback n = 1..12 (candidate set is our choice), predict every return i of the second half as p(i) = zeta * sign(sum over k = i-n..i-1 of (r(k) - m1)), and compute G(n) = sum of r(i) * p(i). Keep the n with the largest G (smallest n on a tie). zeta is the one from the current tuning.",
+    "Prediction, at each month-end t for each traded currency: s = zeta * sign(sum of (r(t-k) - m) for k = 0..n-1), with n from this month's training and m and zeta from the latest tuning. s = +1 means buy the foreign currency, s = -1 means sell it, and 0 means no position.",
+    "Portfolio: each of the nine currencies has a fixed slice of 1/9 of NAV. The weight on the foreign currency is s/9 (for the USD_xxx pairs the pair weight is -s/9). Slices of currencies that are not traded stay empty, so gross exposure is at most 1."
+  ],
+  "paper": {
+    "title": "A Non-parametric Test and Predictive Model for Signed Path Dependence",
+    "authors": [
+      "Fabio Silva Dias",
+      "Gareth William Peters"
+    ],
+    "year": 2020,
+    "journal": "Computational Economics",
+    "volume": "56",
+    "pages": "461-498",
+    "doi": "10.1007/s10614-019-09934-7",
+    "url": "https://doi.org/10.1007/s10614-019-09934-7",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-10",
+    "sample_start": 1998,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's main and strongest result is the daily strategy on 21 MSCI country equity indices. This entry is instead the paper's monthly currency version, which the authors found not economically significant.",
+      "The daily versions are not used: trades fill at the next session's close, so a one-day forecast would earn the following day's return. US-listed country ETFs also trade in New York hours and cannot carry a daily effect measured at local market closes.",
+      "The monthly equity-index version is not used here: ETF prices start in 2015, so the paper's window of about 110 months would first fill in spring 2024, leaving less than three years of backtest. The window is not shortened.",
+      "Only 9 of the paper's 16 currencies are available: BRL, CZK, HUF, INR, MXN, PLN and ZAR are missing, including BRL and INR, for which the paper found significant monthly dependence. Each slice is 1/9 instead of 1/16.",
+      "The set of candidate lookbacks is not stated in the text (the authors' R code is in supplementary material we do not use); n = 1 to 12 is our choice.",
+      "The significance level of the trading test is not stated; 5% two-sided is our choice.",
+      "The window of 110 months is inferred from the paper's rolling in-sample period, the first half of its 221 monthly observations, made even as its algorithm assumes.",
+      "The test horizon of 5 periods is the one used for the paper's in-sample correlation tables; the text does not state the value used inside the trading algorithm.",
+      "Returns are demeaned before the test, following the paper's assumption on the tested series; the appendix pseudocode does not show this step explicitly.",
+      "Tuning is anchored to the ends of March and September; the paper gives only the 6-month interval.",
+      "The lookback is chosen by the summed signed return of the paper's gain formula; its pseudocode averages exponentials of each term, which is nearly the same for small returns.",
+      "Prices are ECB daily reference rates, and trades are made at the next session's close rather than at the month-end close that produced the signal."
+    ],
+    "data_needed": [
+      "Daily rates for AUD_USD, EUR_USD, GBP_USD, NZD_USD, USD_CAD, USD_CHF, USD_JPY, USD_NOK, USD_SEK from 1999"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "serial correlation",
+    "signed path dependence",
+    "time series momentum",
+    "reversal",
+    "foreign exchange"
+  ]
+}

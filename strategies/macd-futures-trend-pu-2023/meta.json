@@ -1,0 +1,127 @@
+{
+  "id": "macd-futures-trend-pu-2023",
+  "name": "Three-Speed MACD Trend Following Across Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "BZ=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F",
+    "KE=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F",
+    "ES=F",
+    "NQ=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6A=F",
+    "6B=F",
+    "6C=F",
+    "6E=F",
+    "6J=F",
+    "6M=F",
+    "6S=F"
+  ],
+  "instrument_description": "36 CME front-contract futures: 22 commodities, 3 US equity indices, 4 US Treasury maturities and 7 currencies.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short each of 36 futures according to the average of three volatility-normalised moving-average crossover signals, with positions sized inversely to each market's volatility and the whole portfolio scaled towards 15% annual volatility.",
+  "rationale": "Trends in futures prices may persist because investors react slowly to news, follow one another, and because hedgers and other participants who do not trade for profit act in predictable directions. Comparing fast and slow moving averages at three speeds measures the direction and strength of each market's trend.\n\nThe response function reduces the position when a trend signal becomes very large, which reflects the idea that stretched moves are more likely to stall or reverse. The paper uses this rule as a traditional single-market benchmark for its network momentum strategy.",
+  "rules": [
+    "Trade the 36 listed futures. Decide on every session using closes up to and including that day; trades execute at the next session's close.",
+    "For each market and each pair of time scales (S, L) = (8, 24), (16, 48) and (32, 96), compute MACD = m(S) - m(L), where m(J) is the exponentially weighted moving average of daily closing prices with smoothing factor 1/J.",
+    "Divide each MACD by the standard deviation of that market's closing prices over the last 63 sessions. Then divide this normalised series by its own standard deviation over the last 252 sessions to get the indicator y.",
+    "Winsorise each indicator series of each market: limit y to its exponentially weighted moving average plus or minus 5 exponentially weighted moving standard deviations, both with a half-life of 252 sessions (applying the paper's feature winsorisation to this strategy is our reading).",
+    "For each of the three indicators compute phi(y) = y * exp(-y^2 / 4) / 0.89. The market's position signal x is the simple average of the three phi values, a number between about -0.96 and +0.96 (positive = long, negative = short).",
+    "Estimate each market's volatility sigma as the exponentially weighted moving standard deviation of its daily returns with a 60-session span, annualised with the square root of 252 (the annualisation factor is our choice).",
+    "The first-layer weight (notional as a fraction of NAV) of market i is w_i = x_i * (0.15 / sigma_i) / N, where N is the number of markets with a valid signal and volatility on that day.",
+    "Apply a second volatility scaling to the whole portfolio, targeting 15% a year. The first-layer portfolio's daily return on day s is the sum over markets of the first-layer weight set at the previous session times the market's return on day s. Estimate its volatility from returns up to the decision date as an exponentially weighted moving standard deviation with a 60-session span, annualised with the square root of 252 (our choice of estimator). Multiply every first-layer weight by 0.15 divided by this volatility.",
+    "If the sum of absolute weights after this second scaling exceeds 2, scale all weights down proportionally so that it equals 2; otherwise leave them unchanged (the cap is forced by the engine's limit). No filter or stop is applied."
+  ],
+  "paper": {
+    "title": "Network Momentum across Asset Classes",
+    "authors": [
+      "Xingyue Pu",
+      "Stephen Roberts",
+      "Xiaowen Dong",
+      "Stefan Zohren"
+    ],
+    "year": 2023,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2308.11294",
+    "ssrn_id": null,
+    "arxiv_id": "2308.11294",
+    "first_public": "2023-08",
+    "sample_start": 1990,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.699,
+      "annual_return": 0.103,
+      "annual_vol": 0.147,
+      "source_note": "Table 1, Panel B (signals rescaled to 15% portfolio volatility), MACD row; 64 futures, out-of-sample 2000-2022, before transaction costs. Panel A (raw signals, without the portfolio-level scaling) gives a Sharpe of 0.516."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades 64 Pinnacle continuous contracts; we trade 36 CME futures. Missing: all non-US equity indices (DAX, CAC 40, Hang Seng, FTSE 100, Euro Stoxx 50, Stoxx 50, Nikkei), S&P 400, non-US government bonds (Australian, Bund, Gilt, Bobl, Canadian 10-year), the dollar index, Brent gasoil, milk, the Goldman Sachs commodity index, orange juice, lumber, Minneapolis wheat, oats and rough rice.",
+      "The Russell 2000 future, which the paper trades, is left out because its CME history starts only in 2017 and would delay the whole backtest.",
+      "The paper lists several contracts on the same market (three S&P 500, two crude oil, two natural gas, two CBOT wheat), which gives those markets more weight in parts of its sample; we hold each market once.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts instead of the paper's ICE contracts.",
+      "The paper does not say how volatility is estimated for its portfolio-level scaling to 15%. We use a 60-session exponentially weighted estimate on the past returns of the first-layer portfolio, the same estimator it uses for single markets.",
+      "Gross exposure is capped at 2, which the paper does not do. When the cap binds, the portfolio runs below the 15% volatility target. This is likely to happen often, since the paper reports only about 5% volatility for this strategy before the second scaling.",
+      "The winsorisation the paper describes for its momentum features is applied to the MACD indicators here; the paper does not say explicitly that the benchmark uses the winsorised values.",
+      "Volatility is annualised with 252 sessions (not stated in the paper).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices of the 36 listed CME futures (continuous, back-adjusted)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "trend following",
+    "time-series momentum",
+    "futures",
+    "volatility scaling"
+  ]
+}
