@@ -1,0 +1,89 @@
+{
+  "id": "ivol-ratio-pettersson-2015",
+  "name": "Change in Idiosyncratic Volatility Long-Short (S&P 500)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "VTI",
+    "IWB",
+    "IWM",
+    "IWD",
+    "IWF",
+    "IWN",
+    "IWO"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. The seven US equity ETFs are used only to build market, size and value factor proxies and are never held.",
+  "rebalance": "M",
+  "summary": "Each month, buy the stocks whose firm-specific volatility has fallen most relative to their own previous three years and short those where it has risen most.",
+  "rationale": "The ratio compares how noisy a stock has been lately, after removing market, size and value movements, with how noisy it used to be. The author reads a rise as a sign that information about the company has become less certain, and a fall as a sign that it has become more reliable.\n\nIn the paper's sample, stocks whose firm-specific risk had fallen went on to earn more than those whose risk had risen. This is related to the broader finding that volatile stocks tend to earn low returns, but here each stock is compared with its own history, not with other stocks' volatility levels.",
+  "rules": [
+    "Universe: on the last session of each month, consider the stocks that are S&P 500 members on that date. Rank and trade only these. The ETFs always have zero weight.",
+    "Windows: let E0 be the decision date and Ek the last session of the month k months earlier. The recent window is the 11 months of daily returns after E12 up to and including E1, so the latest month is skipped. The past window is the 36 months of daily returns after E48 up to and including E12.",
+    "Factor proxies from daily simple returns: market = VTI. Size = IWM minus IWB (our choice). Value = the average of IWD and IWN minus the average of IWF and IWO (our choice).",
+    "Separately for each stock and each window, run an OLS regression of the stock's daily return on a constant, the same-day market return, the previous session's market return, the size factor and the value factor. Idiosyncratic volatility is the standard deviation of that window's residuals.",
+    "Eligibility (our choice): a stock needs a close at E48 and at least 90% of the daily returns in each of the two windows. Without 48 months of price history, or with fewer than 50 eligible stocks, hold nothing.",
+    "Signal: volatility ratio = idiosyncratic volatility in the recent window divided by idiosyncratic volatility in the past window.",
+    "Sort the eligible stocks by the ratio into five groups of equal size. Buy the group with the lowest ratios and sell short the group with the highest ratios.",
+    "Weights: equal within each group. The long leg totals +100% of NAV and the short leg -100% of NAV (leg size is our choice). All other stocks have zero weight.",
+    "Hold for one month, then form both legs again at the next month-end."
+  ],
+  "paper": {
+    "title": "Essays on Momentum and Risk",
+    "authors": [
+      "John Pettersson"
+    ],
+    "year": 2015,
+    "journal": "Publications of the Hanken School of Economics No. 289 (doctoral thesis, Essay 3)",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "http://hdl.handle.net/10138/155628",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015",
+    "sample_start": 1965,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts all NYSE, Nasdaq and Amex common stocks above a size cut-off. We use only the S&P 500 members on each date, which are large companies.",
+      "The paper excludes stocks priced under $5. We do not apply this filter, because only adjusted prices are available and very few S&P 500 members trade that low.",
+      "The paper uses Kenneth French's daily market, size and value factors. We build proxies from US equity ETFs, and we do not subtract the T-bill rate before the regressions, which has a negligible effect on residual volatility.",
+      "The footnote that reports this portfolio states only the sort and the long and short groups. The windows, equal weighting and one-month holding period are taken from the essay's main analysis.",
+      "Some table captions describe the denominator as an average over three previous years. We follow the methodology section, which uses one regression over the whole 36 months.",
+      "Each leg is 100% of NAV, and the minimum data requirements are our choice.",
+      "The signal needs 48 months of history and member prices start in 2016, so the backtest begins in 2020."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of VTI, IWB, IWM, IWD, IWF, IWN and IWO"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "idiosyncratic volatility",
+    "volatility change",
+    "cross-sectional",
+    "long-short",
+    "information uncertainty"
+  ]
+}

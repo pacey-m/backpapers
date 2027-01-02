@@ -1,0 +1,87 @@
+{
+  "id": "frama-eurusd-gurrib-2016",
+  "name": "Fractal Adaptive Moving Average Crossover on EUR/USD",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "6E=F"
+  ],
+  "instrument_description": "CME Euro FX front-month future, standing in for the EUR/USD spot pair.",
+  "rebalance": "D",
+  "summary": "Go long the euro when its daily close crosses above a 131-day fractal adaptive moving average and short when it crosses below, staying in that position until the opposite cross.",
+  "rationale": "Trend-following rules aim to profit from currency moves that persist, which may come from investors adjusting slowly to news, anchoring, or gradual policy and capital flows. An adaptive average changes its speed with how jagged the recent price path is: it follows closely when the price moves in a nearly straight line and barely moves in choppy markets, which should reduce false signals.\n\nThe authors chose the window length by comparing results on the same 2000-2015 data they report, and their returns are very large for a single major currency pair. The out-of-sample test is therefore the informative one.",
+  "rules": [
+    "Trade the front Euro FX future (6E=F), long or short EUR against USD, using its daily high, low and close (back-adjusted series). The signal is evaluated at every daily close.",
+    "Each day take the last N = 131 sessions, including today, and split them into an older part of 65 sessions and a recent part of 66 sessions (our choice, since N is odd). HL1 = (highest high - lowest low of the older part) / 65, HL2 = the same for the recent part / 66, HL12 = (highest high - lowest low of all 131 sessions) / 131. Fractal dimension D = (ln(HL1 + HL2) - ln(HL12)) / ln(2).",
+    "Smoothing factor alpha = exp(-4.6 * (D - 1)), limited to the range 0.01 to 1 (our choice of clipping, matching the stated slowest and fastest averages).",
+    "FRAMA_t = FRAMA_(t-1) + alpha_t * (Close_t - FRAMA_(t-1)). The recursion starts at the first session with 131 sessions of history, with FRAMA set to that day's close, and runs forward over all later sessions.",
+    "Buy signal: today's close is above today's FRAMA and yesterday's close was below yesterday's FRAMA. The target weight becomes +1.0 (long notional of 100% of NAV).",
+    "Sell signal: today's close is below today's FRAMA and yesterday's close was above yesterday's FRAMA. The target weight becomes -1.0 (short notional of 100% of NAV).",
+    "On days with neither signal, keep the side of the most recent signal. Hold no position only if no signal has occurred yet in the available history."
+  ],
+  "paper": {
+    "title": "Optimizing the Performance of the Fractal Adaptive Moving Average Strategy: The Case of EUR/USD",
+    "authors": [
+      "Ikhlaas Gurrib",
+      "Elgilani Eltahir Elshareif"
+    ],
+    "year": 2016,
+    "journal": "International Journal of Economics and Finance",
+    "volume": "8(2)",
+    "pages": null,
+    "doi": "10.5539/ijef.v8n2p171",
+    "url": "https://doi.org/10.5539/ijef.v8n2p171",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2016-01",
+    "sample_start": 2000,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.781,
+      "annual_return": 0.2453,
+      "annual_vol": 0.1132,
+      "source_note": "Section 4 text, p. 176-177, EUR/USD daily 2000-2015. The Sharpe ratio is the one stated for the 125-day FRAMA, as none is stated for the 131-day version; annual return and volatility are for the 131-day version. The Sharpe ratio uses a 4.42% risk-free rate."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades spot EUR/USD with FXCM data; we trade the CME Euro FX future, because our spot currency data have no daily highs and lows, which the fractal dimension needs. Futures returns also include the interest-rate difference between the two currencies.",
+      "Daily highs, lows and closes come from the futures market on NYSE sessions, so they differ somewhat from the broker's spot bars.",
+      "The paper enters at the close of the signal day; we trade at the next session's close.",
+      "The paper's 131-day window cannot be split into two equal halves and it does not say how it split it; we use 65 and 66 sessions.",
+      "The smoothing factor is limited to 0.01-1, which the paper implies through its stated fastest and slowest averages but does not write as a rule.",
+      "The paper does not state position size; we use 100% notional, long or short.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily high, low and close of the CME Euro FX future (6E=F)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "FRAMA",
+    "adaptive moving average",
+    "trend following",
+    "EUR/USD",
+    "technical analysis",
+    "fractal dimension"
+  ]
+}
