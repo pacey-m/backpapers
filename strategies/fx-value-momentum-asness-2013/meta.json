@@ -1,12 +1,12 @@
 {
   "id": "fx-value-momentum-asness-2013",
-  "name": "Value and Momentum Everywhere: G10 Currency Blend",
+  "name": "Value and Momentum Everywhere: G10 Currency Value-Momentum Combination",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "value",
+  "category": "factor",
   "asset_class": [
     "currencies"
   ],
@@ -21,19 +21,19 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currency pairs against the US dollar. Together with the dollar they form a ten-currency cross-section.",
+  "instrument_description": "Nine developed-market currencies against the US dollar. The dollar is ranked as the tenth currency.",
   "rebalance": "M",
-  "summary": "Each month, hold an equal mix of two long-short portfolios of G10 currencies, one favouring recent winners and one favouring currencies that have lost the most over several years.",
-  "rationale": "Currencies that have recently done well tend to keep doing so for some months, while those that have fallen a long way over years tend to recover. The two signals are usually negatively correlated, so mixing them gives a much steadier return than either alone.\n\nThe authors link part of the pattern to funding liquidity risk: momentum gains when liquidity improves and value the reverse. This does not explain why the combination earns a premium, which may also reflect slow-moving capital and investor behaviour.",
+  "summary": "Each month, hold an equal mix of two rank-weighted long-short currency portfolios across the G10: one buying the past year's strongest currencies (excluding the latest month) and one buying those with the weakest five-year returns including interest.",
+  "rationale": "Currencies that have done well over the past year tend to keep doing so for a while, which may reflect slow-moving capital or return chasing. Currencies that have lost a lot over several years, after counting the interest earned, may be cheap and tend to recover part of the loss.\n\nThe two signals have tended to move against each other, so holding both gives a steadier return than either alone. The authors link part of the pattern to funding liquidity risk: momentum gains and value loses when funding conditions improve. This does not explain why the combination earns a premium.",
   "rules": [
-    "Universe: ten currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK). Nine are traded as pairs against the dollar, and the dollar takes part in the ranking with signal values of zero.",
-    "For each non-dollar currency, take its price in US dollars (invert the USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK closes) at month-end closes, and its annual interest rate minus the US rate on the decision date (reverse the sign of the pair's difference for the USD-base pairs). Returns are dollar returns including interest.",
-    "Momentum signal: the return over the past 12 months skipping the most recent one, that is P(month-end t-1) / P(month-end t-12) - 1, plus the current rate difference times 11/12 as the interest earned (our choice of approximation). The dollar's signal is 0.",
-    "Value signal: the negative of the long-run return including interest, -(P(month-end t) / P(month-end t-30) - 1 + current rate difference times 30/12). The authors use five years; 30 months and the use of the current rate difference are our choices. The dollar's signal is 0.",
-    "For each signal separately, rank the ten currencies (ascending, ties given the average rank). Set each weight proportional to its rank minus the average rank, and scale so the positive weights sum to +1 and the negative weights to -1.",
-    "Combine: each currency's weight is 0.5 times its value weight plus 0.5 times its momentum weight. No further volatility scaling or rescaling.",
-    "Trade the nine non-dollar weights: the pair weight equals the currency weight for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and minus the currency weight for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK. The dollar's weight is implied by these positions and is not traded.",
-    "Rebalance on the last session of every month."
+    "The universe is ten currencies: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK and USD. The nine non-dollar currencies are traded against the dollar (EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK).",
+    "For each non-dollar currency, build a daily total-return index from the dollar investor's side: each weekday's return is the change in the currency's dollar value plus that currency's interest rate minus the US rate, accrued over one weekday (annual difference divided by 260; our choice). The dollar's own index is constant, so its return is zero.",
+    "Momentum signal, at each month-end: the total return from the month-end 12 months earlier to the month-end 1 month earlier, which leaves out the most recent month.",
+    "Value signal, at each month-end: minus the total return, including the interest differential, over the past five years (from the month-end 60 months earlier to the current month-end).",
+    "For each signal separately, rank all ten currencies, the dollar included, from 1 (lowest signal) to 10 (highest), giving ties the average rank (our choice). Each currency's weight is proportional to its rank minus the average rank (5.5).",
+    "Scale each signal's weights so that the long side sums to +1 and the short side to -1. Without ties this is (rank - 5.5) x 0.08.",
+    "The combined weight of each currency is 0.5 times its value weight plus 0.5 times its momentum weight. The position in each CCY_USD pair is the currency's combined weight, and the position in each USD_CCY pair is minus that weight. The dollar's own weight is not traded, being the other side of the pairs.",
+    "Rebalance at the last weekday of each month to the new weights and hold them until the next month-end."
   ],
   "paper": {
     "title": "Value and Momentum Everywhere",
@@ -62,33 +62,35 @@
     "citation_verified": false,
     "noted": {
       "sharpe": 0.69,
-      "annual_return": null,
-      "annual_vol": null,
-      "source_note": "Table I, Panel B, Currencies (01/1979-07/2011), 50-50 combination, rank-weighted Factor column: Sharpe 0.69, gross of costs, with five-year value. Figure 2 shows the same figure."
+      "annual_return": 0.056,
+      "annual_vol": 0.08,
+      "source_note": "Table I, Panel B, Currencies (01/1979-07/2011), 50-50 Combination, Factor column, gross of costs. The printed return and volatility are larger than a plain 50/50 average of the two factor columns would give, so compare the Sharpe ratio."
     }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "high",
     "deviations": [
-      "Value uses a 30-month return instead of the paper's five-year return, because the engine supplies only about 700 sessions of history.",
-      "Interest earned over each lookback is approximated by the current rate difference times the lookback length. The paper accumulates the actual forward or short-rate returns.",
-      "Daily ECB reference rates and the engine's rollover rates replace the paper's Datastream currency forwards and 3-month LIBOR rates.",
-      "Not a faithful copy of the paper: The authors form a rank-weighted 50/50 value and momentum portfolio on 10 currencies, but currency value is the negative five-year return including interest. That is about 1,300 weekdays, well beyond the roughly 700 sessions a strategy can see, and a shorter lookback would be a different signal."
+      "The paper computes returns from currency forwards. We use daily ECB spot reference rates plus the interest-rate differential.",
+      "The paper's value measure uses local 3-month LIBOR rates. We use the engine's central-bank and money-market rates.",
+      "The euro stands for the paper's German mark and euro series.",
+      "Month-end timing, the daily accrual of interest in the signal and average ranks for ties are our choices. Trades fill at the next weekday's close.",
+      "The rules follow the accepted author manuscript (June 2012). The final journal text was not checked and may define currency value differently."
     ],
     "data_needed": [
-      "Daily rates for nine G10 currency pairs against USD",
-      "Interest-rate difference for each pair on the decision date"
+      "Daily spot rates for the nine G10 pairs against the US dollar",
+      "Daily interest-rate differentials for the same pairs"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-26",
   "tags": [
     "currencies",
-    "G10",
     "value",
     "momentum",
-    "long-short"
+    "long-short",
+    "cross-sectional",
+    "G10"
   ]
 }
