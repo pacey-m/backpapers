@@ -1,0 +1,85 @@
+{
+  "id": "ms-regime-oil-delatorre-2019",
+  "name": "Markov-Switching Volatility Regime Timing of WTI Crude Oil",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F"
+  ],
+  "instrument_description": "Front-month WTI crude oil futures (CME), held long or not at all.",
+  "rebalance": "W",
+  "summary": "Each week, hold WTI crude oil futures unless a two-regime Markov-switching model says next week is more likely than not to be in the high-volatility regime, in which case stay in cash.",
+  "rationale": "Oil returns alternate between calm stretches and turbulent ones, and both states tend to persist. Turbulent periods have often coincided with sharp price falls, such as financial crises and demand shocks. If a statistical model can tell that the market is probably entering or remaining in the turbulent state, stepping aside should avoid part of those losses.\n\nAny gain comes from risk timing based on the persistence of volatility, not from forecasting the direction of prices directly.",
+  "rules": [
+    "On the last session of each week, take the weekly closing (settlement) price of the front WTI crude oil future (CL=F) and compute weekly log returns, r_t = ln(P_t / P_{t-1}), from the back-adjusted series.",
+    "Estimate on an expanding window: every weekly return from the start of the available history up to and including the decision week. Hold cash until at least 195 weekly returns exist, which matches the length of the paper's pre-simulation sample.",
+    "Remove the ordinary (single-regime) arithmetic mean of the window's returns from each return: e_t = r_t - mean(r).",
+    "Re-fit every week, by maximum likelihood, a two-regime Markov-switching model on e_t. Each regime is Gaussian with zero mean and its own constant variance (no ARCH or GARCH terms), and the 2x2 transition matrix is constant over time. Label regime 1 as the one with the lower standard deviation and regime 2 as the one with the higher.",
+    "Forecast the probability of the high-volatility regime next week from the probabilities at the last week T of the window and the transition matrix: p2(T+1) = xi1(T) * P(1 to 2) + xi2(T) * P(2 to 2).",
+    "If p2(T+1) is 0.5 or less, hold a long CL=F position with notional equal to 100% of NAV. If it is above 0.5, hold nothing (cash). No short positions and no leverage. The paper's average exposure implies the rule is out of the market only about 10% of the time."
+  ],
+  "paper": {
+    "title": "A Test of Using Markov-Switching GARCH Models in Oil and Natural Gas Trading",
+    "authors": [
+      "Oscar Valdemar De la Torre-Torres",
+      "Evaristo Galeana Figueroa",
+      "José Álvarez‐García"
+    ],
+    "year": 2019,
+    "journal": "Energies",
+    "volume": "13(1)",
+    "pages": "129",
+    "doi": "10.3390/en13010129",
+    "url": "https://doi.org/10.3390/en13010129",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-12",
+    "sample_start": 1990,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.362,
+      "annual_return": 0.097448,
+      "annual_vol": 0.269162,
+      "source_note": "Table 5, row Oil-MS-Gaussian, yearly values in brackets (Sharpe 0.3620, mean return 9.7448%, standard deviation 26.9162%), weekly simulation from 1994 to May 2019, no trading costs. The weekly Sharpe shown is 0.0252, which times the square root of 52 is about 0.18, so the paper's yearly Sharpe looks inconsistently annualised."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses the Refinitiv continuous one-month WTI series, tracked by a theoretical fund with no tracking error. We trade CL=F, the front contract rolled before expiry, with back-adjusted returns.",
+      "The paper puts the money in 3-month US Treasury bills during high-volatility weeks. Our cash earns nothing.",
+      "The paper's expanding estimation window starts in April 1990. Ours starts with our futures history (2012 or later), with at least 195 weekly returns before the first decision.",
+      "The paper fits the model with the MSGARCH R library. We use our own maximum-likelihood (EM) implementation, with our own starting values and convergence settings.",
+      "Trades are executed at the close of the session after the weekly signal, not at the weekly close used for the signal.",
+      "One CL futures contract is large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME settlement prices for CL=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "Markov switching",
+    "regime switching",
+    "volatility timing",
+    "crude oil",
+    "futures"
+  ]
+}

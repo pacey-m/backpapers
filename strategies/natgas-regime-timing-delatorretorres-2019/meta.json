@@ -1,0 +1,85 @@
+{
+  "id": "natgas-regime-timing-delatorretorres-2019",
+  "name": "Natural Gas Futures Timing with a Two-Regime Markov-Switching Volatility Forecast",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "NG=F"
+  ],
+  "instrument_description": "Henry Hub natural gas futures (CME front contract, back-adjusted), held long or not at all.",
+  "rebalance": "W",
+  "summary": "Each week, hold natural gas futures only if a two-regime Gaussian Markov-switching model of weekly returns expects the calm regime next week, and otherwise stay in cash.",
+  "rationale": "Natural gas returns switch between calmer periods and turbulent ones, and these states tend to persist from one week to the next. The authors reason that the turbulent state tends to come with poor returns, so forecasting it from the transition probabilities and stepping aside should cut risk and improve on holding the commodity.\n\nIn their own sample the rule lowered risk and beat holding natural gas, but it did not beat Treasury bills, and they found no market-timing skill in this market.",
+  "rules": [
+    "At the last session of each week, take the weekly closes of NG=F (the last settlement of each week, back-adjusted series) and compute weekly log returns ln(P_t / P_t-1). Estimate on all weekly returns available up to and including the current week (expanding window). At least 195 weekly returns are required, the length of the paper's first estimation window. Stay in cash until then.",
+    "Subtract from every return in the window the arithmetic mean of all returns in that window. The model is fitted to these residuals.",
+    "Fit a Markov-switching model with two regimes to the residuals: Gaussian density, zero mean, one constant variance per regime (no ARCH or GARCH terms) and a time-fixed 2x2 transition matrix, estimated by maximum likelihood with an EM algorithm (our choice of implementation details). Label the regime with the lower variance as calm and the one with the higher variance as distress.",
+    "Forecast the probability of the distress regime for next week from the regime probabilities of the latest week and the transition matrix: P(calm now) x P(calm to distress) + P(distress now) x P(distress to distress).",
+    "If the forecast distress probability is 0.5 or less, hold NG=F long with weight +1.0. If it is above 0.5, set the weight to 0 (cash). Never short and never use leverage. Keep the position until the next weekly decision. The paper's exposure figure implies the rule is out of the market a little more than half the time."
+  ],
+  "paper": {
+    "title": "A Test of Using Markov-Switching GARCH Models in Oil and Natural Gas Trading",
+    "authors": [
+      "Oscar Valdemar De la Torre-Torres",
+      "Evaristo Galeana Figueroa",
+      "José Álvarez‐García"
+    ],
+    "year": 2019,
+    "journal": "Energies",
+    "volume": "13(1)",
+    "pages": "129",
+    "doi": "10.3390/en13010129",
+    "url": "https://doi.org/10.3390/en13010129",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2019-12",
+    "sample_start": 1990,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.1301,
+      "annual_return": 0.023192,
+      "annual_vol": 0.178331,
+      "source_note": "Table 8, row 'Natural gas-MS-Gaussian' (weekly simulation 1994-2019), using the bracketed yearly values. The Sharpe ratio is over T-bills; its weekly value is 0.0027, and the paper's yearly figure of 0.1301 does not match the usual square-root-of-52 scaling. The return is the annualised mean weekly return."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper estimates on weekly returns from April 1990. We only have futures settlements from a much later date, so the expanding window is shorter. We require at least 195 weekly returns, as in the paper's first window, which may delay the start of the backtest.",
+      "The paper holds three-month US Treasury bills in the distress regime. Here that capital is cash that earns nothing.",
+      "NG=F (front contract by open interest, rolled before expiry, back-adjusted CME settlements) replaces the Refinitiv continuous one-month series NGc1.",
+      "Trades execute at the close of the session after the weekly decision.",
+      "The paper estimates with the MSGARCH R library and a Viterbi-type simplification of EM. We use our own EM (forward-backward) implementation, with our own starting values and stopping rule.",
+      "The paper's forecast equation multiplies the transition matrix by the probability vector without transposing it. We use the standard one-step-ahead forecast that matches the paper's definition of the transition probabilities.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for NG=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "Markov switching",
+    "regime switching",
+    "volatility timing",
+    "natural gas",
+    "futures"
+  ]
+}
