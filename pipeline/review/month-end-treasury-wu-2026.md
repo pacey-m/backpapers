@@ -2,26 +2,30 @@
 
 - Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Can Flow Beat the Date? Date, Dose and the Month-End Treasury Rally (Austin Wu, 2026). https://doi.org/10.5281/zenodo.25699637
-- Found by: openalex (`doi:10.5281/zenodo.25699637`); text used: full text (https://zenodo.org/records/25699638/files/Supplement.pdf), read in memory, references and proofs removed (782 characters)
+- Found by: openalex (`doi:10.5281/zenodo.25699637`); text used: full text (https://zenodo.org/records/25699638/files/Can_Flow_Beat_the_Date.pdf), read in memory, references and proofs removed (4,484 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper states and tests a calendar rule: hold the IEF Treasury ETF over the last three trading days of each month, otherwise cash. It needs only daily prices and the exchange calendar, on the author's own instrument.
+- Decision: replicate. The paper states and backtests a calendar rule on IEF: own it for the last three trading days of each month and hold cash otherwise. It needs only daily closes and an exchange calendar, so it can be built in full on the paper's own instrument.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: 0.95, annual return: None, annual vol: None
-- Where: Supplement Table S9, Panel A (also Table S15): calendar rule in IEF, 1 bp per one-way trade, Sharpe ratio above cash, August 2005 to December 2026.
+- Sharpe: 0.95, annual return: 0.0227, annual vol: 0.024
+- Where: Table 11, Panel A, calendar rule in IEF, August 2005 to December 2026: return above the federal funds rate, after 1 bp per one-way trade. The same table gives a Sharpe ratio of 0.87 for 2017-2026 and 0.60 for 2021-2026.
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Supplement, Table S9 notes)
-- Rule 2: found in the paper (Supplement, Table S17 notes); our own choice: Position size of 100% of NAV without leverage.
-- Rule 3: found in the paper (Supplement, Table S17 notes); our own choice: How decision dates map to fills at the next close, and counting sessions from the NYSE holiday calendar.
-- Rule 4: found in the paper (Supplement, Section S14)
+- Rule 1: found in the paper (Section 5.1, Rules)
+- Rule 2: found in the paper (Section 5.1, Rules); our own choice: NYSE sessions are used instead of the days on which the Fed publishes its yield curve.
+- Rule 3: found in the paper (Strategy at a glance, p. 1)
+- Rule 4: found in the paper (Strategy at a glance, p. 1)
 
 ## Notes from extraction to coding
-Do not infer month-end from the price index, because the sessions after D are not visible on date D. Generate NYSE sessions as weekdays minus holidays: New Year's Day (Monday if it falls on Sunday; no closure on 31 December if it falls on Saturday), Martin Luther King Day (third Monday of January), Presidents' Day (third Monday of February), Good Friday (two days before Easter Sunday), Memorial Day (last Monday of May), Juneteenth (from 2022, observed), Independence Day (observed), Labor Day (first Monday of September), Thanksgiving (fourth Thursday of November) and Christmas (observed). The unscheduled closures of 2018-12-05 and 2025-01-09 are not near a month-end and do not affect the window. Check: for December 2026 the IEF position earns the returns of 29, 30 and 31 December, so the targets of 1.0 are set on the decision dates 24, 28 and 29 December, and the target set on 30 December is 0. No price history or warm-up is needed.
+On each daily decision date d, let k be the number of scheduled NYSE sessions in d's calendar month strictly after d. Target IEF = 1.0 if 2 <= k <= 4, else 0.0. Because fills are at the next close, this holds IEF from the close of T-3 to the close of T. No price lookback or warm-up is needed.
+
+k must come from a holiday calendar built in code, not from future price rows. The NYSE holidays are: New Year's Day (moved to Monday if it falls on Sunday; not observed if it falls on Saturday, so 31 December 2021 was a session), Martin Luther King Day, Washington's Birthday, Good Friday, Memorial Day, Juneteenth (from 2022), Independence Day, Labor Day, Thanksgiving and Christmas (moved to Friday or Monday when on a weekend). Early-close days count as sessions. One-off closures such as 2018-12-05 and 2025-01-09 were not at month-end and can be ignored or listed explicitly.
+
+The data's last month may be incomplete, so never infer T from the last available row. If the backtest's first decision date falls inside the window, take the target the rule gives for that date.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

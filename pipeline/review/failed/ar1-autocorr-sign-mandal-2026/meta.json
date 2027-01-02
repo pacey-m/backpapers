@@ -1,0 +1,79 @@
+{
+  "id": "ar1-autocorr-sign-mandal-2026",
+  "name": "One-Day Autocorrelation (AR(1)) Sign Rule on NVIDIA and JPMorgan",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need today's 15:59 price together with an expanding training window from 2016-12-01, but intraday strategies only get a fixed `lookback` of one bar size (`expanding` is daily-only, and `1Day` bars omit today's price), and covering about 2,500 sessions (close to 1,000,000 one-minute bars) would delay the start to about 2025 or later, leaving less than the required 3 years of backtest, so ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "NVDA",
+    "JPM"
+  ],
+  "instrument_description": "Two US large-cap stocks, NVIDIA and JPMorgan Chase, each held long or short in its own half of the portfolio.",
+  "rebalance": "I",
+  "summary": "Each day, go long or short NVIDIA and JPMorgan by the sign of a next-day return forecast from a first-order autoregression on each stock's own daily returns, refitted on an expanding window.",
+  "rationale": "Daily stock returns can show weak serial dependence. Temporary price pressure and liquidity provision tend to produce one-day reversals, especially in turbulent markets, while slow reaction to information would produce continuation. An autoregression lets past data decide which of the two applies to each stock, and by how much relative to its average daily drift.\n\nThe evidence in the paper is weak. The rule did very well on NVIDIA, mainly during the 2020 crash, and lost heavily on JPMorgan over the same test days. The authors do not regard it as a proven tradable strategy.",
+  "rules": [
+    "Trade NVDA and JPM only. Each stock has its own slice of 50% of NAV (our choice of combination), which is held long or short according to that stock's own forecast.",
+    "On every NYSE session, decide once at one minute before the close, with the order filling at the close. The daily return is r_t = close_t / close_(t-1) - 1, from split-adjusted regular-session closes. For the current session, the latest price at decision time stands in for the close. The forecast is for the next session's close-to-close return.",
+    "Estimate the model twice a year and keep its coefficients fixed in between. Forecasts of returns in January-June use a training window ending on the last session of the previous December. Forecasts of returns in July-December use a window ending on the last session of June. So the decision on the last session of June or December already uses the new fit (half-yearly continuation of the paper's two folds is our choice).",
+    "The training window expands from a fixed start: 2016-12-01 for NVDA and 2018-09-17 for JPM. A training row dated session s pairs the input r_s with the target r_(s+1). Use rows dated from the 21st session of the window (the first 20 are feature warm-up) up to the fourth-last session of the window, which purges the last three rows.",
+    "For each stock separately, fit r_(s+1) = a + b * r_s by ordinary least squares with an intercept on those training rows.",
+    "Compute the forecast f = a + b * r_t. If f > 0, set the stock's weight to +0.5. If f < 0, set it to -0.5. If f is exactly zero, set it to 0 (our choice). Set the target weights on every session.",
+    "A stock's slice stays in cash until its first fit: the fit ending December 2017 for NVDA (trading starts for 2018) and the fit ending June 2019 for JPM (trading starts for July 2019, as in the paper's first test fold)."
+  ],
+  "paper": {
+    "title": "Does News Sentiment Add to Return Forecasts? A Leakage-Controlled Walk-Forward Evaluation with Market-Aligned Labels",
+    "authors": [
+      "Sohom Mandal"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.40394",
+    "ssrn_id": null,
+    "arxiv_id": "2611.40394",
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper forecasts from the closing price and measures the position from that same close. We decide one minute before the close, using that price as today's close, and fill at the close, because the engine cannot trade at the close it decides on.",
+      "The paper evaluates each stock on its own and reports no combined portfolio. We hold both together, each at 50% of NAV.",
+      "The paper tests only two half-year folds (July 2019 to June 2020). We continue the same half-yearly expanding refits after them, and also apply them to NVDA from January 2018, before the paper's first test window.",
+      "JPM is not traded before July 2019, because its training window starts in September 2018 as in the paper, where news coverage limited it.",
+      "The paper does not say which rows the autoregression is fitted on. We use the same rows as for its other models (20-session warm-up and three purged rows), which matches the training counts in its Table 1.",
+      "A forecast of exactly zero leaves the slice in cash, a case the paper does not cover."
+    ],
+    "data_needed": [
+      "Intraday (1-minute) regular-hours prices for NVDA and JPM from 2016, used for daily closes and the price just before the close"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "autoregression",
+    "short-term autocorrelation",
+    "long-short",
+    "walk-forward",
+    "single stocks"
+  ]
+}
