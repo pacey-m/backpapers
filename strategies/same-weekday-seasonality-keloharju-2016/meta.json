@@ -1,0 +1,85 @@
+{
+  "id": "same-weekday-seasonality-keloharju-2016",
+  "name": "Same-Weekday Stock Return Seasonality (Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their market values used for value weighting.",
+  "rebalance": "D",
+  "summary": "Each day, buy the tenth of stocks that has historically done best on that day of the week relative to other stocks and short the tenth that has done worst, value-weighting both sides.",
+  "rationale": "Expected returns appear to differ across stocks by day of the week, just as they do by calendar month. Earlier work found, for example, that small stocks do unusually well on Fridays and that Monday returns vary with institutional ownership. A stock's long-run average return on a given weekday therefore carries information about its expected return on the next such day.\n\nThe authors read these patterns as the result of many systematic factors whose premiums vary over the calendar, with each stock adding up the variation from the factors it is exposed to. The portfolio changes heavily from one day to the next, and the authors themselves regard it as infeasible to trade once costs are counted.",
+  "rules": [
+    "Rebalance every NYSE session. At the close of decision day d, the target day t is the second NYSE session after d: orders fill at the close of d+1, so the new positions earn the return from that close to the close of t. Let w be the weekday (Monday to Friday) of t, taken from the scheduled NYSE holiday calendar.",
+    "For each stock that is an S&P 500 member on day d, compute daily close-to-close returns from adjusted closes on all sessions up to and including d, going back at most 20 years. Our prices start in 2016, so in practice this is all the history available.",
+    "On each past session, subtract from every stock's return the equal-weighted average return of all the stocks in that day's set of current members that have a return on that session (the cross-section used is our choice).",
+    "A stock's signal is the simple average of its demeaned returns over the past sessions that fell on weekday w.",
+    "Only stocks with at least five years of return history (at least 1260 daily returns up to d; the session count is our choice) and a positive market value on d are ranked.",
+    "Rank the eligible stocks on the signal and cut them into ten equal-sized groups (deciles, as in the paper's monthly stock strategy). Buy the top decile and short the bottom decile.",
+    "Weight stocks within each decile by market value (shares outstanding times price) known on d. The long side totals +100% of NAV and the short side -100%.",
+    "Hold for one session and form the portfolio again at every session, with no filter, stop or volatility scaling. If fewer than 100 stocks are eligible, hold no positions (our choice)."
+  ],
+  "paper": {
+    "title": "Return Seasonalities",
+    "authors": [
+      "Matti Keloharju",
+      "Juhani T. Linnainmaa",
+      "Peter Mikael Nyberg"
+    ],
+    "year": 2016,
+    "journal": "The Journal of Finance",
+    "volume": "71(4)",
+    "pages": "1557-1590",
+    "doi": "10.1111/jofi.12398",
+    "url": "https://doi.org/10.1111/jofi.12398",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-12",
+    "sample_start": 1963,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, Amex and Nasdaq common stocks, including small ones. We use only the S&P 500 members as they were on each date.",
+      "The paper averages same-weekday returns over up to 20 years. Our prices start in 2016, so the window is all the history available (from about 5 years at the start), and the backtest begins only around 2021.",
+      "The five-year minimum history is the paper's rule for its same-calendar-month estimates, which it says applies throughout the study. We count it as 1260 daily returns.",
+      "The text does not say how many groups the daily sort uses. We use deciles, as the paper does for its monthly individual-stock strategy.",
+      "Returns are demeaned against the current S&P 500 members rather than the paper's full stock universe.",
+      "Value weights use market values built from shares outstanding in SEC filings and Yahoo prices, not CRSP market capitalisation.",
+      "The signal is computed one session before the positions are opened. The skipped session falls on a different weekday from the target day, so it does not enter the same-weekday average.",
+      "Unscheduled market closures are ignored when working out the target day's weekday.",
+      "The rules were read from the 2014 NBER working-paper version, which may differ from the published article."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Shares outstanding and market values of the members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "seasonality",
+    "day of the week",
+    "cross-sectional",
+    "long-short",
+    "S&P 500"
+  ]
+}

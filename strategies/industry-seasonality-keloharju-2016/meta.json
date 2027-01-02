@@ -1,0 +1,85 @@
+{
+  "id": "industry-seasonality-keloharju-2016",
+  "name": "Industry Same-Calendar-Month Seasonality (Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "S&P 500 members at each date, grouped into the 17 Fama-French industries by SIC code and value-weighted within each industry.",
+  "rebalance": "M",
+  "summary": "Each month, buy the two industries that have historically done best, relative to other industries, in the coming calendar month and short the two that have done worst.",
+  "rationale": "Expected returns appear to vary with the calendar month, and industries load differently on the common risks whose premiums have this seasonal pattern. An industry's past returns in a given month therefore carry information about its expected return in that month next time.\n\nThe authors read this as seasonality in systematic risk premiums rather than a stock repeating its own past shocks. On that view the strategy is exposed to substantial common-factor risk and is not a low-risk arbitrage.",
+  "rules": [
+    "Universe: on each decision date take the S&P 500 members of that date that have a SIC code and a positive market value. Assign each to one of the 17 Fama-French industries from its SIC code.",
+    "SIC ranges (our transcription of French's 17-industry definitions). Food: 100-299, 700-799, 900-999, 2000-2099, 5140-5159, 5180-5182, 5191. Mines: 1000-1099, 1200-1299, 1400-1499, 5050-5052. Oil: 1300-1389, 2900-2912, 5170-5172. Clothing: 2200-2295, 2297-2399, 3020-3021, 3100-3111, 3130-3151, 3963-3965, 5130-5139. Durables: 2510-2519, 2590-2599, 3060-3099, 3630-3639, 3650-3652, 3860-3873, 3910-3915, 3930-3949, 3960-3962, 5020-5023, 5064, 5094, 5099. Chemicals: 2800-2829, 2860-2899, 5160-5169. Drugs, soap, perfume, tobacco: 2100-2199, 2830-2844, 5120-5122, 5194. Construction: 800-899, 1500-1799, 2400-2459, 2490-2499, 2850-2859, 2950-2952, 3200-3299, 3420-3433, 3440-3442, 3446-3452, 5030-5039, 5070-5078, 5198, 5210-5259. Steel: 3300-3399. Fabricated products: 3410-3412, 3443-3444, 3460-3499. Machinery: 3510-3536, 3538-3629, 3660-3693, 3695-3699, 3810-3839, 3950-3955, 5060, 5063, 5065, 5080-5081. Cars: 2296, 3010-3011, 3537, 3647, 3694, 3700-3716, 3750-3751, 3790-3792, 3799, 5010-5015. Transportation: 3720-3732, 3740-3743, 3760-3769, 3795, 4000-4013, 4100-4299, 4400-4799. Utilities: 4900, 4910-4911, 4920-4925, 4930-4932, 4939-4942. Retail: 5260-5999. Finance: 6000-6999. Other: every remaining code.",
+    "June formation: industry portfolios are formed at the end of June and kept from July to the following June. The portfolio for a month consists of the stocks that have a price at the last session of the preceding June. They are value-weighted by their market value at that June month-end, and the weights then move with prices until the next June. June market value is the market value on the decision date times (close at that June month-end / close on the decision date) (our choice). For months that come before the first June in the price data, the first available month-end is used instead (our choice).",
+    "Past monthly industry returns: month-end prices are the adjusted closes of the last session of each calendar month. For each past month, an industry's return is the average of the monthly returns of its June-formed stocks that have prices at both month-ends, weighted by June market value times (close at the previous month-end / close at the formation month-end). The stocks considered are the members on the decision date (our choice).",
+    "For each past month, subtract the equal-weighted average of that month's available industry returns from each industry's return.",
+    "Signal: at the last session of a month, each industry's score is the average of its demeaned returns in the coming calendar month over the previous 20 years, using all years available up to 20 and requiring at least 5. No month is skipped otherwise.",
+    "Rank the industries that have a score and at least one stock in the portfolio for the coming month. Buy the two with the highest scores and short the two with the lowest. If fewer than 10 industries qualify (our choice), hold nothing.",
+    "Weights: each long industry gets +50% of NAV and each short industry -50% (equal split between the two industries, our choice), so each side is 100% and gross exposure is 200%. Within an industry the weight is split across the June-formed stocks for the coming month, in proportion to June market value carried forward by each stock's price change to the decision date.",
+    "Rebalance at the last session of every month and hold the positions for the following month. At the end of June the new formation applies to the July holdings."
+  ],
+  "paper": {
+    "title": "Return Seasonalities",
+    "authors": [
+      "Matti Keloharju",
+      "Juhani T. Linnainmaa",
+      "Peter Mikael Nyberg"
+    ],
+    "year": 2016,
+    "journal": "The Journal of Finance",
+    "volume": "71(4)",
+    "pages": "1557-1590",
+    "doi": "10.1111/jofi.12398",
+    "url": "https://doi.org/10.1111/jofi.12398",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013",
+    "sample_start": 1963,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper builds industry portfolios from all NYSE, Amex and Nasdaq common stocks. We use only S&P 500 members, so some industries hold very few stocks and one stock can be a large position.",
+      "The paper's past industry returns come from each industry's members and market values at the time. The code only sees the members of the decision date, so past returns are rebuilt from today's members, including months before they joined the index and excluding companies that have since left. This tilts the signal's history toward survivors and can change which industries are picked. It uses nothing unknown on the decision date.",
+      "The paper forms industries each June from that June's stocks and market values. We keep the June-to-June schedule, but the stocks are today's members with a price in that June, and June market values are estimated from today's market value and the price change, ignoring changes in shares outstanding. The traded portfolio also includes members that joined the index after June and drops those that left.",
+      "For months before the first June in our price data, the portfolio is formed on the first available month-end.",
+      "The paper averages same-month returns over 20 years. Our prices for index members start in 2016, so the window begins at the 5-year minimum and grows to about 10 years. The first positions are in 2021.",
+      "Industries are assigned from the SIC code known on the decision date, not the code of each formation June. The SIC ranges are our transcription of French's definitions.",
+      "The equal split between the two industries on each side and the 10-industry minimum are our choices.",
+      "The text available to us is the 2014 NBER working paper version, not the final journal article."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SIC code and market value per member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "seasonality",
+    "same calendar month",
+    "industry rotation",
+    "long-short",
+    "Fama-French industries"
+  ]
+}

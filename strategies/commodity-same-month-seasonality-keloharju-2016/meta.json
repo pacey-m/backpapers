@@ -1,6 +1,6 @@
 {
   "id": "commodity-same-month-seasonality-keloharju-2016",
-  "name": "Commodity Futures Same-Calendar-Month Seasonality",
+  "name": "Commodity Futures Same-Calendar-Month Seasonality (Long-Short)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -19,29 +19,30 @@
     "GC=F",
     "SI=F",
     "HG=F",
-    "PL=F",
-    "PA=F",
     "ZC=F",
     "ZS=F",
     "ZW=F",
     "KE=F",
-    "ZM=F",
-    "ZL=F",
     "LE=F",
     "HE=F",
-    "GF=F"
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
   ],
-  "instrument_description": "19 CME commodity futures across energy, metals, grains/oilseeds and livestock.",
+  "instrument_description": "Front-month futures on 19 commodities: energy (WTI, Brent, natural gas, gasoline, heating oil), metals (gold, silver, copper), grains and oilseeds (corn, soybeans, two wheats), livestock (live cattle, lean hogs, feeder cattle) and softs (coffee, sugar, cocoa, cotton).",
   "rebalance": "M",
-  "summary": "Each month, go long the commodity futures with the highest average return in the same calendar month of past years and short those with the lowest.",
-  "rationale": "Commodity returns show recurring calendar patterns from harvest cycles, heating and driving seasons and storage costs. Past same-month returns therefore predict future returns in the same month, and the paper finds these seasonalities overwhelm unconditional return differences.\n\nA long-short sort across commodities removes the common commodity factor and isolates the seasonal component, which has modest correlation with other seasonality strategies.",
+  "summary": "Each month, buy the three commodity futures that have historically done best, relative to other commodities, in the coming calendar month and short the three that have done worst.",
+  "rationale": "The authors argue that the premiums on systematic risk factors differ across calendar months. Assets with different exposures to those factors then have expected returns that rise and fall with the calendar, and an asset's past returns in a given month help to identify this.\n\nThey find that the commodity version of the strategy is almost unrelated to the same idea applied to stocks or country indices, which suggests it draws on risks specific to commodity markets. The commodity result is statistically weaker than the stock result.",
   "rules": [
-    "Universe: the 19 listed commodity futures. Decide at each month-end session (last session of month M); the position applies to the next calendar month.",
-    "For each future, and for each of the past N years (N up to 5, using as many as are available, minimum 3), compute the return of the target month (the month following the decision date) as the ratio of its last-session close to the previous month's last-session close minus 1, from the back-adjusted prices. Skip years where data is missing.",
-    "The signal is the simple average of these same-calendar-month returns over the available past years. Only use data before the decision date.",
-    "Rank the futures with a valid signal. Go long the top third and short the bottom third (rounded, at least 2 each side), equal weighted.",
-    "Weights: long leg sums to +0.5 and short leg to -0.5 (gross exposure 1.0). Others get 0.",
-    "Rebalance monthly at month-end, holding for the whole next month."
+    "Universe: the front-contract futures for 19 commodities (CL, BZ, NG, RB, HO, GC, SI, HG, ZC, ZS, ZW, KE, LE, HE, GF, KT, YO, CJ, TT). Use returns of the back-adjusted series, not price levels.",
+    "At the last session of each month, compute each commodity's monthly returns from month-end close to month-end close, using all complete months up to and including the month just ended. Portfolios are re-formed every month and the orders trade at the next session's close (our choice of timing).",
+    "Demean the returns across commodities: in every past month, subtract from each commodity's return the equal-weighted average return of all commodities that have a return in that month.",
+    "Signal: let m be the calendar month that is about to start. Each commodity's score is the average of its demeaned returns in calendar month m over the prior 20 years, using as many of those years as the data contain.",
+    "Only commodities with at least five years of history (at least 60 monthly returns) on the decision date are ranked.",
+    "Portfolio size: three commodities on the long side and three on the short side when 15 or more are eligible, two on each side when fewer than 15 are eligible. Stay in cash if fewer than 4 are eligible (our choice).",
+    "Go long the commodities with the highest scores and short those with the lowest, equal weighted within each side (our choice), with 100% of NAV notional long and 100% short (+1/3 and -1/3 each with three per side). All other commodities have zero weight. Hold for one month."
   ],
   "paper": {
     "title": "Return Seasonalities",
@@ -52,15 +53,15 @@
     ],
     "year": 2016,
     "journal": "The Journal of Finance",
-    "volume": "71(4)",
-    "pages": "1557-1590",
+    "volume": null,
+    "pages": null,
     "doi": "10.1111/jofi.12398",
     "url": "https://doi.org/10.1111/jofi.12398",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2014-12",
+    "sample_start": 1970,
+    "sample_end": 2011,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -70,26 +71,30 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Averaging window of up to 5 past years (min 3), terciles, equal weights and gross exposure 1.0 are assumed.",
-      "Futures history in the engine starts in 2012, so at the start of 2018 only about 5 past years exist; the paper used longer samples and its own commodity set.",
-      "Back-adjusted CME futures with look-alike contracts replace the paper's commodity series.",
-      "Contracts are large, so a small account cannot hold the exact weights."
+      "The paper uses 24 commodity futures; we trade 19. Aluminium, nickel, lead, zinc and gas oil are not available.",
+      "Coffee, sugar, cocoa and cotton are traded through CME look-alike contracts, and all markets use CME settlement prices and our front-contract roll. The paper assembles its data from several sources and markets.",
+      "Futures data start in 2012, so the same-month average uses about 5 years of observations at the start and grows from there. The paper allows up to 20 years, with data from 1970.",
+      "The paper does not state the weighting inside the long and short portfolios; we use equal weights.",
+      "The paper's portfolios have two commodities per side until December 1993 and three afterwards, as the eligible count reaches 15. We apply this as a threshold on the eligible count, which gives three per side.",
+      "Orders fill at the close of the first session after month-end, while the paper measures returns from month-end.",
+      "The rules follow the December 2014 NBER working paper version of the article, not the final journal text.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
     ],
     "data_needed": [
-      "Daily back-adjusted futures prices for 19 commodity futures"
+      "Daily futures settlement prices for the 19 commodity markets from 2012"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
     "seasonality",
-    "commodities",
-    "futures",
+    "same-calendar-month",
+    "commodity futures",
     "long-short",
-    "same-month"
+    "cross-sectional"
   ]
 }

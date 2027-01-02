@@ -1,94 +1,83 @@
-"""Country ETF same-calendar-month seasonality (long-short).
+"""Country index same-calendar-month seasonality (long-short).
 
 Paper: Keloharju, M., Linnainmaa, J. T. and Nyberg, P. M. (2016), "Return
-Seasonalities", The Journal of Finance 71(4), 1557-1590. doi:10.1111/jofi.12398
+Seasonalities", Journal of Finance 71(4), 1557-1590. doi:10.1111/jofi.12398
 
 Rules (meta.json "rules"):
-1. Universe: the 18 country ETFs listed in instruments.
-2. At each month-end (decision date), take month-end adjusted closes for the
-   previous 24 months plus the current one. Let P(k) be the month-end close k
-   months ago, with k=0 the current month-end.
-3. The target month is the month that follows the decision date. Its
-   same-calendar-month return one year ago is P(11)/P(12)-1. Two years ago it
-   is P(23)/P(24)-1.
-4. Signal for each ETF = the average of those two returns.
-5. Rank ETFs by signal. Go long the top third (rounded, at least 1 ETF) with
-   equal weights summing to +0.5, and short the bottom third with equal weights
-   summing to -0.5. All other ETFs get weight 0. Gross exposure is 1.0.
-6. Rebalance monthly at month-end; trades execute at the next session's close.
-   ETFs lacking the full 24-month history are skipped.
+1. Universe: 15 country equity markets, each held through one US-listed ETF: EWO
+   (Austria), EWK (Belgium), EWC (Canada), EDEN (Denmark), EWQ (France), EWG
+   (Germany), EWI (Italy), EWJ (Japan), EWN (Netherlands), ENOR (Norway), EWP
+   (Spain), EWD (Sweden), EWL (Switzerland), EWU (United Kingdom) and SPY
+   (United States).
+2. On the last session of each month, compute monthly returns from month-end
+   adjusted closes for every ETF. A country is eligible only if it has at least
+   60 monthly returns (five years) up to and including the month just ended.
+3. Signal: subtract from each country's monthly return the equal-weighted
+   average return of all countries with data in that month. For each eligible
+   country, average these demeaned returns over the months with the same
+   calendar month as the coming month, using all such months in the previous 20
+   years that are available (the 20-year window is our choice for country
+   indexes).
+4. Rank eligible countries on the signal. Hold the three highest long at +1/3 of
+   NAV each and the three lowest short at -1/3 of NAV each (equal weights are
+   our choice), giving 100% long and 100% short. All other countries get zero
+   weight.
+5. Rebalance every month and hold for the following month (trades execute at the
+   next session's close, our choice of timing). If fewer than six countries are
+   eligible, hold only cash.
 
 Implementation notes
-* Month-end closes are the closes on the last session of each calendar month in
-  the window (the same session for every ETF, so a missing close shows as NaN
-  rather than being replaced by an earlier day). The decision date's close is
-  the last row and stands in for P(0); on the engine's forced first decision,
-  which is not a month-end, the latest close plays that role.
-* At least 25 month-end rows are required; otherwise no position is held.
-  ETFs with a NaN or non-positive value in any needed price are dropped.
-* "Top third, rounded" = round-half-up of N/3, at least 1, where N is the
-  number of ETFs with a valid signal. With fewer than 2 valid ETFs nothing is
-  held (long and short legs would overlap).
-* Ties in the signal are broken by ticker name, so the ranking is deterministic.
-* lookback = 600 sessions (about 28 months) always holds the current month
-  plus 24 complete prior months.
+* A month-end price is the last close of each calendar month. The first month in
+  the data has no prior month-end, so it gives no return.
+* The history is expanding (all past data); the signal itself uses at most the
+  20 years before the year of the holding month.
+* The engine's forced initial decision may fall mid-month. The unfinished month
+  is then dropped, which gives the portfolio of the last month-end.
+* Ties in the ranking are broken by the order of the instrument list.
+* lookback = 1279 sessions is the span from January 2015 to the end of January
+  2020, the first month-end with 60 monthly returns.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-N_MONTHS = 25          # P(0) .. P(24)
-LEG_WEIGHT = 0.5
+MIN_RETURNS = 60
+WINDOW_YEARS = 20
+LEG_SIZE = 3
+LEG_WEIGHT = 1.0 / LEG_SIZE
 
 
 class Strategy(BaseStrategy):
     universe = [
-        "EWJ", "EWG", "EWU", "EWQ", "EWA", "EWC", "EWH", "EWS", "EWY",
-        "EWT", "EWZ", "EWW", "EWI", "EWP", "EWL", "EWD", "EWN", "EWM",
+        "EWO", "EWK", "EWC", "EDEN", "EWQ", "EWG", "EWI", "EWJ",
+        "EWN", "ENOR", "EWP", "EWD", "EWL", "EWU", "SPY",
     ]
     rebalance = "M"
-    lookback = 600
+    lookback = 1279
+    expanding = True
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        flat = {t: 0.0 for t in self.universe}
+        month_end = prices[self.universe].groupby(prices.index.to_period("M")).last()
+        if not ctx.is_month_end:
+            month_end = month_end.iloc[:-1]
+        if len(month_end) <= MIN_RETURNS:
+            return {}
 
-        dates = prices.index.to_series()
-        last_sessions = dates.groupby(prices.index.to_period("M")).max()
-        month_end = prices.loc[last_sessions.to_numpy()]
-        if len(month_end) < N_MONTHS:
-            return flat
+        returns = month_end.pct_change().iloc[1:]
+        coming = month_end.index[-1] + 1
+        demeaned = returns.sub(returns.mean(axis=1), axis=0)
+        same_month = (returns.index.month == coming.month) & (returns.index.year >= coming.year - WINDOW_YEARS)
+        signal = demeaned.loc[same_month].mean()
 
-        def p(k: int) -> pd.Series:
-            return month_end.iloc[-1 - k]
+        counts = returns.count()
+        eligible = [t for t in self.universe if counts[t] >= MIN_RETURNS and pd.notna(signal[t])]
+        if len(eligible) < 2 * LEG_SIZE:
+            return {}
 
-        p11, p12, p23, p24 = p(11), p(12), p(23), p(24)
-        signal = ((p11 / p12 - 1.0) + (p23 / p24 - 1.0)) / 2.0
-
-        valid = [
-            t for t in self.universe
-            if t in signal.index
-            and all(
-                pd.notna(x[t]) and math.isfinite(float(x[t])) and float(x[t]) > 0.0
-                for x in (p11, p12, p23, p24)
-            )
-            and math.isfinite(float(signal[t]))
-        ]
-        n_valid = len(valid)
-        if n_valid < 2:
-            return flat
-
-        n_leg = max(1, int(math.floor(n_valid / 3.0 + 0.5)))
-        ranked = sorted(valid, key=lambda t: (-float(signal[t]), t))
-        longs = ranked[:n_leg]
-        shorts = ranked[-n_leg:]
-
-        out = dict(flat)
-        for t in longs:
-            out[t] = LEG_WEIGHT / n_leg
-        for t in shorts:
-            out[t] = -LEG_WEIGHT / n_leg
-        return out
+        # A stable sort keeps the instrument-list order among equal signals.
+        ranked = signal[eligible].sort_values(ascending=False, kind="stable").index
+        target = {t: LEG_WEIGHT for t in ranked[:LEG_SIZE]}
+        target.update({t: -LEG_WEIGHT for t in ranked[-LEG_SIZE:]})
+        return target
