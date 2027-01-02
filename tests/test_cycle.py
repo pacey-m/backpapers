@@ -222,6 +222,40 @@ def test_chaining_with_an_end_date_switches_itself_off(monkeypatch):
     assert not cycle.chaining_on(utc(2026, 12, 21))
 
 
+def test_the_end_of_the_usage_limit_is_read_from_claudes_message():
+    from datetime import datetime, timezone
+    utc = lambda *a: datetime(*a, tzinfo=timezone.utc)
+    at = lambda text, now=utc(2026, 12, 31, 22, 26): cycle.reset_time(f"You've hit your limit · resets {text}", now)
+    assert at("1:20am (UTC)") == utc(2027, 1, 1, 1, 20) and at("11pm (UTC)") == utc(2026, 12, 31, 23)
+    assert at("Jan 5, 4am (UTC)") == utc(2027, 1, 5, 4) and at("12am (UTC)") == utc(2027, 1, 1)
+    assert at("3pm (America/Los_Angeles)") == utc(2026, 12, 31, 23)
+    assert at("soon") is None and at("3pm (Nowhere/Else)") is None and at("Feb 31, 4am (UTC)") is None
+
+
+def test_a_run_stopped_at_the_limit_notes_when_the_next_one_may_start(paths, monkeypatch):
+    note, reason = paths.queue / "resume_at.txt", "You've hit your 5-hour limit · resets 6:20am (UTC)"
+    monkeypatch.setenv("CHAIN_RUNS", "no")                  # the owner's switch
+    run(paths, FakeBatch(new=5, stop_after=2, reason=reason))
+    assert not note.exists()
+    monkeypatch.setenv("CHAIN_RUNS", "yes")
+    run(paths, FakeBatch(new=5, stop_after=2, reason="OAuth token has expired"))
+    assert not note.exists()
+    run(paths, FakeBatch(new=5, stop_after=2, reason=reason))
+    assert note.read_text().strip().endswith("T06:20Z")
+
+
+def test_one_run_is_started_for_each_limit_that_is_over(tmp_path):
+    from datetime import datetime, timezone
+    from pipeline import resume
+    note, hour = tmp_path / "resume_at.txt", lambda h, m=0: datetime(2027, 1, 2, h, m, tzinfo=timezone.utc)
+    last = lambda t: lambda path: {"workflow_runs": [{"created_at": t}]}
+    assert not resume.due(note, hour(7), last("2027-01-02T04:00:00Z"))         # no limit was hit
+    note.write_text("2027-01-02T06:20Z\n")
+    assert not resume.due(note, hour(6, 19), last("2027-01-02T04:00:00Z"))
+    assert resume.due(note, hour(6, 41), last("2027-01-02T04:00:00Z"))
+    assert not resume.due(note, hour(7, 11), last("2027-01-02T06:41:30Z"))     # that run has begun
+
+
 def test_cycle_stops_when_it_cannot_pull(paths):
     batch, git = FakeBatch(new=5), FakeGit(fail={"pull": 1})
     code, found = run(paths, batch, git)

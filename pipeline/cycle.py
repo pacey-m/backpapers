@@ -32,13 +32,14 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterator, TextIO
+from zoneinfo import ZoneInfo
 
 from pipeline import discover, metrics, process, settings, texts, tokens
 from pipeline.llm import ClaudeCLI
-from pipeline.store import Paths, read_jsonl
+from pipeline.store import Paths, read_jsonl, write_text
 
 Log = Callable[[str], None]
 Git = Callable[..., subprocess.CompletedProcess]
@@ -271,6 +272,42 @@ def _is_usage_limit(reason: str) -> bool:
     return bool(re.search(r"limit|quota|rate.?limit|too many requests|\b429\b|overloaded", reason, re.I))
 
 
+_RESET = re.compile(r"resets\s+(?:at\s+)?(?:([A-Z][a-z]{2})[a-z]*\s+(\d{1,2})(?:,|\s+at)?\s+)?(\d{1,2})(?::(\d\d))?\s*([ap]m)"
+                    r"(?:\s*\(([\w/+-]+)\))?", re.I)
+
+
+def reset_time(reason: str, now: datetime | None = None) -> datetime | None:
+    """When the usage limit in Claude's message is over ("... limit · resets 6:20am (UTC)", or with a day,
+    "resets Jan 5, 3am (UTC)"), in UTC; None if the message does not say."""
+    m = _RESET.search(reason)
+    if not m:
+        return None
+    month, day, hour, minute, half, zone = m.groups()
+    try:
+        here = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(zone or "UTC"))
+        at = here.replace(hour=int(hour) % 12 + (12 if half.lower() == "pm" else 0), minute=int(minute or 0),
+                          second=0, microsecond=0)
+        if month:
+            at = at.replace(month=datetime.strptime(month.title(), "%b").month, day=int(day))
+            if at < here - timedelta(days=180):
+                at = at.replace(year=at.year + 1)
+        elif at <= here:
+            at += timedelta(days=1)
+    except (ValueError, KeyError):      # no such day or time zone
+        return None
+    return at.astimezone(timezone.utc)
+
+
+def resume_later(paths: Paths, refusals: list[str], log: Log, now: datetime | None = None) -> None:
+    """Note when the usage limit is over (queue/resume_at.txt): resume.yml starts the next run then (owner,
+    2027-01-02). Only with chaining on, the owner's one switch for runs that start runs."""
+    at = next((t for r in reversed(refusals) if (t := reset_time(r, now))), None)
+    if at is None or not chaining_on(now):
+        return
+    write_text(paths.queue / "resume_at.txt", f"{at:%Y-%m-%dT%H:%M}Z\n")
+    log(f"the limit is over at {at:%Y-%m-%d %H:%M} UTC: the next run starts then")
+
+
 def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch: Batch,
                 publish: Callable[[], None], model: str | None,
                 minutes_left: Callable[[], float | None] = lambda: None) -> tuple[int, bool]:
@@ -391,6 +428,8 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
                 log(f"backlog papers processed: {n_old}")
             if stopped:
                 log("stopped at the Claude usage limit (or a login problem); the rest waits for the next run")
+                if do_push:
+                    resume_later(paths, refusals, log)
             elif out_of_time():
                 log(f"time budget of {max_minutes:g} minutes used; the rest waits for the next run")
             if run_git(paths.root, "status", "--porcelain", "--", "pipeline/queue").stdout.strip():

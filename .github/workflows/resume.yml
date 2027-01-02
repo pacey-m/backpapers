@@ -1,0 +1,31 @@
+# Starts the pipeline again once Claude's usage limit is over (owner, 2027-01-02), instead of waiting
+# for the next day. A run that stops at the limit notes the time (pipeline/queue/resume_at.txt); this
+# looks every half hour and starts one run per note (pipeline/resume.py). The repository variable
+# CHAIN_RUNS = no switches it off, together with runs that start the next one.
+name: resume
+
+on:
+  # host:github-only (`python -m pipeline host pc` comments these lines out; pipeline/host.py)
+  schedule:
+    - cron: "11,41 * * * *"
+  # host:end
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            engine
+            pipeline
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CHAIN_RUNS: ${{ vars.CHAIN_RUNS || 'yes' }}
+        run: python3 -m pipeline.resume
