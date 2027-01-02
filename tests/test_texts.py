@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import date, timedelta
 from urllib.parse import unquote_plus
 
 import pytest
 
-from pipeline import settings, texts
+from pipeline import fulltext, settings, texts
 from pipeline.store import HttpError, Paths, append_jsonl, read_jsonl
 
 TODAY = date(2026, 12, 28)
@@ -198,7 +199,6 @@ def test_a_pdf_saved_with_restrictions_is_read():
 
     from pypdf import PdfWriter
 
-    from pipeline import fulltext
 
     w = PdfWriter()
     w.add_blank_page(100, 100)
@@ -321,3 +321,31 @@ def test_links_on_a_page_reached_by_a_redirect_belong_to_the_site_it_ended_on():
     page.url = "https://archive.uni.example/items/1"
     _, links = texts.open_link("https://hdl.handle.net/10024/1", lambda u: page)
     assert links == [f"https://archive.uni.example/server/api/core/bitstreams/{file}/content"]
+
+
+@pytest.mark.skipif(not (shutil.which("tesseract") and shutil.which("pdftoppm")), reason="Tesseract is not installed")
+def test_a_scanned_paper_is_read_from_its_pictures(tmp_path):
+    import subprocess
+    words = "Returns to Buying Winners and Selling Losers"
+
+    def pdf(page: bytes, extra: bytes, more: tuple = ()) -> bytes:
+        parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                 b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<<" + extra + b">>>>",
+                 b"<</Length %d>>stream\n%s\nendstream" % (len(page), page), *more]
+        out, at = b"%PDF-1.4\n", []
+        for k, part in enumerate(parts, 1):
+            at.append(len(out))
+            out += b"%d 0 obj%s endobj\n" % (k, part)
+        table = b"".join(b"%010d 00000 n \n" % x for x in at)
+        n = len(parts) + 1
+        return out + b"xref\n0 %d\n0000000000 65535 f \n%strailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (n, table, n, len(out))
+
+    typed = pdf(b"BT /F 20 Tf 60 700 Td (" + words.encode() + b") Tj ET", b"/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>")
+    (tmp_path / "typed.pdf").write_bytes(typed)
+    image = subprocess.run(["pdftoppm", "-r", "150", "-gray", tmp_path / "typed.pdf"], capture_output=True, check=True).stdout
+    _, size, _, pixels = image.split(b"\n", 3)
+    w, h = map(int, size.split())
+    picture = b"<</Type/XObject/Subtype/Image/Width %d/Height %d/ColorSpace/DeviceGray/BitsPerComponent 8/Length %d>>stream\n%s\nendstream" % (
+        w, h, len(pixels), pixels)
+    scan = pdf(b"612 0 0 792 0 0 cm /I Do", b"/XObject<</I 5 0 R>>", (picture,))
+    assert words in fulltext.pdf_to_text(scan)

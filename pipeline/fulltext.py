@@ -5,8 +5,15 @@ Where the paper's free copy is found: pipeline/texts.py.
 from __future__ import annotations
 
 import io
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Callable
 
 Fetch = Callable[[str], bytes]
@@ -74,9 +81,40 @@ def pdf_to_text(data: bytes) -> str | None:
         return None
     try:
         reader = PdfReader(io.BytesIO(data))
-        return "\n\n".join((page.extract_text() or "") for page in reader.pages).strip() or None
+        text, n = "\n\n".join((page.extract_text() or "") for page in reader.pages).strip(), len(reader.pages)
     except Exception:  # a malformed PDF must not stop the pipeline
         return None
+    if len(text) < SCAN_CHARS_PER_PAGE * n:         # pictures of pages: an older paper that was scanned
+        text = max(text, ocr(data) or "", key=len)
+    return text or None
+
+
+SCAN_CHARS_PER_PAGE = 300
+OCR_PAGES = 90               # of a longer scan, the first ones
+OCR_TIMEOUT_S = 120          # per page image, and for turning the PDF into images
+_one_scan = threading.Lock()
+
+
+def ocr(data: bytes) -> str | None:
+    """The text of a scanned PDF, read from its pictures by Tesseract (free, on this machine); None where that
+    or poppler is not installed (`apt-get install tesseract-ocr poppler-utils`)."""
+    if not (shutil.which("tesseract") and shutil.which("pdftoppm")):
+        return None
+    env = {"PATH": os.environ.get("PATH", ""), "OMP_THREAD_LIMIT": "1"}       # files from the web: no secrets near them
+
+    def run(*cmd: str) -> str:
+        return subprocess.run(cmd, capture_output=True, timeout=OCR_TIMEOUT_S, env=env, check=True).stdout.decode("utf-8", "replace")
+
+    with _one_scan, tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "paper.pdf"
+        source.write_bytes(data)
+        try:
+            run("pdftoppm", "-r", "200", "-gray", "-png", "-l", str(OCR_PAGES), str(source), str(Path(folder) / "page"))
+            pages = sorted(Path(folder).glob("page*.png"))
+            with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+                return "\n\n".join(pool.map(lambda p: run("tesseract", str(p), "stdout"), pages)).strip() or None
+        except (subprocess.SubprocessError, OSError):
+            return None
 
 
 _NUMBER = r"(?:(?:\d{1,2}|[IVX]{1,5})\s*[.)]?\s*)?"
