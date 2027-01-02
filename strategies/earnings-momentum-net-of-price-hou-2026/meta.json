@@ -1,0 +1,83 @@
+{
+  "id": "earnings-momentum-net-of-price-hou-2026",
+  "name": "Earnings Momentum Net of Price Momentum",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members (without REITs), with their filed quarterly earnings.",
+  "rebalance": "M",
+  "summary": "Each month, buy the large US stocks whose latest earnings surprise is highest relative to what their past price return would predict, and short those where it is lowest.",
+  "rationale": "Investors with limited attention do not absorb earnings news at once, so prices keep drifting in the direction of the surprise for some time after it is published.\n\nStocks with good earnings news have often also risen over the past year, so a plain earnings-surprise sort partly captures price momentum. Removing the part of the surprise that is explained by the past return isolates the underreaction to the earnings news itself.",
+  "rules": [
+    "On the last session of each month, start from the S&P 500 members on that date and drop real estate investment trusts (SIC code 6798).",
+    "For each stock, compute the standardized unexpected earnings (SUE) from filed quarterly figures. The earnings item is income before extraordinary items; if it is not available for all the quarters needed, use net income for all of them instead (our choice). The earnings change of a quarter is its earnings minus the earnings of the same fiscal quarter one year earlier. SUE is the latest quarter's change divided by the sample standard deviation (our choice) of the eight most recent quarterly changes, the latest included (our choice). This needs 12 consecutive quarters; leave the stock out if any is missing (our choice) or if the standard deviation is zero.",
+    "Use a stock only if its most recent quarterly earnings were made public within the four months before the decision date. The filing date of that quarter's figures stands in for the announcement date.",
+    "Compute each stock's past return as the adjusted close at the month-end one month before the decision month-end, divided by the adjusted close at the month-end twelve months before it, minus 1. This skips the most recent month (our choice of exact window).",
+    "Across all stocks that have both values, run one ordinary least squares regression with an intercept of SUE on the past return, and take each stock's residual as its signal.",
+    "Sort the stocks into five equal-sized groups by the residual. Buy the group with the highest residuals and short the group with the lowest residuals.",
+    "Weight stocks equally within each side, with the long side totalling +100% of NAV and the short side -100% (our choice of scale). Hold for one month, then form the portfolio again. All other stocks have zero weight."
+  ],
+  "paper": {
+    "title": "A Tale of Two Anomalies: The Implications of Investor Attention for Price and Earnings Momentum",
+    "authors": [
+      "Kewei Hou",
+      "Roger K. Loh",
+      "Lin Peng",
+      "Wei Xiong"
+    ],
+    "year": 2026,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2025.00836",
+    "url": "https://doi.org/10.1287/mnsc.2025.00836",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2006-12",
+    "sample_start": 1971,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE/AMEX common stocks; we use S&P 500 members, which are larger and include some Nasdaq firms. Earnings drift is likely weaker among large stocks.",
+      "The rules come from the December 2006 working paper (three authors, data to 2005), not the 2026 journal version, whose details and sample may differ.",
+      "Earnings come from SEC filings instead of Compustat, and the filing date replaces the earnings announcement date, so the surprise is used somewhat later than in the paper.",
+      "The paper does not name the earnings item or say whether it is per share; we use total income before extraordinary items (net income as fallback), which also avoids share-split distortions.",
+      "The paper does not say whether the eight quarterly changes in the denominator include the current one, or how missing quarters are handled; we include it and require all eight.",
+      "The past return is taken from month-end t-12 to month-end t-1; the paper only says twelve months skipping the most recent one.",
+      "Each side of the spread is 100% of NAV. The paper reports the spread return, mainly adjusted for size and book-to-market benchmarks; we trade the unadjusted stock portfolios."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Filed quarterly income before extraordinary items or net income, with filing dates and SIC codes"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "earnings momentum",
+    "post-earnings announcement drift",
+    "SUE",
+    "long-short",
+    "investor attention"
+  ]
+}
