@@ -1,0 +1,92 @@
+{
+  "id": "ivol-loading-balanced-li-2016",
+  "name": "Characteristic-Balanced Volatility-Factor Loading Spread in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "VTI",
+    "IWM",
+    "IWB",
+    "IWD",
+    "IWF",
+    "^IRX"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. VTI, IWM, IWB, IWD, IWF and the 13-week T-bill yield are used only to build the control factors and are never traded.",
+  "rebalance": "M",
+  "summary": "Among stocks of similar size and idiosyncratic volatility, buy those that co-move most with a low-minus-high volatility factor and short those that co-move least.",
+  "rationale": "If calm stocks earn more because they carry a hidden systematic risk, then stocks with a larger loading on a low-minus-high volatility factor should earn more, even when their own volatility is the same. Sorting on the loading inside groups of similar size and volatility separates exposure to the factor from the stock's own characteristic.\n\nThe authors find that the loading earns no reliable premium and that factor-adjusted returns of this spread are, if anything, negative, which they read as mispricing tied to volatility itself. The spread is therefore a test of the risk explanation, and their results give little reason to expect a positive return from it.",
+  "rules": [
+    "Decide at the last session of each month and hold until the next month-end. Eligible stocks are the S&P 500 members on the decision date that have a market value on that date. A stock's monthly return is the change between consecutive month-end adjusted closes.",
+    "Idiosyncratic volatility (IVOL): for each stock, regress its daily returns in excess of the T-bill rate, over the sessions of the month just ended, on an intercept, market (VTI return minus T-bill rate), size (IWM return minus IWB return) and value (IWD return minus IWF return) (the ETF factor proxies are our choice). IVOL is the standard deviation of the residuals. Require at least 15 daily returns in the month. The daily T-bill rate is the latest ^IRX value divided by 100 and by 252 (our choice).",
+    "Volatility factor weights, using the decision date's data: sort eligible stocks with an IVOL into size terciles by market value and, independently, into IVOL terciles (breakpoints from the eligible S&P 500 stocks). Value-weight the stocks within each of the nine cells. The factor is the equal-weighted average of the three low-IVOL cells minus the equal-weighted average of the three high-IVOL cells.",
+    "Factor history with constant weights: apply the weights of rule 3, fixed as of the decision date, to the constituents' monthly returns in each of the previous 36 months, ending with the month just ended. In a month where a constituent has no return, rescale the weights of the remaining stocks in its cell to sum to one (our choice). Use fewer months while less history exists, but at least 24.",
+    "Pre-formation loading: for each stock, run an OLS regression of its monthly excess returns on an intercept, the market, size and value factors and the volatility factor of rule 4, over those same months (up to 36, at least 24 returns for the stock). The monthly proxy factors come from the ETFs' month-end returns, and the monthly T-bill rate is the ^IRX value at the previous month-end divided by 1200 (our choice). The loading is the coefficient on the volatility factor.",
+    "Characteristic groups: split eligible stocks into two size groups at the median market value and, independently, into three groups by the month's IVOL, which gives six cells.",
+    "Within each of the six cells, sort the stocks that have a loading into quintiles by that loading. Quintile 5 has the highest loading and quintile 1 the lowest. Weight stocks by market value within each quintile.",
+    "Hold the equal-weighted combination of the six quintile-5-minus-quintile-1 spreads: in every cell, buy quintile 5 with total weight +1/6 and short quintile 1 with total weight -1/6, for 100% long and 100% short of NAV. If a cell has fewer than five stocks with a loading, leave it out and split the 100% on each side equally over the remaining cells (our choice)."
+  ],
+  "paper": {
+    "title": "The Low-Volatility Anomaly: Market Evidence on Systematic Risk vs. Mispricing",
+    "authors": [
+      "Xi Li",
+      "Rodney N. Sullivan",
+      "Luis García‐Feijóo"
+    ],
+    "year": 2016,
+    "journal": "Financial Analysts Journal",
+    "volume": "72(1)",
+    "pages": null,
+    "doi": "10.2469/faj.v72.n1.6",
+    "url": "https://doi.org/10.2469/faj.v72.n1.6",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of all NYSE, AMEX and NASDAQ stocks, so both size groups consist of large and mid-sized companies and there are no small caps.",
+      "Size breakpoints come from the S&P 500 members, not from NYSE stocks, because listing exchange is not available.",
+      "The paper uses the Fama-French market, size and value factors; we use ETF proxies (VTI minus T-bill, IWM minus IWB, IWD minus IWF), both for IVOL and for the loading regressions.",
+      "The 13-week T-bill yield (^IRX) replaces the one-month T-bill rate.",
+      "The IVOL sorts are treated as independent of the size sorts, which matches the unequal stock counts the paper reports per cell.",
+      "Missing constituent returns in the constant-weight factor history are handled by rescaling the other weights (the paper does not say).",
+      "Cells with fewer than five stocks are left out (the paper does not say).",
+      "Stock prices start in 2016, so the first portfolios use 24 to 35 months of history, within the paper's 24-month minimum, until 36 months are available."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Market values of S&P 500 members",
+      "Daily adjusted closes for VTI, IWM, IWB, IWD, IWF",
+      "^IRX 13-week T-bill yield"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "low volatility",
+    "idiosyncratic volatility",
+    "factor loading",
+    "characteristics versus covariances",
+    "long-short"
+  ]
+}

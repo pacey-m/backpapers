@@ -1,0 +1,89 @@
+{
+  "id": "low-ivol-long-short-li-2016",
+  "name": "Low Minus High Idiosyncratic Volatility, Value-Weighted S&P 500 Quintiles",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "VTI",
+    "IWB",
+    "IWM",
+    "IWD",
+    "IWF",
+    "IWN",
+    "IWO"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. The seven ETFs are only used to build market, size and value factors and are never held.",
+  "rebalance": "M",
+  "summary": "Each month, buy the fifth of S&P 500 stocks with the lowest idiosyncratic volatility and short the fifth with the highest, weighting each side by market value.",
+  "rationale": "Stocks whose daily returns are very noisy after removing market, size and value effects have tended to earn poor subsequent returns, especially when weighted by size. The authors find that this follows the volatility of the stock itself and not its exposure to a volatility factor, which points to mispricing and not to a reward for risk.\n\nThe likely causes are investors who favour volatile stocks, for example because they cannot or will not use leverage, and costs and mandates that stop others from trading the gap away. The dollar-neutral spread tends to have a negative market beta, so it usually does better in falling markets than in rising ones.",
+  "rules": [
+    "Decide on the last NYSE session of each month. The candidates are the S&P 500 members on that date that have a positive market value and at least 15 daily returns within the calendar month just ending.",
+    "Build three daily factors from ETF returns (our choice, standing in for the Fama-French factors): market = VTI; size = IWM minus IWB; value = the average of (IWD minus IWF) and (IWN minus IWO). No risk-free rate is subtracted, since over one month it is almost constant and goes into the intercept.",
+    "For each candidate, regress its daily simple returns of the current calendar month on an intercept and the three factors by ordinary least squares, using the days on which the stock has a return. Its idiosyncratic volatility is the sample standard deviation of the residuals.",
+    "Rank the candidates by idiosyncratic volatility and split them into five groups with equal numbers of stocks. Group 1 has the lowest volatility and group 5 the highest.",
+    "Buy group 1 and sell short group 5. The long side totals +100% of NAV and the short side -100% of NAV, so the portfolio is dollar-neutral (not beta-neutral). All other stocks and all ETFs have zero weight.",
+    "Within each side, weight the stocks in proportion to their market value (shares outstanding times price) on the decision date (the date of the weighting value is our choice).",
+    "Hold the portfolio for the following month, then rank and rebuild it at the next month-end."
+  ],
+  "paper": {
+    "title": "The Low-Volatility Anomaly: Market Evidence on Systematic Risk vs. Mispricing",
+    "authors": [
+      "Xi Li",
+      "Rodney N. Sullivan",
+      "Luis García‐Feijóo"
+    ],
+    "year": 2016,
+    "journal": "Financial Analysts Journal",
+    "volume": "72(1)",
+    "pages": "36-47",
+    "doi": "10.2469/faj.v72.n1.6",
+    "url": "https://doi.org/10.2469/faj.v72.n1.6",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1963,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ stocks; we use only S&P 500 members. These are large companies, so the effect may well be much weaker.",
+      "The Fama-French market, size and value factors are replaced by returns of broad-market and Russell ETFs (VTI, IWM, IWB, IWD, IWF, IWN, IWO).",
+      "The one-month T-bill rate is not subtracted in the volatility regression; this has a negligible effect on the residuals within a month.",
+      "Market value for the weights is shares outstanding from SEC filings times price, taken at the formation date. The paper says value-weighted without giving the date.",
+      "Orders fill at the close of the first session after the month-end, while the paper measures returns from the month-end itself.",
+      "The paper's adjustment of CRSP delisting returns (-55% or -30% for performance delistings) is not applied."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Shares outstanding from SEC filings (market value)",
+      "Daily adjusted closes for VTI, IWB, IWM, IWD, IWF, IWN, IWO"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "low volatility",
+    "idiosyncratic volatility",
+    "long-short",
+    "cross-sectional",
+    "value-weighted"
+  ]
+}
