@@ -1,0 +1,85 @@
+{
+  "id": "smallcap-largecap-spread-lemperiere-2017",
+  "name": "Small-Minus-Large US Index Spreads at Constant Risk",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "IJR",
+    "SPY",
+    "IWM",
+    "IWB"
+  ],
+  "instrument_description": "Two US size spreads: IJR (S&P SmallCap 600) long against SPY (S&P 500) short, and IWM (Russell 2000) long against IWB (Russell 1000) short.",
+  "rebalance": "D",
+  "summary": "Stay long US small-cap indices and short the matching large-cap indices in equal dollars, shrinking each spread when its recent volatility rises and enlarging it when volatility falls.",
+  "rationale": "The authors argue that risk premia pay investors for carrying a tail that leans towards large losses more than for day-to-day volatility. In their data, small-cap indices are no more volatile than large-cap ones but generally have clearly more negative skewness, and the small-minus-large spread earned a positive return in most of the markets studied.\n\nScaling each position by the spread's own recent volatility aims to keep the risk taken roughly constant through calm and turbulent periods.",
+  "rules": [
+    "Hold two market-neutral pairs at all times, with no entry or exit signal. S&P pair: long the small-cap index (IJR, S&P SmallCap 600), short the large-cap index (SPY, S&P 500). Russell pair: long the small-cap index (IWM, Russell 2000), short the large-cap index (IWB, Russell 1000). Within each pair the two legs have equal dollar amounts, and no mid-cap position is held. The exact indices within each family and the ETFs are our choice (our choice).",
+    "On each session, compute for each pair the daily return of its bare spread: the small-cap ETF's daily return minus the large-cap ETF's daily return, from adjusted closes, for every day up to and including the decision date.",
+    "For each pair separately, estimate the spread's volatility as an exponential moving average with a 20-day span of the absolute value of its bare daily returns, then annualise it: sigma = average absolute return x sqrt(pi/2) x sqrt(252). The span convention and the conversion to a standard deviation are ours (our choice). At least 20 spread returns are required.",
+    "Every session, size each pair on its own volatility: s = min(1.0, 0.05 / sigma). The 5% annual volatility target, the cap of 1.0 and daily resizing are ours (our choice), since the paper gives no risk level.",
+    "Give the two pairs equal risk budgets: each leg has size w = 0.5 x s of its own pair. Target weights are +w(S&P) in IJR, -w(S&P) in SPY, +w(Russell) in IWM and -w(Russell) in IWB, and the rest stays uninvested. Combining the two pairs half and half is our choice (our choice), because the paper reports each portfolio separately."
+  ],
+  "paper": {
+    "title": "Risk Premia: Asymmetric Tail Risks and Excess Returns",
+    "authors": [
+      "Y. Lempérière",
+      "C. Deremble",
+      "T. T. Nguyen",
+      "P. Seager",
+      "M. Potters",
+      "J. P. Bouchaud"
+    ],
+    "year": 2017,
+    "journal": "Quantitative Finance",
+    "volume": "17(1)",
+    "pages": "1-14",
+    "doi": null,
+    "url": "https://arxiv.org/abs/1409.7720",
+    "ssrn_id": null,
+    "arxiv_id": "1409.7720",
+    "first_public": "2014-09",
+    "sample_start": 1870,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the two US portfolios (S&P and Russell) are traded. The paper also builds spread portfolios for Japan, France, the Netherlands, Italy, Australia, New Zealand, Poland and South Africa; we do not have those indices or close ETF equivalents for them.",
+      "The paper reports the S&P and Russell portfolios separately. We combine them in one strategy with equal risk budgets.",
+      "ETFs (IJR, SPY, IWM, IWB) stand in for the indices. The paper does not name the exact indices; we take SmallCap 600 against S&P 500, and Russell 2000 against Russell 1000.",
+      "The paper states no volatility level: we target 5% a year for each pair before halving it, and cap each pair's size before halving at 100% of NAV per leg.",
+      "The paper describes the 20-day volatility estimate loosely (an exponential average of volatility in one place, a moving average of absolute returns in another). We use an exponential average with a 20-day span of absolute spread returns.",
+      "Positions are resized every session; the paper does not state how often it rescales."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for IJR, SPY, IWM and IWB"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "size premium",
+    "small cap",
+    "long-short",
+    "market neutral",
+    "volatility scaling",
+    "skewness"
+  ]
+}

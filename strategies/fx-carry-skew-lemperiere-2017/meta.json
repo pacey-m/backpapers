@@ -1,0 +1,96 @@
+{
+  "id": "fx-carry-skew-lemperiere-2017",
+  "name": "Diversified FX Carry Across All Currency Pairs, Run at Constant Risk",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "carry",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "The ten G10 currencies. The 45 pairwise carry trades are netted into nine positions against the US dollar.",
+  "rebalance": "D",
+  "summary": "In every pair of G10 currencies, hold the one with the higher interest rate against the one with the lower rate, weight all pairs equally, and scale the whole book to roughly constant risk.",
+  "rationale": "Carry earns the interest-rate gap between currencies as long as exchange rates do not move enough to cancel it. The authors argue that this income is payment for a lopsided risk: high-rate currencies attract a crowd of investors, and when that crowd unwinds at once the losses are large and sudden.\n\nIn their view the return is therefore tied to the negative skew of the strategy more than to its ordinary volatility, and carry sits close to the same reward-for-skew relation they find for other risk premia.",
+  "rules": [
+    "Universe and timing: ten currencies (USD, EUR, JPY, GBP, CHF, CAD, AUD, NZD, NOK, SEK), which form 45 distinct pairs. Positions are recomputed on every forex session (daily).",
+    "Signal: on each decision date, give every non-USD currency its annual interest rate minus the US dollar rate, taken from the rate difference of its dollar pair (sign flipped for USD_XXX pairs). The US dollar's value is 0. The two currencies of each pair are ordered by these values.",
+    "Bare portfolio: in each of the 45 pairs be long the higher-rate currency and short the lower-rate one, each pair with the same notional of 1/45. A pair with equal rates gets nothing. The net weight of a currency is therefore (number of currencies with a lower rate minus number with a higher rate) / 45.",
+    "Implementation: trade the net currency weights through the nine dollar pairs (our choice). An XXX_USD pair gets the weight of XXX; a USD_XXX pair gets minus the weight of XXX. The dollar leg follows automatically.",
+    "Constant risk: compute the bare portfolio's daily returns (previous session's pair weights times today's pair price change plus the pair's rate difference / 260). Estimate its volatility as the exponential moving average with a 20-session span of the absolute daily returns, up to the decision date, times sqrt(pi/2) times sqrt(260). Multiply all bare weights by 5% divided by this estimate (the 5% annual target is our choice). If the sum of absolute weights would exceed 2, scale all weights down to 2."
+  ],
+  "paper": {
+    "title": "Risk Premia: Asymmetric Tail Risks and Excess Returns",
+    "authors": [
+      "Y. Lempérière",
+      "C. Deremble",
+      "T. T. Nguyen",
+      "P. Seager",
+      "M. Potters",
+      "J. P. Bouchaud"
+    ],
+    "year": 2017,
+    "journal": "Quantitative Finance",
+    "volume": "17(1)",
+    "pages": "1-14",
+    "doi": "10.1080/14697688.2016.1183035",
+    "url": "https://arxiv.org/abs/1409.7720",
+    "ssrn_id": null,
+    "arxiv_id": "1409.7720",
+    "first_public": "2014-09",
+    "sample_start": 1974,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.85,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5, text next to Table 5: fully diversified FX carry, equal weight on all ordered pairs of 20 developed-country currencies, January 1974 to January 2014 (skewness about -0.94). No trading costs are mentioned."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 20 currencies; we use the ten G10 ones (45 pairs instead of 190). Czech Republic, Hungary, Israel, Iceland, Korea, Mexico, Poland, Singapore, Thailand and South Africa are missing, and the euro stands in for Germany.",
+      "Interest rates and spot prices are the engine's (central-bank and money-market rates, ECB reference rates), not Global Financial Data's interbank and discount rates.",
+      "The 45 equal-weighted pair trades are netted into nine dollar pairs. This gives essentially the same gross return with less trading.",
+      "The FX section does not restate the constant-risk scaling. We apply it because the paper says its strategies are run this way from the equity section onward.",
+      "The paper gives no risk level, so we target 5% a year and cap gross exposure at 2.",
+      "The paper describes the volatility estimate in slightly different words in different places. We use a 20-session exponential average of absolute returns."
+    ],
+    "data_needed": [
+      "Daily G10 exchange rates against the US dollar",
+      "Daily interest-rate differences for the same pairs"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "carry trade",
+    "foreign exchange",
+    "skewness",
+    "risk premium",
+    "volatility scaling"
+  ]
+}

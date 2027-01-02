@@ -1,29 +1,28 @@
-# Long-Term Currency Momentum (12-Month) in the G10 (`carry-momentum-combo-g10-nucera-2021`)
+# Currency Carry High-minus-Low Portfolio (G10) (`carry-momentum-combo-g10-nucera-2021`)
 
-- Outcome: **published** on 2026-12-31 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Currency Risk Premia Redux (Federico Nucera, Lucio Sarno, Gabriele Zinna, 2024). https://doi.org/10.1093/rfs/hhad049
-- Found by: openalex (`doi:10.1093/rfs/hhad049#g10-long-term-currency-momentum`); text used: full text (https://www.repository.cam.ac.uk/bitstreams/9a6c78e9-f99e-47c8-842a-9d2568e1857c/download), read in memory, references and proofs removed (8,624 characters)
-- One of several strategies in this paper: G10 long-term currency momentum: Each month-end, sort the nine G10 currencies against the dollar into five portfolios on their past 12-month excess return; hold the top portfolio long and the bottom one short, equal-weighted, for one month.
+- Found by: openalex (`doi:10.1093/rfs/hhad049`); text used: full text (https://www.wu.ac.at/fileadmin/wu/d/ri/isk/VSFX_2022/Paper/Session_V_2a_Sarno_Currency_Risk_Premia_Redux_0629.pdf), read in memory, references and proofs removed (11,191 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper builds a long-term (1-year past return) currency momentum strategy as one of its nine sorted-portfolio strategies, with a top-minus-bottom spread. It can be computed from daily G10 exchange rates and interest-rate differences.
+- Decision: replicate. The paper defines and reports a monthly high-minus-low currency carry portfolio, its dominant and best-performing strategy, and the signal (the interest-rate gap to the US) can be computed from our currency data. We cover only the G10 part of the authors' 49-currency universe.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: 0.86, annual return: 0.0726, annual vol: 0.0839
+- Where: Internet Appendix Table A3, Carry panel, CS column (high-minus-low P5 minus P1), 49-currency universe, 11/1983-12/2017, monthly, before transaction costs (May 2022 working-paper version).
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Introduction, p. 4); our own choice: Restricting to the nine G10 currencies against the dollar
-- Rule 2: found in the paper (Footnote 4, p. 5); our own choice: Excess-return form of the past return, no skipped month, and how the interest differential is taken
-- Rule 3: found in the paper (Section 2.2, p. 15); our own choice: Portfolio sizes 2,2,1,2,2 and tie-breaking
-- Rule 4: found in the paper (Section 2.2, p. 15)
-- Rule 5: found in the paper (Section 3.1, p. 17); our own choice: The absence of stops and scaling follows from the paper stating none
+- Rule 1: found in the paper (Section 1, Introduction (data description)); our own choice: Restriction to the nine non-dollar G10 currencies, forced by the data.
+- Rule 2: found in the paper (Internet Appendix, Section II, item 1 (Carry)); our own choice: Using the interest-rate difference directly in place of the forward discount.
+- Rule 3: found in the paper (Internet Appendix, Section II, item 1 (Carry)); our own choice: Two currencies per extreme portfolio, the tie-break and the handling of missing data.
+- Rule 4: found in the paper (Section 3.2, Test Assets)
+- Rule 5: found in the paper (Internet Appendix, Section II, item 1 (Carry))
 
 ## Notes from extraction to coding
-Compute each currency's value in USD (the pair price for XXX_USD, 1/price for USD_XXX). Use the last available close of each calendar month, so 13 month-end points are needed; return no positions until they exist. The engine's differential is annual and per pair (base minus quote, to be confirmed against the engine), so negate it for USD_XXX pairs to get foreign minus US. Skip a currency with missing data; with fewer than nine, still take two on each side if at least four are available. Gross exposure is exactly 2.
+No lookback is needed, so the first month-end with data can trade. Read the rate difference on the decision date and make sure it is expressed as foreign minus US: this assumes the engine gives base minus quote, so flip the sign for the USD_ pairs. Then turn the currency position into a pair weight (negate for USD_ pairs). Rank on the foreign-minus-US value, sorting by (value, currency code) so ties are deterministic. Each active weight is exactly plus or minus 0.5, so gross exposure is 2.0 and must not exceed the cap through rounding. If fewer than four currencies are available, hold nothing.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

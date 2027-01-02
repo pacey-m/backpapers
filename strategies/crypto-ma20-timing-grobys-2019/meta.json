@@ -1,6 +1,6 @@
 {
   "id": "crypto-ma20-timing-grobys-2019",
-  "name": "20-Day Moving Average Timing on Major Cryptocurrencies",
+  "name": "20-Day Moving Average Timing on Altcoins",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -11,28 +11,26 @@
     "crypto"
   ],
   "instruments": [
-    "BTC-USD",
-    "ETH-USD",
     "XRP-USD",
     "LTC-USD",
-    "BCH-USD",
+    "ETH-USD",
+    "DOGE-USD",
+    "PPC-USD",
+    "BTS-USD",
     "XLM-USD",
-    "EOS-USD",
-    "TRX-USD",
-    "XMR-USD",
-    "DASH-USD",
-    "ADA-USD"
+    "NMC-USD"
   ],
-  "instrument_description": "Eleven large, long-listed cryptocurrencies against USD, standing in for the paper's eleven most-traded coins.",
+  "instrument_description": "Eight of the ten large non-privacy cryptocurrencies other than Bitcoin that form the paper's primary sample, chosen by market value at the start of January 2016. NXT and MaidSafeCoin are left out for lack of price history.",
   "rebalance": "D",
-  "summary": "Hold each cryptocurrency only on days when its close is above its own 20-day simple moving average, otherwise stay in cash for that slice.",
-  "rationale": "Crypto prices appear to trend over short horizons because of slow information diffusion and retail-driven herding, so a short moving-average filter can capture upswings and avoid declines. The paper reports that the 20-day variable moving-average rule earned excess returns beyond the market average, which it reads as evidence of market inefficiency.",
+  "summary": "Hold each of eight cryptocurrencies other than Bitcoin, in equal slices, only on days when its log price is above the 20-day average of its log prices, and keep that slice in cash otherwise.",
+  "rationale": "If crypto markets do not absorb information at once, for instance because investors react slowly or follow one another, prices trend over short stretches. A price above its recent average then signals that the move is more likely to continue than to reverse.\n\nThe authors find that the effect is strongest with a short 20-day window and fades as the window gets longer, which they read as short-lived dependence in returns and as evidence against weak-form market efficiency. They do not test whether the gain is compensation for risk.",
   "rules": [
-    "Universe: the 11 listed cryptocurrencies. Each has an equal slice of 1/11 of NAV.",
-    "Each UTC day, at the close, compute for each coin the 20-day simple moving average of daily closes (including today).",
-    "If the coin's close is above its 20-day SMA, hold a long position equal to its slice (1/11) for the next day; otherwise hold 0 in that coin (cash).",
-    "Never short. Uninvested slices stay in cash earning nothing. Total gross exposure is at most 1.",
-    "Coins without 20 days of history on a date are given weight 0 (their slice stays in cash)."
+    "Universe: eight coins traded against the US dollar: XRP, LTC, ETH, DOGE, PPC (Peercoin), BTS (BitShares), XLM (Stellar) and NMC (Namecoin). These are the ten coins of the paper's primary sample, which excludes Bitcoin, without NXT and MaidSafeCoin, which lack usable price history. Each coin is judged on its own prices.",
+    "Every day, for each coin, take the natural log of the daily close. The short average is today's log close itself. The long average is the simple mean of the log closes of the last 20 days, today included.",
+    "A coin's buy signal is on when today's log close is strictly above its 20-day mean of log closes, and off otherwise.",
+    "Long only: a coin is held for as long as its signal stays on and is sold to cash on the first day the signal is off. No short positions, stops or other filters. A coin is expected to be out of the market roughly half of the time.",
+    "Equal weights: with N coins that have the needed price history that day (normally 8), each coin with its signal on gets 1/N of NAV and each coin with its signal off leaves its 1/N in cash. No leverage or volatility scaling (the fixed 1/N slices, reset daily, and the treatment of missing coins are our choice).",
+    "Signals are evaluated and weights reset on every calendar day from the daily close; the resulting orders fill at the next day's close (the one-day execution delay is our choice)."
   ],
   "paper": {
     "title": "Technical trading rules in the cryptocurrency market",
@@ -41,10 +39,10 @@
       "Shaker Ahmed",
       "Niranjan Sapkota"
     ],
-    "year": 2019,
+    "year": 2020,
     "journal": "Finance Research Letters",
-    "volume": null,
-    "pages": null,
+    "volume": "32",
+    "pages": "101396",
     "doi": "10.1016/j.frl.2019.101396",
     "url": "https://doi.org/10.1016/j.frl.2019.101396",
     "ssrn_id": null,
@@ -58,27 +56,37 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.4563,
+      "annual_vol": null,
+      "source_note": "Table A3, Panel B, row (1,20), average APR over the 10 coins excluding Bitcoin (also quoted in Section 3); we trade only 8 of them. It is the average of the coins' mean daily log-price payoffs times 365, gross of trading costs, not a compounded portfolio return. No Sharpe ratio is reported."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Coin list chosen as 11 large coins with data from 2017-11-09 or earlier; it may differ from the paper's eleven most-traded coins.",
-      "The paper's variable moving-average rule is assumed to be price above the 20-day SMA, long or cash.",
-      "Equal weights across coins, long-only; the paper's exclusion of Bitcoin is not applied.",
-      "Survivorship bias: today's list of surviving coins."
+      "NXT and MaidSafeCoin are not traded because their Yahoo Finance series start only in 2025, which is too short for the backtest. We trade eight of the ten coins in the paper's primary sample and add no substitutes.",
+      "The authors also run the rule on Dash as a separate check outside their sample; Dash is not traded here.",
+      "Yahoo Finance USD pairs are used instead of coinmarketcap.com prices.",
+      "Trades fill at the close of the day after the signal. The paper does not state an execution lag, and a short-window rule can be sensitive to it.",
+      "The paper weights the coins' payoff series equally but does not describe a traded portfolio's rebalancing; we reset fixed 1/N slices daily and spread N over the coins that have data.",
+      "The coin list was fixed on 2016 market values, but only coins Yahoo still carries with enough history can be used, so the universe leans towards survivors. Several of the smaller coins are now thinly traded and their series may have gaps or end; a coin without data is dropped from N.",
+      "A second reading of the paper found differences that are not corrected here"
     ],
     "data_needed": [
-      "Daily adjusted closes for the 11 -USD crypto pairs"
+      "Daily closes for XRP-USD, LTC-USD, ETH-USD, DOGE-USD, PPC-USD, BTS-USD, XLM-USD, NMC-USD"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
     "moving average",
-    "crypto",
-    "technical trading"
+    "trend following",
+    "cryptocurrency",
+    "technical analysis"
   ]
 }
