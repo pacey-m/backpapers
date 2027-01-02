@@ -1,0 +1,79 @@
+{
+  "id": "hog-dual-ma-trend-hales-1995",
+  "name": "Hog Futures Dual Moving Average Trend Rule",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "HE=F"
+  ],
+  "instrument_description": "CME lean hog futures (front contract), the successor to the live hog contract studied in the paper.",
+  "rebalance": "D",
+  "summary": "Go long lean hog futures when the 5-day average price crosses above the 20-day average and short when it crosses below, closing a position early if it loses 5%.",
+  "rationale": "A moving average crossover bets that price moves in hog futures carry on for a while. Reasons this could happen include traders who buy strength and sell weakness, stop orders and margin liquidations that extend a move, and investors who learn from the market's behaviour and so let news enter prices gradually.\n\nThe authors found that this kind of rule did not do well in hog futures over 1987-92, so it is kept here as a test of a published result, including an unfavourable one.",
+  "rules": [
+    "Trade one market, CME lean hog futures (HE=F), and evaluate the rule on every session using daily closing (settlement) prices of the back-adjusted front contract.",
+    "Each session, compute the simple moving average of the last 5 daily closes and of the last 20 daily closes, both including the current close (the dual moving average is the paper's method; the 5 and 20 session lengths and the simple averaging are our choice).",
+    "The trend is up when the 5-day average is above the 20-day average and down when it is below; if they are exactly equal, the previous state carries over. On the session the trend turns up, set the weight to +1.0 (long, notional 100% of NAV); on the session it turns down, set the weight to -1.0 (short). A turn reverses any opposite position. On all other sessions make no change, apart from the stop loss. Before the first turn the strategy is in cash (acting only on turns is our choice).",
+    "Stop loss: on a session with no trend turn, if the close has moved 5% or more against the open position relative to its entry price (long: close <= 0.95 x entry price; short: close >= 1.05 x entry price), set the weight to 0. The authors combine the rule with stop losses; the 5% level and checking it on closes are our choice.",
+    "After a stop-out, stay in cash until the next turn of the moving averages, which opens a new position in the new direction (our choice)."
+  ],
+  "paper": {
+    "title": "Technical Analysis and Market Efficiency in the Live Hog Futures Market",
+    "authors": [
+      "John William Hales",
+      "Marvin L. Hayenga"
+    ],
+    "year": 1995,
+    "journal": "Proceedings of the NCR-134 Conference on Applied Commodity Price Analysis, Forecasting, and Market Risk Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.22004/ag.econ.285651",
+    "url": "https://doi.org/10.22004/ag.econ.285651",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1995",
+    "sample_start": 1987,
+    "sample_end": 1992,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The available text ends after the literature review and gives neither the moving average lengths nor the stop loss levels. We use 5 and 20 sessions, a common textbook pair, and simple averages.",
+      "The paper evaluates many signal settings with nine stop loss levels and picks the best 1987-88 rules for out-of-sample testing. We run one fixed setting chosen without reference to its results, with a 5% stop that is our own choice.",
+      "The stop is checked on daily closes and filled at the next session's close; the paper's stop mechanics are not in the available text.",
+      "Lean hog futures (cash-settled, carcass basis) replace the live hog contract, which the CME discontinued after the paper's sample.",
+      "The choice of contract and roll follows the engine (front contract by open interest, back-adjusted); the paper's roll method is not in the available text.",
+      "Position size of 100% notional, acting only on new crossovers, and waiting for the next crossover after a stop are our choices.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME lean hog futures settlement prices (HE=F)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "dual moving average",
+    "trend following",
+    "lean hogs",
+    "futures",
+    "technical analysis",
+    "stop loss"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "roc-crude-gurrib-2024",
+  "name": "14-Month Rate-of-Change Extremes in WTI Crude Oil Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F"
+  ],
+  "instrument_description": "NYMEX WTI light sweet crude oil futures (front contract, back-adjusted).",
+  "rebalance": "M",
+  "summary": "Buy WTI crude oil futures when their 14-month rate of change drops below -40% and sell them short when it rises above +40%, adding a unit on a repeated signal and closing all units at the opposite one.",
+  "rationale": "The authors treat very large moves over about a year as signs that the oil market is overbought or oversold and likely to turn. Crude oil goes through long booms and collapses driven by supply, demand, political shocks and speculation, so selling after an extreme rise and buying after an extreme fall is a bet that these swings partly reverse.\n\nThe risk is that a strong trend keeps running after the threshold is crossed, which leaves the contrarian position losing, possibly with an added unit, until an opposite extreme appears.",
+  "rules": [
+    "Trade only WTI crude oil futures (CL=F). At the last session of each month, take the month-end closes of the back-adjusted futures series (the last close of each calendar month).",
+    "Compute the 14-month rate of change: ROC(t) = P(t) / P(t-14) - 1, where P(t) is the current month-end close and P(t-14) is the month-end close 14 months earlier.",
+    "Signals are read at month-end against fixed levels of -40% and +40%. A buy signal occurs when ROC crosses under -40% (previous month's ROC >= -0.40 and current ROC < -0.40). A sell signal occurs when ROC crosses over +40% (previous month's ROC <= +0.40 and current ROC > +0.40). The exact inequalities are our choice.",
+    "Every signal opens its own trade of one unit, equal to 100% of NAV in notional (the size is our choice): long for a buy signal, short for a sell signal. An opposite signal closes all open units and, at the same time, opens one unit in the new direction. Units are held through all months without an opposite signal.",
+    "A signal in the same direction as the units already open adds another unit, so two buy signals in a row give +200% and two sell signals give -200%. At most two units are held (the engine's exposure limit), so a third or later signal in a row changes nothing. Before the first signal in the available history the weight is 0 (our choice). The units are rebuilt from all signals in the history up to the decision date, and the target weight (direction times number of units) is returned at every month-end."
+  ],
+  "paper": {
+    "title": "Trading Momentum in the U.S. Crude Oil Futures Market",
+    "authors": [
+      "Ikhlaas Gurrib",
+      "Olga Starkova",
+      "Dalia Hamdan"
+    ],
+    "year": 2024,
+    "journal": "International Journal of Energy Economics and Policy",
+    "volume": "14(5)",
+    "pages": "593-604",
+    "doi": "10.32479/ijeep.16520",
+    "url": "https://doi.org/10.32479/ijeep.16520",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-09",
+    "sample_start": 2004,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses month-end WTI futures prices from Factset. We use the engine's back-adjusted front-contract series, so the rate of change is a futures return that includes roll gains and losses, and threshold crossings can fall in different months.",
+      "The paper treats every signal, including repeats in the same direction, as a separate trade closed at the next opposite signal, with no limit on how many are open. The engine limits gross exposure to 200%, so we hold at most two units and ignore further signals in the same direction.",
+      "The paper reports trade-by-trade returns and states no position size. We give each trade a notional of 100% of NAV.",
+      "The paper words the signal tersely. We read it as buying on a cross below -40% and selling on a cross above +40%, as its section on the moving-average filter states.",
+      "Orders fill at the next session's close, not at the signal month-end price.",
+      "The exact crossing inequalities and staying in cash before the first signal are our choices.",
+      "The notional is reset to 100% of NAV per unit at each month-end.",
+      "A small account cannot hold the exact weights because futures contracts are large."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F (WTI crude oil futures)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "rate of change",
+    "contrarian",
+    "crude oil",
+    "technical analysis",
+    "futures"
+  ]
+}

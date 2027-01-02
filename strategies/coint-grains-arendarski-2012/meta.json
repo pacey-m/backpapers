@@ -1,0 +1,92 @@
+{
+  "id": "coint-grains-arendarski-2012",
+  "name": "Cointegration Trade in Corn, Soybeans and Wheat Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "ZC=F",
+    "ZS=F",
+    "ZW=F"
+  ],
+  "instrument_description": "CME front-contract futures on corn, soybeans and Chicago SRW wheat.",
+  "rebalance": "W",
+  "summary": "Every four weeks, short corn and soybeans against wheat when they sit above their long-run cointegrating relationship with wheat (and the reverse when below), sizing the wheat leg with a rolling minimum-variance hedge ratio.",
+  "rationale": "Corn, soybeans and wheat compete for farmland and partly substitute for one another in food and feed, so their prices may be tied together by common fundamentals. If such a long-run link is stable, a crop that has become expensive relative to what wheat implies should tend to drift back towards it.\n\nThe authors estimate the link once by a Johansen cointegration analysis and trade the gaps afterwards. The effect depends on the relationship staying stable well after it was estimated, which is far from certain for commodity prices.",
+  "rules": [
+    "Use the CME corn (ZC=F), soybean (ZS=F) and wheat (ZW=F) futures. Take one observation per week, the close of the week's last session, and work with natural logarithms of these prices.",
+    "Estimate the long-run relationship once, on all weekly observations from the first one the data holds (futures history begins in 2012) through the last week of 2023, and keep it fixed afterwards. This is the longest window that still leaves three years of backtest (our choice of window). Use the Johansen method for a VAR with 4 lags (3 lagged differences), with a linear trend in the data, an intercept and a linear trend in the cointegrating equations, and exactly 2 cointegrating vectors.",
+    "Normalise the two vectors so that one expresses log corn and the other log soybeans as a function of log wheat, an intercept and a linear trend (the trend keeps counting weeks after the estimation window). The intercept gives a zero average gap over the estimation window (our choice). Each week's gap for corn and for soybeans is the actual log price minus this fitted value.",
+    "Make the first decision on the last weekly close of 2023, so that positions start with 2024, and then decide on every fourth weekly close (the starting week is our choice). Set new weights from the current gaps and hedge ratios on those dates and make no change in between. Hold nothing before the first decision.",
+    "For corn and for soybeans separately, compute the minimum-variance hedge ratio h against wheat: correlation of the crop's and wheat's weekly returns times the crop's return standard deviation divided by wheat's, over the latest 20 weekly log returns (log returns are our choice).",
+    "Corn strategy: if the corn gap is positive, short corn with weight 1 and buy wheat with weight h (equal dollar value per contract). If the gap is negative, buy corn with weight 1 and short wheat with weight h (the mirrored side is our choice). A gap of exactly zero means no position. A weight of 1 equal to 100% of NAV is our choice.",
+    "Soybean strategy: apply the same rule to soybeans against wheat, using the soybean gap and the soybean hedge ratio.",
+    "The traded portfolio is half the corn strategy plus half the soybean strategy, with the two wheat legs netted. If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2 (our choice)."
+  ],
+  "paper": {
+    "title": "Cointegration Based Trading Strategy For Soft Commodities Market",
+    "authors": [
+      "Piotr Arendarski",
+      "Łukasz Postek"
+    ],
+    "year": 2012,
+    "journal": "University of Warsaw, Faculty of Economic Sciences Working Papers No. 2/2012 (68)",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "http://www.wne.uw.edu.pl/inf/wyd/WP/WNE_WP68.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012",
+    "sample_start": 1970,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 7.2,
+      "annual_return": 0.18,
+      "annual_vol": 0.018,
+      "source_note": "Table 6, out-of-sample test sample, 'weighted' strategy (read as the third column, following the order in the Figure 3 legend, because the table header is garbled in the text): mean annual net return 18.0%, annual st. dev. 1.80%, Sharpe 7.2. The figures look implausibly high and are not obviously consistent with one another."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Estimation sample: the paper uses the first 1500 weeks of data starting in 1970. Our futures history is much shorter, so we estimate on all weeks from its start to the end of 2023, less than half as many. The backtest therefore covers only 2024 to 2026.",
+      "Price series: the paper uses the levels of CME weekly futures prices. We use back-adjusted continuous futures, whose log levels also accumulate roll returns, so the estimated relationship is between cumulative futures returns rather than quoted prices.",
+      "The paper does not print its cointegrating vectors, so they are re-estimated on our data. Two vectors are imposed as the paper found, without re-testing the rank.",
+      "The intercept of each cointegrating equation is set so that the average gap in the estimation window is zero.",
+      "The paper spells out only the trade for a positive gap. We take the mirrored trade for a negative gap.",
+      "The paper does not state position size relative to capital. The corn or soybean leg of each sub-strategy is 100% of NAV before the equal-weight combination, and gross exposure is capped at 2.",
+      "The paper says positions are held four weeks, although its reported 131 trades over 655 weeks would suggest five. We follow the stated four weeks, starting at the last weekly close of 2023.",
+      "Hedge ratios use log returns over 20 weeks. The paper does not state the return type.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME settlement prices for ZC=F, ZS=F and ZW=F from 2012"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cointegration",
+    "pairs trading",
+    "mean reversion",
+    "grains",
+    "futures",
+    "hedge ratio"
+  ]
+}

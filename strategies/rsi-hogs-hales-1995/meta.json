@@ -1,0 +1,80 @@
+{
+  "id": "rsi-hogs-hales-1995",
+  "name": "RSI Overbought/Oversold Rule on Hog Futures",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "HE=F"
+  ],
+  "instrument_description": "CME lean hog front-month futures, the successor to the live hog contract studied in the paper.",
+  "rebalance": "D",
+  "summary": "Buy lean hog futures when the relative strength index becomes oversold and sell them short when it becomes overbought, with a stop loss on each position.",
+  "rationale": "An oscillator rule assumes that hog futures swing between stretched highs and lows, so an unusually one-sided run of price changes tends to be followed by a move back. The authors link such patterns to positive-feedback trading: trend followers, stop orders and margin liquidations can push prices further than fundamentals justify.\n\nUnder weak-form market efficiency such a rule should not earn more than its trading costs. The authors report that, of the three technical tools they tried on hog futures from 1987 to 1992, only the RSI was consistently profitable, including out of sample.",
+  "rules": [
+    "Trade only the front-month lean hog future (HE=F), the successor of the CME live hog contract. Evaluate the rule at every daily close.",
+    "Compute a 14-session Wilder RSI (length and smoothing are our choice) from daily percentage returns of the back-adjusted series. Gain = max(return, 0) and loss = max(-return, 0). Seed the two averages with the simple mean of the first 14 values, then update each as (13 x previous average + today's value) / 14. RSI = 100 x average gain / (average gain + average loss), or 50 if both are zero.",
+    "Use the RSI as a reversal oscillator. A buy signal occurs when today's RSI is at or below 30 and the previous session's was above 30. A sell signal occurs when today's RSI is at or above 70 and the previous session's was below 70. On a buy signal go long, and on a sell signal go short, reversing any opposite position. A signal in the direction already held changes nothing. Otherwise keep the current position (thresholds, crossing trigger and stop-and-reverse exit are our choice).",
+    "Stop loss (level and close-based check are our choice): close a long if the daily close is 5% or more below its entry price, and close a short if the close is 5% or more above its entry price. Then stay flat until the next new buy or sell signal. If an opposite signal occurs on the same day as the stop, follow the signal and reverse.",
+    "A long position has weight +1.0 and a short position -1.0 of NAV (our choice of size). The strategy is flat, with zero weight, before the first signal and after a stop."
+  ],
+  "paper": {
+    "title": "Technical Analysis and Market Efficiency in the Live Hog Futures Market",
+    "authors": [
+      "John William Hales",
+      "Marvin L. Hayenga"
+    ],
+    "year": 1995,
+    "journal": "Proceedings of the NCR-134 Conference on Applied Commodity Price Analysis, Forecasting, and Market Risk Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.22004/ag.econ.285651",
+    "url": "https://doi.org/10.22004/ag.econ.285651",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "1995",
+    "sample_start": 1987,
+    "sample_end": 1992,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Implemented from the abstract, introduction and literature review only, because the available text stops before the methodology and results; the details listed here are our assumptions.",
+      "The paper tests a wide range of RSI critical points; we use a 14-session Wilder RSI with thresholds of 30 and 70, which are our choice and not the authors' best rule.",
+      "The paper considers the RSI both as a reversal oscillator and as a trend signal, and the available text does not say which produced the profits; we use the conventional oscillator version.",
+      "The paper pairs its rules with nine stop-loss levels whose values are not in the available text; we use a single 5% stop checked at the daily close.",
+      "Entry on crossing into the extreme zone, exit by reversal, waiting for a new signal after a stop and a position of 100% of NAV are our choices.",
+      "Lean hog futures (cash-settled, carcass basis) replace the live hog contract the authors studied, which no longer trades.",
+      "The RSI is computed on percentage returns of a back-adjusted continuous front contract, and the contract choice and roll dates follow the engine's rule rather than the paper's.",
+      "Futures contracts are large and indivisible, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CME lean hog futures (HE=F)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "RSI",
+    "technical analysis",
+    "lean hogs",
+    "futures",
+    "mean reversion",
+    "stop loss"
+  ]
+}
