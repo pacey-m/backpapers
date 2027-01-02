@@ -1,0 +1,89 @@
+{
+  "id": "coint-pairs-btc-eth-park-2026",
+  "name": "Bitcoin-Ether Cointegration Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD"
+  ],
+  "instrument_description": "Bitcoin and Ether against the US dollar, traded as a long-short pair with equal dollar amounts in each leg.",
+  "rebalance": "D",
+  "summary": "Trade the Bitcoin-Ether log-price spread back toward its 60-day mean, entering at two standard deviations, exiting at the mean and stopping out beyond three.",
+  "rationale": "Bitcoin and Ether are the two largest crypto assets, share much of the same investor base and react to the same news, so their prices may be tied by a long-run relationship. If so, an unusually wide gap between them reflects temporary order flow or overreaction in one coin and should close.\n\nHolding one coin long and the other short in equal dollar amounts removes most of the exposure to the crypto market as a whole. The main risk is that the relationship breaks and the gap keeps widening, which the stop level is meant to limit.",
+  "rules": [
+    "Trade only the BTC-USD and ETH-USD pair, deciding once a day on the daily close. BTC is the first leg and ETH the second.",
+    "On each day t, regress ln(BTC close) on ln(ETH close) by ordinary least squares with an intercept, using every day up to and including t on which both closes exist, and take the slope as the hedge ratio beta (expanding window, re-estimated daily, our choice). Hold no position until at least 365 such days are available (our choice).",
+    "Build the spread S = ln(BTC) - beta * ln(ETH) for the last 60 days including t, using the beta estimated on day t for all 60 values (our choice).",
+    "Compute z = (S on day t minus the mean of those 60 spread values) divided by their standard deviation (sample standard deviation, our choice).",
+    "When flat, open a long spread if z < -2.0 and open a short spread if z > +2.0. Do not open when |z| > 3.0, where the stop would already apply (our choice). A new entry is allowed on any later day that meets these conditions, including after a stop (our choice).",
+    "Close a long spread when z has risen to 0 or above, and close a short spread when z has fallen to 0 or below.",
+    "Stop-loss: close an open position when |z| > 3.0 on the daily close (a long spread when z < -3.0, a short spread when z > +3.0).",
+    "A long spread is +10% of NAV in BTC and -10% in ETH; a short spread is -10% in BTC and +10% in ETH (equal dollar legs, 20% total gross exposure; reading the paper's 20% limit as covering both legs is our choice). Otherwise both weights are zero. Between entry and exit signals the position is left unchanged, and the rest of the capital stays in cash."
+  ],
+  "paper": {
+    "title": "Statistical Arbitrage Strategies Using Cointegration Analysis in Cryptocurrency Markets",
+    "authors": [
+      "Taekyung Park"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Science and Research Archive",
+    "volume": "18(02)",
+    "pages": "516-529",
+    "doi": "10.30574/ijsra.2026.18.2.0283",
+    "url": "https://doi.org/10.30574/ijsra.2026.18.2.0283",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-02",
+    "sample_start": 2022,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.45,
+      "annual_return": 0.1634,
+      "annual_vol": 0.0845,
+      "source_note": "Table 6 (pp. 523-524), BTC-ETH pairs strategy, full sample January 2022 to October 2024; Table 8 shows the same figures at 0.05% cost per trade. The paper states a 4.5% risk-free rate, but the printed return and volatility do not reproduce the printed Sharpe ratio under that rate."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper estimates the hedge ratio from its own sample, which a backtest cannot do without looking ahead. We re-estimate the same log-price regression each day on all data available up to that day, with at least 365 days.",
+      "The paper's printed BTC-ETH coefficient (0.0587) looks like a price ratio and does not fit its own log-price spread formula, so it is not used.",
+      "The paper's limit of 20% of portfolio value per position is read as the total of both legs (10% each).",
+      "The paper does not say what happens when the spread is already beyond the stop level, or after a stop. We do not open above |z| = 3 and allow re-entry once the entry conditions are met again.",
+      "Yahoo Finance daily closes instead of CoinMarketCap volume-weighted average prices.",
+      "Trades are filled at the close of the day after the signal.",
+      "ETH-USD history starts in November 2017, so with the 365-day minimum the backtest starts in late 2018."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD and ETH-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "mean reversion",
+    "market neutral",
+    "bitcoin",
+    "ether"
+  ]
+}

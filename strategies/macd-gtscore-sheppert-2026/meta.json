@@ -1,0 +1,83 @@
+{
+  "id": "macd-gtscore-sheppert-2026",
+  "name": "MACD Trend on Large Caps with GT-Score Walk-Forward Period Selection",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "The 50 largest S&P 500 members by market value at each yearly selection, each traded long or held in cash.",
+  "rebalance": "D",
+  "summary": "Hold each of 50 large US stocks only while its MACD line is above its signal line, with the three MACD periods re-chosen per stock every year on the past four years by a composite score meant to limit overfitting.",
+  "rationale": "A MACD crossover is a short-to-medium-term trend rule: if investors absorb news gradually or follow recent price moves, a recent average pulling away from a longer one should point to further movement in the same direction, and stepping aside otherwise may avoid part of the declines.\n\nThe paper's own claim is about how the periods are chosen. A score that combines outperformance over buy-and-hold, its statistical strength, the steadiness of the equity curve and downside risk is meant to avoid period settings that only fitted noise. It does not argue that MACD itself earns a premium, and its out-of-sample returns were slightly lower with this score than with simpler objectives.",
+  "rules": [
+    "Universe: at each yearly selection, take the 50 S&P 500 members with the largest market value on the selection date among those with a complete daily close history over that selection's training window. The list stays fixed for that selection. A stock that later leaves the index gets weight 0 and is not replaced (point-in-time ranking and no replacement are our choices).",
+    "Walk-forward: selection Y is made once a year, on the first session on or after 31 January of year Y (a 30-day embargo after the training data). Its training window is the four calendar years Y-4 to Y-1. Its periods are then traded for two years, until selection Y+2 replaces it, so the two latest selections are live at once, each with half of the portfolio (overlapping halves are our choice). The first selection is 2020; until the 2021 selection it has the whole portfolio (our choice).",
+    "Signal, on adjusted daily closes: fast EMA and slow EMA of the close with smoothing 2/(n+1), MACD line = fast EMA minus slow EMA, signal line = EMA of the MACD line over the signal period. The position is long after a close where the MACD line is above the signal line, and flat (cash, no short) otherwise. This enters on an upward crossover and exits on a downward one (the crossover rule and long-only are our choices). EMAs run over all available history of the stock.",
+    "Random search: draw 25 parameter sets once with a fixed random seed of 42, each uniformly from integers fast 5-20, slow 21-60 and signal 5-15 (ranges and seed are our choices). Every stock and every selection evaluates these same 25 sets.",
+    "Training backtest for each stock and parameter set: each trade is one long spell. It is entered at the close of the session after the signal turns long and left at the close of the session after it turns flat; its return is exit close / entry close - 1, without costs. A position already on at the start of the window is entered at the window's first close, and one still open is closed at its last close (our choices). N is the number of trades. A set with N below 50 gets an infinite loss.",
+    "Score inputs: mu and sigma are the mean and sample standard deviation of the N trade returns. The benchmark mean mu_m is (last close / first close of the training window)^(1/N) - 1, that is buy-and-hold split into N equal periods (our choice). z = (mu - mu_m) / (sigma / sqrt(N)). r2 is the R-squared of a linear regression of the cumulative sum of ln(1 + trade return) on the trade number 1..N. sigma_d = sqrt(mean of min(trade return, 0) squared). The definitions of r2 and sigma_d are our choices.",
+    "GT-Score loss, lower is better: if z <= 0, loss = 100 + 100*(1 - exp(-|z - 1|)); if 0 < z <= 1, loss = 100*(1 - exp(-|z - 1|)); if z > 1, loss = -(mu * ln(z) * r2) / (sigma_d + 0.000001). For each stock and selection keep the set with the lowest loss (the first drawn on a tie). If all 25 sets have fewer than 50 trades, that stock stays in cash for that selection (our choice).",
+    "Portfolio: each of the 50 stocks in a live selection has a fixed slice of 1/50 of that selection's share, invested when its MACD signal with its chosen periods is long and left in cash otherwise. A stock in both live selections gets the sum. Signals are checked at each daily close and traded at the next close. On days when no stock's signal or selection changes, return no change. No short positions or leverage; each stock is expected to be out of the market about half the time (equal slices are our choice)."
+  ],
+  "paper": {
+    "title": "The GT-Score: A Robust Objective Function for Reducing Overfitting in Data-Driven Trading Strategies",
+    "authors": [
+      "Alexander Sheppert"
+    ],
+    "year": 2026,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "19(1)",
+    "pages": "60",
+    "doi": "10.3390/jrfm19010060",
+    "url": "https://arxiv.org/abs/2602.00080",
+    "ssrn_id": null,
+    "arxiv_id": "2602.00080",
+    "first_public": "2026-01",
+    "sample_start": 2010,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper names MACD with optimisable fast, slow and signal periods but gives no entry or exit rule. We use the standard signal-line crossover, long or cash only.",
+      "The parameter ranges are not stated; we use fast 5-20, slow 21-60 and signal 5-15.",
+      "The paper does not say how the trade-level buy-and-hold mean, R-squared or downside deviation are computed; our definitions are given in the rules.",
+      "The paper uses the top 50 S&P 500 companies by market capitalisation, apparently one fixed list. We re-rank point-in-time members at each yearly selection to avoid survivorship bias.",
+      "Price data for index members start in 2016, so the first four-year training window is 2016-2019 and the backtest starts in 2020. The paper's splits start with training data from 2010.",
+      "The paper evaluates each stock and split separately. We combine them into one portfolio with equal slices per stock and equal halves for the two overlapping two-year validation periods.",
+      "One random seed (42) is used, and the same 25 draws serve all stocks and selections. The paper's separate Monte Carlo study used 15 seeds.",
+      "Stocks with no parameter set reaching 50 trades stay in cash; the paper only says such sets get a large penalty."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Market value of S&P 500 members (shares outstanding times price)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "trend following",
+    "walk-forward",
+    "overfitting",
+    "GT-Score",
+    "large caps"
+  ]
+}

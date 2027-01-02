@@ -1,0 +1,85 @@
+{
+  "id": "gtscore-rsi-sheppert-2026",
+  "name": "RSI Reversal on Large Caps with GT-Score Walk-Forward Threshold Selection",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "The 50 largest S&P 500 members by market value at each yearly parameter selection, chosen point in time.",
+  "rebalance": "D",
+  "summary": "Buy large-cap stocks when their RSI is oversold and sell when it is overbought, with each stock's two RSI thresholds re-chosen every year on the past four years by a composite score meant to limit overfitting.",
+  "rationale": "Buying after sharp falls and selling after sharp rises can pay if prices overreact in the short run, or if buyers are compensated for supplying liquidity to hurried sellers.\n\nChoosing settings by the best backtest tends to pick up noise. The author's score rewards settings that beat buy-and-hold by a statistically visible margin, grow steadily and have limited losing trades, on the argument that these are more likely to keep working on new data than settings picked for raw profit.",
+  "rules": [
+    "Stock selection: on the last NYSE session of each calendar year (the first is the last session of 2019), take the 50 largest current S&P 500 members by market value among those with adjusted closes over the whole 4-year training window ending that day.",
+    "Signal per stock: Wilder's RSI on adjusted daily closes with a fixed period of 14 sessions (our choice, Wilder's standard). A stock not held is bought when RSI is below the oversold level; a held stock is sold when RSI is above the overbought level; otherwise the position is unchanged. Long only, no short positions or stops (our choice). A signal seen at a close is traded at the next session's close.",
+    "Walk-forward timing: the training window is the 4 calendar years ending on the selection date. The chosen thresholds are traded only from the first session at least 30 calendar days after that date (the embargo), starting with no position.",
+    "Random search: only the two RSI thresholds are optimised. Draw 25 pairs once, uniformly, with random seed 42: oversold level an integer 15 to 45, overbought level an integer 55 to 85 (ranges and seed are our choice). The same 25 pairs are tried for every stock and year, and each stock gets its own winner.",
+    "Training backtest of each pair on each stock: apply the signal over the training window without costs, filling at the next close, and close any open trade at the window's last close (our choice). N is the number of completed round trips and the observations are their returns. mu is their mean, sigma their sample standard deviation, sigma_d = sqrt(mean(min(return, 0)^2)) (our choice of zero target). The benchmark per trade is mu_m = (1 + B)^(1/N) - 1, where B is the stock's buy-and-hold return over the window (our choice). r2 is the R-squared of a straight-line fit of cumulative log equity after each trade on the trade number (our choice).",
+    "GT-Score loss (lower is better): z = (mu - mu_m) / (sigma / sqrt(N)). If z > 1, loss = -(mu * ln(z) * r2) / (sigma_d + 0.000001). If 0 < z <= 1, loss = 100 * (1 - exp(-|z - 1|)). If z <= 0, loss = 100 + 100 * (1 - exp(-|z - 1|)). The pair with the lowest loss is chosen (first drawn wins ties, our choice).",
+    "Minimum trades: a pair with fewer than 50 round trips in training has a large penalty of 1,000,000 added to its loss (the size and the additive form are our choice). So if none of a stock's 25 pairs reaches 50 round trips, which is expected to be common, the pair with the lowest GT-Score loss is still chosen. A pair with fewer than 2 round trips or zero sigma cannot be scored and is never chosen; a stock with no scorable pair stays in cash that year (our choice).",
+    "Each year's stocks and thresholds are traded for 2 years from their start date, then dropped. Once two such yearly groups are live, each gets half of the capital; in the first year the single group gets all of it (our choice of how to combine the paper's overlapping validation windows).",
+    "Weights: within a group each of its 50 stocks has a fixed slot of 1/50 of the group's capital, invested when the stock's signal is long and left in cash otherwise; a stock in both groups gets the sum. A stock that has left the index is sold and its slot stays in cash. Trade only when a position or group changes, otherwise return no change (our choice). The portfolio is expected to be partly or largely in cash much of the time."
+  ],
+  "paper": {
+    "title": "The GT-Score: A Robust Objective Function for Reducing Overfitting in Data-Driven Trading Strategies",
+    "authors": [
+      "Alexander Sheppert"
+    ],
+    "year": 2026,
+    "journal": "Journal of Risk and Financial Management",
+    "volume": "19(1)",
+    "pages": "60",
+    "doi": "10.3390/jrfm19010060",
+    "url": "https://arxiv.org/abs/2602.00080",
+    "ssrn_id": null,
+    "arxiv_id": "2602.00080",
+    "first_public": "2026-01",
+    "sample_start": 2010,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not give the RSI entry and exit rule, the RSI period, the threshold ranges, long or short positions, or position sizing; all of these are our choices.",
+      "The paper names only the overbought and oversold levels as optimisable for RSI, so the period is fixed at 14 sessions.",
+      "The paper penalises parameter sets with fewer than 50 trades. With a 14-session RSI this will rarely be met in 4 years, and the paper does not say what happens when no set meets it; we add the penalty to the score, so the GT-Score still ranks the sets.",
+      "The paper does not define the per-trade benchmark return, the R-squared term or the downside target; our definitions are stated in the rules. Trades are counted as round trips.",
+      "The paper uses 50 large S&P 500 companies, apparently one fixed list. We pick the 50 largest members by market value at each yearly selection, which avoids survivorship bias.",
+      "The paper pools results over RSI, MACD and Bollinger strategies. This entry trades the RSI strategy only; MACD is listed separately.",
+      "The paper's data start in 2010. Our index prices start in 2016, so with the 4-year training window the first trades are in early 2020.",
+      "The overlapping 2-year validation windows are combined into one portfolio of two equally weighted yearly groups.",
+      "The seed used in the walk-forward test is not stated (the Monte Carlo study uses 42 to 56); we use 42. The author's published code was not used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Market value of members (shares outstanding times price)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "RSI",
+    "mean reversion",
+    "walk-forward optimisation",
+    "overfitting",
+    "technical analysis",
+    "large cap"
+  ]
+}

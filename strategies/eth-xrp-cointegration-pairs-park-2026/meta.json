@@ -1,0 +1,86 @@
+{
+  "id": "eth-xrp-cointegration-pairs-park-2026",
+  "name": "Ether-XRP Cointegration Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "ETH-USD",
+    "XRP-USD"
+  ],
+  "instrument_description": "Ether and XRP spot prices in US dollars, traded as a long-short pair with equal dollar legs.",
+  "rebalance": "D",
+  "summary": "Trade the Ether-XRP log-price spread back toward its 60-day mean, entering beyond two standard deviations, exiting at the mean and stopping out beyond three.",
+  "rationale": "Large cryptocurrencies are driven by many of the same forces, such as market sentiment, regulation and adoption news, so their prices may keep a loose long-run relationship. When one coin moves unusually far relative to the other, the gap may be a temporary overreaction or liquidity effect that later closes, and a long-short position earns from that convergence with limited exposure to the market as a whole.\n\nFor Ether and XRP the case is weaker than for the paper's main pairs. The author rates their cointegration as weak, and news specific to XRP can move the spread for a long time, which is why the rule carries a stop.",
+  "rules": [
+    "Use daily closes of ETH-USD and XRP-USD. Evaluate the rule at every daily close, and trade the pair regardless of any cointegration test result.",
+    "On each decision date, estimate the hedge coefficient beta by ordinary least squares of ln(ETH) on ln(XRP), with an intercept, over the trailing 365 daily closes including today (window length and daily re-estimation are our choice). Stay in cash until 365 joint observations exist.",
+    "Form the spread S = ln(ETH) - beta * ln(XRP) for the last 60 days, applying today's beta to all 60 days (our choice).",
+    "Compute the z-score as today's spread minus the 60-day mean of the spread, divided by its 60-day sample standard deviation. Both statistics include today.",
+    "When flat, open a long spread position (long ETH, short XRP) if z < -2.0, and a short spread position (short ETH, long XRP) if z > +2.0. Do not open when |z| > 3.0, the stop level (our choice).",
+    "Close a long spread position when z reaches or exceeds 0, and a short spread position when z reaches or falls below 0. If the opposite entry condition already holds at that same close, reverse the position (our choice).",
+    "Stop out: close a long spread position if z < -3.0, and a short spread position if z > +3.0. A new trade may be opened on any later day on which an entry condition holds again, with no waiting period (our choice).",
+    "Size each trade with equal dollar legs of 10% of NAV long and 10% of NAV short, so that the whole pair position is 20% of NAV (reading the 20% cap as applying to the pair is our choice). Make no rebalancing trades while a position is open, and hold the rest in cash."
+  ],
+  "paper": {
+    "title": "Statistical Arbitrage Strategies Using Cointegration Analysis in Cryptocurrency Markets",
+    "authors": [
+      "Taekyung Park"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Science and Research Archive",
+    "volume": "18(02)",
+    "pages": "516-529",
+    "doi": "10.30574/ijsra.2026.18.2.0283",
+    "url": "https://doi.org/10.30574/ijsra.2026.18.2.0283",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-02",
+    "sample_start": 2022,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.56,
+      "annual_return": 0.0654,
+      "annual_vol": 0.1489,
+      "source_note": "Table 6, ETH-XRP column, pp. 523-524: full sample January 2022 to October 2024, with a 4.5% risk-free rate. The cost assumption for this pair is not stated. The reported Sharpe ratio does not appear consistent with the reported return, volatility and risk-free rate."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not say over which window the hedge coefficient used for trading is estimated. We re-estimate it daily on the trailing 365 days, which avoids look-ahead and can change the trades materially.",
+      "The coefficient the paper reports for ETH-XRP (0.00021) does not look like the result of a log-price regression, which is what its methodology describes. We follow the described method and do not use the reported number.",
+      "The 20% exposure limit is read as 10% of NAV per leg. The paper does not say whether the limit applies to the pair or to each leg.",
+      "Not opening a trade when |z| is already above 3, reversing on the same close and re-entering after a stop without a waiting period are our choices; the paper does not cover these cases.",
+      "Yahoo daily prices are used instead of CoinMarketCap volume-weighted average prices.",
+      "The 365-day estimation window means the backtest starts late in 2018 rather than at the start of that year."
+    ],
+    "data_needed": [
+      "Daily closes for ETH-USD and XRP-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "mean reversion",
+    "crypto"
+  ]
+}

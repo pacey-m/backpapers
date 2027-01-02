@@ -1,0 +1,90 @@
+{
+  "id": "ethltc-pairs-park-2026",
+  "name": "Ether-Litecoin Cointegration Pairs Trading",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Ether against Litecoin, traded as a two-leg spread with equal dollar amounts on each side.",
+  "rebalance": "D",
+  "summary": "Bet on the Ether-Litecoin log-price spread returning to its 60-day mean, entering when it is more than two standard deviations away, exiting at the mean and stopping out beyond three.",
+  "rationale": "Ether and Litecoin are large, liquid coins driven by many of the same forces: overall crypto sentiment, regulation and institutional flows. If these common drivers tie their prices to a long-run relationship, an unusually wide gap between them is likely to be temporary, for example after one coin overreacts to its own order flow or news.\n\nA position that is long one coin and short the other removes much of the market-wide move and earns money when the gap closes. The main risk is that the relationship breaks and the spread keeps drifting, which the stop-loss is meant to limit.",
+  "rules": [
+    "Use daily closes of ETH-USD and LTC-USD. Every calendar day is a session, and the signal is evaluated once a day at that day's close.",
+    "On each day t, regress ln(ETH close) on a constant and ln(LTC close) by ordinary least squares over the 1,035 daily closes ending on t, and take the slope as beta. The window length equals the paper's sample, and the trailing daily re-estimation is our choice. Do not trade until 1,035 common closes exist.",
+    "With that day's beta, form the spread S = ln(ETH) - beta * ln(LTC) for the last 60 days, including day t.",
+    "Compute z = (S on day t minus the mean of those 60 spread values) divided by their standard deviation (sample standard deviation, our choice).",
+    "When no position is open and z is below -2.0, go long the spread: long ETH and short LTC. No position is opened if z is already below -3.0 (our choice).",
+    "When no position is open and z is above +2.0, go short the spread: short ETH and long LTC. No position is opened if z is already above +3.0 (our choice).",
+    "Close a long-spread position when z reaches or crosses zero (z >= 0), and close a short-spread position when z reaches or crosses zero (z <= 0).",
+    "Stop-loss: close any open position when the absolute value of z exceeds 3.0. A new trade may be opened on a later day whenever an entry condition holds again (our choice).",
+    "Each leg has the same dollar size: 20% of NAV long in one coin and 20% of NAV short in the other (reading the paper's 20% position limit as applying to each leg is our choice). The rest of the capital stays in cash.",
+    "Between an entry and its exit the position is left unchanged, with no daily rebalancing (our choice). If a position is closed and the opposite entry condition holds on the same day, reverse into the new trade that day (our choice)."
+  ],
+  "paper": {
+    "title": "Statistical Arbitrage Strategies Using Cointegration Analysis in Cryptocurrency Markets",
+    "authors": [
+      "Taekyung Park"
+    ],
+    "year": 2026,
+    "journal": "International Journal of Science and Research Archive",
+    "volume": "18(02)",
+    "pages": "516-529",
+    "doi": "10.30574/ijsra.2026.18.2.0283",
+    "url": "https://doi.org/10.30574/ijsra.2026.18.2.0283",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-02",
+    "sample_start": 2022,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.58,
+      "annual_return": 0.1312,
+      "annual_vol": 0.1023,
+      "source_note": "Table 6, p. 523, ETH-LTC column, full sample January 2022 to October 2024; Table 8 shows the same figures at 0.05% cost per trade. The stated 4.5% risk-free rate, return and volatility do not appear to reproduce the Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not say over which window the hedge coefficient is estimated for trading, and it appears to use its own sample, which would include future data. We re-estimate it each day on the trailing 1,035 days, a length we took from the paper's sample.",
+      "The paper's table gives a coefficient of 0.0328 for this pair, which looks like a ratio of price levels and does not fit its log-price spread formula. We do not use it and estimate the coefficient on log prices, as the methodology section describes.",
+      "The estimation window means the backtest starts around late 2020 and not in 2018.",
+      "The 20% position limit is read as 20% of NAV per leg, which gives 40% gross exposure.",
+      "The paper does not cover entries beyond the stop level, re-entry after a stop, same-day reversal or rebalancing during a trade; these are our choices.",
+      "Yahoo Finance prices instead of CoinMarketCap volume-weighted averages.",
+      "Trades are executed at the close of the day after the signal.",
+      "The pair was selected by the paper using 2022-2024 data, so earlier years of the backtest benefit from that hindsight."
+    ],
+    "data_needed": [
+      "Daily closes for ETH-USD and LTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "mean reversion",
+    "crypto"
+  ]
+}
