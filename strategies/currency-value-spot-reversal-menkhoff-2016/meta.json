@@ -1,6 +1,6 @@
 {
   "id": "currency-value-spot-reversal-menkhoff-2016",
-  "name": "Currency Value: Long-Horizon Spot Reversal Rank Portfolio (G10)",
+  "name": "Currency Value: Five-Year Spot Reversal Rank Portfolio (G10)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,17 +21,15 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies against the US dollar, long or short the pair depending on the sign needed to be long or short the foreign currency.",
+  "instrument_description": "Nine G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, go long the G10 currencies that have fallen the most against the dollar over the past ~2.5 years and short those that have risen the most, using rank weights.",
-  "rationale": "Real exchange rates mean-revert and cheap currencies earn higher excess returns, perhaps as compensation for risk. The paper's value signal is the multi-year change in the real exchange rate. A large part of that change is the nominal spot move, which alone yields a sizeable value premium.\n\nWithout CPI data, long-horizon nominal depreciation serves as the cheapness proxy. The position is dollar-neutral across the cross-section and is largely distinct from carry and momentum.",
+  "summary": "Every quarter, buy the currencies that have lost the most against the dollar over the past five years and sell those that have gained the most, with weights set by rank.",
+  "rationale": "A currency that has fallen for several years has often become cheap relative to its fundamentals, and investors may demand a higher expected return for holding it. Buying long-run losers and selling long-run winners is meant to collect that premium, through both the interest earned and any later recovery of the exchange rate.\n\nThe paper's preferred measure of cheapness also uses inflation and macroeconomic data. This entry uses only the exchange-rate part of that measure, which the authors also test as a portfolio of its own.",
   "rules": [
-    "Universe: nine G10 currencies against USD (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), traded through the pairs EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK.",
-    "At each month-end session, for each currency compute the foreign currency's log change in value against USD over the last 650 weekdays. For EUR_USD, GBP_USD, AUD_USD and NZD_USD this is ln(P_t/P_{t-650}). For the USD_xxx pairs it is -ln(P_t/P_{t-650}).",
-    "The value signal is the negative of that change, so a currency that has depreciated the most scores highest (cheap).",
-    "Rank the nine signals (1 = lowest). Raw weight = rank minus the mean rank. Scale all weights so the sum of absolute weights equals 1.0, giving roughly 0.5 long and 0.5 short in foreign currencies.",
-    "Convert currency weights into pair weights: the pair weight equals the currency weight for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and equals minus the currency weight for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
-    "Hold until the next month-end, then recompute. The strategy is always invested in the long and short legs; no cash timing."
+    "The cross-section is nine foreign currencies against the US dollar: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK. The dollar itself is not ranked.",
+    "Portfolios are formed only at quarter-ends (the last session of March, June, September and December) and held unchanged until the next quarter-end. At other month-ends nothing is traded.",
+    "At each formation date, express each currency as US dollars per unit of foreign currency (invert the USD_XXX pairs). The signal is minus the change in the log of this rate between the quarter-end five years (20 quarters) earlier and the current quarter-end, with no skipped period. A larger signal means a larger five-year depreciation.",
+    "Rank the signals in ascending order (ties get the average rank, our choice). Each currency's weight is proportional to its rank minus the average rank, scaled so that long positions total 100% of NAV and short positions total 100%. With nine currencies the weights run from -40% to +40% in steps of 10%. A long currency position is a long XXX_USD pair or a short USD_XXX pair. No filter, stop or volatility scaling is applied."
   ],
   "paper": {
     "title": "Currency Value",
@@ -41,15 +39,15 @@
       "Maik Schmeling",
       "Andreas Schrimpf"
     ],
-    "year": 2016,
-    "journal": "Review of Financial Studies",
+    "year": 2017,
+    "journal": "The Review of Financial Studies",
     "volume": "30(2)",
     "pages": "416-441",
     "doi": "10.1093/rfs/hhw067",
     "url": "https://doi.org/10.1093/rfs/hhw067",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2016-06",
+    "first_public": null,
     "sample_start": 1976,
     "sample_end": 2014,
     "reported": {
@@ -63,33 +61,32 @@
       "sharpe": 0.75,
       "annual_return": 0.0587,
       "annual_vol": 0.0781,
-      "source_note": "Table 8 Panel B, rank portfolio on the negative 5-year nominal spot change (-Δ5y s), 1976-2014, quarterly. The paper's headline fundamentals-adjusted rank value portfolio has Sharpe about 0.8-0.9 (Table 5)."
+      "source_note": "Table 8, Panel B (rank portfolios), last column (negative 5-year spot rate change): mean 5.87%, volatility 7.81%, Sharpe 0.75. It covers 22 exchange rates including emerging markets, quarterly, in the paper's sample from 1976."
     }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "No CPI or macro fundamentals are available, so the real exchange rate is replaced by the nominal spot change; the paper's fundamentals-adjusted signal is not implemented.",
-      "The engine sees at most about 700 sessions, so the lookback is 650 weekdays (~2.5 years) instead of 5 years.",
-      "G10 only (9 currencies vs USD) instead of 22 currencies including emerging markets; the euro replaces DEM/FRF/ITL/ESP.",
-      "Monthly rebalancing instead of quarterly.",
-      "Weights are rank weights with gross exposure 1.",
-      "Returns include the rollover carry of the positions, whereas the paper measures excess returns over the interest differential.",
-      "Not a faithful copy of the paper: Authors sort 22 currencies quarterly on five-year signals; their spot-only version also needs five years. The entry uses about 2.5 years, G10 only, monthly. Real exchange rates need unavailable price data, and five years exceeds the 700-session limit, so nothing closer is possible."
+      "This is not the paper's headline strategy. The fundamentals-adjusted value portfolio and the plain 5-year real-exchange-rate portfolio need consumer prices and macro data. We copy the authors' separate rank portfolio on the negative 5-year nominal spot change (Table 8, Panel B), so inflation differentials are ignored.",
+      "Only nine G10 currencies are traded, not the paper's 22 exchange rates (fewer after the euro replaced some of them). Emerging-market and other non-G10 currencies are missing; high-inflation currencies probably matter a lot for the paper's figure (our inference).",
+      "The euro stands in for the paper's German series (and for the French, Italian and Spanish series it dropped in 1999).",
+      "ECB reference rates and the engine's interest rates replace the paper's Global Financial Database exchange rates and 3-month rates.",
+      "Trades execute at the close of the session after the quarter-end, not at the quarter-end rate itself.",
+      "Tied signals receive the average rank (our choice)."
     ],
     "data_needed": [
-      "Daily G10 FX pair prices and interest rates"
+      "Daily exchange rates and interest-rate differences for nine G10 currencies against USD, with at least five years of history before 2018"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
     "currency value",
-    "PPP",
-    "FX",
     "long-term reversal",
-    "cross-sectional"
+    "foreign exchange",
+    "cross-sectional",
+    "long-short"
   ]
 }

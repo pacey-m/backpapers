@@ -1,8 +1,8 @@
 {
   "id": "credit-implied-premium-eurusd-della-corte-2023",
-  "name": "Credit-Implied Risk Premium Forecasting EUR/USD",
+  "name": "Credit-Implied Risk Premium Timing of EUR/USD",
   "status": "not_replicable",
-  "status_reason": "The signal needs sovereign CDS quotes in both USD and EUR for 16 Eurozone countries. Neither is available from free daily price data.",
+  "status_reason": "The signal needs daily one-year sovereign CDS premia quoted in both dollars and euros for 16 eurozone countries (IHS Markit, paid data). Neither Yahoo Finance nor the engine's currency data carries them, and the signal cannot be rebuilt from prices or interest rates.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,16 +11,20 @@
     "currencies"
   ],
   "instruments": [],
-  "instrument_description": "EUR/USD exchange rate, traded on a signal built from Eurozone sovereign CDS spreads quoted in dollars and in euros.",
-  "rebalance": "M",
-  "summary": "Forecast the dollar-euro return from the gap between USD and EUR sovereign CDS prices, and take currency positions according to the forecast.",
-  "rationale": "A sovereign CDS contract denominated in a foreign currency pays out after a default at a depreciated exchange rate, so its price differs from that of the same contract in the local currency. That gap measures the market's expected currency depreciation if a severe but rare credit event occurs. Because it prices this tail risk, it can carry information about the currency risk premium that interest differentials and spot-rate history do not capture.",
+  "instrument_description": "A dollar investor splits wealth between a short-term dollar deposit and a short-term euro deposit, which amounts to a long or short EUR/USD position.",
+  "rebalance": "W",
+  "summary": "Each week, forecast the dollar-euro return with a rolling regression on a credit-implied risk premium taken from dual-currency eurozone sovereign CDS, and go long or short the euro at a 10% volatility target.",
+  "rationale": "A sovereign default in the eurozone would probably coincide with a sharp fall in the euro. The price gap between default insurance paid in dollars and in euros shows how large a fall the market prices in, beyond what interest rates already imply.\n\nThe authors argue that holders of euros are paid for bearing this rare but severe risk, so a higher premium should be followed by euro appreciation. It is meant to be separate from the currency premium linked to swings in the US stock market.",
   "rules": [
-    "For each of 16 Eurozone countries, take the sovereign CDS spread quoted in USD and the spread quoted in EUR at the same maturity.",
-    "Compute the credit-implied risk premium as the difference between the two spreads, aggregated across countries.",
-    "Regress future EUR/USD returns on this premium and use the fitted forecast out of sample.",
-    "Go long or short EUR/USD according to the sign of the forecast, and compare the result with a random-walk forecast.",
-    "The paper's exact horizons, aggregation and position sizing are not available to us (abstract only)."
+    "For each of 16 eurozone countries (Austria, Belgium, Cyprus, Estonia, Finland, France, Germany, Ireland, Italy, Latvia, Lithuania, Netherlands, Portugal, Slovakia, Slovenia, Spain; Greece is left out), take the mid premia of one-year sovereign CDS with the complete restructuring clause, quoted in dollars (C_usd) and in euros (C_eur).",
+    "Compute the implied euro depreciation on default as ICD = (C_usd - C_eur) / C_usd, and the depreciation implied by uncovered interest parity as ECD = (R_eur - R_usd) / R_eur, where R_eur and R_usd are one-year gross interest rates.",
+    "Each country's credit-implied risk premium is 0.6 x Q x (ICD - ECD) / R_usd. The loss given default is 0.6, and Q is the country's constant risk-neutral default probability taken from its one-year dollar CDS premium (only the first year of data is used to estimate it in the out-of-sample test).",
+    "The eurozone premium (CRP) is the weighted sum of the country premia, with weights fixed at each country's share of sovereign debt outstanding in 2010.",
+    "Every Wednesday, regress the weekly log change of USD/EUR (dollars per euro) on the previous week's CRP, with a constant, over a rolling one-year window of non-overlapping weekly observations. The CRP is read on the Tuesday, one business day before execution.",
+    "Forecast next week's exchange-rate return as alpha + gamma x latest CRP, and take the standard deviation of the regression residuals as the volatility forecast.",
+    "The expected return of the euro deposit is this forecast plus the one-week euro deposit rate. The dollar deposit earns the one-week dollar deposit rate. Negative rates are set to zero.",
+    "Choose the euro weight that maximises expected portfolio return at a 10% annual volatility target: its size is 10% divided by the annualised volatility forecast, long if the euro deposit's expected return exceeds the dollar rate and short otherwise. The rest of the capital (1 minus the euro weight) sits in the dollar deposit.",
+    "Hold for one week, then re-estimate and rebalance. The main version applies no sign restriction on gamma and no smoothing of the CRP."
   ],
   "paper": {
     "title": "A Credit-Based Theory of the Currency Risk Premium",
@@ -31,41 +35,47 @@
     ],
     "year": 2023,
     "journal": "Journal of Financial Economics",
-    "volume": null,
-    "pages": null,
+    "volume": "149",
+    "pages": "473-496",
     "doi": "10.1016/j.jfineco.2023.06.002",
     "url": "https://doi.org/10.1016/j.jfineco.2023.06.002",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2019",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 2010,
+    "sample_end": 2019,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.55,
+      "annual_return": 0.064,
+      "annual_vol": 0.1039,
+      "source_note": "Table 11, Panel A (debt-weighted CRP), row CRP under unconstrained predictability: weekly out-of-sample forecasts, August 2011 to April 2019, before transaction costs. The Sortino ratio is 0.97, against a Sharpe ratio of 0.26 for the driftless random walk benchmark."
+    }
   },
   "replication": {
     "confidence": "none",
-    "deviations": [
-      "Not implemented: the strategy needs dual-currency sovereign CDS data.",
-      "Only the abstract was available."
-    ],
+    "deviations": [],
     "data_needed": [
-      "Sovereign CDS spreads in USD and in EUR for 16 Eurozone countries",
-      "EUR/USD daily rates"
+      "Daily one-year sovereign CDS premia in USD and EUR for 16 eurozone countries (IHS Markit)",
+      "Sovereign debt outstanding by country for 2010",
+      "One-year and one-week dollar and euro interest rates",
+      "Daily USD/EUR spot exchange rate"
     ],
     "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-18",
   "tags": [
+    "exchange rate predictability",
     "sovereign CDS",
-    "currency risk premium",
+    "quanto spread",
     "EUR/USD",
-    "forecasting"
+    "currency risk premium"
   ]
 }
