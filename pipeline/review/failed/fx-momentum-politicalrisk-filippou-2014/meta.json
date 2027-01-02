@@ -1,0 +1,92 @@
+{
+  "id": "fx-momentum-politicalrisk-filippou-2014",
+  "name": "G10 Currency Momentum (One-Month Winners minus Losers)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 3 needs each pair's rate difference at the previous month-end, but `ctx.carry` gives only the decision-date value, `prices` holds only spot rates, and caching earlier values on `self` (as the extraction note suggests) breaks the no-state, same-input-same-output requirement; to proceed, either have the engine expose month-end carry history or change rule 3 to use the decision-date rate differe",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "The nine non-dollar G10 currencies, each traded against the US dollar.",
+  "rebalance": "M",
+  "summary": "Each month, buy the currencies with the highest excess return against the dollar over the past month and short those with the lowest.",
+  "rationale": "Currencies that recently did well tend to keep doing well over the following month. The authors argue that this is partly pay for risk: past winners are more exposed to surprises in political risk relative to the United States, while past losers offer some protection when such shocks arrive.\n\nLimits to arbitrage, such as illiquidity, volatility and trading costs, may also keep the effect from being traded away. These frictions are stronger in emerging markets, so the effect is expected to be weaker among G10 currencies.",
+  "rules": [
+    "Universe: the nine G10 currencies other than the US dollar (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured and traded against the US dollar.",
+    "Decide on the last session of each month. Formation uses the past one month only, from the previous month-end close to the current month-end close, with no skipped period.",
+    "For each currency, compute its one-month excess return as a holder of the foreign currency funded in dollars. Let S be units of foreign currency per dollar (the pair price for USD_XXX, one divided by the pair price for XXX_USD). The spot part is -(S_now / S_previous_month_end - 1). Add one twelfth of the annual interest-rate difference (foreign rate minus US rate) as it stood at the previous month-end, the start of the month being measured, which is when the paper's one-month forward is agreed (the use of the rate difference and the division by 12 are our choice). If no value for the previous month-end is available (first decision only), use the decision-date value (our choice).",
+    "Rank the currencies by this excess return. The winners are the two highest and the losers the two lowest. The paper uses six portfolios over its larger set; two currencies per extreme portfolio is our choice for nine currencies.",
+    "Weight the currencies equally within each leg: +50% of NAV in each of the two winning currencies and -50% in each of the two losing currencies (100% long, 100% short). A long position in a currency quoted as USD_XXX is a negative weight in that pair, and a short position is a positive weight. The other five currencies get zero weight.",
+    "Hold the positions for one month, then form the portfolio again at the next month-end. There are no filters, stops or volatility scaling."
+  ],
+  "paper": {
+    "title": "Global Political Risk and Currency Momentum",
+    "authors": [
+      "Ilias Filippou",
+      "Arie Eskenazi Gozluklu",
+      "Mark Taylor"
+    ],
+    "year": 2018,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109018000686",
+    "url": "https://doi.org/10.1017/s0022109018000686",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014",
+    "sample_start": 1985,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.66,
+      "annual_return": 0.0629,
+      "annual_vol": 0.0958,
+      "source_note": "Table 2, Panel A, column WMLτ (formation 1 month, holding 1 month, after transaction costs, 48 currencies, January 1985 to January 2014). Before costs the Sharpe ratio is 1.06 and the mean return 10.18%."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 48 currencies, many from emerging markets; we use only the nine non-dollar G10 currencies. Momentum has been found to be concentrated in less developed currencies, so results are likely to be weaker.",
+      "The paper sorts into six portfolios; with nine currencies we take the two highest and two lowest (our choice).",
+      "The paper computes excess returns from one-month forward and spot rates. We use ECB reference spot rates plus one twelfth of the annual interest-rate difference at the previous month-end, which stands in for the forward discount set at the start of the month. At the very first decision the decision-date difference may be used instead.",
+      "Positions are held through the engine's spot-plus-rollover accounting instead of one-month forwards, and the engine's trading costs and rollover charge replace the paper's bid and ask quotes.",
+      "Trades execute at the close of the session after the month-end signal, whereas the paper trades at month-end rates."
+    ],
+    "data_needed": [
+      "Daily rates for the nine G10 dollar pairs",
+      "Interest rates for the ten G10 currencies"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-25",
+  "tags": [
+    "currency momentum",
+    "cross-sectional momentum",
+    "forex",
+    "long-short"
+  ]
+}

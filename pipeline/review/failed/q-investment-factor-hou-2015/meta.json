@@ -1,0 +1,88 @@
+{
+  "id": "q-investment-factor-hou-2015",
+  "name": "q-Factor Investment Factor: Low Minus High Asset Growth",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: for t in fixed if window[t].isna().any()]\n                    raise StrategyError(f\"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session \"\n                                        f\"lookback window (a gap in the data, or before the ticker's first price)\")\n                held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]\n                ctx = dataclasses.replace(\n                    context_for(market, index[i], tickers),\n                    holdings={t: float(h[k]) for t, k in held},\n                    entry_date={t: index[entry[k]] for t, k in held},\n                    entry_price={t: float(arr[entry[k], k]) for t, k in held})\n                try:\n                    w = strategy.weights(window, ctx)\n                except Exception as exc:\n                    tb = traceback.format_exception_only(type(exc), exc)[-1].strip()\n>                   raise StrategyError(f\"{index[i]:%Y-%m-%d}: weights() raised {tb}",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Non-financial S&P 500 members as of each decision date, held long or short according to their asset growth, within size and return-on-equity groups.",
+  "rebalance": "M",
+  "summary": "Each month, buy companies whose total assets grew little and short those whose assets grew a lot, balanced across size and profitability groups and value-weighted within each group.",
+  "rationale": "A company invests heavily when its cost of capital is low, because more projects then look worth doing. For a given level of profitability, high investment therefore signals a low expected stock return and low investment a high one. The authors build this into a long-short factor that forms part of their four-factor model.\n\nSorting on size and return on equity at the same time keeps the spread from being mainly a bet on small firms or on profitability. Others read the same pattern as investors underreacting to overinvestment.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members on that date. Exclude financial companies (SIC code 6000-6999) and companies whose latest filed quarterly book equity is zero or negative.",
+    "Book equity of a fiscal quarter is stockholders' equity (equity), or total assets minus total liabilities if equity is missing, plus deferred_tax (0 if missing), minus preferred (0 if missing).",
+    "Annual sort year: t is the year of the latest June month-end at or before the decision date. The June sorts of year t apply from the decision at the end of June t through the decision at the end of May t+1.",
+    "Investment-to-assets is total assets at the end of the fiscal year ending in calendar year t-1, divided by total assets one fiscal year earlier, minus 1. Skip a stock if either figure is missing or the earlier one is not positive.",
+    "Size is market equity at the end of June of year t: today's market value times the adjusted close on the last June session divided by today's adjusted close (our choice of reconstruction). Stocks at or below the median of the eligible stocks are small, the rest big.",
+    "Split the eligible stocks on investment-to-assets into low (at or below the 30th percentile), middle, and high (above the 70th percentile), with breakpoints from the eligible S&P 500 members.",
+    "ROE is recomputed every month from the latest fiscal quarter filed before the decision date: income_before_extraordinary of that quarter divided by book equity one quarter earlier, which must be positive. Skip the stock if that quarter ended more than 6 months before the decision date (our choice).",
+    "Each month, independently of the other sorts, split stocks on ROE into low (at or below the 30th percentile), middle, and high (above the 70th percentile).",
+    "Intersect the 2 size, 3 investment and 3 ROE groups into 18 portfolios, using only stocks with all three measures. Within each portfolio, weight stocks by their market value on the decision date, and rebalance monthly.",
+    "Go long the six low-investment portfolios (2 size by 3 ROE groups) at 1/6 of NAV each, and short the six high-investment portfolios at 1/6 of NAV each (100% long, 100% short). The middle investment group is not held. If a portfolio is empty, split its side's 100% equally over the non-empty ones (our choice)."
+  ],
+  "paper": {
+    "title": "Digesting Anomalies: An Investment Approach",
+    "authors": [
+      "Kewei Hou",
+      "Chen Xue",
+      "Lu Zhang"
+    ],
+    "year": 2015,
+    "journal": "Review of Financial Studies",
+    "volume": "28(3)",
+    "pages": "650-705",
+    "doi": "10.1093/rfs/hhu068",
+    "url": "https://doi.org/10.1093/rfs/hhu068",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-10",
+    "sample_start": 1972,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of all NYSE, Amex and Nasdaq stocks, so the 'small' group holds the smaller large and mid caps and no micro-caps.",
+      "Breakpoints come from the eligible S&P 500 members, not from NYSE stocks.",
+      "Quarterly earnings and book equity are used only once filed with the SEC, which is usually later than the earnings announcement date the paper uses.",
+      "Filed XBRL items stand in for Compustat items: equity (or assets minus liabilities), deferred_tax and preferred for book equity.",
+      "June market equity is reconstructed from today's market value and the price change since June, so it ignores later share issues and buybacks and includes a dividend adjustment.",
+      "Earnings older than 6 months are ignored; the paper states no staleness limit.",
+      "Trades execute at the close of the session after the month-end decision.",
+      "Rules follow the 2012 NBER working paper version of the article, not the final journal text."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Filed annual total assets",
+      "Filed quarterly income before extraordinary items, equity, deferred taxes and preferred stock",
+      "Market value and SIC code"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "q-factor",
+    "investment",
+    "asset growth",
+    "long-short",
+    "cross-sectional"
+  ]
+}
