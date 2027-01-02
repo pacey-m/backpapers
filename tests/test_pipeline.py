@@ -901,6 +901,18 @@ def test_a_paper_reopened_on_the_day_it_failed_is_read_once_more_not_again_and_a
     assert process.reopened(paths, [failed, dict(failed, outcome="loose", id="old-entry")]) == {}
 
 
+def test_a_reopened_paper_starts_with_a_clean_slate_of_crashes(paths):
+    append_jsonl(paths.candidates, [cand()])
+    k = cand()["key"]
+    crash = {"key": k, "date": "2026-12-20", "outcome": "error", "reason": "InvalidURL"}
+    append_jsonl(paths.runs, [crash] * settings.MAX_ERRORS_PER_CANDIDATE)
+    assert process.pending(paths) == []
+    append_jsonl(paths.reopen, [{"key": k, "date": "2027-01-02", "why": "the web address is read now"}])
+    assert [c["key"] for c in process.pending(paths)] == [k]
+    append_jsonl(paths.runs, [dict(crash, date="2027-01-03")] * settings.MAX_ERRORS_PER_CANDIDATE)
+    assert process.pending(paths) == []
+
+
 def test_other_entries_of_the_paper_are_named_when_it_is_read_again(paths, market):
     others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
     append_jsonl(paths.candidates, [cand()])

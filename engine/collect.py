@@ -62,7 +62,7 @@ def needs(entries: list[loader.StrategyEntry] | None = None, ledger_dir: Path = 
     index_ids = {e.id for e in entries if e.meta and any(uni.is_universe(t) for t in e.meta.get("instruments") or [])}
     intraday_ids = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
     # Also what the ledger still holds, so a ticker dropped from a strategy can be sold at a real price.
-    tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, exclude=index_ids))
+    tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, index_ids=index_ids))
     names, plain = uni.split_universe(tickers)
     out: dict[str, set[str]] = {n: {t for t in plain if cal.calendar_of_ticker(t) == n} for n in config.CALENDARS}
     out[cal.NYSE] |= {KEY_TICKER[cal.NYSE]}
@@ -74,11 +74,6 @@ def needs(entries: list[loader.StrategyEntry] | None = None, ledger_dir: Path = 
     for t in out["minutes"]:
         out[cal.calendar_of_ticker(t)].add(t)
     return out
-
-
-def index_stocks(root: Path, names: set[str]) -> set[str]:
-    """Every stock of the indices ``names`` with stored prices."""
-    return {p.stem for n in names for p in (root / "daily" / uni.GROUPS[n]).glob("*.csv")}
 
 
 def complete_through(root: Path, calendar: str, tickers: set[str], end: pd.Timestamp) -> pd.Timestamp | None:
@@ -138,7 +133,7 @@ def collect(root: Path, parts: tuple[str, ...] = PARTS, workers: int = 1, need: 
         "factors": [("Fama-French factors", lambda: download.factors(root))],
         "universe": [(name, lambda name=name: download.universe(root, name, ends[cal.NYSE])) for name in sorted({uni.source_name(n) for n in need["index"]})],
         "accounts": [("company accounts", lambda: accounts.collect(root, "SP500", ends[cal.NYSE]))],
-        "spreads": [("bid-ask spreads", lambda: download.spreads(root, sorted(need[cal.NYSE] | index_stocks(root, need["index"]))))],
+        "spreads": [("bid-ask spreads", lambda: download.spreads(root, sorted(need[cal.NYSE] | uni.stored_stocks(root, need["index"]))))],
         "minutes": [(f"minute bars of {len(minute[n])} {n} tickers",
                      lambda n=n, g=g: download.minutes(root, g, sorted(minute[n]), ends[n], by_day=True, workers=workers))
                     for n, g in GROUPS.items()],

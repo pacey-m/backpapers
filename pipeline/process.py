@@ -225,8 +225,9 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
         if (data.missing_minutes(r["needs"]) and not gave_up(r, today)) if r.get("needs") else alpaca.api_keys() is None:
             done.add(k)
     errors: dict[str, int] = {}
+    since = {r["key"]: r["date"] for r in read_jsonl(paths.reopen)}    # crashes before a repair no longer count
     for r in runs:
-        if counts_as_error(r):
+        if counts_as_error(r) and str(r.get("date")) >= since.get(r["key"], ""):
             errors[r["key"]] = errors.get(r["key"], 0) + 1
     cands = read_jsonl(paths.candidates)
     if keys:

@@ -51,6 +51,7 @@ import pandas as pd
 
 from engine import backtest as bt
 from engine import config
+from engine import universe as uni
 from engine.calendar import next_session
 from engine.data import MarketData, MarketError
 from engine.interface import BaseStrategy
@@ -161,18 +162,19 @@ def last_weights(rows: pd.DataFrame) -> dict[str, float]:
 
 
 def held_tickers(ledger_dir: Path = config.LEDGER_DIR, ids: set[str] | None = None,
-                 exclude: set[str] | None = None) -> list[str]:
+                 index_ids: set[str] | None = None) -> list[str]:
     """Tickers in the last recorded holdings of every registered strategy (or of ``ids`` only).
 
     track.py loads their prices too, so a ticker dropped from a strategy's
-    universe can still be valued (and sold) on the next live session. ``exclude``
-    leaves out strategies (index universes, whose stocks are priced with the index).
+    universe can still be valued (and sold) on the next live session. ``index_ids`` are
+    the strategies on an index, whose stocks are left out: they are priced with the index.
     """
     out: set[str] = set()
     for sid in read_registry(ledger_dir):
-        if (ids is not None and sid not in ids) or (exclude and sid in exclude):
+        if ids is not None and sid not in ids:
             continue
-        out.update(last_weights(read_rows(ledger_dir, sid)))
+        held = set(last_weights(read_rows(ledger_dir, sid)))
+        out |= held - uni.stored_stocks() if index_ids and sid in index_ids else held
     return sorted(out)
 
 
@@ -267,8 +269,12 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     Returns (number of rows appended, human-readable note). ``market`` may be the
     NYSE market: a crypto strategy is tracked on ``market.crypto`` (every UTC day).
     """
+    held = last_weights(read_rows(ledger_dir, sid)) if sid in registry else {}
     try:
-        market = market.for_universe(strategy.universe)
+        whole, market = market, market.for_universe(strategy.universe)
+        dropped = sorted(t for t in held if t not in market.prices.columns and t in whole.prices.columns)
+        if dropped:    # funds an index strategy still holds but no longer trades: priced until they are sold
+            market = whole.for_universe([*strategy.universe, *dropped])
     except MarketError as exc:
         raise bt.StrategyError(str(exc)) from exc
     end = pd.Timestamp(market.end)
@@ -295,7 +301,6 @@ def track_strategy(registry: dict, sid: str, code_hash: str, strategy: BaseStrat
     version = int(latest["version"])
     index = market.prices.index
     start = int(index.get_loc(last_date)) if last_date <= end else None
-    held = last_weights(rows)
 
     changed = _what_changed(latest, code_hash, settings)
     if changed:

@@ -294,6 +294,12 @@ def load_membership(name: str, sessions: pd.DatetimeIndex, root: Path) -> tuple[
 GROUPS = {"SP500": "sp500", "SP500_ACCOUNTS": "sp500"}      # universe -> folder of its daily files
 
 
+def stored_stocks(root: Path | None = None, names=GROUPS) -> set[str]:
+    """Every stock with stored prices that ever was in one of the indices ``names``."""
+    root = root or store.vault() or store.local()
+    return {p.stem for g in {GROUPS[n] for n in names} for p in (root / "daily" / g).glob("*.csv")}
+
+
 def last_membership(members: pd.DataFrame) -> dict[str, pd.Timestamp]:
     """{ticker: the last session it was a member}, for every ticker that ever was one."""
     arr, idx = members.to_numpy(bool), members.index

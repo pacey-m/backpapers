@@ -315,6 +315,30 @@ def test_ledger_tracks_an_index_strategy(tmp_path):
                                res.returns.loc[rows.index].to_numpy(), rtol=1e-9, atol=1e-12)
 
 
+def test_a_fund_an_index_strategy_no_longer_trades_is_sold(tmp_path, monkeypatch):
+    """Its price is loaded and it is sold by the next version's first decision (it used to stop the record)."""
+    full = synth_market(("SP500", "SPY"), start="2015-01-02", end="2018-08-31", seed=3)
+    hedged = make(["SP500", "SPY"], lambda p, ctx: {"SPY": -1.0, **{t: 0.1 for t in p.columns if t == "S01"}})
+    plain = make(["SP500"], equal_weight({}))
+    reg = {}
+    for strat, code, end in [(hedged, "h1", "2018-02-20"), (hedged, "h1", "2018-03-20"),
+                             (plain, "h2", "2018-03-22"), (plain, "h2", "2018-04-20")]:
+        mkt = sliced(full, end)
+        ledger.track_strategy(reg, "idx", code, strat, mkt, bt.run_backtest(strat, mkt), tmp_path)
+    ledger.write_registry(reg, tmp_path)
+    rows = ledger.read_rows(tmp_path, "idx")
+    held = {v: [set(json.loads(x)) for x in g["weights"]] for v, g in rows.groupby("version")}
+    assert all("SPY" in h for h in held[1]) and not any("SPY" in h for h in held[2])
+    assert list(rows.index) == list(full.prices.loc["2018-02-21":"2018-04-20"].index)
+
+    monkeypatch.setattr(ledger.uni, "stored_stocks", lambda *a: {"S01"})
+    ledger.write_registry({"idx": reg["idx"]}, tmp_path)
+    ledger.csv_path(tmp_path, "idx").write_text(
+        ledger.csv_path(tmp_path, "idx").read_text().split("\n2018-03-23")[0] + "\n")
+    assert ledger.held_tickers(tmp_path, index_ids={"idx"}) == ["SPY"]
+    assert ledger.held_tickers(tmp_path) == ["S01", "SPY"]
+
+
 def test_momentum_strategy_runs_on_a_synthetic_index():
     entry = next(e for e in discover() if e.id == "momentum-jegadeesh-1993")
     mkt = synth_market(("SP500",), start="2015-01-02", end="2019-06-28", seed=4)

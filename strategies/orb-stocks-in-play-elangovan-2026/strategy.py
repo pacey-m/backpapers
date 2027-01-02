@@ -95,29 +95,30 @@ def _prior_stats(
 ) -> tuple[pd.Series, pd.Series, pd.Series] | None:
     """ATR, average daily volume and average opening-bar volume before today."""
     days = prices.index.normalize()
-    before = days < today
-    prior_days = days[before]
-
-    close = prices["close"].loc[before].groupby(prior_days).last()
-    if len(close) < SESSIONS + 1:
+    before = int(days.searchsorted(today))
+    first = np.flatnonzero(np.r_[True, days[1:before] != days[:before - 1]]) if before else np.empty(0, int)
+    if len(first) < SESSIONS + 1:
         return None
-    high = prices["high"].loc[before].groupby(prior_days).max().iloc[-SESSIONS:]
-    low = prices["low"].loc[before].groupby(prior_days).min().iloc[-SESSIONS:]
-    volume = prices["volume"].loc[before].groupby(prior_days).sum(min_count=1).iloc[-SESSIONS:]
+    first = first[-(SESSIONS + 1):]          # the sessions needed: 14, and the close of the one before
+    rows = slice(first[0], before)
+    starts = first - first[0]
+    last = np.r_[starts[1:], before - first[0]] - 1
 
-    previous_close = close.iloc[-(SESSIONS + 1):].shift(1).iloc[1:]
-    true_range = np.maximum(
-        high - low,
-        np.maximum((high - previous_close).abs(), (low - previous_close).abs()),
-    )
-    atr = true_range.mean(skipna=False)
-    average_volume = volume.mean(skipna=False)
+    # The last, highest and lowest known value and the volume of each session.
+    close = prices["close"].iloc[rows].ffill().to_numpy()[last]
+    high = np.fmax.reduceat(prices["high"].to_numpy()[rows], starts)[1:]
+    low = np.fmin.reduceat(prices["low"].to_numpy()[rows], starts)[1:]
+    raw_volume = prices["volume"].to_numpy()[rows]
+    volume = np.add.reduceat(np.nan_to_num(raw_volume), starts)[1:]
+    volume[~np.logical_or.reduceat(~np.isnan(raw_volume), starts)[1:]] = np.nan
 
-    is_opening = (prices.index - days) == OPENING_BAR_END
-    opening_volume = prices["volume"].loc[is_opening]
-    opening_volume.index = days[is_opening]
-    average_opening_volume = opening_volume.reindex(volume.index).mean(skipna=False)
-    return atr, average_volume, average_opening_volume
+    true_range = np.maximum(high - low, np.maximum(abs(high - close[:-1]), abs(low - close[:-1])))
+    is_opening = (prices.index[rows] - days[rows]) == OPENING_BAR_END
+    opening = np.full_like(high, np.nan)
+    which = np.searchsorted(starts, np.flatnonzero(is_opening), side="right") - 2
+    opening[which[which >= 0]] = raw_volume[is_opening][which >= 0]
+    tickers = prices["close"].columns
+    return tuple(pd.Series(x.mean(axis=0), index=tickers) for x in (true_range, volume, opening))
 
 
 class Strategy(BaseStrategy):

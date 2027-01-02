@@ -60,11 +60,11 @@ def track_runs(runs: list[library.StrategyRun], market: data.MarketData,
 def backtest_and_record(entries: list, ledger_dir: Path) -> tuple[list[library.StrategyRun], data.MarketData]:
     """Backtest ``entries`` (reusing what has not changed) and add their new rows to ``ledger_dir``."""
     # Also price what the ledger still holds, so a ticker dropped from a universe can be sold
-    # (index-universe strategies hold index stocks, which are priced with the index).
+    # (an index strategy's stocks are priced with the index).
     ids = {e.id for e in entries}
     on_index = {e.id for e in entries if e.meta and any(t in config.UNIVERSES for t in e.meta.get("instruments") or [])}
     minute = {e.id for e in entries if e.meta and e.meta.get("rebalance") == "I"}
-    tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, ids - on_index))
+    tickers = set(library.required_tickers(entries)) | set(ledger.held_tickers(ledger_dir, ids, on_index))
     intraday = set(library.required_intraday_tickers(entries)) | set(ledger.held_tickers(ledger_dir, minute))
     market = data.load_market(sorted(tickers), intraday_tickers=sorted(intraday), with_factors=False)
     for name in ("APCA_API_KEY_ID", "APCA_API_SECRET_KEY"):

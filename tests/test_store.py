@@ -430,7 +430,8 @@ def test_an_unchanged_past_gives_an_identical_base_after_a_dividend(vault):
 # --------------------------------------------------------------------------- #
 # the daily collection
 # --------------------------------------------------------------------------- #
-def test_needs_come_from_the_strategies_and_the_ledger(tmp_path):
+def test_needs_come_from_the_strategies_and_the_ledger(tmp_path, monkeypatch):
+    monkeypatch.setattr(collect.uni, "stored_stocks", lambda *a: {"AAPL"})
     for sid, tickers, reb in (("a", ["QQQ", "TLT"], "M"), ("b", ["BTC-USD"], "I"), ("c", ["SP500"], "M"), ("d", ["GLD"], "I")):
         write_strategy(tmp_path / "s", sid, strategy_code(tickers, "return {}", reb), valid_meta(sid, tickers, reb))
     led = tmp_path / "ledger"
@@ -438,14 +439,14 @@ def test_needs_come_from_the_strategies_and_the_ledger(tmp_path):
     (led / "registry.json").write_text(json.dumps({"a": {}, "c": {}}))
     head = "date,version,ret,cost,nav,weights\n"
     (led / "a.csv").write_text(head + '2026-12-01,1,0,0,1,"{""IEF"":1.0}"\n')
-    (led / "c.csv").write_text(head + '2026-12-01,1,0,0,1,"{""AAPL"":1.0}"\n')
+    (led / "c.csv").write_text(head + '2026-12-01,1,0,0,1,"{""AAPL"":1.0,""EWA"":-0.5}"\n')
     runs = tmp_path / "runs.jsonl"
     runs.write_text("".join(json.dumps(r) + "\n" for r in (
         {"key": "p1", "outcome": "deferred", "needs": ["XLE"]},
         {"key": "p2", "outcome": "deferred", "needs": ["XLF"]}, {"key": "p2", "outcome": "published"})))
     need = collect.needs(loader_entries(tmp_path / "s"), led, runs)
-    # XLE: a paper waits for its minute history; XLF: that paper is done
-    assert need["nyse"] == {"QQQ", "TLT", "GLD", "IEF", "SPY", "XLE"} and need["crypto"] == {"BTC-USD"}
+    # EWA: an index strategy still holds it; XLE: a paper waits for its minute history; XLF: that paper is done
+    assert need["nyse"] == {"QQQ", "TLT", "GLD", "IEF", "EWA", "SPY", "XLE"} and need["crypto"] == {"BTC-USD"}
     assert need["index"] == {"SP500"} and not need["futures"]
     assert need["minutes"] == {"BTC-USD", "GLD", "XLE"}
 
