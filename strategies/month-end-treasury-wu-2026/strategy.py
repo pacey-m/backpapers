@@ -1,33 +1,35 @@
-"""Month-end Treasury rally: hold IEF over the last three trading days.
+"""Month-end Treasury rally: long IEF over the last three trading days of the month.
 
 Paper: Wu, A. (2026), "Can Flow Beat the Date? Date, Dose and the Month-End
 Treasury Rally", Zenodo. doi:10.5281/zenodo.25699637
 
 Rules (meta.json "rules"):
-1. Trade only IEF, long or flat, with no leverage and no short positions.
-2. The holding window is the last three NYSE trading sessions of every calendar
-   month, all twelve months alike. IEF is held at 100% of NAV over the three
-   close-to-close returns of those sessions: bought at the close of the
-   fourth-to-last session and sold at the close of the month's last session.
-3. Because an order executes at the next session's close, on each decision date
-   d find the second NYSE session after d from the exchange calendar. If that
-   session is one of the last three sessions of its month, the target is
-   IEF = 1.0; otherwise the target is IEF = 0. This puts the entry decision on
-   the fifth-to-last session and the exit decision on the second-to-last session.
-4. Outside the window the whole portfolio is in cash. There is no other signal,
-   filter, stop or volatility scaling.
+1. Trade one instrument, IEF. Each calendar month, the holding window is the last
+   three NYSE trading sessions of the month (call them L-2, L-1 and L, where L is
+   the final session).
+2. Be long IEF from the close of the session just before L-2 to the close of L,
+   so that the position earns exactly the daily returns of L-2, L-1 and L. The
+   position is 100% of NAV with no leverage (our choice of size).
+3. Decide every session. Orders fill at the next session's close, so on decision
+   date D set the target to 100% IEF if the second NYSE session after D is one of
+   the last three sessions of its month, and to 0% otherwise. Work out the
+   sessions from the NYSE holiday calendar, which is known in advance, not from
+   future price data.
+4. On all other days hold cash, so the strategy is out of the market about six
+   days in seven. There is no flow signal, trend filter, stop or volatility
+   scaling.
 
 Implementation notes
-* The NYSE calendar is built from the holiday rules, never from price rows:
-  New Year's Day (a Sunday holiday moves to Monday; a Saturday one is not moved),
-  MLK Day, Presidents Day, Good Friday, Memorial Day, Juneteenth (from 2022),
-  Independence Day, Labor Day, Thanksgiving and Christmas. Juneteenth, July 4
-  and Christmas move from Saturday to Friday and from Sunday to Monday.
-* The one-off full closures 2018-12-05 and 2025-01-09 are listed explicitly.
-  Any later unscheduled closure would have to be added. Half days are sessions.
-* "No change" (None) is returned when the position already matches the target,
-  so a held position is not rebalanced. The first decision applies the target
-  rule directly, even part-way through a window.
+* NYSE sessions are weekdays minus the scheduled holidays: New Year's Day (the
+  Monday after if it falls on a Sunday; no closure on 31 December if it falls on
+  a Saturday), Martin Luther King Day, Presidents' Day, Good Friday, Memorial
+  Day, Juneteenth (from 2022), Independence Day, Labor Day, Thanksgiving and
+  Christmas. Juneteenth, Independence Day and Christmas move to Friday when they
+  fall on a Saturday and to Monday when they fall on a Sunday.
+* Unscheduled closures are not known in advance and are not included. Those of
+  2018-12-05 and 2025-01-09 are not near a month-end.
+* The target is returned on every session, as rule 3 states. No price history
+  is used, so lookback is 1.
 """
 from __future__ import annotations
 
@@ -36,102 +38,92 @@ import pandas as pd
 from engine.interface import BaseStrategy, Context
 
 TICKER = "IEF"
-WEIGHT = 1.0
-WINDOW_SESSIONS = 3
-SESSIONS_AHEAD = 2
-JUNETEENTH_FIRST_YEAR = 2022
-ONE_OFF_CLOSURES = ((2018, 12, 5), (2025, 1, 9))
-
-MONDAY = 0
-THURSDAY = 3
-SATURDAY = 5
-SUNDAY = 6
+WINDOW_SESSIONS = 3      # the last three sessions of each month
+SESSIONS_AHEAD = 2       # a decision on D governs the return of the second session after D
+POSITION = 1.0
+JUNETEENTH_FROM = 2022
 
 
-def nth_weekday(year: int, month: int, weekday: int, n: int) -> pd.Timestamp:
-    first = pd.Timestamp(year=year, month=month, day=1)
+def _day(year: int, month: int, day: int) -> pd.Timestamp:
+    return pd.Timestamp(year=year, month=month, day=day)
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> pd.Timestamp:
+    """The n-th given weekday (Monday = 0) of a month."""
+    first = _day(year, month, 1)
     offset = (weekday - first.day_of_week) % 7 + 7 * (n - 1)
     return first + pd.Timedelta(days=offset)
 
 
-def observed(year: int, month: int, day: int) -> pd.Timestamp:
-    """A fixed-date holiday: Saturday moves to Friday, Sunday to Monday."""
-    holiday = pd.Timestamp(year=year, month=month, day=day)
-    if holiday.day_of_week == SATURDAY:
+def _observed(holiday: pd.Timestamp) -> pd.Timestamp:
+    """Saturday holidays are observed on Friday, Sunday holidays on Monday."""
+    if holiday.day_of_week == 5:
         return holiday - pd.Timedelta(days=1)
-    if holiday.day_of_week == SUNDAY:
+    if holiday.day_of_week == 6:
         return holiday + pd.Timedelta(days=1)
     return holiday
 
 
-def easter_sunday(year: int) -> pd.Timestamp:
-    """Gregorian Easter (anonymous algorithm)."""
+def _easter(year: int) -> pd.Timestamp:
+    """Easter Sunday in the Gregorian calendar."""
     a = year % 19
     b, c = divmod(year, 100)
     d, e = divmod(b, 4)
-    g = (b - (b + 8) // 25 + 1) // 3
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    el = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 22 * el) // 451
-    month, day = divmod(h + el - 7 * m + 114, 31)
-    return pd.Timestamp(year=year, month=month, day=day + 1)
+    j = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * j) // 451
+    month, day = divmod(h + j - 7 * m + 114, 31)
+    return _day(year, month, day + 1)
 
 
-def holidays(year: int) -> set[pd.Timestamp]:
-    new_year = pd.Timestamp(year=year, month=1, day=1)
-    if new_year.day_of_week == SUNDAY:
-        new_year = new_year + pd.Timedelta(days=1)
-    may_end = pd.Timestamp(year=year, month=5, day=31)
-
-    closed = {
+def _holidays(year: int) -> set[pd.Timestamp]:
+    new_year = _day(year, 1, 1)
+    if new_year.day_of_week == 6:
+        new_year = _day(year, 1, 2)
+    may_end = _day(year, 5, 31)
+    holidays = {
         new_year,
-        nth_weekday(year, 1, MONDAY, 3),                   # MLK Day
-        nth_weekday(year, 2, MONDAY, 3),                   # Presidents Day
-        easter_sunday(year) - pd.Timedelta(days=2),        # Good Friday
-        may_end - pd.Timedelta(days=may_end.day_of_week),  # Memorial Day
-        observed(year, 7, 4),                              # Independence Day
-        nth_weekday(year, 9, MONDAY, 1),                   # Labor Day
-        nth_weekday(year, 11, THURSDAY, 4),                # Thanksgiving
-        observed(year, 12, 25),                            # Christmas
+        _nth_weekday(year, 1, 0, 3),                           # Martin Luther King Day
+        _nth_weekday(year, 2, 0, 3),                           # Presidents' Day
+        _easter(year) - pd.Timedelta(days=2),                  # Good Friday
+        may_end - pd.Timedelta(days=may_end.day_of_week),      # Memorial Day
+        _observed(_day(year, 7, 4)),                           # Independence Day
+        _nth_weekday(year, 9, 0, 1),                           # Labor Day
+        _nth_weekday(year, 11, 3, 4),                          # Thanksgiving
+        _observed(_day(year, 12, 25)),                         # Christmas
     }
-    if year >= JUNETEENTH_FIRST_YEAR:
-        closed.add(observed(year, 6, 19))
-    closed.update(
-        pd.Timestamp(year=y, month=m, day=d) for y, m, d in ONE_OFF_CLOSURES if y == year
-    )
-    return closed
+    if year >= JUNETEENTH_FROM:
+        holidays.add(_observed(_day(year, 6, 19)))
+    return holidays
 
 
-def next_session(day: pd.Timestamp) -> pd.Timestamp:
-    day = day + pd.Timedelta(days=1)
-    while day.day_of_week >= SATURDAY or day in holidays(day.year):
-        day = day + pd.Timedelta(days=1)
-    return day
+def _next_session(date: pd.Timestamp) -> pd.Timestamp:
+    following = date + pd.Timedelta(days=1)
+    while following.day_of_week >= 5 or following in _holidays(following.year):
+        following += pd.Timedelta(days=1)
+    return following
 
 
-def in_month_end_window(session: pd.Timestamp) -> bool:
+def _in_window(session: pd.Timestamp) -> bool:
     """True if ``session`` is one of the last three sessions of its month."""
     later = session
     for _ in range(WINDOW_SESSIONS):
-        later = next_session(later)
+        later = _next_session(later)
         if later.month != session.month:
             return True
     return False
 
 
 class Strategy(BaseStrategy):
-    universe = ["IEF"]
+    universe = [TICKER]
     rebalance = "D"
-    lookback = 5
+    lookback = 1
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        target_session = pd.Timestamp(year=ctx.date.year, month=ctx.date.month, day=ctx.date.day)
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        target_session = ctx.date.normalize()
         for _ in range(SESSIONS_AHEAD):
-            target_session = next_session(target_session)
-
-        want_long = in_month_end_window(target_session)
-        is_long = ctx.holdings.get(TICKER, 0.0) > 0.0
-        if want_long == is_long:
-            return None
-        return {TICKER: WEIGHT if want_long else 0.0}
+            target_session = _next_session(target_session)
+        return {TICKER: POSITION if _in_window(target_session) else 0.0}

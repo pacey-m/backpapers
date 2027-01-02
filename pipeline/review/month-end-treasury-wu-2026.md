@@ -1,46 +1,27 @@
 # Month-End Treasury Rally: Last Three Trading Days (`month-end-treasury-wu-2026`)
 
-- Outcome: **published** on 2026-12-29 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Can Flow Beat the Date? Date, Dose and the Month-End Treasury Rally (Austin Wu, 2026). https://doi.org/10.5281/zenodo.25699637
 - Found by: openalex (`doi:10.5281/zenodo.25699637`); text used: full text (https://zenodo.org/records/25699638/files/Supplement.pdf), read in memory, references and proofs removed (782 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper's main tradable rule, holding a Treasury ETF over the last three trading days of each month, needs only the trading calendar and daily prices of IEF. The flow-timed rule it is compared with needs auction and index-extension data that we do not have.
+- Decision: replicate. The paper states and tests a calendar rule: hold the IEF Treasury ETF over the last three trading days of each month, otherwise cash. It needs only daily prices and the exchange calendar, on the author's own instrument.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: 0.95, annual return: None, annual vol: None
-- Where: Supplement Table S9, Panel A (also the abstract): calendar rule in IEF, last three days, 1 bp per one-way trade, Sharpe above cash, August 2005 to December 2026.
+- Where: Supplement Table S9, Panel A (also Table S15): calendar rule in IEF, 1 bp per one-way trade, Sharpe ratio above cash, August 2005 to December 2026.
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Supplement S16, text before Table S17 notes)
-- Rule 2: found in the paper (Supplement S14, description of the calendar rule abroad)
-- Rule 3: found in the paper (Supplement S6, text on the calendar flag); our own choice: The decision-date shift is only our translation of the holding window to next-close execution.
-- Rule 4: found in the paper (Supplement S16, Table S17); our own choice: The estimate of the share of time out of the market is ours.
+- Rule 1: found in the paper (Supplement, Table S9 notes)
+- Rule 2: found in the paper (Supplement, Table S17 notes); our own choice: Position size of 100% of NAV without leverage.
+- Rule 3: found in the paper (Supplement, Table S17 notes); our own choice: How decision dates map to fills at the next close, and counting sessions from the NYSE holiday calendar.
+- Rule 4: found in the paper (Supplement, Section S14)
 
 ## Notes from extraction to coding
-The function must not infer the month's last sessions from future price rows. Build the NYSE calendar deterministically with pandas and math.
-
-Regular holidays:
-- New Year's Day: a Sunday holiday moves to Monday. A Saturday holiday is NOT moved to the preceding Friday (2021-12-31 was a session).
-- MLK Day: third Monday of January.
-- Presidents Day: third Monday of February.
-- Good Friday: compute Easter and subtract two days.
-- Memorial Day: last Monday of May.
-- Juneteenth: from 2022.
-- Independence Day.
-- Labor Day: first Monday of September.
-- Thanksgiving: fourth Thursday of November.
-- Christmas.
-- For Juneteenth, July 4 and Christmas, a Saturday holiday moves to Friday and a Sunday holiday to Monday.
-
-One-off full closures announced before the date: 2018-12-05 and 2025-01-09. Half days count as sessions.
-
-Return 'no change' when the current position already equals the target. On the first decision, apply the target rule directly; entering part-way through a window is fine.
-
-Check: with T as the last session of a month, decisions dated T-4, T-3 and T-2 give 1.0, and decisions dated T-1 and T give 0.
+Do not infer month-end from the price index, because the sessions after D are not visible on date D. Generate NYSE sessions as weekdays minus holidays: New Year's Day (Monday if it falls on Sunday; no closure on 31 December if it falls on Saturday), Martin Luther King Day (third Monday of January), Presidents' Day (third Monday of February), Good Friday (two days before Easter Sunday), Memorial Day (last Monday of May), Juneteenth (from 2022, observed), Independence Day (observed), Labor Day (first Monday of September), Thanksgiving (fourth Thursday of November) and Christmas (observed). The unscheduled closures of 2018-12-05 and 2025-01-09 are not near a month-end and do not affect the window. Check: for December 2026 the IEF position earns the returns of 29, 30 and 31 December, so the targets of 1.0 are set on the decision dates 24, 28 and 29 December, and the target set on 30 December is 0. No price history or warm-up is needed.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)

@@ -1,0 +1,89 @@
+{
+  "id": "bull-bear-switch-xia-2026",
+  "name": "Bull and Bear Regime Switching on the Shanghai Composite (20% Rise, 20% Fall)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 1-5 need every 000001.SS close from the start of 2015 to each decision date (about 3,000 sessions by now, and growing), but `prices` is capped at a fixed `lookback`, where anything above about 750 delays the start past 2018 and covering 2015 to today would leave less than the required 3 years of backtest. A shorter rolling window can lose the phase or its running peak or trough, and `ctx.hol",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ASHR",
+    "000001.SS"
+  ],
+  "instrument_description": "ASHR, a US-listed ETF of CSI 300 China A-shares, is traded in place of the Shanghai Composite Index. The index itself (000001.SS) is used only for the signal.",
+  "rebalance": "D",
+  "summary": "Hold Chinese A-shares after the Shanghai Composite has risen 20% from its trough, and move to cash after it has fallen 20% from its peak.",
+  "rationale": "Chinese A-shares have had long, large swings that are often tied to policy shifts, leverage cycles and waves of retail money. A filter that waits for a large reversal from the latest peak or trough tries to stay in through sustained rises and to step aside during drawn-out declines, while ignoring smaller moves.\n\nThe rule only reacts after a large move has already happened, so it gives up the first part of each turn and can be whipsawed. The author chose the thresholds from a grid of past results and reports them before costs.",
+  "rules": [
+    "Signal: apply a Lunde-Timmermann peak and trough filter to the daily closing levels of the Shanghai Composite Index (000001.SS), using all history from the start of 2015 up to and including the decision date.",
+    "In a bull phase, keep the running highest close since the phase began. Switch to a bear phase on the first day the close is strictly below 0.80 times that peak (a 20% fall), and start the running trough at that day's close.",
+    "In a bear phase, keep the running lowest close since the phase began. Switch to a bull phase on the first day the close is strictly above 1.20 times that trough (a 20% rise), and start the running peak at that day's close.",
+    "Both thresholds are fixed at 20%, the pair with the highest Sharpe ratio in the author's grid for the rule applied to the index. They are never re-estimated.",
+    "Start in a bull phase, with the peak set to the first available close of 2015 (our choice; the paper's market chronology has a bull market running at that time).",
+    "Positions: in a bull phase hold 100% of NAV in ASHR, standing in for the index. In a bear phase hold only cash. The index itself is never traded. Bear phases cover close to half of the paper's 2005-2025 market chronology, so the strategy is expected to be out of the market roughly a third of the time or more.",
+    "Check the phase every day using only closes already known. The position changes only after a switch is confirmed, and the trade is made at the next session's close."
+  ],
+  "paper": {
+    "title": "Systematic identification of bear and bull markets for trading strategy design",
+    "authors": [
+      "Yifan Xia"
+    ],
+    "year": 2026,
+    "journal": "Journal of Fintech and Business Analysis",
+    "volume": "3(4)",
+    "pages": null,
+    "doi": "10.54254/3049-5768/2026.39743",
+    "url": "https://doi.org/10.54254/3049-5768/2026.39743",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2005,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.18,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 8, Section 4.6: row λ1 = 0.20, column λ2 = 0.20, regime-switching rule applied to the SSE Composite Index, annualised and gross of transaction costs. The paper does not state the sample window for this table."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper applies the rule to the Shanghai Composite Index. We take the signal from that index but trade ASHR, which tracks the CSI 300 (large Shanghai and Shenzhen A-shares), so the traded returns differ somewhat from the index.",
+      "ASHR is priced in US dollars, so it also carries yuan exchange-rate moves. It trades in New York hours and charges a fund fee.",
+      "The paper's headline strategy (Section 5) instead switches a portfolio of active Chinese equity funds, with thresholds chosen on 2016-2022. We build the index test of Section 4.6 here, because we have no data on those funds.",
+      "The paper's trading rule moves to cash at the risk-free rate. In our backtest cash earns nothing.",
+      "Our filter starts at the first close of 2015, in a bull phase. The paper's market history starts in 2005 and it does not say how the filter is initialised.",
+      "The index is observed on NYSE sessions only, so closes on days when New York is shut are skipped.",
+      "Trades are made at the next session's close. The paper models no execution lag.",
+      "The paper's results are gross of transaction costs. It does not state the sample window behind the index grid, and the 20% thresholds appear to have been chosen on the same data that the grid reports."
+    ],
+    "data_needed": [
+      "Daily closes of the Shanghai Composite Index (000001.SS)",
+      "Daily adjusted closes of ASHR"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "regime switching",
+    "bull and bear markets",
+    "Lunde-Timmermann",
+    "trend following",
+    "China A-shares",
+    "market timing"
+  ]
+}

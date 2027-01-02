@@ -1,0 +1,94 @@
+{
+  "id": "rf-risk-capped-etfs-inakollu-2026",
+  "name": "Random-Forest Volatility Weights with a VaR Cap on SPY, QQQ and IWM",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need an expanding training window and observation count anchored at 2015-01-02, which means about 3,020 rows of `prices` today and more each session, but the backtest only starts once `lookback` rows exist, so keeping at least 3 years of backtest caps `lookback` at about 2,260 and any such value would turn the expanding window into a shorter rolling one (a fix is to change `meta.rules` t",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "^VIX"
+  ],
+  "instrument_description": "Three US equity ETFs (S&P 500, Nasdaq-100, Russell 2000) and cash; the VIX index is used only as a model input.",
+  "rebalance": "D",
+  "summary": "About 100 times a year, weight SPY, QQQ and IWM inversely to random-forest volatility forecasts, cap each at 50%, and move part of the portfolio to cash when forecast portfolio Value at Risk exceeds 1.5% per interval.",
+  "rationale": "Volatility tends to cluster, so recent price behaviour and the VIX carry information about how risky the next few days will be. Giving less weight to the more volatile funds and cutting total exposure when forecast risk is high is meant to limit losses in turbulent markets.\n\nThe idea is about controlling risk rather than predicting returns. In the authors' own test the constrained portfolios had smaller drawdowns than buying and holding the three ETFs, but also earned much less.",
+  "rules": [
+    "Trade SPY, QQQ and IWM, long only and without leverage; whatever is not invested in them stays in cash earning nothing. ^VIX is an input only and always has zero weight.",
+    "Work on a sampled series of about 100 observation dates per calendar year. With n the number of the NYSE session within its year (starting at 1), a session is an observation date when min(ceil(100n/252), 100) is larger than the same quantity for n-1 (our choice of which sessions). Count observations from the first session of 2015. All returns, windows and forecasts below use only closes on observation dates.",
+    "For each ETF, r_t is the log return between consecutive observation closes. The six predictors at observation t are r_t, the absolute value of r_t, the sample standard deviations of the last 5, 21 and 60 returns up to and including t, and the VIX close at t.",
+    "The target for the predictor row at observation t is the squared log return of the following observation interval, r_{t+1} squared.",
+    "Fit a separate random-forest regression for each ETF: 200 trees, each grown on a bootstrap sample of the training rows, maximum depth 8, at least 5 samples in each leaf, squared-error splitting, all six predictors considered at every split (our choice), random seed 42. The forecast is the average of the trees' predictions.",
+    "Take no position until 600 earlier observation dates exist (the paper's initial training sample, 2015-2020), so the first decision is at the start of 2021. The first 60 observations give no training rows because the 60-return window is not yet full, which leaves 540 rows for the first fit.",
+    "Re-estimate the forests at the first observation date of each calendar quarter on an expanding window: every row from the 61st observation whose target is already known on that date. Keep those forests for the rest of the quarter, feeding them new predictor values at each observation.",
+    "At each observation date, each ETF's volatility forecast is the square root of the forest's predicted squared return, with negative predictions set to zero.",
+    "Set initial weights proportional to 1 / max(volatility forecast, 0.00001), normalised so the three sum to 1.",
+    "Cap each ETF at 50%. If one weight is above the cap, set it to 50% and share the excess between the other two in proportion to their initial weights (our choice of redistribution).",
+    "Build the forecast covariance matrix as D C D, where C is the correlation matrix of the three ETFs' last 60 observation returns and D holds the volatility forecasts on its diagonal. Forecast portfolio VaR is 1.644854 times the square root of w' D C D w.",
+    "If forecast portfolio VaR is above 0.015 (1.5% per observation interval), multiply all three weights by 0.015 / VaR and leave the rest in cash; otherwise keep the capped weights. The paper reports an average cash share of about 38% for this version.",
+    "Trade to the new weights at every observation date. On all other sessions make no change and let the positions drift."
+  ],
+  "paper": {
+    "title": "Assessing the Impact of Machine Learning on Investment Risk Evaluation in AI-Powered Financial Decision-Making",
+    "authors": [
+      "Manikantha Varaprasad Inakollu",
+      "Саулет Ербулатовна Сибанбаева",
+      "Aigul Bakkozhaevna Bildebayeva",
+      "Rakhat Kalmakhambetovna Arzikulova",
+      "Ainur Akylbekovna Ashimova",
+      "Jaga Desh"
+    ],
+    "year": 2026,
+    "journal": "Computer and Decision Making: An International Journal",
+    "volume": "4(1s)",
+    "pages": "1077-1095",
+    "doi": "10.1922/comdem.v4i1s.19846",
+    "url": "https://doi.org/10.1922/comdem.v4i1s.19846",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 100 observations per year but does not say which days they are. We spread them evenly over each year's sessions. Its 2026 has all 100 by 30 October, which we do not copy.",
+      "The paper runs the same allocation with four volatility models and proposes none as the main one. We build the random forest, the first machine-learning model it defines in full. Gradient Boosting had the highest cumulative return among the constrained versions, but their mean returns did not differ significantly and we do not choose a version by its result.",
+      "The random forest is rebuilt in numpy instead of scikit-learn, so bootstrap draws and individual trees differ from the authors'. The number of predictors tried at each split is not stated and we use all of them.",
+      "The paper's second predictor appears as a repeat of the return in the text; we read it as the absolute return, whose bars were probably lost.",
+      "The paper applies each weight from the observation close itself; we trade at the next session's close.",
+      "The backtest starts in 2021, after the paper's initial 600-observation training sample. We re-estimate quarterly from then on, while the paper ran the portfolio only from 2023 and used one initial fit over 2021-2022.",
+      "How weight above the 50% cap is redistributed is not stated; we share it in proportion to the other ETFs' initial weights."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM and ^VIX from 2015"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-01",
+  "tags": [
+    "random forest",
+    "volatility forecasting",
+    "inverse volatility",
+    "value at risk",
+    "risk budgeting",
+    "machine learning"
+  ]
+}
