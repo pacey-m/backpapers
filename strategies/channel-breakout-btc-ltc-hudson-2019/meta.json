@@ -1,27 +1,30 @@
 {
   "id": "channel-breakout-btc-ltc-hudson-2019",
-  "name": "Bitcoin and Litecoin Channel Breakout with a Fixed Holding Period",
-  "status": "not_replicable",
-  "status_reason": "The best rule is given as four values (25/0.05/0.025/5 for CoinDesk Bitcoin and Litecoin, 25/0.05/0.025/3 for Bitstamp), but the rule has five parameters: channel length, channel width, breakout band, days the breakout must persist and holding period. The paper does not say which value is which or what the missing one is, and 0.025 is not in its stated parameter grids.",
+  "name": "Bitcoin and Litecoin 25-Day Narrow-Channel Breakout, Five-Day Long or Short",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "trend",
   "asset_class": [
     "crypto"
   ],
-  "instruments": [],
-  "instrument_description": "Bitcoin (CoinDesk index and Bitstamp exchange prices) and Litecoin, daily closes on all calendar days.",
+  "instruments": [
+    "BTC-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Bitcoin and Litecoin against the US dollar, each with half of the portfolio, long, short or in cash.",
   "rebalance": "D",
-  "summary": "When Bitcoin or Litecoin breaks out of a narrow recent price channel, go long or short in the direction of the break for a fixed number of days, and otherwise hold cash.",
-  "rationale": "Cryptocurrencies have no cash flows or balance sheets to value, so traders may lean heavily on past prices, and the market has tended to move in strong trends. A price leaving a tight trading range can then be followed by further movement in the same direction.\n\nThe rule was picked as the best in sample out of thousands of variants, so data snooping is a concern. In the authors' own test on the first half of 2018 it lost money on both Bitcoin price series and made money on Litecoin.",
+  "summary": "When Bitcoin or Litecoin breaks out of a very narrow 25-day price range, follow the break long or short for five days and otherwise stay in cash.",
+  "rationale": "A long stretch of quiet trading marks a balance between buyers and sellers, and a decisive move out of it may signal new information or a shift in demand that keeps pushing the price for some days. The authors argue that technical signals may matter more for cryptocurrencies because there are few fundamentals to value them by and their prices have tended to trend.\n\nThis particular rule was picked as the best performer among thousands of variants on data up to the end of 2017, so part of its past success is likely luck. The paper's own first test after that period found no gain for Bitcoin but a gain for Litecoin.",
   "rules": [
-    "Each cryptocurrency is traded on its own, using daily prices. A channel exists when the highest price of the previous j days is within c of the lowest price of those days.",
-    "The upper bound is c above the lowest price of the previous j days, and the lower bound is c below the highest price of those days.",
-    "If a channel exists and the price rises at least x above the upper bound and stays there for d days, go long for k days, then return to cash.",
-    "If a channel exists and the price falls at least x below the lower bound and stays there for d days, go short for k days, then return to cash.",
-    "The position is +1, -1 or 0. It is set from prices up to the previous close, and cash earns nothing.",
-    "The best in-sample versions are reported as 25/0.05/0.025/5 (CoinDesk Bitcoin and Litecoin) and 25/0.05/0.025/3 (Bitstamp Bitcoin). The paper does not map these four values onto the five parameters j, c, x, d and k."
+    "Trade BTC-USD and LTC-USD separately with the same rule, using daily closes. Each coin has a sleeve of 50% of NAV (equal split is our choice).",
+    "Channel: take the 25 daily closes that come before the 2-day breakout window (closes t-26 to t-2 on decision day t). Let H be their highest and L their lowest. A channel exists only if H is no more than 5% above L (H <= 1.05 * L). Measuring the channel before the window is our choice.",
+    "Channel bounds: the upper bound is 5% above the low (1.05 * L) and the lower bound is 5% below the high (0.95 * H).",
+    "Entry: if a channel exists and both of the last 2 closes (t-1 and t) are at least 2.5% above the upper bound (>= 1.025 * 1.05 * L), go long. If both are at least 2.5% below the lower bound (<= 0.975 * 0.95 * H), go short. Reading 0.05 as the channel width and 0.025 as the breakout band, and the 2-day confirmation, are our choices.",
+    "Exit: hold the long or short position for 5 daily sessions, then go flat. Breakout signals that occur while a position is open are ignored (our choice); a new signal can be taken from the day the position closes.",
+    "Weights: +0.5 for a coin that is long, -0.5 for a coin that is short, 0 otherwise, with the remainder in cash. Because a 25-day range of 5% or less is rare for these coins, the strategy is expected to be in cash nearly all the time."
   ],
   "paper": {
     "title": "Technical trading and cryptocurrencies",
@@ -51,25 +54,33 @@
       "sharpe": -0.0502,
       "annual_return": -0.001,
       "annual_vol": null,
-      "source_note": "Table 9, p. 213: CoinDesk Bitcoin, rule CB2 25/0.05/0.025/5, out of sample over the first six months of 2018. The same table gives Sharpe -0.0641 for Bitstamp and 1.3553 (annual return 0.0775) for Litecoin."
+      "source_note": "Table 9, p. 213, CoinDesk Bitcoin row, rule CB2 25/0.05/0.025/5, out of sample over the first six months of 2018. This is the Bitcoin half only; the same table gives the Litecoin rule an annualised Sharpe of 1.3553 and return of 0.0775. No combined figure is reported."
     }
   },
   "replication": {
-    "confidence": "none",
-    "deviations": [],
-    "data_needed": [
-      "Daily prices for BTC-USD and LTC-USD",
-      "The full parameter set of the best CB2 rule, which the paper does not give unambiguously"
+    "confidence": "low",
+    "deviations": [
+      "The paper prints the best rule as CB2: 25/0.05/0.025/5, four numbers for a rule with five parameters, and does not say which number is which. We read them as a 25-day channel, 5% channel width, 2.5% breakout band and 5-day holding period; 0.025 is not among the band or width values listed in the appendix.",
+      "The confirmation delay is not printed for this rule. We use 2 days, the smallest value in the authors' grid for channel rules.",
+      "The paper does not say how the channel is dated while a breakout is being confirmed. We measure it on the 25 closes before the 2-day window, because a channel that included the breakout closes would no longer be narrow.",
+      "The paper does not say what happens to signals during the holding period. We ignore them.",
+      "Yahoo BTC-USD replaces the CoinDesk Bitcoin index. The Bitstamp version of the best rule, whose last number is 3 instead of 5, is not built. Yahoo LTC-USD replaces CoinMarketCap data.",
+      "The paper tests each coin on its own. We combine Bitcoin and Litecoin in equal halves.",
+      "The paper applies the position to the return starting at the signal day's close. We trade at the following day's close."
     ],
-    "free_data": false
+    "data_needed": [
+      "Daily closes for BTC-USD and LTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2027-01-01",
   "tags": [
     "channel breakout",
-    "technical analysis",
-    "cryptocurrency",
-    "Bitcoin",
-    "Litecoin"
+    "technical trading",
+    "bitcoin",
+    "litecoin",
+    "cryptocurrency"
   ]
 }

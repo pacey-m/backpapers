@@ -1,0 +1,95 @@
+{
+  "id": "crypto-xs-ema-momentum-gbadebo-2026",
+  "name": "Crypto Cross-Sectional Momentum: Long Top Three, Short Bottom Three on EMA Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XRP-USD",
+    "BNB-USD",
+    "ADA-USD",
+    "DOGE-USD",
+    "SOL-USD"
+  ],
+  "instrument_description": "Eight large cryptocurrencies against the US dollar: Bitcoin, Ethereum, Litecoin, XRP, BNB, Cardano, Dogecoin and Solana.",
+  "rebalance": "D",
+  "summary": "Each day, rank eight large coins on a volatility-normalised blend of three moving-average crossover signals, buy the three strongest and short the three weakest.",
+  "rationale": "The idea is that coins with stronger recent price trends keep beating weaker ones, for example because investors react slowly to news or follow the crowd into recent winners. Holding equal long and short sides removes most of the common crypto market move, so the result depends on differences between coins.\n\nThe paper itself finds this version much weaker than trading each coin's own trend. The major coins move closely together, which leaves little spread between winners and losers to capture.",
+  "rules": [
+    "Universe: BTC-USD, ETH-USD, LTC-USD, XRP-USD, BNB-USD, ADA-USD, DOGE-USD and SOL-USD, using daily closes on the 24/7 crypto calendar. A missing close is forward-filled for at most 2 consecutive days; longer gaps are left out of that coin's series.",
+    "For each coin, compute exponential moving averages of the close as EMA_t = (1 - lambda) * P_t + lambda * EMA_(t-1), with lambda = exp(-1/L), starting at the coin's first available close (our choice of starting value). For the three pairs (8, 24), (16, 48) and (32, 96), take x_k = short EMA minus long EMA.",
+    "Normalise each spread: y_k = x_k divided by the standard deviation of x_k over the last 30 daily values, today included (sample standard deviation, our choice).",
+    "Smooth each normalised spread with a second exponential average of the same recursive form, z_k = EMA of y_k with lambda = exp(-1/n_k), where n_k = 24, 48 and 96 for the three pairs (our choice: the long length of each pair; the paper only indicates 96 days for the longest).",
+    "Bound each component as u_k = tanh(alpha * z_k) with alpha = 1 (our choice, the paper gives no value), and take the composite u as the equal-weight average of the three u_k.",
+    "The signal of each coin is S = u divided by the standard deviation of u over the last 30 daily values, today included (sample standard deviation, our choice).",
+    "Stay fully in cash until all eight coins have a valid signal at the same time, which requires at least 223 daily closes for each coin.",
+    "Each day rank the eight coins by S. Give the three highest a weight of +1/6 each and the three lowest -1/6 each, whatever the sign of their S; the middle two get zero. Ties are broken by the higher u, then alphabetically by ticker (our choice).",
+    "Decide every day on that day's close and trade at the next day's close, resetting the six positions to exactly 1/6 of capital each (gross exposure 1, net exposure 0)."
+  ],
+  "paper": {
+    "title": "Momentum Trading in Cryptocurrencies: A Comparative Study of Time-Series and Cross-Sectional Strategies",
+    "authors": [
+      "Adedeji Daniel Gbadebo"
+    ],
+    "year": 2026,
+    "journal": "Buhalterinės apskaitos teorija ir praktika",
+    "volume": "33",
+    "pages": null,
+    "doi": "10.15388/batp.2026.1",
+    "url": "https://doi.org/10.15388/batp.2026.1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-06",
+    "sample_start": 2020,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.1459,
+      "annual_vol": null,
+      "source_note": "Table 3, Cross-Sectional Momentum column (gross of costs, 2020-2025 sample): annual return 14.59%. The table's Sharpe ratio (0.012757) and volatility (0.029104) are daily figures, not annualised, so they are left empty here."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper gives no value for the sensitivity alpha in the tanh response; we use 1.",
+      "The paper does not give the second smoothing length of each component and only indicates 96 days for the longest; we use the long EMA length of each pair (24, 48, 96).",
+      "The paper's text writes the EMA parameter as 1/n in one formula, while its definition and parameter table use a decay of exp(-1/L); we follow the definition and table.",
+      "The paper's return formula averages the three longs and three shorts with weights of 1/3 (gross exposure 2), while its text assigns 1/6 to each position (gross exposure 1); we follow the text.",
+      "The starting value of the moving averages, the type of standard deviation and the tie-breaking rule are not stated and are our choices.",
+      "The paper builds portfolio returns from logarithmic coin returns; the engine uses the actual price returns of the positions.",
+      "The eight coins are large coins chosen with hindsight, all survivors, so the universe has survivorship bias.",
+      "The backtest can only start once Solana, listed in 2020, has 223 daily closes."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XRP-USD, BNB-USD, ADA-USD, DOGE-USD and SOL-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cross-sectional momentum",
+    "cryptocurrency",
+    "EMA crossover",
+    "long-short",
+    "market neutral"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "sp500-range-breakout-10d-goulet-2004",
+  "name": "S&P 500 Futures: 10-Day Range Breakout with a 3% Band and 5-Day Lock",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ES=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures, front contract, roll-adjusted, held long or short.",
+  "rebalance": "D",
+  "summary": "Go long S&P 500 futures when the roll-adjusted close is more than 3% above its prior 10-day closing high and short when it is more than 3% below the prior 10-day low, locking each new position for 5 sessions and keeping it until an opposite breakout.",
+  "rationale": "A close far outside its recent range marks an unusually sharp move. Such a move may continue if investors absorb the news slowly, or if forced selling, hedging and stop orders push prices further in the same direction. The 5-day lock is meant to avoid being whipsawed by an immediate reversal in a turbulent market.\n\nThe evidence is weak. The author concludes that technical rules as a group do not work in this market. This rule is one of nine picked after the fact, out of 4907, for being profitable and statistically significant in both sample periods, so data snooping is a serious possibility.",
+  "rules": [
+    "Trade only the E-mini S&P 500 future (ES=F). Check the rule at every daily close. This is the paper's rule 977: a trading range break with a 10-day range, a 3% band, no signal delay and a 5-day fixed holding period.",
+    "Compute the signal on a roll-adjusted price series spliced from returns: each day's return is that of one contract against its own previous close, and these returns are chained into an artificial price series, so that the price gap between two contracts at a roll never creates or hides a breakout. The engine's back-adjusted ES=F closes are such a series; use them, and use only ratios between them.",
+    "On each session t, take the highest and the lowest value of that series over the 10 sessions before t, not including t. No signal is possible until 10 earlier closes exist.",
+    "Buy signal: the series' close on t is strictly above 1.03 times that 10-session high. The target position becomes long.",
+    "Sell signal: the series' close on t is strictly below 0.97 times that 10-session low. The target position becomes short.",
+    "When a signal changes the position on session d, ignore all signals on sessions d+1 to d+4; signals count again from session d+5 (the exact session count is our choice). A signal in the same direction as the current position changes nothing and does not restart the lock (our choice).",
+    "Without a new opposite signal, keep the current position, also after the 5 sessions have passed. Before the first signal in the price history the position is flat. Replay the rule over all history available up to the decision date to find the current position.",
+    "Long means a notional weight of +1.0 and short means -1.0 of NAV (the 100% size is our choice). After the first signal the strategy is therefore always long or short. Trade only when the position changes."
+  ],
+  "paper": {
+    "title": "Gauging the Success of Technical Trading Strategies in the S&P 500 Index Futures Market",
+    "authors": [
+      "Martin Goulet"
+    ],
+    "year": 2004,
+    "journal": "Papyrus: Institutional Repository (Université de Montréal), M.Sc. thesis",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "http://hdl.handle.net/1866/249",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2004-09",
+    "sample_start": 1982,
+    "sample_end": 2004,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper splices returns of the CME S&P 500 futures contract nearest to expiry, rolling between the 1st and 10th of the expiry month. We use the engine's roll-adjusted E-mini S&P 500 front contract, which follows open interest and may roll on different days.",
+      "The paper's algorithm also forces a trade about 20 days after each rollover date to mimic contract expiry. We leave the signal position unchanged at rolls and let the engine charge its own roll cost.",
+      "The paper books the new position from the close that gives the signal; we trade at the next session's close.",
+      "The paper holds one contract against a 100-dollar starting account with margin and savings accounts earning interest. We hold 100% of NAV in notional exposure and earn nothing on cash (our choice).",
+      "The paper does not spell out what happens when the 5-day holding period ends. We keep the position until an opposite breakout, following its general statement that a position is maintained until a new breakthrough.",
+      "We take the 10 closes before the signal day, as the range length states. The loop bound in the paper's pseudo-code, read literally, would use only 9.",
+      "The session count of the lock and the treatment of repeated same-direction signals are our choices.",
+      "The position history is replayed from the start of our data (2015), not from 1982."
+    ],
+    "data_needed": [
+      "Daily roll-adjusted settlement prices of E-mini S&P 500 futures (ES=F)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "trading range breakout",
+    "technical analysis",
+    "S&P 500 futures",
+    "long-short"
+  ]
+}

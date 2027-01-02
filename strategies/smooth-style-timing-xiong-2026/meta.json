@@ -1,0 +1,101 @@
+{
+  "id": "smooth-style-timing-xiong-2026",
+  "name": "Smooth Macro Score Timing of Growth/Tech vs Defensive Income ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "XLK",
+    "VGT",
+    "SPYG",
+    "VUG",
+    "SCHD",
+    "VYM",
+    "VTV",
+    "FDVV",
+    "COWZ",
+    "SPY",
+    "^VIX",
+    "^TNX"
+  ],
+  "instrument_description": "A growth/technology basket (QQQ, XLK, VGT, SPYG, VUG) and a defensive income/value basket (SCHD, VYM, VTV, FDVV, COWZ). SPY, ^VIX and ^TNX are used only as signals.",
+  "rebalance": "D",
+  "summary": "Shift a fully invested equity portfolio between growth/technology and dividend/value ETFs each day, using a smooth score built from interest-rate relief, S&P 500 drawdown, VIX stress and growth crowding.",
+  "rationale": "Growth and technology shares differ from dividend and value shares mainly in market beta, value exposure and momentum, and the payoff to those exposures may depend on market conditions. Falling yields, deep index drawdowns and a calming VIX after stress are expected to favour growth, while growth that has already run far ahead in a quiet, low-volatility market is treated as crowded.\n\nThis is a style tilt, not a new source of alpha: the portfolio is always long US equities. The author chose the parameters by searching a grid on the same sample used to report the main result, so the reported figures are likely optimistic.",
+  "rules": [
+    "Universe and timing: basket G is the equal-weight average of QQQ, XLK, VGT, SPYG and VUG, and basket D is the equal-weight average of SCHD, VYM, VTV, FDVV and COWZ. The signal is computed after each session's close and the target is traded daily.",
+    "Basket returns: each basket's daily return is the simple mean of its five members' daily close-to-close returns. A missing price is forward-filled for at most three sessions before returns are computed; longer gaps and pre-listing periods are not filled. The series R_G - R_D starts on the first session from 2016-12-21 on which all ten ETFs have a return, and no earlier partial-basket returns are used anywhere. If a member lacks a return after that start, the basket averages the others (our choice).",
+    "Standardisation: z(x) is an expanding z-score, (x_t minus the mean of all values of x up to t) divided by their standard deviation, using all available values of x (prices start in 2015; for the G - D signal, from the basket start above). At least 20 observations are required before it is defined (the expanding window for the inputs, the history start and the minimum are our choice).",
+    "Inputs: r = -z(TNX_t - TNX_{t-21}); d = -z(SPY drawdown), where drawdown is SPY close divided by its highest close since the data start, minus 1 (our choice of peak); vh = z(P), where P is the percentile rank of today's VIX close within the last 756 sessions including today; vr = -z(VIX_t - VIX_{t-21}); g = z(the 126-session compounded return of the daily series R_G - R_D), defined only once 126 daily values of that series exist (compounding is our choice).",
+    "Smooth components, with softplus(x) = ln(1 + e^x): HighVIX = softplus(vh), VIXRelief = softplus(vr), LowVIX = softplus(-vh), GrowthExt = softplus(g), RateQuiet = exp(-0.5 r^2). Interactions: i1 = r * vh, i2 = HighVIX * VIXRelief, i3 = GrowthExt * LowVIX, i4 = GrowthExt * LowVIX * RateQuiet.",
+    "Score: Core = 0.5 r + 0.5 d; Stress = 0.5 z(i1) + 0.5 z(i2); Crowded = 0.5 z(i3) + 0.5 z(i4); Raw = Core + 0.50 * Stress - 0.05 * Crowded; S = z(Raw), standardised again with the same expanding z-score.",
+    "Weights: the target G weight is 0.5 + 0.5 * tanh(S / 0.75), so it lies between 0 and 100%. The held G weight is smoothed as w_t = 0.95 * w_{t-1} + 0.05 * target_t, starting from w = 0.5 before the first defined score (the starting value is our choice).",
+    "Positions: each G ETF gets w_t / 5 and each D ETF gets (1 - w_t) / 5, so the portfolio is long only and fully invested. SPY, ^VIX and ^TNX always have weight 0. Before the score is first defined, hold cash (our choice)."
+  ],
+  "paper": {
+    "title": "Continuous Timing Signals for Growth-Defensive Style Allocation: Factor Attribution, Risk Matching, and Out-of-Sample Evidence",
+    "authors": [
+      "Zheli Xiong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2605.20636",
+    "ssrn_id": null,
+    "arxiv_id": "2605.20636",
+    "first_public": "2026-05",
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.01,
+      "annual_return": 0.1924,
+      "annual_vol": 0.1929,
+      "source_note": "Table 7, row 'Selected Smooth Score', 2017-06-28 to 2026-05-15, 10bp cost (alpha 0.50, lambda_s 0.50, lambda_c 0.05, MaxTilt 50%, tau_w 0.75, eta 0.05). This configuration was selected in sample from a local grid; annual return is the CAGR."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not state the window of the input z-scores. We use expanding z-scores with at least 20 observations, following the expanding standardisation it states for the final score. SPY, VIX and TNX inputs use history from 2015, and the G-D signal from December 2016 as in the paper's common sample.",
+      "The paper does not define the SPY drawdown peak or the compounding of the 126-day G-D return. We use the running peak since 2015 and a compounded daily G-D series.",
+      "The paper does not say how a basket treats a member without a return after the common sample starts; we average the others.",
+      "The starting weight of the smoothing (50%) and holding cash before the first score are our choices.",
+      "Our prices start in 2015, so the 756-session VIX percentile and the z-score warm-up delay the first trade to about spring 2018, whereas the paper starts on 2017-06-28.",
+      "The paper applies weights from the day after the signal; we trade at the next session's close.",
+      "Yahoo adjusted closes are used instead of Moomoo forward-adjusted closes.",
+      "The paper's bond/credit overlay is not included, because its BAA-10Y spread series is not available."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ, XLK, VGT, SPYG, VUG, SCHD, VYM, VTV, FDVV, COWZ and SPY",
+      "Daily closes of ^VIX and ^TNX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "style timing",
+    "growth vs value",
+    "VIX",
+    "interest rates",
+    "drawdown",
+    "factor timing"
+  ]
+}

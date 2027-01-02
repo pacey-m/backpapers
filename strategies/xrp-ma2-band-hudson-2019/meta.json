@@ -1,8 +1,8 @@
 {
   "id": "xrp-ma2-band-hudson-2019",
-  "name": "Ripple 2-Day Moving Average Band Rule",
-  "status": "not_replicable",
-  "status_reason": "The signal is essentially the latest one-day price move and the authors hold the position from that same close. Our engine can fill XRP only at the following day's close and has no intraday XRP prices, so the traded return would be a different day from the one the rule predicts.",
+  "name": "Ripple 2-Day Moving Average Band, Long or Short",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -10,17 +10,20 @@
   "asset_class": [
     "crypto"
   ],
-  "instruments": [],
-  "instrument_description": "Ripple (XRP) priced in US dollars, daily data from CoinMarketCap.",
+  "instruments": [
+    "XRP-USD"
+  ],
+  "instrument_description": "XRP (Ripple) against the US dollar, held long or short.",
   "rebalance": "D",
-  "summary": "Go long Ripple when its daily close is at least 0.1% above its 2-day average and short when it is at least 0.1% below, keeping the position until the opposite signal.",
-  "rationale": "The authors argue that cryptocurrencies tend to trend strongly and offer little fundamental information, so traders may lean on past prices. They also suggest that coins less followed than Bitcoin may be less efficient. With an average of only two days, the rule is in effect a bet that the latest daily move continues into the next day.\n\nThe rule was picked as the best performer in sample among many thousands tested, so data snooping is a concern even though the paper checks it for the rule set as a whole.",
+  "summary": "Go long XRP when its daily close is at least 0.1% above its 2-day average, go short when it is at least 0.1% below, and otherwise keep the previous position.",
+  "rationale": "Moving average rules try to ride trends. The authors argue that cryptocurrencies have trended strongly and have little fundamental information to anchor their value, so traders may lean on past prices. Smaller coins than Bitcoin also get less attention and may be less efficiently priced.\n\nWith a 2-day average the rule in effect follows the direction of the latest daily move. It was picked as the best of almost 15,000 rules on the paper's sample, so part of its in-sample result is likely to be luck.",
   "rules": [
-    "Each day, including weekends, take the Ripple closing price and compute its 2-day simple moving average: the mean of today's and yesterday's closes.",
-    "Go long if the close is at least 0.1% above that average (the code 0.001 in the paper's rule label, read as a fraction). One day of confirmation is enough.",
-    "Go short if the close is at least 0.1% below that average, again with one day of confirmation.",
-    "If neither condition holds, keep the existing position. Before the first signal, stay in cash.",
-    "The position is set from the closing price of one day and earns the return of the next day. It is a full long or a full short, and cash earns nothing in the return calculation."
+    "Trade only XRP-USD and evaluate the rule at every daily close (24:00 UTC), weekends included.",
+    "For each day, compute the 2-day simple moving average of closes: the mean of that day's close and the previous day's close.",
+    "A buy signal occurs on a day whose close is at least 0.1% above that day's 2-day average (close >= 1.001 x average). It takes effect at once, with no further days of confirmation. The target is then long, weight +1.0.",
+    "A sell signal occurs on a day whose close is at least 0.1% below that day's 2-day average (close <= 0.999 x average), again with no further confirmation. The target is then short, weight -1.0.",
+    "On a day with neither signal, keep the direction of the most recent signal. The position is always 100% of NAV long or short, switching only on the opposite signal.",
+    "If no signal has yet occurred in the available price history, stay in cash (our choice)."
   ],
   "paper": {
     "title": "Technical trading and cryptocurrencies",
@@ -50,22 +53,29 @@
       "sharpe": 0.738,
       "annual_return": null,
       "annual_vol": null,
-      "source_note": "Table 9, p. 213, Ripple row, rule MA1: 2/0.001/1: annualised Sharpe in the out-of-sample period (first six months of 2018), before transaction costs. The return column's units are unclear, so it is not recorded."
+      "source_note": "Table 9, Ripple, rule MA1: 2/0.001/1: annualised Sharpe 0.7380 (Sortino 1.2162) in the out-of-sample period, the first six months of 2018, before transaction costs. The table's 'Ann.Return' of 0.0546 is left out because the paper's annualised returns appear not to be scaled to a full year in the usual way."
     }
   },
   "replication": {
-    "confidence": "none",
-    "deviations": [],
-    "data_needed": [
-      "Ripple prices that allow a trade at, or just after, the daily close that forms the signal (intraday XRP data)"
+    "confidence": "low",
+    "deviations": [
+      "Execution is one day later than in the paper. The paper applies the position set at one close to the very next day's return, while our engine trades at the following day's close. The signal rests almost entirely on the latest daily move, so this is likely to change the results materially. No intraday XRP data are available to narrow the gap.",
+      "Yahoo Finance XRP-USD daily closes replace the paper's CoinMarketCap data, and the Yahoo history starts only in November 2017.",
+      "The band of 0.001 in the paper's rule code is read as a fraction (0.1%), which matches the value 0.1 percent in the appendix's parameter list.",
+      "Before the first signal in the price history the strategy holds cash (our choice)."
     ],
-    "free_data": false
+    "data_needed": [
+      "Daily closes for XRP-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2027-01-01",
   "tags": [
     "moving average",
     "technical analysis",
+    "trend following",
     "cryptocurrency",
     "Ripple"
   ]
