@@ -1,0 +1,109 @@
+{
+  "id": "etf-pairs-vix-regime-chen-2025",
+  "name": "ETF Pairs Trading with Monthly Cointegration Screening and a VIX Regime Switch",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "SPY",
+    "IWM",
+    "VOO",
+    "VB",
+    "VBK",
+    "XLF",
+    "KRE",
+    "XLK",
+    "IJR",
+    "IVV",
+    "EEM",
+    "SSO",
+    "UWM",
+    "TNA",
+    "SPXL",
+    "MDY",
+    "XLI",
+    "IWN",
+    "TQQQ",
+    "^VIX"
+  ],
+  "instrument_description": "Twenty US-listed equity ETFs (broad, small and mid cap, sector, emerging market and leveraged index funds), traded in pairs; the VIX index is used only as a regime signal.",
+  "rebalance": "D",
+  "summary": "Each month pick up to five ETF pairs whose price ratio looks most stationary and trade large deviations of the ratio back toward its mean, switching to trading with the deviation when the VIX is unusually high.",
+  "rationale": "Funds that hold similar stocks are tied together by their holdings and by arbitrage, so a ratio of their prices that moves unusually far from its recent average may tend to come back. A trader who takes the other side of that move is paid for supplying liquidity to a temporary imbalance.\n\nThe relationship can stop holding, especially in turbulent markets where gaps keep widening. The authors therefore re-test the pairs every month and, when the VIX is far above its own history, follow the deviation instead of fading it. Because both legs hold the same number of shares, not the same dollar amount, a pair can also carry net market exposure.",
+  "rules": [
+    "Universe: the 20 ETFs QQQ, SPY, IWM, VOO, VB, VBK, XLF, KRE, XLK, IJR, IVV, EEM, SSO, UWM, TNA, SPXL, MDY, XLI, IWN and TQQQ, giving 190 pairs. In each pair ETF1 is the one that comes first in this list (our choice). ^VIX is a signal only and always has weight 0.",
+    "Monthly screen: for each calendar month, take the last 200 sessions ending on the last session of the previous month. For each of the 190 pairs compute the daily ratio of adjusted closes ETF1/ETF2 and run an augmented Dickey-Fuller test on it (constant, no trend; number of lagged differences chosen by AIC from 0 to 15, our choice). A pair passes if its p-value is below 0.05, that is, a test statistic below -2.86.",
+    "Selection: among the passing pairs keep the five with the lowest p-values (the most negative test statistics). If fewer than five pass, keep only those.",
+    "For each selected pair compute the mean and the standard deviation (divisor n) of the price ratio over the same 200 sessions. Both stay fixed for the whole following month. The daily z-score is (today's ratio minus the mean) divided by the standard deviation.",
+    "Volatility regime: each day compute the 5-session simple moving average of the ^VIX close, then its z-score against the mean and standard deviation of all values of that average from the start of the data (2015) up to today. If this z-score is above 2 the day is in momentum mode, otherwise in mean-reversion mode.",
+    "Entry: on every session, for each pair selected for the current month that has no open trade, open a trade if the absolute z-score exceeds 1.65. In mean-reversion mode: z above +1.65 means short ETF1 and long ETF2, z below -1.65 means long ETF1 and short ETF2. In momentum mode both directions are reversed. The mode on the entry day fixes the direction for the life of the trade (our choice).",
+    "Exit: close a trade on the first session on which the absolute z-score of its pair is below 0.75. An open trade whose pair is not selected again stays open until this exit; in each new month its z-score uses the mean and standard deviation of its ratio over the 200 sessions of that month's screen (our choice). There is no stop-loss and no time limit.",
+    "Sizing: every open trade holds the same number of shares in each leg (one long, one short). With N open trades, total gross exposure before netting is G = min(0.2 x N, 1.0) of NAV (our choice), and each leg gets weight plus or minus G x (its ETF's price) / (sum of the prices of all legs of all open trades). Legs in the same ETF are netted. Uninvested capital stays in cash. Weights are recomputed only on days when a trade opens or closes; on other days the positions are left unchanged."
+  ],
+  "paper": {
+    "title": "Cointegration-based pairs trading: identifying and exploiting similar exchange-traded funds",
+    "authors": [
+      "Kezhong Chen",
+      "Constantinos Alexiou"
+    ],
+    "year": 2025,
+    "journal": "Journal of Asset Management",
+    "volume": "26",
+    "pages": "464-488",
+    "doi": "10.1057/s41260-025-00416-0",
+    "url": "https://doi.org/10.1057/s41260-025-00416-0",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-08",
+    "sample_start": 2000,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.81,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 8, column 'Dynamic Pairs' (dynamic monthly selection with VIX regime switch, 2012 to mid-2024). The table's return and volatility figures are not clearly percentages of capital, so they are left out."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades one share per leg and does not define the capital behind it. We keep equal share counts across all open trades and set gross exposure to 20% of NAV per open trade, capped at 100%.",
+      "Share counts are based on split- and dividend-adjusted prices, so the relative size of the legs can differ from what actual share prices would have given, especially for leveraged ETFs that have split.",
+      "The paper does not say what happens to an open trade when its pair drops out of the monthly selection. We keep it until the z-score exit, measured with the current month's 200-session mean and standard deviation.",
+      "The paper does not say whether a change of volatility regime flips trades already open. We apply the regime only when a trade is opened.",
+      "The lag selection of the Dickey-Fuller test and the order of the two ETFs in each ratio are not stated; we made standard choices.",
+      "The expanding VIX window starts in 2015, where our data begin; the paper's portfolio backtest starts in 2012.",
+      "Signals from a day's close are traded at the next session's close.",
+      "This is the paper's refined portfolio, not its 30 fixed pairs, which are listed as a separate strategy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 20 ETFs",
+      "Daily close of ^VIX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "ETF",
+    "VIX regime"
+  ]
+}

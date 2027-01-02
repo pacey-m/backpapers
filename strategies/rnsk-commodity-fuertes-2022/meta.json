@@ -1,0 +1,78 @@
+{
+  "id": "rnsk-commodity-fuertes-2022",
+  "name": "Commodity Futures Option-Implied Skewness Long-Short",
+  "status": "not_replicable",
+  "status_reason": "The signal needs daily prices of out-of-the-money calls and puts across strikes on each commodity futures contract. The engine has futures settlement prices but no options data, and a price-based skewness measure would be a different signal.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [],
+  "instrument_description": "Nearest-to-maturity futures on agricultural, energy, livestock and precious-metal commodities, ranked using their own futures options.",
+  "rebalance": "W",
+  "summary": "Each week, buy the quarter of commodity futures with the highest option-implied skewness and short the quarter with the lowest.",
+  "rationale": "The authors argue that informed traders act in the options market first. Those with good news buy out-of-the-money calls, particularly where the futures are illiquid or carry high idiosyncratic risk, which raises implied skewness. Those with bad news about overpriced commodities buy out-of-the-money puts, which lowers it.\n\nThe futures price then adjusts as the information reaches it, so high implied skewness is followed by higher returns than low implied skewness. This is the opposite sign to the usual finding for realized skewness in commodities.",
+  "rules": [
+    "Universe: futures on cocoa, coffee, corn, cotton, orange juice, oats, rough rice, soybean meal, soybean oil, soybeans, sugar, wheat, RBOB gasoline, heating oil, crude oil, natural gas, feeder cattle, lean hogs, live cattle, gold and silver. Returns are log price changes of the nearest contract, rolled to the second contract one week before expiry.",
+    "For each commodity and day, take only out-of-the-money calls and puts on its futures. Drop contracts with too few such quotes (fewer than four, with calls and puts required in equal number) and options with one week or less to expiry.",
+    "Back out Black-model implied volatilities, fit them across strikes with a natural cubic spline (range scaled by two standard deviations of the underlying price, linear extension beyond it), and convert the fitted volatilities back into call and put prices.",
+    "Compute the Kozhan, Neuberger and Schneider risk-neutral skewness: integrate the option prices by the trapezoidal rule into a log-contract variance and an entropy-contract variance, then take three times (entropy minus log) divided by the log variance to the power 1.5.",
+    "Interpolate across maturities with a Hermite cubic spline to obtain a constant 30-day skewness for each commodity, using a 30-day contract directly when one exists.",
+    "At the end of each week (weekly data are Tuesday observations), rank the commodities on the latest skewness value and split them into four quartiles.",
+    "Buy the highest-skewness quartile and short the lowest-skewness quartile, equally weighted within each leg and fully collateralized. Hold for one week, then rank and rebalance again."
+  ],
+  "paper": {
+    "title": "Risk‐neutral skewness and commodity futures pricing",
+    "authors": [
+      "Ana-María Fuertes",
+      "Zhenya Liu",
+      "Weiqing Tang"
+    ],
+    "year": 2022,
+    "journal": "Journal of Futures Markets",
+    "volume": "42(4)",
+    "pages": "751-785",
+    "doi": "10.1002/fut.22308",
+    "url": "https://doi.org/10.1002/fut.22308",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2007,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.39,
+      "annual_return": 0.1318,
+      "annual_vol": null,
+      "source_note": "Table 5, Panel A, HML column (weekly RNSK quartile long-short, Kozhan et al. measure, 2007-2016), as quoted in Section 5.3; before transaction costs as far as the text indicates."
+    }
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily strikes, prices and maturities of calls and puts on each commodity futures contract",
+      "Daily commodity futures prices",
+      "Discount rates for option pricing"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "risk-neutral skewness",
+    "option-implied",
+    "commodity futures",
+    "long-short",
+    "cross-sectional"
+  ]
+}
