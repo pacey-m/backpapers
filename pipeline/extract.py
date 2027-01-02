@@ -19,6 +19,7 @@ from typing import Callable
 
 from engine import calendar as cal
 from engine import config
+from engine.interface import ACCOUNT_ITEMS
 from engine.loader import StrategyEntry
 from engine.validate import check_meta_schema
 from pipeline import check, settings, texts
@@ -72,6 +73,7 @@ def system_prompt(today: date) -> str:
                 HARD_SHORT_PCT=f"{config.HARD_TO_BORROW_BPS / 100:g}", BORROW_PCT=f"{config.BORROW_SPREAD_BPS / 100:g}", MAX_VARIANTS=str(settings.MAX_VARIANTS_PER_PAPER),
                 CRYPTO_FROM=settings.CRYPTO_TICKER_HISTORY_FROM, CRYPTO_COST_BPS=f"{config.CRYPTO_COST_BPS:g}",
                 CRYPTO_BORROW_PCT=f"{config.CRYPTO_BORROW_SPREAD_BPS / 100:g}",
+                ACCOUNT_ITEMS=", ".join(ACCOUNT_ITEMS),
                 CRYPTO_INTRADAY=", ".join(config.CRYPTO_INTRADAY_TICKERS),
                 FX_CURRENCIES=", ".join(config.FOREX_CURRENCIES), FX_COST_BPS=f"{config.FOREX_COST_BPS:g}",
                 FX_MARKUP_PCT=f"{config.FOREX_FINANCING_SPREAD_BPS / 100:g}",

@@ -86,6 +86,7 @@ class MarketData:
         universes: index universes loaded alongside an NYSE market ({"SP500": UniverseData}).
         members:  on a market made by for_universe for an index universe: True where a
                   ticker was an index member that session (columns = member tickers); else None.
+        accounts: for an index "with accounts": the members' reported figures (engine/accounts.py).
         base:     ``prices`` before each column is scaled to its last real price: the stored
                   index, whose old rows never change (engine/store.py). report.MarketHasher
                   tells by it whether old data changed. None for a market built by hand.
@@ -109,6 +110,7 @@ class MarketData:
     rolls: pd.DataFrame | None = None
     universes: dict = field(default_factory=dict)
     members: pd.DataFrame | None = None
+    accounts: object | None = None   # an index with accounts: engine.accounts.AccountsData
     universe_key: tuple | None = None
     carry_error: str | None = None   # forex: why the rollover rates are missing (fails data_coverage)
     data_error: str | None = None    # futures: why the vault's data is missing (fails data_coverage)
@@ -211,6 +213,7 @@ class MarketData:
             base = pd.concat([*parts, data.base.reindex(self.prices.index)], axis=1)
         market = MarketData(prices=prices, rf=self.rf, cal=self.cal, end=self.end, factors=self.factors,
                             calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key,
+                            accounts=data.accounts,
                             clock_end=self.clock_end, base=base, spreads=self.spreads)
         self._derived[key] = market
         return market

@@ -51,6 +51,10 @@ Read the "Futures" part of the contract above. In short: NYSE sessions (annualis
 
 Read the "Index universes" part of the contract above. In short: `universe = ["SP500"]` (plus any extra tickers listed in `meta.instruments`). On each decision date `prices` has one column per stock in the index that day (about 500; the set changes over time) plus the extra tickers. Never hard-code stock tickers; take them from `prices.columns`, and tell the extra tickers apart by name. A column can start with NaN (a recent listing): compute signals only for stocks with the history they need and skip the others. Return weights only for columns of `prices`. Use vectorised pandas/numpy over the columns (rank, nlargest, quantiles), break ties deterministically (for example by ticker), and remember the forced first decision is not a month-end.
 
+# Company accounts (`meta.instruments` contains "SP500_ACCOUNTS")
+
+Everything said about index universes applies, with `universe = ["SP500_ACCOUNTS"]`. In addition `ctx.accounts` holds the figures each member had filed before the decision date; read the "Company accounts" part of the contract above for its methods and items. Its columns are the members, in the order of their columns in `prices`. Work with whole rows (`a = ctx.accounts; equity = a.annual("equity").loc[0]`) and align on tickers. A year-on-year change is row 0 minus row 1, a same-quarter change is row 0 minus row 4. Use the same fiscal period for every item of one signal. Skip companies whose signal is NaN or infinite, or whose denominator is zero or negative, and hold nothing when too few are left. When the rules form portfolios once a year, use `rebalance = "M"`, act in that month and return `None` in the others; on the forced first decision (`not ctx.holdings`) form the portfolio that the last formation date would have given as well as the figures allow.
+
 # Rules the validator enforces
 
 {{VALIDATOR_RULES}}

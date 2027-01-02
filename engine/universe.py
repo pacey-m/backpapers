@@ -75,6 +75,7 @@ class UniverseData:
         missing: tickers that were members but have no prices (left out of ``prices``).
         counts:  number of index members per session (including those without prices).
         notes:   how the membership was assembled (for validation output).
+        accounts: the members' company accounts (engine/accounts.py), or None.
         base:    ``prices`` before they are scaled to today's level: the stored index, whose old
                  rows never change (engine/store.py). None for a universe built by hand.
     """
@@ -86,6 +87,7 @@ class UniverseData:
     counts: pd.Series | None = None
     notes: list[str] = field(default_factory=list)
     base: pd.DataFrame | None = None
+    accounts: object | None = None       # engine.accounts.AccountsData, for an index "with accounts"
 
     def coverage(self) -> pd.Series:
         """Per session: the fraction of index members that have a price that session."""
@@ -108,8 +110,13 @@ def split_universe(tickers) -> tuple[list[str], list[str]]:
 # --------------------------------------------------------------------------- #
 # membership sources
 # --------------------------------------------------------------------------- #
+def source_name(name: str) -> str:
+    """The index whose members and prices ``name`` uses ("SP500_ACCOUNTS" -> "SP500")."""
+    return config.UNIVERSES[name].get("same_as", name)
+
+
 def source_path(root: Path, name: str, key: str) -> Path:
-    return root / "universe" / f"{name}.{key}.txt"
+    return root / "universe" / f"{source_name(name)}.{key}.txt"
 
 
 def fetch_source(name: str, key: str) -> str:
@@ -173,6 +180,12 @@ def parse_current(wikitext: str, min_members: int = 400) -> set[str]:
     if len(out) < min_members:
         raise UniverseError(f"only {len(out)} current members parsed from Wikipedia (the page layout changed?)")
     return out
+
+
+def current_ciks(wikitext: str) -> dict[str, int]:
+    """{ticker: the SEC's company number} of today's members, from the same table."""
+    rows = [r for r in _rows(_table(wikitext, "constituents")) if r and _TICKER.match(r[0])]
+    return {r[0]: int(c) for r in rows if (c := next((x for x in r[1:] if re.fullmatch(r"0\d{9}", x)), None))}
 
 
 def parse_changes(wikitext: str) -> pd.DataFrame:
@@ -276,7 +289,7 @@ def load_membership(name: str, sessions: pd.DatetimeIndex, root: Path) -> tuple[
 # --------------------------------------------------------------------------- #
 # prices
 # --------------------------------------------------------------------------- #
-GROUPS = {"SP500": "sp500"}      # universe -> folder of its daily files
+GROUPS = {"SP500": "sp500", "SP500_ACCOUNTS": "sp500"}      # universe -> folder of its daily files
 
 
 def last_membership(members: pd.DataFrame) -> dict[str, pd.Timestamp]:
@@ -341,5 +354,13 @@ def load(name: str, sessions: pd.DatetimeIndex, root: Path | None = None) -> Uni
                             "so they can be downloaded from Alpaca")
     cols = sorted(prices)
     counts = members.sum(axis=1)
+    base = pd.DataFrame(base, index=sessions)[cols]
+    accounts = None
+    if config.UNIVERSES[name].get("accounts"):
+        from engine import accounts as acc
+        try:
+            accounts = acc.load(root, base)
+        except FileNotFoundError as exc:
+            raise UniverseError(f"{exc} (the nightly collection of the data vault downloads them)") from exc
     return UniverseData(name, pd.DataFrame(prices, index=sessions)[cols], members.reindex(columns=cols, fill_value=False),
-                        sorted(missing), counts, notes, pd.DataFrame(base, index=sessions)[cols])
+                        sorted(missing), counts, notes, base, accounts)

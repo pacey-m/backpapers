@@ -142,6 +142,14 @@ def from_abstract(runs: list[dict]) -> dict[str, dict]:
     return {k: r for k, r in latest.items() if str(r.get("text_source") or "").startswith("abstract only")}
 
 
+def reopened(paths: Paths, runs: list[dict]) -> dict[str, str | None]:
+    """{key: its library entry or None} of the papers in queue/reopen.jsonl (``key``, ``date``, ``why``) not
+    judged since: a kind of data they were turned away for has become available."""
+    latest = {r["key"]: r for r in runs if r.get("outcome") in TERMINAL}
+    return {r["key"]: latest[r["key"]].get("id") for r in read_jsonl(paths.reopen)
+            if r["key"] in latest and str(latest[r["key"]].get("date")) < r["date"]}
+
+
 def to_reread(runs: list[dict], known: dict[str, dict], today: date) -> dict[str, str | None]:
     """{key: the library entry to rewrite, if there is one} of the papers judged from their abstract whose
     whole text has been found since (``known``: texts.known). A rewrite that failed is tried once more
@@ -182,12 +190,13 @@ def _with_entry(cand: dict, again: dict[str, str | None], grade: dict[str, str])
 
 
 def without_text(paths: Paths, today: date | None = None) -> list[dict]:
-    """The papers whose full text is to be looked for (texts.look): those behind a published strategy
-    first, then those still to be read, then the others judged from their abstract."""
+    """The papers whose full text is to be looked for (texts.look): reopened ones and those behind a
+    published strategy first, then those still to be read, then the others judged from their abstract."""
     runs, cands = read_jsonl(paths.runs), read_jsonl(paths.candidates)
     guessed = from_abstract(runs)
-    first = [c for c in cands if guessed.get(c["key"], {}).get("outcome") == "published"]
-    return first + pending(paths, today=today) + [c for c in cands if c["key"] in guessed]
+    again = reopened(paths, runs)
+    first = [c for c in cands if guessed.get(c["key"], {}).get("outcome") == "published" and c["key"] not in again]
+    return [c for c in cands if c["key"] in again] + first + pending(paths, today=today) + [c for c in cands if c["key"] in guessed]
 
 
 def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
@@ -201,7 +210,7 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     today = today or date.today()
     known = texts.known(paths)
     grade = to_audit(runs, paths.strategies)
-    again = to_reread(runs, known, today) | grade
+    again = reopened(paths, runs) | to_reread(runs, known, today) | grade
     done = finished_keys(runs, today) - set(again)
     # Papers waiting for data: minute history the vault is to collect, or the Alpaca keys.
     for k, r in waiting(runs).items():

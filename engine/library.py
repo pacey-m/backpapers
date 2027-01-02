@@ -544,6 +544,8 @@ class MarketHasher:
             _add(h, [(t, m.spreads.get(t)) for t in sorted(cols)])
             u = m.universes.get(m.universe_key[0]) if m.universe_key else None
             _add(h, self._cut(u.counts) if u is not None else None)
+            if m.accounts is not None:
+                h.update(m.accounts.fingerprint(self.upto).encode())
             if self.upto is None and u is not None:       # shown in the validation report
                 _add(h, (u.missing, u.notes))
             return h.hexdigest()

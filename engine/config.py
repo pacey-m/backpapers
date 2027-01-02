@@ -234,6 +234,13 @@ UNIVERSES = {
         "current_url": "https://en.wikipedia.org/w/index.php?title=List_of_S%26P_500_companies&action=raw",
     },
 }
+# The same index, with the members' company accounts (engine/accounts.py): strategies that read
+# reported figures use this name, so a new filing concerns no other strategy.
+UNIVERSES["SP500_ACCOUNTS"] = UNIVERSES["SP500"] | {"name": "S&P 500 with company accounts", "same_as": "SP500",
+                                                    "accounts": True}
+# How many fiscal years and quarters back ctx.accounts reaches (0 = the latest reported).
+ACCOUNT_YEARS = 6
+ACCOUNT_QUARTERS = 13
 UNIVERSE_DATA_START = "2016-01-04"     # Alpaca's free daily history starts here
 # A removed stock's prices are still refreshed for this many sessions after it left the
 # index, so a strategy holding it can sell it at real prices.

@@ -25,11 +25,11 @@ from pathlib import Path
 import pandas as pd
 
 from engine import calendar as cal
-from engine import config, download, ledger, library, loader, store
+from engine import accounts, config, download, ledger, library, loader, store
 from engine import universe as uni
 from engine.intraday import GROUPS
 
-PARTS = ("daily", "forex", "factors", "universe", "spreads", "minutes")
+PARTS = ("daily", "forex", "factors", "universe", "accounts", "spreads", "minutes")
 #: Sessions a market may stand still before the run fails.
 MAX_LAG = {cal.NYSE: 2, cal.CRYPTO: 3, cal.FOREX: 5}
 #: The ticker that decides whether a session's prices are out, and the share of the others that must have one.
@@ -129,7 +129,8 @@ def collect(root: Path, parts: tuple[str, ...] = PARTS, workers: int = 1, need: 
                   for n in (cal.NYSE, cal.CRYPTO)],
         "forex": [("forex rates", lambda: download.forex(root, ends[cal.FOREX]))],
         "factors": [("Fama-French factors", lambda: download.factors(root))],
-        "universe": [(name, lambda name=name: download.universe(root, name, ends[cal.NYSE])) for name in sorted(need["index"])],
+        "universe": [(name, lambda name=name: download.universe(root, name, ends[cal.NYSE])) for name in sorted({uni.source_name(n) for n in need["index"]})],
+        "accounts": [("company accounts", lambda: accounts.collect(root, "SP500", ends[cal.NYSE]))],
         "spreads": [("bid-ask spreads", lambda: download.spreads(root, sorted(need[cal.NYSE] | index_stocks(root, need["index"]))))],
         "minutes": [(f"minute bars of {len(minute[n])} {n} tickers",
                      lambda n=n, g=g: download.minutes(root, g, sorted(minute[n]), ends[n], by_day=True, workers=workers))

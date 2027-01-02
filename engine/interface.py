@@ -144,6 +144,26 @@ Index universes ("SP500": stocks without survivorship bias)
 * With hundreds of stocks, rank and pick a basket (top decile, top 20, ...);
   keep the number of holdings sensible for a small account.
 
+Company accounts (an index universe "with accounts": "SP500_ACCOUNTS")
+----------------------------------------------------------------------
+* ``universe = ["SP500_ACCOUNTS"]`` is the S&P 500 exactly as above, and ``ctx.accounts`` (class
+  Accounts) holds what the companies had reported to the SEC **before** the decision date: a figure
+  appears the day after its filing, in the version known then. Columns are the day's members.
+* ``ctx.accounts.annual(item)``: a DataFrame with rows 0 (the latest reported fiscal year), 1 (the
+  year before) ... and one column per member. ``ctx.accounts.quarterly(item)``: the same for fiscal
+  quarters, 0 = the latest reported, 4 = the same quarter a year earlier.
+  ``ctx.accounts.trailing(item)``: the sum of the latest four quarters (flows only), a Series.
+* ``item`` is one of ACCOUNT_ITEMS below, in dollars (share counts in shares), or ``"period_end"`` /
+  ``"filed"``: the date the period ended and the day its figures were (last) filed. Academic studies
+  often form portfolios at the end of June on fiscal years that ended in the calendar year before:
+  compare ``period_end``.
+* ``ctx.accounts.market_cap``: Series, shares outstanding x price at the decision date, in dollars,
+  the whole company for each of its share classes. ``ctx.accounts.industry``: the SIC code.
+* NaN = not reported, not tagged, or out of date. Banks and insurers often have no current assets,
+  cost of goods or operating income. Skip a company without the figures the rule needs; treat a
+  missing item as zero only where the paper does (research, advertising, preferred stock ...).
+* Figures start about 2010, so at most a few years of history exist at the first decisions.
+
 Late start (daily strategies)
 -----------------------------
 * If an instrument started trading after the data begins (config.DATA_START)
@@ -167,9 +187,54 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal, Mapping
 
+import numpy as np
 import pandas as pd
 
 Rebalance = Literal["D", "W", "M", "I"]
+
+#: What ``ctx.accounts`` knows: balance sheet items at the end of the period, then flows during it
+#: (spending is positive: capex, dividends, buybacks), then share counts.
+ACCOUNT_ITEMS: tuple[str, ...] = (
+    "assets", "current_assets", "cash", "short_investments", "receivables", "inventory", "ppe_net", "ppe_gross",
+    "goodwill", "intangibles", "liabilities", "current_liabilities", "payables", "tax_payable", "debt_current",
+    "debt_long", "deferred_tax", "equity", "minority_interest", "preferred", "retained_earnings",
+    "revenue", "cogs", "gross_profit", "sga", "rnd", "advertising", "depreciation", "operating_income",
+    "interest_expense", "pretax_income", "income_tax", "income_before_extraordinary", "net_income",
+    "operating_cash_flow", "investing_cash_flow", "financing_cash_flow", "capex", "acquisitions", "dividends",
+    "buybacks", "stock_issued", "debt_issued", "debt_repaid", "stock_compensation",
+    "shares", "shares_basic", "shares_diluted")
+
+
+@dataclass(frozen=True)
+class Accounts:
+    """Company accounts known before a decision date (see "Company accounts" above)."""
+
+    tickers: tuple[str, ...]
+    annual_values: np.ndarray        # (fiscal years back, items, tickers)
+    quarterly_values: np.ndarray     # (fiscal quarters back, items, tickers)
+    annual_dates: np.ndarray         # (period end and filing day, fiscal years back, tickers)
+    quarterly_dates: np.ndarray
+    market_cap: pd.Series
+    industry: pd.Series
+
+    def annual(self, item: str) -> pd.DataFrame:
+        """``item`` by fiscal year: rows 0 (latest reported), 1, ...; columns = tickers."""
+        return self._table(self.annual_values, self.annual_dates, item)
+
+    def quarterly(self, item: str) -> pd.DataFrame:
+        """``item`` by fiscal quarter: rows 0 (latest reported), 1, ...; columns = tickers."""
+        return self._table(self.quarterly_values, self.quarterly_dates, item)
+
+    def trailing(self, item: str) -> pd.Series:
+        """Sum of the latest four reported quarters (NaN unless all four are known)."""
+        return self.quarterly(item).iloc[:4].sum(min_count=4)
+
+    def _table(self, values: np.ndarray, dates: np.ndarray, item: str) -> pd.DataFrame:
+        if item in ("period_end", "filed"):
+            return pd.DataFrame(dates[("period_end", "filed").index(item)].astype("datetime64[ns]"), columns=list(self.tickers))
+        if item not in ACCOUNT_ITEMS:
+            raise KeyError(f"no account item {item!r}; known: {', '.join(ACCOUNT_ITEMS)}")
+        return pd.DataFrame(values[:, ACCOUNT_ITEMS.index(item), :].copy(), columns=list(self.tickers))
 
 
 @dataclass(frozen=True)
@@ -203,6 +268,7 @@ class Context:
     is_close: bool = True              # intraday: True at the "close" decision; daily: always True
     # forex: {pair: r(base) - r(quote) a year}; futures: {ticker: annual roll yield}; else {}
     carry: Mapping[str, float] = field(default_factory=dict)
+    accounts: Accounts | None = None   # an index universe with accounts: what was reported before the date
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
         """Rows of ``prices`` since ``ticker`` was entered (0 on entry; 0 if not held).

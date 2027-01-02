@@ -280,6 +280,8 @@ def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> C
         row = market.carry.loc[pd.Timestamp(date)]
         ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in tickers
                                               if t in row.index and pd.notna(row[t])})
+    if market.accounts is not None:
+        ctx = dataclasses.replace(ctx, accounts=market.accounts.at(date, [t for t in tickers if t in market.members.columns]))
     return ctx
 
 

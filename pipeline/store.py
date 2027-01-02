@@ -68,6 +68,10 @@ class Paths:
         return self.queue / "texts.jsonl"
 
     @property
+    def reopen(self) -> Path:
+        return self.queue / "reopen.jsonl"
+
+    @property
     def human_reviews(self) -> Path:
         return self.queue / "human_reviews.jsonl"
 
