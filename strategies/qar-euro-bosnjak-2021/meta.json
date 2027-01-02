@@ -1,0 +1,88 @@
+{
+  "id": "qar-euro-bosnjak-2021",
+  "name": "Quantile Autoregression Signals on Euro Crosses",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_JPY",
+    "EUR_AUD",
+    "EUR_SEK",
+    "EUR_NOK"
+  ],
+  "instrument_description": "Four euro crosses (against the yen, Australian dollar, Swedish krona and Norwegian krone), the paper's predictable pairs that are available in our G10 currency data.",
+  "rebalance": "D",
+  "summary": "Each day, take a one-day position in four euro crosses according to how large and in which direction the latest daily move was, following the dependence pattern the paper measures with quantile autoregression (the paper measures the pattern; the trading rule is ours).",
+  "rationale": "The authors find that the link between one day's euro exchange-rate return and the previous one is not the same across the return distribution: in some pairs it only shows up after large moves, in others only after rises, and its sign can differ between the two tails. An efficient market would show no such link.\n\nThe paper does not settle why. It points to possible slow adjustment to inflation or interest-rate information, risk premia, central bank intervention and limited liquidity, and leaves these for later research. The estimated coefficients are small, so trading costs may well absorb any edge.",
+  "rules": [
+    "Trade four pairs, EUR_JPY, EUR_AUD, EUR_SEK and EUR_NOK, and decide every weekday. Each pair is handled on its own, using only its own daily returns.",
+    "On decision date t, compute r = ln(P_t / P_t-1). Find its percentile p among all daily log returns of that pair available up to and including t (expanding window, at least 250 returns, otherwise flat; our choice), with p = (number below r + half the number equal to r) / number of returns. Assign r to the nearest of the paper's nine quantiles: k = floor(10p + 0.5), limited to the range 1 to 9 (quantile k/10; the nearest-quantile mapping is our choice).",
+    "EUR_JPY: go short if r < 0 and k is 1 or 2 (continued fall), or if r > 0 and k is 6, 7, 8 or 9 (reversal of a rise). Otherwise flat. This pair is never held long.",
+    "EUR_AUD: go long if r > 0 and k is 7, 8 or 9. Otherwise flat, including after every fall.",
+    "EUR_SEK: go long if r > 0 and k is 5, 8 or 9. Otherwise flat, including after every fall.",
+    "EUR_NOK: go long if r < 0 and k is 1, 2 or 3 (rebound after a large fall), or if r > 0 and k is 7, 8 or 9 (continued rise). Otherwise flat.",
+    "Each active position has a weight of 25% of NAV (long +0.25, short -0.25) and each inactive pair has 0, so gross exposure is at most 100% (our choice).",
+    "Every position is meant to last one day: all four signals are recomputed each weekday and the new weights replace the old ones, with the engine filling them at the next session's close (the daily horizon is the paper's; the execution timing is the engine's)."
+  ],
+  "paper": {
+    "title": "Market Efficiency of Euro Exchange Rates and Trading Strategies",
+    "authors": [
+      "Mile Bošnjak",
+      "Ivan Novák",
+      "Davor Vlajčić"
+    ],
+    "year": 2021,
+    "journal": "Naše gospodarstvo / Our Economy",
+    "volume": "67(2)",
+    "pages": "10-19",
+    "doi": "10.2478/ngoe-2021-0008",
+    "url": "https://doi.org/10.2478/ngoe-2021-0008",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-06",
+    "sample_start": 1999,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "from_pattern": true,
+    "deviations": [
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper measures a return pattern and only sketches trading ideas in words; it forms and tests no portfolio. The trading rule here is ours.",
+      "Only four of the nine pairs the authors call predictable are traded (JPY, AUD, SEK, NOK). The Czech, Danish, Hungarian, Polish and Russian currencies are not in our data.",
+      "The pairs the authors call efficient or nearly efficient (USD, GBP, CNY, HKD, CAD, HRK) are not traded.",
+      "The paper's quantiles describe the distribution of the current day's shock given the previous return. The authors read them as the size and sign of the move that comes before the predicted return, and we follow that reading.",
+      "Yesterday's move is placed in a quantile by its rank among past raw returns, not among model residuals, using the nearest tabulated quantile.",
+      "Which quantiles are active, and in which direction, is fixed from the signs and significance (10% level or better) in the paper's tables. They were estimated on data up to April 2020, so earlier backtest years are in sample.",
+      "The engine trades at the close of the session after the signal, so each position earns the return one day later than the next-day return the paper models. This may remove much of the effect.",
+      "Equal weights of 25% per pair and flat otherwise are our choice."
+    ],
+    "data_needed": [
+      "Daily ECB reference rates and interest rates for EUR_JPY, EUR_AUD, EUR_SEK, EUR_NOK"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "quantile autoregression",
+    "foreign exchange",
+    "euro",
+    "market efficiency",
+    "daily"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "mfin-liu-2023",
+  "name": "Multi-Factor Inception Networks for Crypto Trading",
+  "status": "not_replicable",
+  "status_reason": "The signals need daily on-chain metrics (BitInfoCharts, Blockchair), tweet counts and Google Trends for each coin, none of which we have. The main strategy is also a deep network with Hyperband tuning and a 10-seed ensemble that cannot be rebuilt in the engine.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [],
+  "instrument_description": "Seven coins against the US dollar in the paper: BTC, ETH, LTC, BCH, DASH, DOGE and ZEC.",
+  "rebalance": "D",
+  "summary": "A neural network reads daily changes in price, volume, on-chain, tweet and search data for seven coins and sets daily long or short positions chosen to maximise the portfolio's Sharpe ratio.",
+  "rationale": "The authors argue that network activity and public attention carry information about future coin returns that price-based momentum and reversion rules do not capture. A model that learns its own features from many such series may find patterns across time and across inputs that hand-built indicators miss.\n\nAny effect would plausibly come from slow reaction to changes in adoption and attention in a young market. The paper offers this mainly as an empirical result.",
+  "rules": [
+    "Universe: BCH, BTC, DASH, DOGE, ETH, LTC and ZEC against USD. Decisions are daily, trading at the open of day t with data up to day t-1.",
+    "Inputs: 22 daily series per coin covering price, volume and market value, on-chain activity (such as transactions, active sending addresses, hashrate, difficulty, fees and coin days destroyed), tweets and Google search interest. Each is turned into daily returns and divided by its 63-day exponentially weighted standard deviation.",
+    "Model: a 100-day window of these inputs goes through one Inception-style convolution layer with filters across time, across inputs and across both, then an LSTM. The same network is shared by all coins, and a final dense layer sets the positions across coins, each between -1 and 1.",
+    "Training: minimise the negative annualised Sharpe ratio of volatility-scaled returns after a cost penalty, plus a penalty on the absolute correlation with an equal long-only portfolio. Windows expand in one-year steps with a 90/10 train and validation split, hyperparameters are tuned by Hyperband, and the outputs of 10 random seeds are averaged.",
+    "Sizing: each coin's position is scaled by a 15% annual volatility target over its estimated volatility and divided by seven. The portfolio is then scaled again to 15% using a 21-day exponentially weighted volatility estimate.",
+    "Rule-based comparisons in the paper: time-series momentum and MACD trend signals on the alternative series, and a Bollinger-style reversion rule on the gap between price returns and alternative-series returns. In each training window the two best feature and parameter pairs (with different features) are kept for the next test year."
+  ],
+  "paper": {
+    "title": "Multi-Factor Inception: What to Do with All of These Features?",
+    "authors": [
+      "Tom Liu",
+      "Stefan Zohren"
+    ],
+    "year": 2023,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2307.13832",
+    "ssrn_id": null,
+    "arxiv_id": "2307.13832",
+    "first_public": "2023-07",
+    "sample_start": 2018,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.64,
+      "annual_return": 0.242,
+      "annual_vol": 0.138,
+      "source_note": "Table 4, MFIN row: out-of-sample expanding-window tests from 2019 to early 2023, before transaction costs (Table 5 gives a Sharpe of 0.71 at 10 bps)."
+    }
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Daily on-chain metrics per coin from BitInfoCharts and Blockchair",
+      "Daily tweet counts per coin",
+      "Daily Google Trends search interest per coin",
+      "Daily CoinMarketCap open, high, low, close, volume and market value"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cryptocurrency",
+    "deep learning",
+    "alternative data",
+    "on-chain",
+    "time-series momentum"
+  ]
+}
