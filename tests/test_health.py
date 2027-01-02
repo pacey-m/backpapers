@@ -22,13 +22,13 @@ def world(tmp_path):
     (vault / "data" / "futures").mkdir(parents=True)
 
     class World:
-        updated, bought, published = ago(hours=9)[:16] + "Z", ago(hours=20), ago(hours=5)
+        updated, accounts, bought, published = ago(hours=9)[:16] + "Z", ago(hours=9)[:16] + "Z", ago(hours=20), ago(hours=5)
         runs = {"pipeline.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (ago(hours=3), ago(hours=2, minutes=50))}
         build = "success"
         papers = [{"date": "2026-12-26", "outcome": "published", "stage": "done"}] * 30
 
         def check(self) -> list[str]:
-            (vault / "data" / "status.json").write_text(json.dumps({"updated": self.updated}))
+            (vault / "data" / "status.json").write_text(json.dumps({"updated": self.updated, "accounts": self.accounts}))
             (vault / "data" / "futures" / "purchases.csv").write_text(f"time,schema\n{ago(days=9)},a\n{self.bought},b\n")
             (root / "pipeline" / "queue" / "runs.jsonl").write_text("\n".join(json.dumps(p) for p in self.papers))
 
@@ -50,6 +50,8 @@ def test_quiet_while_everything_runs(world):
 
 @pytest.mark.parametrize("change, says", [
     ({"updated": "2026-12-23T07:02Z"}, "prices collected"),
+    ({"accounts": "2026-12-22T07:02Z"}, "company accounts collected"),
+    ({"accounts": None}, "company accounts collected (backpapers-data, workflow collect): never"),
     ({"bought": ago(days=5)}, "futures prices bought"),
     ({"published": ago(days=3)}, "results published"),
     ({"published": None}, "never"),

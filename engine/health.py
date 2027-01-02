@@ -25,7 +25,7 @@ from engine import publish
 
 ROOT = publish.ROOT
 #: Days without the thing happening before it counts as stopped. Each happens every day.
-MAX_DAYS = {"prices": 2, "futures": 4, "website": 2, "pipeline.yml": 3, "daily.yml": 2}
+MAX_DAYS = {"prices": 2, "accounts": 3, "futures": 4, "website": 2, "pipeline.yml": 3, "daily.yml": 2}
 #: A daily run takes minutes, after a change to the engine about 45. GitHub ends a machine's work at 150.
 MAX_DAILY_MINUTES = 120
 #: Papers: errors of the pipeline itself in the last days, and the share that may fail.
@@ -72,6 +72,7 @@ def problems(vault: Path, now: datetime, root: Path = ROOT, api=github, publishe
     """Everything that is wrong, one line each."""
     status = json.loads((vault / "data" / "status.json").read_text(encoding="utf-8"))
     out = stopped("prices", "prices collected (backpapers-data, workflow collect)", when(status.get("updated")), now)
+    out += stopped("accounts", "company accounts collected (backpapers-data, workflow collect)", when(status.get("accounts")), now)
     with open(vault / "data" / "futures" / "purchases.csv", encoding="utf-8", newline="") as fh:
         bought = max((row["time"] for row in csv.DictReader(fh)), default=None)
     out += stopped("futures", "futures prices bought (backpapers-data, workflow collect)", when(bought), now)

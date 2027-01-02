@@ -1,6 +1,6 @@
 # Net Stock Issuance Long-Short with 10%/20% Buy/Hold Spread (`net-issuance-buyhold-novy-marx-2016`)
 
-- Outcome: **failed** on 2027-01-02 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: A Taxonomy of Anomalies and Their Trading Costs (Robert Novy‐Marx, Mihail Velikov, 2016). https://doi.org/10.1093/rfs/hhv063
 - Found by: openalex (`doi:10.1093/rfs/hhv063#net-stock-issuance-with-10-20-buy-hold-spread`); text used: full text (https://www.nber.org/papers/w20721.pdf), read in memory, references and proofs removed (4,460 characters)
 - One of several strategies in this paper: Net stock issuance with 10%/20% buy/hold spread: Monthly long-short, value-weighted spread on the year-over-year change in split-adjusted shares outstanding, long low issuers and short high issuers; enter at the extreme 10% and hold until leaving the extreme 20%.

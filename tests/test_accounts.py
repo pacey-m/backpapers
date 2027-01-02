@@ -14,7 +14,7 @@ from engine import universe as uni
 from engine.data import make_market
 from engine.interface import ACCOUNT_ITEMS, BaseStrategy
 from engine.library import MarketHasher
-from tests.helpers import synth_prices
+from tests.helpers import synth_market, synth_prices
 
 
 def fact(end, val, filed, start=None, form="10-Q"):
@@ -157,3 +157,12 @@ def test_collection_keeps_the_old_companys_reports_after_a_reorganisation(tmp_pa
     a = acc.load(tmp_path, pd.DataFrame({"X": 50.0}, index=days))
     assert a.at(pd.Timestamp("2017-10-31"), ["X"]).quarterly("assets").loc[0, "X"] == 108
     assert a.at(pd.Timestamp("2017-11-02"), ["X"]).quarterly("assets").loc[0, "X"] == 7
+
+
+def test_the_made_up_accounts_of_the_strategy_tests_hold_every_item():
+    market = synth_market(("SP500_ACCOUNTS",), "2015-01-02", "2018-12-31").for_universe(["SP500_ACCOUNTS"])
+    for day in ("2017-12-28", "2018-11-30"):
+        got = market.accounts.at(pd.Timestamp(day), [f"S{k:02d}" for k in range(20)])
+        for item in ACCOUNT_ITEMS:
+            assert got.annual(item).iloc[:3].notna().mean(axis=None) > 0.5 and got.trailing(item).notna().any(), item
+        assert got.market_cap.notna().sum() >= 18 and got.industry.notna().sum() >= 19

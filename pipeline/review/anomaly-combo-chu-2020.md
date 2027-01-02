@@ -1,6 +1,6 @@
 # Combined Anomaly Long-Short (Ten of Eleven Anomalies) on S&P 500 Stocks (`anomaly-combo-chu-2020`)
 
-- Outcome: **failed** on 2027-01-02 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: The Causal Effect of Limits to Arbitrage on Asset Pricing Anomalies (Yongqiang Chu, David A. Hirshleifer, Liang Ma, 2020). https://doi.org/10.1111/jofi.12947
 - Found by: openalex (`doi:10.1111/jofi.12947`); text used: full text (https://www.nber.org/papers/w24144.pdf), read in memory, references and proofs removed (6,944 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6

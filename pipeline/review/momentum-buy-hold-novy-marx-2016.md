@@ -1,6 +1,6 @@
 # Momentum with a 10%/20% Buy/Hold Spread (`momentum-buy-hold-novy-marx-2016`)
 
-- Outcome: **failed** on 2027-01-02 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: A Taxonomy of Anomalies and Their Trading Costs (Robert Novy‐Marx, Mihail Velikov, 2016). https://doi.org/10.1093/rfs/hhv063
 - Found by: openalex (`doi:10.1093/rfs/hhv063`); text used: full text (https://www.nber.org/papers/w20721.pdf), read in memory, references and proofs removed (4,460 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6

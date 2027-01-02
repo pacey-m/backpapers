@@ -1,6 +1,6 @@
 # q-Factor Model ROE Factor: High minus Low Return on Equity (`q-roe-factor-hou-2015`)
 
-- Outcome: **failed** on 2027-01-02 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Digesting Anomalies: An Investment Approach (Kewei Hou, Chen Xue, Lu Zhang, 2015). https://doi.org/10.1093/rfs/hhu068
 - Found by: openalex (`doi:10.1093/rfs/hhu068#q-factor-roe-factor`); text used: full text (https://www.nber.org/papers/w18435.pdf), read in memory, references and proofs removed (8,924 characters), cut to the first 200,000 of 251,253 characters
 - One of several strategies in this paper: q-factor ROE factor: Monthly, from the same 2x3x3 value-weighted sort on size, asset growth and quarterly ROE: long the six high-ROE portfolios and short the six low-ROE portfolios, each side equally averaged. US stocks with filed accounts.

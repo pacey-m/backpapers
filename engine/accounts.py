@@ -505,7 +505,7 @@ def collect(root: Path, name: str, end: pd.Timestamp, fetch=None, ask=None) -> l
     try:
         problems += _closes(root, last, today, end, fetch or alpaca.http_fetch())
     except alpaca.AlpacaError as exc:
-        problems.append(f"closes as traded: {exc}")
+        problems += [f"{t}: closes as traded: {exc}" for t in sorted(today)]
     return problems
 
 
@@ -528,7 +528,7 @@ def _closes(root: Path, last: dict[str, pd.Timestamp], today: set[str], end: pd.
             try:
                 raw, split = (alpaca.fetch_closes(fetch, list(names), start, end, a, asof) for a in ("raw", "split"))
             except alpaca.AlpacaError as exc:
-                problems.append(str(exc))
+                problems += [f"{t}: {exc}" for t in names.values()]
                 continue
             for s, t in names.items():
                 if not len(raw[s]):

@@ -1,14 +1,15 @@
 """The daily data collection: brings the private data vault up to date, so that backtests only read.
 
     python -m engine.collect                      # everything the library uses
-    python -m engine.collect --only minutes       # one part: daily, forex, factors, universe, spreads, minutes
+    python -m engine.collect --only minutes       # one part: daily, forex, factors, universe, accounts, spreads, minutes
     python -m engine.collect --if-due             # nothing if every market is complete (scheduled runs)
     python -m engine.collect --workers 4          # more Alpaca requests at once (a first big download)
 
 Run by the ``collect`` workflow of backpapers-data, which then commits what changed. It reads
 strategies/*/meta.json, the live ledger and the papers waiting for minute data to know which series
 are needed, downloads what is missing (engine/download.py) and writes ``status.json``: for each
-calendar the last session the vault is complete for, where every backtest ends.
+calendar the last session the vault is complete for, where every backtest ends, and when the company
+accounts were last brought up to date (engine/health.py watches both).
 
 A ticker that cannot be updated only costs a warning: the strategies using it wait at its last
 close. The run fails (and GitHub emails the owner) only when a whole market stands still.
@@ -32,6 +33,8 @@ from engine.intraday import GROUPS
 PARTS = ("daily", "forex", "factors", "universe", "accounts", "spreads", "minutes")
 #: Sessions a market may stand still before the run fails.
 MAX_LAG = {cal.NYSE: 2, cal.CRYPTO: 3, cal.FOREX: 5}
+#: More companies than this without an answer (of about 500): the accounts were not brought up to date.
+MAX_ACCOUNT_PROBLEMS = 25
 #: The ticker that decides whether a session's prices are out, and the share of the others that must have one.
 KEY_TICKER = {cal.NYSE: "SPY", cal.CRYPTO: "BTC-USD"}
 MOST = 0.9
@@ -90,8 +93,10 @@ def complete_through(root: Path, calendar: str, tickers: set[str], end: pd.Times
     return key
 
 
-def write_status(root: Path, need: dict[str, set[str]], now_utc: pd.Timestamp | None = None) -> dict[str, int]:
-    """Write status.json; returns how many sessions each market is behind the clock."""
+def write_status(root: Path, need: dict[str, set[str]], now_utc: pd.Timestamp | None = None,
+                 accounts_ok: bool = False) -> dict[str, int]:
+    """Write status.json; returns how many sessions each market is behind the clock. ``accounts_ok``: the
+    company accounts were brought up to date just now (else their last time stays)."""
     from engine import forex as fx
 
     through, behind = {}, {}
@@ -105,7 +110,9 @@ def write_status(root: Path, need: dict[str, set[str]], now_utc: pd.Timestamp | 
         if day is not None:
             through[name] = f"{day:%Y-%m-%d}"
         behind[name] = len(cal.sessions(day, end, name)) - 1 if day is not None else 999
-    store.write_json(root / "status.json", {"updated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "through": through})
+    updated = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())
+    checked = updated if accounts_ok else store.read_json(root / "status.json").get("accounts")
+    store.write_json(root / "status.json", {"updated": updated, "through": through} | ({"accounts": checked} if checked else {}))
     return behind
 
 
@@ -136,6 +143,7 @@ def collect(root: Path, parts: tuple[str, ...] = PARTS, workers: int = 1, need: 
                      lambda n=n, g=g: download.minutes(root, g, sorted(minute[n]), ends[n], by_day=True, workers=workers))
                     for n, g in GROUPS.items()],
     }
+    accounts_ok = False
     for part in parts:
         for label, job in jobs[part]:
             t0 = time.monotonic()
@@ -144,13 +152,15 @@ def collect(root: Path, parts: tuple[str, ...] = PARTS, workers: int = 1, need: 
             except Exception as exc:          # one source down never stops the others
                 logging.getLogger(__name__).exception("%s", label)
                 problems = [f"{type(exc).__name__}: {exc}"]
+            if part == "accounts":
+                accounts_ok = len(problems) <= MAX_ACCOUNT_PROBLEMS
             print(f"{label}: {time.monotonic() - t0:.0f} s, {len(problems)} problem(s)", flush=True)
             for p in problems:
                 print(f"::warning::{label}: {p}" if len(problems) <= 20 else f"  {p}")
     if "minutes" in parts:
         for group in GROUPS.values():
             store.close_months(root, group, min(ends.values()))
-    behind = write_status(root, need)
+    behind = write_status(root, need, accounts_ok=accounts_ok)
     print(f"complete through: {store.read_json(root / 'status.json')['through']}")
     stuck = [n for n, k in behind.items() if k > MAX_LAG[n]]
     for n in stuck:

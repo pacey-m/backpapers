@@ -65,9 +65,12 @@ def synth_universe(name: str, sessions: pd.DatetimeIndex, n: int = 30, seed: int
     2018-03-01 S05 leaves and S20 joins; S07 is delisted on 2018-04-30 (its prices
     stop, and it leaves the index the next session); S21 lists on 2017-09-01 and
     joins on 2018-06-01. Prices from 2016-01-04 (like Alpaca's).
+    With company accounts, S30..S129 are members throughout: such strategies sort into tenths and hold
+    them for a year, and a tenth should not be a single stock.
     """
     from engine.universe import UniverseData
 
+    n += 100 if config.UNIVERSES[name].get("accounts") else 0
     rng = np.random.default_rng(seed + 7)
     tickers = [f"S{k:02d}" for k in range(n)]
     r = rng.normal(0.0004, 0.015, (len(sessions), n))
@@ -76,13 +79,50 @@ def synth_universe(name: str, sessions: pd.DatetimeIndex, n: int = 30, seed: int
     px.loc[px.index > pd.Timestamp("2018-04-30"), "S07"] = np.nan
     px.loc[px.index < pd.Timestamp("2017-09-01"), "S21"] = np.nan
     members = pd.DataFrame(False, index=sessions, columns=tickers)
-    members[tickers[:20]] = True
+    members[tickers[:20] + tickers[30:]] = True
     members.loc[members.index >= pd.Timestamp("2018-03-01"), "S05"] = False
     members.loc[members.index >= pd.Timestamp("2018-03-01"), "S20"] = True
     members.loc[members.index > pd.Timestamp("2018-04-30"), "S07"] = False
     members.loc[members.index >= pd.Timestamp("2018-06-01"), "S21"] = True
     keep = [t for t in tickers if members[t].any()]
-    return UniverseData(name, px[keep], members[keep], [], members[keep].sum(axis=1), ["synthetic"])
+    accounts = synth_accounts(px[keep], seed) if config.UNIVERSES[name].get("accounts") else None
+    return UniverseData(name, px[keep], members[keep], [], members[keep].sum(axis=1), ["synthetic"], accounts=accounts)
+
+
+def synth_accounts(prices: pd.DataFrame, seed: int = 0):
+    """Made-up company accounts (engine.accounts.AccountsData) for the stocks of ``prices``.
+
+    Every figure is known for five years before the prices start and filed 45 days after its quarter, so a
+    strategy on accounts really trades in the tests. As in reality some figures are missing: each company
+    never reports a few items, and the last one has no accounts at all.
+    """
+    from engine import accounts as acc
+
+    rng = np.random.default_rng(seed + 21)
+    ends = pd.date_range(prices.index[0] - pd.DateOffset(years=5), prices.index[-1], freq="QE")
+    sums = list(acc.FLOWS)
+    facts, closes, sic = {}, {}, {}
+    for t in prices.columns[:-1]:
+        size = rng.lognormal(22.0, 1.0)
+        level = pd.Series(size * rng.uniform(0.02, 0.5, len(acc.ITEMS)), index=acc.ITEMS)
+        level["assets"], level["shares"] = size, size / 50.0
+        level[["shares_basic", "shares_diluted"]] = level["shares"]
+        path = np.exp(np.cumsum(rng.normal(0.01, 0.06, (len(ends), len(acc.ITEMS))), axis=0))
+        quarters = pd.DataFrame(path * level.to_numpy(), index=ends, columns=acc.ITEMS)
+        profits = ["operating_income", "pretax_income", "income_before_extraordinary", "net_income", "operating_cash_flow"]
+        quarters[profits] *= np.where(rng.random((len(ends), len(profits))) < 0.1, -1.0, 1.0)        # some losses
+        rare = [i for i in acc.ITEMS if i not in ("assets", "equity", "shares", "revenue", "net_income")]
+        quarters[list(rng.choice(rare, 4, replace=False))] = np.nan
+        years = quarters[quarters.index.month == 12].copy()
+        years[sums] = quarters[sums].rolling(4).sum().reindex(years.index)
+        cover = quarters[["shares"]].reindex(columns=acc.ITEMS)
+        rows = [f.assign(kind=k, end=f.index, filed=f.index + pd.Timedelta(days=45), public_float=np.nan)
+                for k, f in (("A", years), ("Q", quarters), ("S", cover))]
+        facts[t] = pd.concat(rows)[acc.COLUMNS].sort_values(["filed", "kind", "end"]).reset_index(drop=True)
+        sic[t] = int(rng.choice([1311, 2834, 3571, 4911, 5411, 6021, 7372]))
+        month_end = prices[t].dropna().groupby(lambda d: d.to_period("M")).tail(1)
+        closes[t] = pd.DataFrame({"close": month_end, "split": 1.0})
+    return acc.AccountsData(facts, sic, closes, prices)
 
 
 def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=0, rf=0.0,
@@ -91,7 +131,8 @@ def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=
 
     Crypto pairs ("BTC-USD") get a market on the crypto calendar (every day),
     currency pairs ("EUR_USD") one on the forex calendar (weekdays, zero carry).
-    An index name ("SP500") adds a synthetic index universe (synth_universe).
+    An index name ("SP500") adds a synthetic index universe (synth_universe), "SP500_ACCOUNTS" one
+    with company accounts (synth_accounts).
     ``intraday=True`` adds synthetic minute data (synth_minutes); the daily closes
     are then each session's last minute close.
     """

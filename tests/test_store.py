@@ -479,3 +479,22 @@ def test_the_status_waits_for_nearly_all_tickers(tmp_path):
     behind = collect.write_status(tmp_path, need, T("2018-07-02 15:00", tz="UTC"))
     assert behind["nyse"] == 0 and behind["crypto"] == 999
     assert store.read_json(tmp_path / "status.json")["through"] == {"nyse": "2018-06-29"}
+
+
+def test_the_status_says_when_the_accounts_were_last_up_to_date(tmp_path, monkeypatch):
+    need = {"nyse": {"SPY"}, "crypto": {"BTC-USD"}, "forex": set(), "minutes": set(), "index": set()}
+    found = []
+    monkeypatch.setattr(collect.accounts, "collect", lambda *a: found)
+    status = lambda: store.read_json(tmp_path / "status.json").get("accounts")
+    collect.collect(tmp_path, ("accounts",), need=need)
+    first = status()
+    assert first
+    monkeypatch.setattr(collect.time, "strftime", lambda *a: "later")
+    found += ["no answer"] * (collect.MAX_ACCOUNT_PROBLEMS + 1)
+    collect.collect(tmp_path, ("accounts",), need=need)
+    assert status() == first                                  # most companies did not answer: still the old date
+    collect.collect(tmp_path, (), need=need)
+    assert status() == first
+    found.clear()
+    collect.collect(tmp_path, ("accounts",), need=need)
+    assert status() == "later"

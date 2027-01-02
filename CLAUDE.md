@@ -181,7 +181,7 @@ There `gh` reaches only GitHub's REST API (`gh api`, `gh run`, `gh workflow`; no
 See [docs/ADDING_A_STRATEGY.md](docs/ADDING_A_STRATEGY.md). Short version: create `strategies/<id>/meta.json` + `strategy.py`, run `python -m engine.validate strategies/<id>` until every check passes, check the stats with `python run.py --only <id>`, then run `python track.py` to register it for live tracking.
 
 ## Daily automation
-`.github/workflows/health.yml` (16:12 UTC, `engine/health.py`) fails, so GitHub emails the owner, when prices, futures, backtests, the pipeline or the website have stood still for days, papers keep failing, or `docs/NEEDS_OWNER.md` exists (how an unattended Claude session reports a decision only the owner can take).
+`.github/workflows/health.yml` (16:12 UTC, `engine/health.py`) fails, so GitHub emails the owner, when prices, company accounts, futures, backtests, the pipeline or the website have stood still for days, papers keep failing, or `docs/NEEDS_OWNER.md` exists (how an unattended Claude session reports a decision only the owner can take).
 
 Every checkout of the vault gets a few minutes and then a second try, because GitHub's download sometimes hangs without failing (2026-12-25, 50 minutes).
 

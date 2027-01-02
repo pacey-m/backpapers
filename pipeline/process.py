@@ -334,7 +334,7 @@ def taken_ids(paths: Paths) -> set[str]:
 # --------------------------------------------------------------------------- #
 # gate (child processes, no secrets)
 # --------------------------------------------------------------------------- #
-def _tail(text: str, n: int = 1500) -> str:
+def _tail(text: str, n: int = 900) -> str:
     return text.strip()[-n:]
 
 
@@ -346,7 +346,7 @@ def default_gate(paths: Paths, sid: str, has_code: bool) -> tuple[bool, str]:
     """
     py = sys.executable
     steps = [[py, "run.py", "--only", sid],
-             [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_meta.py"]
+             [py, "-m", "pytest", "-q", "--tb=line", "-p", "no:cacheprovider", "tests/test_meta.py"]
              + (["tests/test_strategies.py"] if has_code else [])]
     env = safe_env() | {"BACKPAPERS_TEST_ONLY": sid}
     for cmd in steps:
