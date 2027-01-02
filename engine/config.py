@@ -35,8 +35,8 @@ SCHEMA_DIR = ROOT / "schemas"
 # metrics.publication_cutoff.)
 OOS_START = "2018-01-01"
 
-# Late start: a daily strategy whose instruments start trading after DATA_START (a
-# coin launched in 2020, an ETF launched in 2019) begins its reported backtest once
+# Late start: a strategy whose prices start too late for its lookback (a coin launched
+# in 2020, an ETF launched in 2019, a signal on five years of prices) begins its reported backtest once
 # every instrument has a full warm-up window (engine/backtest.py: report_start), not
 # on OOS_START. That later start must still leave this many years of backtest.
 MIN_BACKTEST_YEARS = 3
@@ -89,8 +89,8 @@ TRADING_DAYS = 252
 # calendar.py, metrics.py and report.py.
 # ---------------------------------------------------------------------------
 
-# First date of downloaded history. Only used for warm-up (signals); with ~3
-# years before OOS_START a strategy can use a lookback of up to ~700 sessions.
+# First date of downloaded history. Only used for warm-up (signals): a lookback of up to
+# ~750 sessions is filled before OOS_START, a longer one starts the backtest later.
 DATA_START = "2015-01-01"
 
 # A session counts as completed only this many minutes after its official

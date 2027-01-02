@@ -177,19 +177,19 @@ To pick stocks, put the index name in the universe instead of tickers: `universe
 - On each decision date `prices` has one column per stock that was in the S&P 500 that day and has a price, plus the extra tickers. Membership is point in time (`engine/universe.py`): stocks later removed, taken over or bankrupt are there while they were members.
 - The columns change between decisions, so take tickers from `prices.columns`. A stock listed recently has NaN at the start of the window; skip stocks without the history a signal needs.
 - Weights may only name today's columns. A held stock that left the index is sold at the next decision; a held stock whose prices stop (delisted) is closed at its last price.
-- Prices are adjusted daily closes from 2016 (Yahoo for today's members, Alpaca for stocks that left; keys needed to download: `.env` or GitHub secrets), so `lookback` can be at most about 500. Daily rebalancing only (D, W or M).
+- Prices are adjusted daily closes from 2016 (Yahoo for today's members, Alpaca for stocks that left; keys needed to download: `.env` or GitHub secrets), so a `lookback` over about 500 starts the backtest later (see "Late start"). Daily rebalancing only (D, W or M).
 - `data_coverage` checks that at least `config.UNIVERSE_MIN_COVERAGE` (97%) of the members have a price on every session, and its detail says how the membership was assembled. `momentum-jegadeesh-1993` is a worked example.
 - Never hard-code a list of today's large stocks: that is the survivorship bias this universe avoids.
 
-### Late start: instruments that started trading after 2018
+### Late start: young instruments and long lookbacks
 
-Normally a backtest reports from 2018-01-01 and uses earlier prices for the warm-up. If an instrument started trading too late for that (a coin listed in 2020, an ETF launched in 2017 with a 12-month lookback), a daily strategy starts later instead: on the first session at which every instrument has `lookback` sessions of prices behind the first decision (`engine/backtest.py: report_start`). The rest of the library works the same way:
+Normally a backtest reports from 2018-01-01 and uses earlier prices for the warm-up. If an instrument started trading too late for that (a coin listed in 2020, an ETF launched in 2017 with a 12-month lookback), or the signal needs more history than there is before 2018 (60 months of prices, for example), the strategy starts later instead: on the first session at which every instrument has `lookback` sessions of prices behind the first decision (`engine/backtest.py: report_start`). The rest of the library works the same way:
 - The benchmark is compared over the same dates, and correlations use the dates two strategies share.
 - The strategy page explains the later start, and the library table labels the strategy "from 2021" (or whichever year).
 - At least `config.MIN_BACKTEST_YEARS` (3) years of backtest must remain, otherwise the strategy fails `data_coverage`.
 - Prefer instruments with full history: one young ticker delays the whole strategy.
 
-Intraday strategies (`"I"`) do not start late; their minute data must cover 2018.
+Intraday strategies (`"I"`) start late in the same way, counted in bars.
 
 ## 3. Rules the validator enforces (`engine/validate.py`)
 

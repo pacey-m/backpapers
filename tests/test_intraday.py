@@ -260,3 +260,27 @@ def test_a_bankrupt_intraday_account_stops_trading():
     assert res.returns.loc[bust] == pytest.approx(-1.0, abs=1e-12)
     assert (res.returns.loc[bust:].iloc[1:] == 0).all() and (res.holdings.loc[bust:] == 0).all().all()
     pd.testing.assert_series_equal(res.returns.loc[:bust].iloc[:-1], before.returns.loc[:bust].iloc[:-1])
+
+
+def test_an_intraday_strategy_starts_late_when_its_bars_do(mkt, monkeypatch):
+    monkeypatch.setattr(config, "MIN_BACKTEST_YEARS", 0.1)
+    index, seen = mkt.prices.index, []
+    bars = mkt.intraday.bars(["A", "B"], "30Min", ["close"])
+    def rule(prices, ctx):
+        seen.append((ctx.time, len(prices)))
+        return {"A": 0.5}
+    for times in (["close"], ["10:00", "close-1"]):
+        seen.clear()
+        on_time = int(bars.index.searchsorted(intra.first_decision(make(times, rule), mkt), side="right"))
+        for lookback, late in ((on_time, False), (on_time + 1, True), (on_time + 200, True)):
+            s = make(times, rule, bar="30Min", lookback=lookback)
+            seen.clear()
+            res = bt.run_backtest(s, mkt)
+            assert {n for _, n in seen} == {lookback}                    # never a shorter window
+            assert (res.start_note is not None) == late == (res.returns.index[0] > pd.Timestamp("2018-01-02"))
+            assert seen[0][0] == intra.first_decision(s, mkt, res.returns.index[0]) == intra.sample_calls(s, mkt, 5)[0][0]
+            ok, detail = intra.coverage(s, mkt)
+            assert ok and ("late start" in detail) == late
+    monkeypatch.setattr(config, "MIN_BACKTEST_YEARS", 3)
+    with pytest.raises(bt.StrategyError, match="MIN_BACKTEST_YEARS"):
+        bt.run_backtest(make(["close"], rule, bar="30Min", lookback=on_time + 200), mkt)

@@ -892,6 +892,15 @@ def test_a_rewrite_for_another_market_is_a_new_entry(paths, market, monkeypatch)
     assert process.pending(paths) == []
 
 
+def test_a_paper_reopened_on_the_day_it_failed_is_read_once_more_not_again_and_again(paths):
+    k = cand()["key"]
+    failed = {"key": k, "date": "2027-01-02", "outcome": "failed", "id": "new-try", "entry": "old-entry"}
+    append_jsonl(paths.reopen, [{"key": k, "date": "2027-01-02", "why": "longer lookbacks", "runs": 1}])
+    assert process.reopened(paths, [failed]) == {k: "old-entry"}
+    assert process.reopened(paths, [failed, {"key": k, "date": "2027-01-02", "outcome": "error"}]) == {k: "old-entry"}
+    assert process.reopened(paths, [failed, dict(failed, outcome="loose", id="old-entry")]) == {}
+
+
 def test_other_entries_of_the_paper_are_named_when_it_is_read_again(paths, market):
     others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
     append_jsonl(paths.candidates, [cand()])

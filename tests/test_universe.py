@@ -250,7 +250,7 @@ def test_plain_tickers_can_join_an_index_but_not_overlap_it():
 
 def test_lookback_must_fit_in_the_index_history():
     mkt = synth_market(("SP500",), start="2015-01-02", end="2018-08-31", seed=1)
-    with pytest.raises(bt.StrategyError, match="use a lookback of at most"):
+    with pytest.raises(bt.StrategyError, match="SP500 is priced only from 2016-01-04"):
         bt.run_backtest(make(["SP500"], {}, lookback=600), mkt)
     seen = {}
     bt.run_backtest(make(["SP500"], equal_weight(seen), lookback=400), mkt)   # windows may start with NaN (S21)
@@ -321,3 +321,12 @@ def test_momentum_strategy_runs_on_a_synthetic_index():
     res = bt.run_backtest(cls(), mkt)
     long_, short = res.holdings.clip(lower=0).sum(axis=1), res.holdings.clip(upper=0).sum(axis=1)
     assert long_.loc["2018-02-01":].max() < 0.6 and short.loc["2018-02-01":].min() > -0.6
+
+
+def test_a_long_lookback_starts_an_index_strategy_later():
+    mkt = synth_market(("SP500",), start="2015-01-02", end="2022-12-30", seed=1)
+    seen = {}
+    res = bt.run_backtest(make(["SP500"], equal_weight(seen), lookback=900), mkt)
+    first = mkt.prices.index.get_loc(pd.Timestamp("2016-01-04"))
+    assert res.returns.index[0] == mkt.prices.index[first + 900 + config.EXEC_LAG]
+    assert min(seen) == mkt.prices.index[first + 899]

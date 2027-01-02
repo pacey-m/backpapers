@@ -511,7 +511,8 @@ def run_backtest(strategy, market, cost_bps: float | None = None, oos_start: str
 
     universe = list(strategy.universe)
     index = market.prices.index
-    f = bt.first_oos_index(index, oos_start)
+    start, note = report_start(strategy, market, oos_start)
+    f = bt.first_oos_index(index, start)
     run = simulate(market, universe, f - 1, np.zeros(len(universe)), cost_bps, strategy, decide_from=f - 1, keep_from=f)
     if run.last_row < f:
         raise bt.StrategyError("no intraday data on or after OOS_START")
@@ -526,7 +527,7 @@ def run_backtest(strategy, market, cost_bps: float | None = None, oos_start: str
         holdings=pd.DataFrame(p.holdings[sl], index=dates, columns=universe),
         funding=costs.funding(market, pd.Series(p.holdings.sum(axis=1), index=index))[sl],
         decisions=run.decisions, flat_bps=cost_bps, calendar=market.calendar,
-        periods_per_year=market.periods_per_year, state=_state(run, universe, index))
+        periods_per_year=market.periods_per_year, start_note=note, state=_state(run, universe, index))
 
 
 def _state(run: IntradayRun, columns: list[str], index: pd.DatetimeIndex) -> dict:
@@ -630,13 +631,40 @@ def replay_entries(market, columns: list[str], history: pd.DataFrame, start: int
 # --------------------------------------------------------------------------- #
 # validation helpers (engine/validate.py)
 # --------------------------------------------------------------------------- #
-def first_decision(cls, market) -> pd.Timestamp | None:
-    """Time of the backtest's first decision (the close before OOS_START, or the first time after it)."""
+def report_start(cls, market, oos_start: str | pd.Timestamp = config.OOS_START) -> tuple[pd.Timestamp, str | None]:
+    """First reported session of an intraday strategy, and why it is late (None when it is not): the
+    first decision needs ``lookback`` bars in which every ticker is priced (backtest.report_start)."""
+    from engine import backtest as bt
+
+    data, index = market.intraday, market.prices.index
+    start = index[bt.first_oos_index(index, oos_start)]
+    if data is None or any(t not in data.raw for t in cls.universe) or (t0 := first_decision(cls, market, start)) is None:
+        return start, None                      # coverage() says what is wrong
+    bars = data.bars(list(cls.universe), cls.bar, list(cls.fields))
+    firsts = {t: int(np.argmax(c.notna().to_numpy())) if c.notna().any() else len(bars) for t, c in
+              (bars if list(cls.fields) == ["close"] else bars[cls.fields[0]])[list(cls.universe)].items()}
+    late = max(firsts, key=lambda t: firsts[t])
+    need = firsts[late] + int(cls.lookback)
+    if need <= int(bars.index.searchsorted(t0, side="right")):
+        return start, None
+    row = int(index.searchsorted(session_of(bars.index[need - 1], market.calendar))) + 2 if need <= len(bars) else len(index)
+    years = (len(index) - row) / market.periods_per_year
+    since = f"{bars.index[firsts[late]]:%Y-%m-%d}" if firsts[late] < len(bars) else "no day"
+    if years < config.MIN_BACKTEST_YEARS:
+        raise bt.StrategyError(f"{late} has intraday prices only from {since}: with lookback {cls.lookback} {cls.bar} bars "
+                               f"the backtest would be only {max(years, 0.0):.1f} years long "
+                               f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
+    return index[row], (f"{late} has intraday prices only from {since} and the strategy needs {cls.lookback} "
+                        f"{cls.bar} bars before the first trade")
+
+
+def first_decision(cls, market, start: str | pd.Timestamp = config.OOS_START) -> pd.Timestamp | None:
+    """Time of the backtest's first decision (the close before ``start``, or the first time after it)."""
     from engine import backtest as bt
 
     data = market.intraday
     index = market.prices.index
-    f = bt.first_oos_index(index)
+    f = bt.first_oos_index(index, start)
     for r, only_close in ((f - 1, True), (f, False)):
         p = data.sessions.index.get_indexer([index[r]])[0]
         if p < 0:
@@ -666,16 +694,16 @@ def coverage(cls, market) -> tuple[bool, str]:
         where = (f"Coinbase (intraday crypto can use {', '.join(config.CRYPTO_INTRADAY_TICKERS)})"
                  if crypto else "Dukascopy" if forex else "Alpaca")
         return False, f"no intraday data could be downloaded for {missing} (check the tickers on {where})"
-    t0 = first_decision(cls, market)
+    from engine import backtest as bt
+    try:
+        start, note = report_start(cls, market)
+    except bt.StrategyError as exc:
+        return False, str(exc)
+    t0 = first_decision(cls, market, start)
     if t0 is None:
         return False, f"intraday data does not cover the sessions around OOS_START ({config.OOS_START})"
     bars = data.bars(list(cls.universe), cls.bar, list(cls.fields))
     pos = int(bars.index.searchsorted(t0, side="right"))
-    if pos < cls.lookback:
-        first = (config.CRYPTO_INTRADAY_DATA_START if crypto else
-                 config.FOREX_INTRADAY_DATA_START if forex else config.INTRADAY_DATA_START)
-        return False, (f"lookback {cls.lookback} {cls.bar} bars needs {cls.lookback - pos} more bars before "
-                       f"{bars.index[0]:%Y-%m-%d} (intraday data starts {first})")
     window = bars.iloc[pos - cls.lookback: pos]
     sub = window if list(cls.fields) == ["close"] else window[cls.fields[0]]
     problems = []
@@ -697,7 +725,7 @@ def coverage(cls, market) -> tuple[bool, str]:
         return False, "; ".join(problems)
     last = data.sessions.index[hi - 1]
     return True, (f"intraday {cls.bar} bars for all tickers from {window.index[0]:%Y-%m-%d %H:%M} "
-                  f"(warm-up start) to {last:%Y-%m-%d}")
+                  f"(warm-up start) to {last:%Y-%m-%d}" + (f"; late start {start:%Y-%m-%d}: {note}" if note else ""))
 
 
 def sample_calls(cls, market, k: int) -> list[tuple[pd.Timestamp, Callable[[], pd.DataFrame], object]]:
@@ -707,12 +735,13 @@ def sample_calls(cls, market, k: int) -> list[tuple[pd.Timestamp, Callable[[], p
     data = market.intraday
     bars = data.bars(list(cls.universe), cls.bar, list(cls.fields))
     index = market.prices.index
-    f = bt.first_oos_index(index)
+    start, _ = report_start(cls, market)        # data_coverage passed
+    f = bt.first_oos_index(index, start)
     p0 = data.sessions.index.searchsorted(index[f])
     p1 = min(data.last_session(list(cls.universe)), int(data.sessions.index.searchsorted(index[-1], side="right")) - 1)
     picks = sorted(set(np.linspace(p0, p1, max(1, k)).round().astype(int).tolist())) if p1 >= p0 else []
     out = []
-    t0 = first_decision(cls, market)
+    t0 = first_decision(cls, market, start)
     times = [t0] if t0 is not None else []
     for j, p in enumerate(picks):
         o, n = data.sessions["open"].iloc[p], int(data.sessions["minutes"].iloc[p])

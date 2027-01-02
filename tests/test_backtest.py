@@ -129,8 +129,19 @@ def test_lookback_longer_than_downloaded_history_raises():
     mkt = synth_market()   # every ticker priced from the first row (2016-06-01)
     s = make({"A": 1.0}, rebalance="M")
     s.lookback = 2000
-    with pytest.raises(bt.StrategyError, match="DATA_START"):
+    with pytest.raises(bt.StrategyError, match="MIN_BACKTEST_YEARS"):
         bt.run_backtest(s, mkt)
+
+
+def test_a_long_lookback_starts_the_backtest_later():
+    mkt = make_market(synth_prices(end="2022-12-30"), 0.0)
+    seen = []
+    s = make({"A": 1.0}, rebalance="M")
+    s.lookback = 800
+    type(s).weights = lambda self, prices, ctx: seen.append(len(prices)) or {"A": 1.0}
+    res = bt.run_backtest(s, mkt)
+    assert res.returns.index[0] == mkt.prices.index[800 + config.EXEC_LAG] > F and set(seen) == {800}
+    assert "needs 800 sessions" in res.start_note
 
 
 def test_gap_inside_window_raises():

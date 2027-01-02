@@ -144,10 +144,18 @@ def from_abstract(runs: list[dict]) -> dict[str, dict]:
 
 def reopened(paths: Paths, runs: list[dict]) -> dict[str, str | None]:
     """{key: its library entry or None} of the papers in queue/reopen.jsonl (``key``, ``date``, ``why``) not
-    judged since: a kind of data they were turned away for has become available."""
-    latest = {r["key"]: r for r in runs if r.get("outcome") in TERMINAL}
-    return {r["key"]: latest[r["key"]].get("id") for r in read_jsonl(paths.reopen)
-            if r["key"] in latest and str(latest[r["key"]].get("date")) < r["date"]}
+    judged since: what they were turned away or failed for (a kind of data, a limit of the engine) is there now.
+    ``runs``, if given, is how often the paper had been judged by then (for one judged the same day)."""
+    judged: dict[str, list[dict]] = {}
+    for r in runs:
+        if r.get("outcome") in TERMINAL:
+            judged.setdefault(r["key"], []).append(r)
+    out = {}
+    for r in read_jsonl(paths.reopen):
+        rs = judged.get(r["key"])
+        if rs and (len(rs) <= r["runs"] if "runs" in r else str(rs[-1].get("date")) < r["date"]):
+            out[r["key"]] = rs[-1].get("entry") if rs[-1]["outcome"] == "failed" else rs[-1].get("id")
+    return out
 
 
 def to_reread(runs: list[dict], known: dict[str, dict], today: date) -> dict[str, str | None]:

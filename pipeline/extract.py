@@ -98,7 +98,7 @@ def futures_paragraph() -> str:
         "return is a real futures return with no jump at a roll, so rules must use returns, ratios and moving averages, "
         "not price levels. Weights are notional exposure (+1.0 = long futures worth 100% of NAV); positions need no "
         "cash and pay no borrow rate, so gross exposure is the leverage. The strategy can read each future's annualised "
-        "roll yield (front against next contract; positive = backwardation) on the decision date, so **futures carry "
+        "roll yield (front against next contract; positive = backwardation) on the decision date and on every earlier day, so **futures carry "
         "and term-structure** strategies work directly, as do time-series momentum, trend following and cross-asset "
         "strategies. **For a paper that trades futures (commodity, bond, equity-index or currency futures), use these "
         "futures, not ETF proxies**, with the paper's markets that are in this list (name the missing ones in the "

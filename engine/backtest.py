@@ -67,9 +67,9 @@ refuses to hold earlier dates.
 
 Late start
 ----------
-If an instrument starts trading after DATA_START and too late to fill the
-``lookback`` window before OOS_START (a coin launched in 2020, an ETF launched
-in 2017), the backtest starts later instead: f becomes the first session at
+If the prices start too late to fill the ``lookback`` window before OOS_START (a
+coin launched in 2020, an ETF launched in 2017, or a signal that needs five years
+of history), the backtest starts later instead: f becomes the first session at
 which every instrument has ``lookback`` sessions of prices behind the initial
 decision (:func:`report_start`). It must leave config.MIN_BACKTEST_YEARS of
 backtest. The result's ``start_note`` says why it starts late.
@@ -175,46 +175,26 @@ def report_start(market: MarketData, universe: list[str], lookback: int,
 
     Normally the first session on/after ``oos_start``. The initial decision needs
     ``lookback`` priced sessions, the first of them at row f - EXEC_LAG - lookback
-    (f = first reported row). If the latest-starting instrument's first price p is
-    after the first row of the data (it started trading inside the downloaded
-    history) and too late for that, f moves to p + lookback + EXEC_LAG. At least
-    config.MIN_BACKTEST_YEARS must remain after it.
+    (f = first reported row). If the latest-starting instrument's first price p comes
+    too late for that (it started trading inside the downloaded history, or the lookback
+    is longer than the history before ``oos_start``), f moves to p + lookback + EXEC_LAG.
+    At least config.MIN_BACKTEST_YEARS must remain after it.
 
-    Raises StrategyError if an instrument has no prices, the late start leaves too
-    little backtest, or the lookback is longer than the downloaded history allows
-    (then move config.DATA_START earlier or reduce the lookback).
+    An index universe (market.members set) counts as one instrument whose prices start at
+    config.UNIVERSE_DATA_START: its members come and go.
 
-    An index universe (market.members set) adds no late start: its members come and
-    go. Its prices start at config.UNIVERSE_DATA_START, and the first decision's
-    window must not reach before that.
+    Raises StrategyError if an instrument has no prices or the late start leaves too
+    little backtest.
     """
     prices = market.prices
     index = prices.index
     f = first_oos_index(index, oos_start)
     names, plain = uni.split_universe(universe)
-    start, note = index[f], None
     firsts = {}
     for t in plain:
         if t not in prices.columns or prices[t].isna().all():
             raise StrategyError(f"no price data for {t}")
         firsts[t] = int(index.get_loc(prices[t].first_valid_index()))
-    if plain:
-        late = max(plain, key=lambda t: firsts[t])
-        p = firsts[late]
-        need = p + int(lookback) + config.EXEC_LAG
-        if need > f:
-            if p == 0:
-                raise StrategyError(f"lookback {lookback} needs {need - f} more sessions before {index[0]:%Y-%m-%d}; "
-                                    f"reduce lookback or move config.DATA_START earlier")
-            first_px = f"{index[p]:%Y-%m-%d}"
-            years = (len(index) - need) / market.periods_per_year
-            if years < config.MIN_BACKTEST_YEARS:
-                when = f"{index[need]:%Y-%m-%d}" if need < len(index) else "after today"
-                raise StrategyError(f"{late} is priced only from {first_px}: with lookback {lookback} the backtest "
-                                    f"could start only {when}, leaving {max(years, 0.0):.1f} years "
-                                    f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
-            start, note = index[need], (f"{late} is priced only from {first_px} and the strategy needs {lookback} "
-                                        f"sessions of its prices before the first trade")
     if names:
         if market.members is None:
             raise StrategyError(f"no {names[0]} data was loaded")
@@ -222,13 +202,20 @@ def report_start(market: MarketData, universe: list[str], lookback: int,
         any_px = prices[cols].notna().any(axis=1).to_numpy() if cols else np.zeros(len(index), bool)
         if not any_px.any():
             raise StrategyError(f"no {names[0]} prices")
-        first_row = int(np.argmax(any_px))
-        t0 = initial_decision_index(index, start)
-        if t0 - int(lookback) + 1 < first_row:
-            room = t0 - first_row + 1
-            raise StrategyError(f"{names[0]} prices start {index[first_row]:%Y-%m-%d} (Alpaca's free history); "
-                                f"lookback {lookback} reaches back further, so use a lookback of at most {room}")
-    return start, note
+        firsts[names[0]] = int(np.argmax(any_px))
+    late = max(firsts, key=lambda t: firsts[t])
+    need = firsts[late] + int(lookback) + config.EXEC_LAG
+    if need <= f:
+        return index[f], None
+    since = f"{index[firsts[late]]:%Y-%m-%d}"
+    years = (len(index) - need) / market.periods_per_year
+    if years < config.MIN_BACKTEST_YEARS:
+        when = f"{index[need]:%Y-%m-%d}" if need < len(index) else "after today"
+        raise StrategyError(f"{late} is priced only from {since}: with lookback {lookback} the backtest "
+                            f"could start only {when}, leaving {max(years, 0.0):.1f} years "
+                            f"(at least config.MIN_BACKTEST_YEARS = {config.MIN_BACKTEST_YEARS} needed)")
+    return index[need], (f"{late} is priced only from {since} and the strategy needs {lookback} "
+                         f"sessions of its prices before the first trade")
 
 
 def rebalance_flags(market: MarketData, rebalance: str) -> np.ndarray:
@@ -273,13 +260,14 @@ def universe_rows(market: MarketData, universe: list[str], columns: list[str]):
 
 
 def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> Context:
-    """Calendar flags for ``date`` plus the carry of ``tickers`` known at that close
+    """Calendar flags for ``date`` plus the carry of ``tickers`` known at that close, and at every one before it
     (forex: rollover rate; futures: roll yield, left out where unknown)."""
     ctx = cal.context_at(market.cal, date)
     if market.carry is not None:
         row = market.carry.loc[pd.Timestamp(date)]
-        ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in tickers
-                                              if t in row.index and pd.notna(row[t])})
+        known = [t for t in tickers if t in row.index]
+        ctx = dataclasses.replace(ctx, carry={t: float(row[t]) for t in known if pd.notna(row[t])},
+                                  carry_history=market.carry.loc[:pd.Timestamp(date), known].copy())
     if market.accounts is not None:
         ctx = dataclasses.replace(ctx, accounts=market.accounts.at(date, [t for t in tickers if t in market.members.columns]))
     return ctx

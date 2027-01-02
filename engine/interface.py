@@ -91,7 +91,9 @@ Forex (a universe of currency pairs such as "EUR_USD", "USD_JPY")
   the one it is short (the rollover), every session, so total return = price change
   + carry. ``ctx.carry[pair]`` is that annual rate difference r(base) - r(quote) as
   a fraction (0.03 = 3% a year), known at the decision date: the input for carry
-  strategies. The broker's markup (config.FOREX_FINANCING_SPREAD_BPS) is paid on
+  strategies. ``ctx.carry_history`` has every earlier session's rate (a row per session
+  from config.DATA_START to the decision date, a column per pair), for signals on past
+  rates and for excess returns (price change + rate / 260). The broker's markup (config.FOREX_FINANCING_SPREAD_BPS) is paid on
   every open position; trades pay half the pair's spread plus config.FOREX_COST_BPS.
 * Intraday forex (rebalance "I"): Dukascopy 1-minute bid bars; a session runs
   from 17:00 New York time the day before to 17:00 on the day; ``decision_times``
@@ -120,7 +122,9 @@ Futures (a universe of futures such as "ES=F", "CL=F", "ZN=F")
   against the next listed month, ``(ln F_held - ln F_next) / years between them``
   (+0.05 = backwardation of 5% a year, which a long position earns as the contract
   converges; negative = contango). It is a signal: prices already include it. A
-  ticker is missing from ``ctx.carry`` when no later month is priced.
+  ticker is missing from ``ctx.carry`` when no later month is priced. ``ctx.carry_history``
+  has every earlier session's roll yield (a row per session from config.DATA_START to the
+  decision date, a column per ticker, NaN while unknown), for averages and regressions.
 * A universe is either all futures or none. Trades pay half the market's
   spread plus config.FUTURES_COST_BPS, and each roll trades the position twice (sell old, buy new).
 * Contracts are large (one E-mini S&P is about $300k): note the capital a strategy
@@ -137,7 +141,8 @@ Index universes ("SP500": stocks without survivorship bias)
   change from one decision to the next; never hard-code stock tickers.
 * A stock's column can start with NaN (it listed within the window): handle
   NaN, e.g. skip stocks without enough history. Prices are Alpaca's adjusted
-  daily closes from 2016, so ``lookback`` can be at most about 500.
+  daily closes from 2016: a ``lookback`` up to about 500 gives the full backtest, a
+  longer one starts it later (see "Late start").
 * Weights may only name today's columns. Stocks held but no longer in the index
   are sold at the next decision (whatever ``weights`` returns). A held stock
   whose prices stop (delisted) is closed at its last price.
@@ -164,14 +169,18 @@ Company accounts (an index universe "with accounts": "SP500_ACCOUNTS")
   missing item as zero only where the paper does (research, advertising, preferred stock ...).
 * Figures start about 2010, so at most a few years of history exist at the first decisions.
 
-Late start (daily strategies)
------------------------------
-* If an instrument started trading after the data begins (config.DATA_START)
-  and too late to fill ``lookback`` before OOS_START, the backtest starts on
-  the first session whose initial decision has ``lookback`` priced sessions
-  for every instrument (engine/backtest.py: report_start). It must leave at
-  least config.MIN_BACKTEST_YEARS of backtest, or the strategy fails
-  data_coverage. ``weights`` never sees a missing price either way.
+Late start
+----------
+* If the prices start too late to fill ``lookback`` before OOS_START (a young
+  instrument, or a lookback longer than the history since config.DATA_START), the
+  backtest starts on the first session whose initial decision has ``lookback``
+  priced sessions for every instrument (engine/backtest.py: report_start). So a
+  signal on 60 months of prices uses lookback 1300 and starts in 2020 (an index
+  universe: 2021), one on 100 months starts in 2023. Use the length the rules ask
+  for, never a shorter one to start earlier. At least config.MIN_BACKTEST_YEARS of
+  backtest must remain, or the strategy fails data_coverage. ``weights`` never sees
+  a missing price either way.
+* Intraday strategies the same, counted in bars (engine/intraday.py: report_start).
 
 Rules (checked by engine/validate.py)
 -------------------------------------
@@ -268,6 +277,7 @@ class Context:
     is_close: bool = True              # intraday: True at the "close" decision; daily: always True
     # forex: {pair: r(base) - r(quote) a year}; futures: {ticker: annual roll yield}; else {}
     carry: Mapping[str, float] = field(default_factory=dict)
+    carry_history: pd.DataFrame | None = None   # the same for every session up to the decision date, a column per ticker
     accounts: Accounts | None = None   # an index universe with accounts: what was reported before the date
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
@@ -293,8 +303,8 @@ class BaseStrategy:
     #: "M" = last session of each month, "I" = intraday at ``decision_times``.
     rebalance: ClassVar[Rebalance] = "M"
     #: Rows of history passed to ``weights``: sessions (daily) or bars (intraday).
-    #: The engine downloads enough warm-up data before OOS_START to fill it
-    #: (an instrument that started trading later delays the start; see "Late start").
+    #: There are about 750 sessions before OOS_START to fill it (an index universe: 500);
+    #: a longer one, or a younger instrument, delays the start (see "Late start").
     lookback: ClassVar[int] = 260
     #: Intraday only: decision times ("HH:MM" US Eastern, or "close"), bar size and fields.
     decision_times: ClassVar[list[str]] = []

@@ -349,3 +349,15 @@ def test_the_bar_close_fills_only_long_holes_in_the_settlements():
     asked = day("2026-01-05", "2026-02-02", "2026-03-10", "2025-12-01")
     # a holiday; inside the two-month hole; after the last settlement; before the first
     assert futures._in_short_hole(asked, known).tolist()[:3] == [True, False, False]
+
+
+def test_a_strategy_sees_the_roll_yield_of_every_session_up_to_the_decision():
+    idx = _futures_market().prices.index
+    carry = pd.DataFrame({"ES=F": np.arange(len(idx)) / 1e4, "CL=F": 0.5}, index=idx)
+    market = _futures_market(carry=carry)
+    day = idx[300]
+    ctx = bt.context_for(market, day, ["ES=F"])
+    assert list(ctx.carry_history) == ["ES=F"] and ctx.carry_history.index[-1] == day
+    assert ctx.carry_history["ES=F"].iloc[-1] == ctx.carry["ES=F"] == carry["ES=F"].iloc[300]
+    ctx.carry_history.iloc[:] = 9.0                                   # a copy: the market keeps its own
+    assert market.carry["ES=F"].iloc[0] == 0.0
