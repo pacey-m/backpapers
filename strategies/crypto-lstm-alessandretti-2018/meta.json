@@ -1,0 +1,115 @@
+{
+  "id": "crypto-lstm-alessandretti-2018",
+  "name": "LSTM Forecasts of Altcoin Returns Measured in Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "EOS-USD",
+    "TRX-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD",
+    "NEO-USD",
+    "ZEC-USD",
+    "DOGE-USD",
+    "BNB-USD",
+    "LINK-USD",
+    "XEM-USD",
+    "LSK-USD",
+    "STEEM-USD",
+    "SC-USD",
+    "DCR-USD",
+    "WAVES-USD",
+    "QTUM-USD",
+    "BAT-USD",
+    "ZRX-USD",
+    "DGB-USD",
+    "BTS-USD"
+  ],
+  "instrument_description": "Large and mid-sized altcoins with long daily histories, bought against an equal-sized short position in Bitcoin.",
+  "rebalance": "D",
+  "summary": "Each day, a small neural network for each altcoin forecasts its next-day return against Bitcoin from its last 50 daily returns, and the portfolio buys the coins with the highest positive forecasts.",
+  "rationale": "The authors' idea is that the cryptocurrency market is not fully efficient, so the recent path of a coin's returns carries some information about the next day. A recurrent network can pick up patterns in that path, including non-linear ones, that a fixed rule such as a moving average would miss.\n\nPricing every coin in Bitcoin removes much of the market-wide movement, so the forecasts are about which coins will do better than Bitcoin. Thin trading and a retail-dominated market are plausible reasons for such predictability, though it may not survive trading costs or a maturing market.",
+  "rules": [
+    "Candidates are the listed altcoins. Each coin's price is expressed in Bitcoin (its USD close divided by the BTC-USD close of the same day), and its daily return is the percentage change of that price. Bitcoin itself is never selected.",
+    "On decision day t a coin is eligible if its USD trading volume on day t is above 100,000 and its age (days since its first price) is more than 50 days. A coin whose price history already exists on 2017-11-09 counts as old enough (our choice).",
+    "Each coin has its own model. The input is a sequence of that coin's 50 most recent daily Bitcoin returns, oldest first, and the target is its return on the following day. No other information is used.",
+    "The model is an LSTM layer with 1 neuron, trained for 1000 epochs. Our choices: a standard LSTM cell (forget, input and output gates with sigmoid, candidate and output with tanh), followed by one linear output unit with a bias; raw returns without scaling; mean squared error loss; full-batch Adam with learning rate 0.001, beta1 0.9, beta2 0.999 and epsilon 1e-8, so one update per epoch; initial weights drawn with a fixed random seed of 0 and biases set to zero.",
+    "Each coin's model is refitted from the same initial weights at the start of every calendar month (our choice), using only data up to the last day of the previous month. The training sample is the coin's most recent 365 input-target pairs, or all of them if there are fewer (our choice). A coin with fewer than 30 pairs has no model that month (our choice). The fitted model is then used for every day of the month.",
+    "On day t, each eligible coin with a model gets a forecast of its next-day return from its last 50 returns, day t included. For a given n, rank the coins by forecast, keep only those with a forecast above zero, take the top n and weight them equally. If fewer than n have a positive forecast, split the capital equally among those that do (our choice). If none has, the portfolio is empty. n runs from 1 to the number of candidate coins.",
+    "For every n, keep a record of the daily return in Bitcoin that the portfolio would have earned from one close to the next, with no costs (0 on days with an empty portfolio). The record starts on the first day with at least 10 eligible coins that have a model (our choice) and grows with all history up to day t. On each day t, choose the n with the highest Sharpe ratio (mean divided by standard deviation of the record); ties go to the smaller n (our choice). Do not trade until the record holds at least 10 daily returns (our choice).",
+    "Build the day-t portfolio with the chosen n: each of the k selected coins gets weight +1/k and BTC-USD gets weight -1, so that the result is the portfolio's return measured in Bitcoin. If no coin is selected, all weights are zero.",
+    "Repeat every day: the whole portfolio is reset to the new target weights."
+  ],
+  "paper": {
+    "title": "Anticipating cryptocurrency prices using machine learning",
+    "authors": [
+      "Laura Alessandretti",
+      "Abeer ElBahrawy",
+      "Luca Maria Aiello",
+      "Andrea Baronchelli"
+    ],
+    "year": 2018,
+    "journal": "Complexity",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1155/2018/8983590",
+    "url": "https://arxiv.org/abs/1805.08550",
+    "ssrn_id": null,
+    "arxiv_id": "1805.08550",
+    "first_public": "2018-05",
+    "sample_start": 2015,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper gives the network's window (50 days), size (1 neuron) and epochs (1000), but not its training sample, how often it is refitted, the loss, the optimiser, input scaling or initial weights. All of these are our choices and can change the forecasts.",
+      "Models are refitted monthly on at most 365 recent examples, to keep the computation manageable.",
+      "27 altcoins from Yahoo Finance instead of the paper's 1,681 currencies. The list is made of coins that still have data today, so it carries survivorship bias, and it holds few of the small coins in the paper. Maid Safe Coin, which the paper's portfolios often held, is left out because its Yahoo history starts only in 2025.",
+      "Trades are made at the close one day after the signal, while the paper buys at the price of the signal day. For a one-day forecast this can change the result a great deal.",
+      "Yahoo daily closing prices instead of CoinMarketCap's daily volume-weighted average prices across exchanges.",
+      "The paper measures returns in Bitcoin; we reproduce this by holding the chosen coins against a short position in BTC-USD of the same size.",
+      "Models and the record used to choose the number of coins start in late 2017 or early 2018, not January 2016, so the early choices rest on very little history.",
+      "Coins already priced on 2017-11-09 are treated as older than 50 days, because our history for them is cut off there.",
+      "Of the paper's two ways of choosing the number of coins, the Sharpe-ratio one is used. The handling of fewer than n positive forecasts, tie-breaks and the minimum record length are our choices.",
+      "A second reading of the paper found differences that are not corrected here"
+    ],
+    "data_needed": [
+      "Daily closes and USD volume for BTC-USD and the listed altcoin pairs"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cryptocurrency",
+    "LSTM",
+    "neural network",
+    "machine learning",
+    "cross-sectional",
+    "bitcoin-hedged"
+  ]
+}

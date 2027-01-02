@@ -1,0 +1,107 @@
+{
+  "id": "bfsa-fx-jukl-2026",
+  "name": "Bias-Corrected Feature Selection for Next-Day FX Direction",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "EUR_USD",
+    "GBP_USD",
+    "NZD_USD",
+    "USD_CAD",
+    "USD_CHF",
+    "USD_JPY",
+    "AUD_CAD",
+    "AUD_JPY",
+    "EUR_AUD",
+    "EUR_CHF",
+    "EUR_GBP",
+    "EUR_JPY",
+    "GBP_JPY"
+  ],
+  "instrument_description": "Fourteen liquid G10 currency pairs: seven pairs against the US dollar and seven crosses.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short each of 14 currency pairs according to a monthly re-estimated model of next-day direction, whose ten price-based inputs are chosen by a search that penalises one-sided long or short signals.",
+  "rationale": "The authors argue that very short-lived predictability can exist in currency markets because information is absorbed gradually through order flow and liquidity provision, and that it fades within a day or two.\n\nThey also argue that choosing inputs from many weak candidates tends to produce models that lean persistently long or short, which flatters a backtest without reflecting forecasting skill. Penalising that imbalance during selection is meant to leave a signal that holds up better on new data.",
+  "rules": [
+    "Trade 14 pairs (AUD_USD, EUR_USD, GBP_USD, NZD_USD, USD_CAD, USD_CHF, USD_JPY, AUD_CAD, AUD_JPY, EUR_AUD, EUR_CHF, EUR_GBP, EUR_JPY, GBP_JPY). Every weekday, each pair's weight is its position (+1, -1 or 0) divided by 14, so gross exposure is at most 1. Each pair has its own model, and all steps below are run pair by pair.",
+    "Candidate features at day t use closes P up to t only; r is the daily log return and all standard deviations are sample ones. F1-F5: log return over 1, 5, 10, 20 and 60 days. F6: 20-day mean of r. F7: 20-day std of r. F8: (r_t - F6) / F7. F9, F10: 5-day and 10-day std of r. F11: 5-day std / 20-day std. F12: std of only the negative r among the last 20 (0 if fewer than two). F13: maximum peak-to-trough decline of P within the last 60 closes. F14: 14-day RSI with Wilder smoothing. F15: (P_t - min) / (max - min) over the last 14 closes. F16: 20-day simple average of P. F17: (10-day average - 50-day average) / P_t. F18a, F18b: 12-day and 26-day EMA of P. F19: MACD = EMA12 - EMA26. F20: MACD minus its 9-day EMA. F21: Bollinger width, (upper - lower) / SMA20, with bands at SMA20 +/- 2 std of P over 20 days. F22: (P_t - SMA20) / (upper - lower). F23, F24: skewness and excess kurtosis of r over 60 days. F25: lag-1 autocorrelation of r over 60 days. F26: mean of sign(r) over 20 days. F27: OLS slope of ln P on time over 60 days. F28: |r_t|. F31: 1 if the 20-day std is above its median over the last 252 days (today included), else 0. The paper's spread features (F29, F30) and its optional dollar-index correlation (F32) are left out. The Bollinger multiplier, the RSI smoothing and treating the two EMAs as separate candidates are our choices.",
+    "The label of day t is 1 if ln(P_{t+1} / P_t) > 0 and 0 otherwise (next-day horizon).",
+    "Walk forward in blocks of 21 weekdays. At each refit day d, take the 315 most recent days with a known label (ending at d-1): the first 252 are the training set T and the last 63 the validation set V. The model fitted at d is used for the decisions on d and the following 20 weekdays, then everything is repeated. The first refit is the first day on which all 315 rows have complete features (about the 590th day of data, in 2017), and later refits are every 21 days from it (anchoring is our choice).",
+    "Standardise every feature with the mean and standard deviation of the training set T only, and apply these same values to V, to the refit sample and to the following decision days. A feature with zero std in T is set to 0.",
+    "The learner is a logistic regression of the label on the chosen features, with an intercept and an L2 penalty (C = 1, intercept not penalised). The paper does not name the learner behind BFSA-Fixed; logistic regression is our choice from its baseline list, as are the penalty settings.",
+    "A forecast probability above 0.5 gives position +1, below 0.5 gives -1, and exactly 0.5 gives 0. There is no neutral band (our choice of the paper's no-band case).",
+    "Score a feature subset S as follows. Fit the learner on T using S and set positions s_t on V. Net daily return = s_t * ln(P_{t+1}/P_t) - 0.0002 * |s_t - s_{t-1}|, with s = 0 before the first day of V; the flat 2 bp figure is our choice and is used only for this score. Sharpe = mean / std of these returns times sqrt(252) (0 if std is 0). BiasDev = (number of long days - number of short days) / (long + short days). J(S) = Sharpe - lambda * |BiasDev|. Higher is better.",
+    "Search for exactly k = 10 features by annealed local search. Start from a random subset. For 100 iterations, propose a neighbour by swapping one chosen feature for one unchosen feature. Accept it if J does not fall, otherwise accept with probability exp(-(J_current - J_new) / T_i), where T_i = 1.0 * 0.95^i. Keep the best subset seen. Use one restart and a fixed random seed. The swap move, starting temperature, cooling rate and single restart are our choices.",
+    "Choose lambda once per pair, at the first refit, and hold it constant afterwards. Split that refit's 315 rows into five contiguous blocks of 63. For each lambda, and for each block in turn, use the block as V and the other four as T, run the feature search, and compute on the held-out block Score = MSE * (1 + D^1.5). MSE is the mean squared gap between forecast probability and label, and D = |share of long positions - 0.5| / 0.5. Average the score over the five blocks; the lowest wins (smaller lambda on ties). Coarse grid: 5, 10, 20, 30, 40 for the seven dollar pairs and 10, 20, 30, 40, 50 for the seven crosses. Then test 0.9, 1.0 and 1.1 times the best coarse value and take the best (the three fine points and the MSE definition are our choices).",
+    "At each refit, run the feature search with the fixed lambda on T and V. Then refit the logistic regression with the best subset on all 315 rows (T and V together), and use it to forecast only the following 21 weekdays."
+  ],
+  "paper": {
+    "title": "Bias-Corrected Feature Selection for Short-Horizon FX Trading: Evidence from Liquid Currency Pairs",
+    "authors": [
+      "David Jukl",
+      "Jan Lánský"
+    ],
+    "year": 2026,
+    "journal": "Metrics",
+    "volume": "3",
+    "pages": "6",
+    "doi": "10.3390/metrics3010006",
+    "url": "https://doi.org/10.3390/metrics3010006",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-03",
+    "sample_start": 2021,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.35,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, row BFSA-Fixed, column Mean Sharpe (horizon 1, net of costs): average of the 14 single-pair Sharpe ratios, not the Sharpe of the combined portfolio, which the text only describes as above 2."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not say which learner BFSA-Fixed feeds; we use a logistic regression with an L2 penalty.",
+      "The paper gives differing forms of the selection objective. We use Sharpe minus lambda times the absolute bias for the feature search, and the MSE-based composite score only to choose lambda. The separate subset-size penalty is dropped because the size is fixed at 10.",
+      "Starting temperature, cooling rate, number of restarts, neighbour move, fine lambda grid and random seed are not stated; the values used are our choices.",
+      "Lambda is chosen pair by pair on the first window of our data; the paper does not say whether it is per pair or per group, or on which window.",
+      "The pair spreads the paper uses are not listed, so the selection score uses a flat 2 bp per unit of position change.",
+      "The spread level and spread z-score features and the optional dollar-index correlation are left out; some feature formulas are completed with standard definitions.",
+      "No neutral band around 0.5; the paper allows a threshold but does not state the value used.",
+      "Daily prices are ECB reference rates, not New York 5 pm closes from Yahoo.",
+      "The forecast is for the move from day t to t+1, but trades execute at the next day's close, so the position earns the following day's move. The paper's text is ambiguous between entry at t and execution at t+1.",
+      "Positions also earn or pay the interest-rate differential, which the paper does not include.",
+      "The portfolio is the equal-weight mix of the 14 pair signals; the paper mostly reports averages of single-pair results."
+    ],
+    "data_needed": [
+      "Daily rates for 14 G10 currency pairs"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "foreign exchange",
+    "machine learning",
+    "feature selection",
+    "walk-forward",
+    "short horizon"
+  ]
+}
