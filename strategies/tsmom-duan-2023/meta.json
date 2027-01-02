@@ -1,0 +1,91 @@
+{
+  "id": "tsmom-duan-2023",
+  "name": "Regression-Weighted Moving-Average Momentum in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, held long or short according to each stock's own return forecast.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short every S&P 500 stock according to a forecast from its own 24-day average return, sized by forecast divided by residual variance and traded at the following close.",
+  "rationale": "Time-series momentum rests on the idea that a security's own recent returns carry information about its next return, for example because investors take in news slowly or follow one another into trades. A regression per stock lets the data set both the strength and the sign of that link, so a stock whose returns tend to reverse gets the opposite position from one whose returns tend to persist.\n\nDividing each forecast by the stock's noise variance, as in mean-variance sizing, puts more capital where the expected return is large relative to its uncertainty. The paper's own results show a much weaker outcome after its training period and a strong sensitivity to trading costs.",
+  "rules": [
+    "Universe: the S&P 500 members on each decision date. Each stock is modelled separately from its own daily simple returns computed from adjusted closes.",
+    "Timing: decide at every daily close t and trade at the next session's close t+1, so the new weights first earn the return of day t+2. The model forecasts day t+1, which the position therefore does not hold (a delay forced by the engine). The first decision is at the last close of 2023, so trading starts in January 2024.",
+    "Signal: for each stock and day t, the factor is the simple moving average of its last 24 daily returns, including day t's return (a single simple-average factor is our choice; all 24 returns must be present).",
+    "Estimation: for each stock, run an ordinary least squares regression with intercept of the return on day s+1 on the factor on day s, as the paper does for the next-period return. Use only pairs whose days lie between 2016-01-01 and 2023-12-31, and keep the intercept and slope fixed for all later decisions (the training window and a minimum of 250 pairs are our choice).",
+    "Variance: for each stock, take the variance of the residuals of that training regression (sum of squared residuals divided by the number of pairs minus 2, our choice), also kept fixed.",
+    "Raw weight: on each decision date, forecast = intercept + slope x current factor, and raw weight = forecast / residual variance. A positive value is a long position and a negative value is a short position.",
+    "Scaling: divide every raw weight by the sum of the absolute raw weights of all eligible members, so that gross exposure is 100% of NAV (our choice). Members without an estimate or a current factor get zero weight; if no member is eligible, hold cash."
+  ],
+  "paper": {
+    "title": "Performance of Time-series Momentum Strategy: US Evidence",
+    "authors": [
+      "Siyao Duan"
+    ],
+    "year": 2023,
+    "journal": "Advances in Economics, Management and Political Sciences",
+    "volume": "35",
+    "pages": "45-53",
+    "doi": "10.54254/2754-1169/35/20231722",
+    "url": "https://doi.org/10.54254/2754-1169/35/20231722",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2023-11",
+    "sample_start": 2000,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.254,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 3 (p. 49), test data after 2010, transaction cost rate 0.001: the regression model with N = 24. The same model without costs has a test Sharpe of 0.439 (Table 1, p. 48)."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's regression forecasts the return of the day right after the factor is measured. We decide at the close of day t and fill at the close of day t+1, so the position first earns day t+2 and never holds the forecast day. Deciding just before the close needs minute data, which the engine offers only for a fixed list of tickers, not for the point-in-time index members; a list of today's stocks would bring survivorship bias. The coefficients are still estimated on next-day returns, as in the paper, and the effect of this delay on the result is unknown.",
+      "The paper trains the regression on about ten years (2000 to the end of 2009) and tests afterwards. Our S&P 500 prices start in 2016, so we train once on 2016-2023, about eight years, and hold the coefficients fixed from then on.",
+      "Because of that training window the backtest starts only in January 2024 and covers about three years.",
+      "Stocks with fewer than 250 training pairs before the end of 2023, including companies listed in 2023 or later, are never traded because the coefficients are not re-estimated. The 250 minimum is our choice.",
+      "The paper allows a simple or exponential moving average and possibly several factors, and does not say which gives its main result. We use one simple moving average with the stated length of 24 days.",
+      "The paper's sum limits for the average span 25 observations while dividing by 24. We average exactly 24 daily returns.",
+      "The paper's weight formula has no normalisation or leverage rule. We scale the weights to 100% gross exposure each day.",
+      "The paper does not define the variance in the weight formula precisely. We use each stock's training-period residual variance.",
+      "The paper writes the model in excess returns. We use raw returns, without subtracting a risk-free rate.",
+      "The paper does not state the rebalancing frequency explicitly. We rebalance daily, matching its daily data and one-period forecast.",
+      "The paper mentions data cleaning and outlier handling without describing it. We apply no outlier filter.",
+      "The paper does not say how changes in index membership are treated. We use the members as of each decision date.",
+      "A second reading of the paper found differences that are not corrected here"
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "moving average",
+    "regression forecast",
+    "long-short",
+    "S&P 500"
+  ]
+}
