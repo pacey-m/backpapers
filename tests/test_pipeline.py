@@ -826,6 +826,23 @@ def test_a_new_paper_without_a_faithful_copy_adds_nothing(paths, market):
     assert not any(paths.strategies.iterdir()) and process.pending(paths) == []
 
 
+def test_a_pattern_the_paper_only_measures_is_built_and_says_so(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    pattern = dict(LOOSE, confidence="high", from_pattern=True)                     # it may not call itself a copy
+    recs = run_batch(paths, market, FakeLLM([envelope(replication=pattern)], [py(GOOD_CODE)]))
+    assert recs[0]["outcome"] == "published"
+    meta = json.loads((paths.strategies / recs[0]["id"] / "meta.json").read_text(encoding="utf-8"))
+    rep = meta["replication"]
+    assert rep["confidence"] == "low" and rep["from_pattern"] and rep["deviations"][0] == extract.OUR_RULE
+    assert extract.schema_problems(meta) == [] and process.pending(paths) == []
+
+
+def test_an_untraced_pattern_is_not_built(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    answer = envelope(replication=dict(LOOSE, from_pattern=True)).replace(QUOTE, "words that are nowhere in this paper")
+    assert run_batch(paths, market, FakeLLM([answer, answer]))[0]["outcome"] == "failed"
+
+
 def test_a_draft_only_the_program_doubts_is_tried_once_more(paths, market):
     append_jsonl(paths.candidates, [cand()])
     answer = envelope().replace(QUOTE, "words that are nowhere in this paper")

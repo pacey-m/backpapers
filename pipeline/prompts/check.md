@@ -8,7 +8,9 @@ Report only mistakes that change the trades and that could be put right:
 - something the paper states that is missing, or replaced by another choice;
 - a choice called "our choice" that the paper does state;
 - another version than the one the authors present as their main result, if theirs can be computed from the data below;
-- a strategy that the paper does not contain at all, or a trading rule made up from a pattern the authors only measure.
+- a strategy that the paper does not contain at all, or a trading rule made up from a pattern the authors only measure, unless `replication.from_pattern` is true.
+
+If `replication.from_pattern` is true, the paper tests no trade and the rule is knowingly ours. Then check only that the authors do report this pattern in returns as a finding, that the signal, direction, market and period are theirs, and that the paper really has no strategy of its own that should have been copied instead.
 
 These are not mistakes:
 

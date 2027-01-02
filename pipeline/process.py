@@ -492,7 +492,11 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     loose = (ex.decision == "replicate" and rep.get("confidence") not in ("high", "medium")
              and not str(rec["text_source"] or "").startswith("abstract"))
     if loose:
-        ex.reason = (rep.get("deviations") or [ex.reason])[-1]
+        doubt = (rep.get("deviations") or [ex.reason])[-1]
+        # a plain trade on a pattern the authors measured is built too, as a loose copy (owner, 2027-01-02)
+        loose = not rep.get("from_pattern") or doubt in (extract.UNTRACED, extract.UNCORRECTED)
+    if loose:
+        ex.reason = doubt
         if ex.reason in (extract.UNTRACED, extract.UNCORRECTED):     # the paper may still hold it: tried once more
             rec.update(outcome="failed", reason=ex.reason)
             return rec

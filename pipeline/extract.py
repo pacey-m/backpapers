@@ -170,6 +170,8 @@ def user_prompt(cand: dict, text: str | None, text_source: str, siblings: list[s
 
 #: Doubts of the program, not of the reader: the paper may hold the strategy, so it is tried once more.
 UNTRACED = "Not every rule could be traced to a passage of the paper"
+#: First deviation of a strategy built on a pattern (replication.from_pattern).
+OUR_RULE = "The paper measures this pattern but tests no trade on it: the trading rule is ours"
 UNCORRECTED = "A second reading of the paper found differences that are not corrected here"
 
 
@@ -267,7 +269,14 @@ def normalise(env: dict, cand: dict, today: date, taken: set[str]) -> dict:
     if noted := noted_block(env.get("reported")):
         paper["noted"] = noted
     meta["paper"] = paper
-    (meta.get("replication") or {}).pop("compared", None)      # the pipeline's own note, never the AI's
+    if rep := meta.get("replication") or {}:
+        rep.pop("compared", None)                              # the pipeline's own note, never the AI's
+        if decision == "replicate" and rep.get("from_pattern") is True:
+            rep["confidence"] = "low"
+            if isinstance(rep.get("deviations"), list) and OUR_RULE not in rep["deviations"]:
+                rep["deviations"].insert(0, OUR_RULE)
+        else:
+            rep.pop("from_pattern", None)
     meta.setdefault("tags", [])
     return meta
 
