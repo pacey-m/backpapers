@@ -1,0 +1,98 @@
+{
+  "id": "copula-pairs-tadi-2025",
+  "name": "Copula Pairs Trading of Bitcoin-Cointegrated Coins",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Ether and Litecoin traded long against short. Bitcoin is only the reference asset used to build the two spreads and is never held.",
+  "rebalance": "I",
+  "summary": "Each week, build spreads of coins against Bitcoin over the previous three weeks and, when both are stationary, use a fitted copula on hourly data to buy the relatively cheap coin and short the dear one until the mispricing fades.",
+  "rationale": "Coins that are tied to Bitcoin over the long run can drift apart for a few hours or days because of uneven order flow and attention, and then move back. Measuring each coin against the same reference gives two spreads whose joint behaviour can be modelled.\n\nA copula describes how the two spreads usually depend on each other, including asymmetric and tail dependence that a simple correlation or z-score misses. A conditional probability far from one half marks a spread that is unusually low or high given the other, which the strategy treats as a temporary mispricing.",
+  "rules": [
+    "Use hourly closes (UTC, every day including weekends) of BTC-USD, ETH-USD and LTC-USD from 60-minute bars. Decide at every full hour (01:00 to 23:00 and the 24:00 close). BTC-USD is the reference asset and its weight is always 0.",
+    "Work in weekly cycles. Each trading week runs from Friday 00:00 UTC to Thursday 24:00 UTC (our choice). At its start, estimate everything on the formation window of the previous three weeks (the 504 hourly closes ending at that Thursday's 24:00 close), and keep the estimates fixed through the trading week.",
+    "For each coin i (ETH, LTC), estimate beta_i by least squares without intercept of the BTC price on the coin price over the formation window, and define the spread S_i = BTC price - beta_i x coin price.",
+    "Test each spread for a unit root with an augmented Dickey-Fuller test on the demeaned formation spread, with no constant or trend and one lagged difference (our choice). The spread counts as stationary if the t-statistic of the lagged level is below -1.62, the 10% critical value of the plain Dickey-Fuller distribution (our choice).",
+    "Trade in a week only if both spreads are stationary; otherwise hold no position that week. The coin whose formation price has the higher Kendall's tau with the BTC price is coin 1 (spread S1), the other is coin 2 (spread S2).",
+    "For each of S1 and S2, fit a Gaussian, a Student-t (location, scale, degrees of freedom) and a Cauchy distribution to the formation spread values by maximum likelihood, and keep the one with the lowest AIC. Transform the spread into u_i = F_i(S_i) with that fitted cumulative distribution F_i.",
+    "On the formation pairs (u1, u2), fit by maximum likelihood these copulas: Gaussian, Student-t, Clayton, Frank, Gumbel, Joe, BB1, BB6, BB7, BB8, Tawn type 1 and Tawn type 2, including the 90, 180 and 270 degree rotations of those that are not already symmetric in sign (all except Gaussian, Student-t and Frank). Keep the copula with the lowest AIC.",
+    "At each hourly decision in the trading week, compute S1 and S2 from the latest closes with the formation betas, transform them with the fitted marginals, and compute h1|2 = P(U1 <= u1 | U2 = u2) and h2|1 = P(U2 <= u2 | U1 = u1) from the chosen copula (its partial derivatives).",
+    "Entry, with threshold alpha1 = 0.10: if h1|2 < 0.10 and h2|1 > 0.90, go long S1 and short S2, which means long coin 2 and short coin 1. If h1|2 > 0.90 and h2|1 < 0.10, go short S1 and long S2, which means long coin 1 and short coin 2. An opposite signal while a position is open reverses it, and a new position may be opened after an exit in the same week (our choice).",
+    "Exit, with threshold alpha2 = 0.10: close both legs when |h1|2 - 0.5| < 0.10 and |h2|1 - 0.5| < 0.10. Without an entry or exit signal, leave the positions unchanged (no rebalancing).",
+    "Sizing at entry: the legs are held in the ratio of beta_1 units of coin 1 to beta_2 units of coin 2. Let v_i = beta_i x current price of coin i; the absolute weight of leg i is v_i / max(v_1, v_2), so the larger leg is 100% of NAV and gross exposure is at most 2. The long leg has a positive weight, the short leg a negative one.",
+    "At the Thursday 24:00 UTC decision that ends a trading week, close any open position before the next week's model takes over (our choice)."
+  ],
+  "paper": {
+    "title": "Copula-Based Trading of Cointegrated Cryptocurrency Pairs",
+    "authors": [
+      "Masood Tadi",
+      "Jiří Witzany"
+    ],
+    "year": 2025,
+    "journal": "Financial Innovation",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2305.06961",
+    "ssrn_id": null,
+    "arxiv_id": "2305.06961",
+    "first_public": "2023-05",
+    "sample_start": 2021,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.97,
+      "annual_return": 0.371,
+      "annual_vol": 0.382,
+      "source_note": "Table VI, Pairs Trading with EG Test, column alpha1 = 0.10: annualised Sharpe, return and standard deviation, after fees, on 20 Binance USDT-margined futures, January 2021 to January 2023."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper picks pairs from 19 altcoins against Bitcoin; only BTC, ETH and LTC have intraday data here. The traded pair is therefore always ETH against LTC, and the Kendall's tau ranking no longer selects anything.",
+      "With only two candidates, both must pass the unit-root test in the same week, so the strategy is likely to sit in cash far more often than the paper's.",
+      "Coinbase USD spot prices instead of Binance USDT-margined perpetual futures. Futures funding is not modelled, and the engine's own trading and financing costs replace the paper's fee assumptions.",
+      "The paper does not state whether beta is estimated with an intercept; we use a regression through the origin, in line with its intercept-free spread.",
+      "The paper does not give the ADF lag length or say whether Engle-Granger adjusted critical values are used; we use one lag and the plain Dickey-Fuller 10% value.",
+      "The weekly boundary (Friday 00:00 UTC) is inferred from the paper's sample dates, not stated.",
+      "The paper does not say what happens to open positions at the end of a trading week; we close them.",
+      "Reversal on an opposite signal and re-entry within a week are our choices.",
+      "The larger leg is sized at 100% of current NAV (the paper starts with 200,000 USDT and caps each side at about that amount); exchange minimum trade sizes are ignored.",
+      "Copulas and marginals are re-implemented with numpy, with our own parameter bounds and optimiser, instead of the R libraries.",
+      "Orders fill one minute after each hourly decision."
+    ],
+    "data_needed": [
+      "Intraday (hourly) prices for BTC-USD, ETH-USD and LTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "copula",
+    "cointegration",
+    "statistical arbitrage",
+    "cryptocurrency",
+    "intraday"
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "id": "etf-coint-pairs-ross-2026",
+  "name": "Walk-Forward Cointegration Pairs Trading in Liquid US ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "bonds",
+    "equity"
+  ],
+  "instruments": [
+    "AGG",
+    "BND",
+    "SPAB",
+    "SCHZ",
+    "VTI",
+    "SCHB",
+    "LQD",
+    "USIG",
+    "VTIP",
+    "STIP",
+    "IGSB",
+    "SPSB",
+    "VCIT",
+    "IGIB"
+  ],
+  "instrument_description": "Ten pairs of closely related US ETFs, nine of bond funds and one of broad US equity funds, which the author selected on 2010-2018 data.",
+  "rebalance": "D",
+  "summary": "Trade the gap between two near-identical ETFs when it is more than two standard deviations from its estimated mean, in ten pairs, and only while a rolling two-year test still finds the pair cointegrated.",
+  "rationale": "Two funds that hold nearly the same assets are tied together by creation and redemption and by relative-value traders, so a temporary gap between their prices should close. The tie may be weaker for bond funds, whose holdings trade over the counter and are marked with a lag, which could leave gaps large enough to trade.\n\nThe author's own finding is negative: the gaps that revert are mostly too small to pay for trading, part of each spread drifts slowly, and in March 2020 the gaps blew far past the stop levels.",
+  "rules": [
+    "Trade these ten pairs, written P/Q, each on its own: BND/SPAB, AGG/SPAB, AGG/BND, VTI/SCHB, LQD/USIG, SCHZ/SPAB, SCHZ/AGG, IGSB/SPSB, VTIP/STIP, VCIT/IGIB. They are the author's discoveries from data through 2018 that also passed the half-life filter, and the list stays fixed.",
+    "Each pair gets one tenth of NAV (equal weights across pairs). The slice of a pair without a position stays in cash. Weights of a ticker that appears in several pairs are added together.",
+    "Use natural logs of the adjusted daily closes. Over an estimation window, regress log P on a constant and log Q by ordinary least squares, giving alpha and beta. The spread is S = log P - alpha - beta * log Q.",
+    "Walk forward in blocks. Estimate on 504 sessions, freeze alpha, beta and the spread parameters, and trade the following 126 sessions. Then move forward 126 sessions and estimate again. The first trading block starts on the first session of 2019 and uses the 504 sessions before it (our choice of anchor). Before 2019 the strategy holds cash. Every block starts flat, and any position left at the end of the previous block is closed (our choice).",
+    "On each estimation window, fit S_t = a + b * S_(t-1) + e by least squares. The mean is mu = a / (1 - b), the stationary standard deviation is sd(e) / sqrt(1 - b^2), and the half-life is ln 2 / (-ln b) sessions. If b is not strictly between 0 and 1, the pair does not trade in that block.",
+    "A pair trades in a block only if, on that block's estimation window, both hold: the half-life is strictly between 1 and 60 sessions, and the Engle-Granger test rejects no cointegration at 5%. The test is an ADF regression on S without constant, with the number of lags chosen by AIC from 0 to ceil(12 * (504/100)^0.25) (our choice of maximum), and its t-statistic compared with the MacKinnon 5% cointegration critical value for two variables with a constant. A pair that fails stays in cash for the whole block.",
+    "On each session of a trading block, compute z = (S - mu) / stationary standard deviation with the frozen values. When flat, go short the spread (x = -1) if z > 2 and long the spread (x = +1) if z < -2. Do not open a position while |z| > 4 (our choice). When in a position, close it when |z| < 0.5, or stop it out when |z| > 4. After either exit, a new entry is allowed from the next session under the same entry conditions (our choice).",
+    "A pair in position x holds P with weight 0.1 * x / (1 + |beta|) and Q with weight -0.1 * x * beta / (1 + |beta|), so its gross exposure equals its slice. Decisions are made daily on the close. New target weights are sent only when some pair's position changes; otherwise nothing is traded (our choice)."
+  ],
+  "paper": {
+    "title": "Cost Viability and Cointegration Are Anti-Correlated in Liquid US ETF Pairs: A ground-truth-validated negative result for daily-frequency statistical arbitrage",
+    "authors": [
+      "Michael M. Ross"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.22059836",
+    "url": "https://doi.org/10.5281/zenodo.22059836",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-08",
+    "sample_start": 2010,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.08,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5.2 and Conclusion: median out-of-sample (2019-2026) walk-forward Sharpe of the single pairs that ever traded, at 2 bp per leg. It is not the Sharpe of the combined equal-weighted portfolio, which the paper does not report."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The ten pairs are taken from the paper's results and are not selected again by our code. The paper does not list its full candidate universe. The selection used data through 2018, so the strategy holds cash until 2019.",
+      "The paper reports each pair separately and gives an equal-weighted figure only for the March 2020 window. We combine the ten pairs into one equal-weighted portfolio.",
+      "Orders fill at the next session's close. The paper does not say at which close its trades fill, and with half-lives of a few days a one-day delay can matter.",
+      "Yahoo adjusted closes instead of Tiingo adjusted closes.",
+      "The paper does not say where the 126-day blocks are anchored, what happens to an open position at a block's end, or whether a pair may re-enter after a stop. We made these choices as stated in the rules.",
+      "The maximum ADF lag and the use of the MacKinnon 5% critical value in place of a computed p-value are our implementation choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for AGG, BND, SPAB, SCHZ, VTI, SCHB, LQD, USIG, VTIP, STIP, IGSB, SPSB, VCIT, IGIB"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "statistical arbitrage",
+    "ETF",
+    "mean reversion",
+    "negative result"
+  ]
+}
