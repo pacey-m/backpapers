@@ -1,0 +1,95 @@
+{
+  "id": "beta-tilted-score-13030-varner-2026",
+  "name": "Beta-Tilted Single-Index Score 130/30 with Forecast-Band Rebalancing (Three per Sector)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 7 and 11-13 need state carried between sessions (last pick and re-plan dates, current picks, the forecast bands, and the wealth peak since the last drawdown reset), which `ctx` does not provide and the contract forbids storing on `self`; replaying it from `prices` would not be exact either, because `prices` and the SIC codes cover only today's S&P 500 members, not those on earlier pick dates",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long and short, with SIC industry codes used to assign sectors. SPY is the market signal only and is never held.",
+  "rebalance": "D",
+  "summary": "A 130/30 portfolio that buys the three highest and shorts the three most negative beta-tilted expected-growth scores in each sector, and re-plans only after 21 sessions, when its value leaves a forecast band, after an 8% drawdown, or when a scheduled re-pick changes the names.",
+  "rationale": "The score rests on each stock's recent trend: a fast-updating intercept and market loading give an expected growth rate, so the rule leans on price momentum. Dividing by a power of beta favours low-beta stocks when the market has recently weakened and high-beta stocks when it has risen, drawing on the evidence that low-beta tilts earn better risk-adjusted returns, above all in falling markets.\n\nThe controller trades only when the portfolio's value departs from what its own model predicted, when losses pass a limit or when the plan expires. This acts as a no-trade region that limits turnover while still reacting to surprises. The author's own tests cover only about twenty months and find that the early re-plans reduce drawdowns more reliably than they add return.",
+  "rules": [
+    "Universe: on each date, the S&P 500 members of that date. A stock is eligible if it has a sector (rule 2) and at least 252 daily returns (our choice). SPY is the market series and always has weight 0. All growth rates are daily log returns times 252: g(t) = 252 * ln(P(t)/P(t-1)).",
+    "Sector: map each stock's SIC code to one of 11 sectors, first match wins (our mapping, standing in for GICS). Health Care: 2830-2836, 3840-3851, 5047, 5122, 6324, 8000-8099, 8731. Consumer Staples: 0100-0999, 2000-2199, 2840-2844, 5140-5149, 5331, 5400-5499, 5912. Real Estate: 6500-6599, 6798. Financials: 6000-6799. Energy: 1200-1399, 2900-2999, 4600-4619. Utilities: 4900-4949, 4960-4999. Communication Services: 2700-2799, 4800-4899, 7310-7319, 7810-7849. Information Technology: 3570-3579, 3660-3699, 7370-7379. Materials: 1000-1199, 1400-1499, 2400-2499, 2600-2699, 2800-2899, 3200-3399. Consumer Discretionary: 1520-1531, 2200-2399, 2500-2599, 3000-3199, 3630-3659, 3710-3716, 3750-3751, 3900-3999, 5200-5999, 7000-7299, 7500-7599, 7900-7999, 8200-8299. Industrials: every other code.",
+    "Single-index fit, updated daily for each stock: regress g_i on g_SPY (with intercept) by exponentially weighted least squares over all available history up to day t, observation k having weight 2^(-(t-k)/63). This gives alpha_i (per year) and beta_i.",
+    "Market inputs from SPY closes: g_M_avg = exponential moving average of SPY's daily growth rate with span 252 (smoothing 2/253). Market state xi = -21.23 * (EMA21/EMA63 - 1), where EMA21 and EMA63 are exponential moving averages of SPY's close with spans 21 and 63.",
+    "Score: mu_i = alpha_i + beta_i * g_M_avg, and gamma_i = tanh( mu_i / max(|beta_i|, 0.1)^xi ), with mu_i entering as a plain number in per-year units.",
+    "Picks are made on the first day, then 21 sessions after the previous pick, and on every band-exit day (rule 12). Long picks: the 3 eligible stocks with the highest gamma in each sector (33 names; fewer if a sector has fewer).",
+    "Short candidates, chosen at the same picks: in each sector, up to 3 eligible stocks with the most negative gamma among those with gamma < 0. Between picks a short candidate is used only while its gamma is still below 0. A long pick is used only while its gamma is above 0.",
+    "Allocation at a re-plan (130/30 long-short Cobb-Douglas). Choose absolute weights x_i >= 0 to maximise the sum over usable long picks of gamma_i*ln(x_i) plus the sum over usable short candidates of |gamma_i|*ln(x_i). The signed weight w_i is +x_i for a long and -x_i for a short. Limits: each x_i <= 0.10; sum of long x <= 1.30; sum of short x <= 0.30; sum of w <= 1; and the volatility cap of rule 9. No sector limit, no beta cap and no hedge names (the paper's market hedge is off). With no short candidate this is a long-only portfolio; with no usable long pick, move entirely to cash.",
+    "Volatility cap: sqrt(w' Sigma w) <= 2.741 (per year, growth-rate units; 17.27% annualised volatility). Sigma = sigma_M^2 * beta*beta' + the sample covariance of the residuals e_i(s) = g_i(s) - alpha_i - beta_i*g_SPY(s) over the last 126 daily returns, using today's alpha and beta and no shrinkage. sigma_M is the exponentially weighted standard deviation of SPY's daily growth rate with a 63-session half-life.",
+    "Targets with |w_i| <= 0.001 are set to zero, and held stocks that are not in the new problem are sold. Capital not invested stays in cash. If the optimisation fails or returns a non-finite value, keep every holding and place no order.",
+    "Forecast at each re-plan: simulate 1,000 paths, 21 sessions ahead, of the new book held unchanged. Each day the log-price increments are multivariate normal with mean mu/252 and covariance Sigma/252^2, independent across days. Wealth on a path = W * (sum of w_i * exp(cumulated increments of stock i) + (1 - sum of w_i)), with no interest on cash. Store the mean muW(tau) and sample standard deviation sdW(tau) for tau = 1..21. Seed the draws with 1,000,003*5660 + the ordinal of the decision date (our choice).",
+    "Every session, mark wealth W(t), update its running peak, and let tau be the sessions since the last re-plan. Re-plan for the first reason that holds: (a) first day; (b) the last re-plan went to cash and tau >= 21; (c) drawdown: 1 - W(t)/peak > 0.08; (d) horizon: tau >= 21; (e) band exit: |W(t) - muW(tau)| > 1.96*sdW(tau). A book with no position above 0.001 of wealth has no band. A band exit also triggers a new pick before the allocation.",
+    "After a drawdown re-plan, reset the peak to the current wealth. If none of (a)-(e) holds but a scheduled 21-session pick changes the set of long picks or short candidates (our reading of the set of names), re-plan as well. On all other days return 'no change', so the shares held drift with prices.",
+    "Timing: every decision uses data up to the close of day t, and the resulting orders trade at the next session's close."
+  ],
+  "paper": {
+    "title": "Interpretable Allocation and Model-Predictive Rebalancing of Equity Portfolios, Tested on Real and Synthetic Markets",
+    "authors": [
+      "Jeffrey D. Varner"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.03022",
+    "ssrn_id": null,
+    "arxiv_id": "2611.03022",
+    "first_public": "2026-11",
+    "sample_start": 2014,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper compares many selection, weighting and hedge combinations without naming a main one. We use the first selection rule it defines (top three scores per sector) with its 130/30 long-short Cobb-Douglas weighting, which the author lists among the benchmarks, and with the market hedge off.",
+      "Universe: point-in-time S&P 500 members instead of the author's 373 names that were current members and traded throughout 2014-2026.",
+      "Sectors are assigned from SIC codes with our own mapping, because GICS sectors are not available.",
+      "The market-state gain (21.23), the volatility cap (2.741 per year) and zero covariance shrinkage are the author's values fitted on 2014-2024, so they carry hindsight in the part of our backtest that overlaps those years.",
+      "The online single-index fit runs over our available history without the author's 2014-2024 starting estimate, whose weight halves every 63 sessions. A stock needs 252 daily returns to be eligible.",
+      "The turnover limit (half-spread cost of share changes, priced at the mean share price, at most 10% of wealth) is left out: it depends on unadjusted share prices and would almost never bind.",
+      "Orders fill at the next session's close instead of the next open.",
+      "Dividend-adjusted prices; the author used split-adjusted prices without dividends.",
+      "Cash earns nothing, also in the forecast; the author grew cash at the Treasury bill rate.",
+      "The wealth used for the drawdown and band triggers is rebuilt from prices and held positions, without trading costs or borrow fees.",
+      "One forecast seed and our own random generator and optimiser, instead of the author's 30 seeds and conic solver, so re-plan dates will differ.",
+      "Which change in the set of names forces a re-plan (long picks or short candidates) is our reading."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SIC industry codes of the members",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "single-index model",
+    "low beta tilt",
+    "130/30",
+    "sector-neutral selection",
+    "model-predictive control",
+    "forecast band rebalancing"
+  ]
+}

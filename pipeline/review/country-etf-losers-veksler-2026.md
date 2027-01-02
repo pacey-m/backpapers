@@ -1,30 +1,29 @@
-# Middle-Ranked Country ETFs against the Equal-Weighted Basket (`country-etf-losers-veksler-2026`)
+# Avoid the Winners: Country ETFs Against Last Year's Leaders (`country-etf-losers-veksler-2026`)
 
-- Outcome: **published** on 2026-12-29 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Avoid the Winners? Momentum and Reversal Among Single-Market Equity ETFs (Vitaly Veksler, Saiteja Puppala, Eugene Pinsky, 2026). https://doi.org/10.3390/ijfs14120345
-- Found by: openalex (`doi:10.3390/ijfs14120345#middle-ranked-countries-against-the-basket`); text used: full text (https://www.mdpi.com/2227-7072/14/12/345/pdf), read in memory, references and proofs removed (20,850 characters), cut to the first 200,000 of 200,607 characters
-- One of several strategies in this paper: Middle-ranked countries against the basket: At each half-year-end, rank the same 15 country ETFs on their past half-year return, go long those ranked 6 to 10 (1/5 each) and short all 15 in equal weights. Hold for six months.
+- Found by: openalex (`doi:10.3390/ijfs14120345`); text used: full text (https://www.mdpi.com/2227-7072/14/12/345/pdf), read in memory, references and proofs removed (20,850 characters)
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper defines the Median portfolio (ranks 6 to 10 of 15 country ETFs, semiannual) in full and measures it against the equal-weighted portfolio of the same funds. It can be built exactly from daily ETF prices as a long-short spread.
+- Decision: replicate. The paper ranks fifteen US-listed country ETFs on past returns and measures its Winners portfolio against the equal-weighted basket of the same funds, and all of it can be rebuilt from daily prices. The full text tests no commodity futures, so the existing commodity-futures side entry has no basis in this paper and should be checked.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: None, annual vol: None
-- Where: not given
+- Sharpe: 0.22, annual return: 0.013, annual vol: None
+- Where: Table 30, Panel C, Annual row (p. 40): the unmanaged Winners minus equal-weighted spread has an information ratio of -0.22 and an annualised mean of -1.3%. Signs are reversed here because we hold the opposite side. 2013-2025, before costs; the return is an arithmetic annualised mean, not a compound return.
 
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
 - Rule 1: found in the paper (Section 3.1, p. 12)
-- Rule 2: found in the paper (Section 3.2, p. 14)
-- Rule 3: found in the paper (Section 3.2, p. 14)
-- Rule 4: found in the paper (Section 3.2, p. 14)
-- Rule 5: found in the paper (Section 3.3, p. 15); our own choice: Taking the equal-weighted benchmark as a short position to form a long-short spread
+- Rule 2: found in the paper (Section 3.2, p. 14); our own choice: using the annual version among the five frequencies the paper tests
+- Rule 3: found in the paper (Section 3.2, p. 14); our own choice: alphabetical tie-break
+- Rule 4: found in the paper (Section 3.3, p. 15)
+- Rule 5: found in the paper (Table 30 notes, Panel C, p. 40); our own choice: holding the benchmark-minus-Winners side of the difference as one netted, unscaled position
 - Rule 6: found in the paper (Section 3.2, p. 14)
 
 ## Notes from extraction to coding
-Identify a formation date as a decision date whose month is June or December (with monthly rebalancing it is already the last session of the month). The previous formation price is the last close in the price window of the preceding December or June. On other month-ends return 'no change'. On the very first call, if no position is held and the date is not a June or December month-end, form the portfolio using the two most recent half-year-ends in the window, so the backtest is invested from the start. Break ties by ticker alphabetical order. Net the two legs into one weight per ticker (+2/15 or -1/15). If any ETF lacks a price at either formation date, rank only those with both prices, take ranks 6-10 and short the available ones in equal weights. This should not happen from 2018 on.
+Rebalance is M. Take each calendar year's closing price as the last available row of that year in the history. On a December call, rank on this year's close over last year's close and return the new netted weights. On other month-ends return 'no change'. If no position exists yet (first call of the backtest, outside December), use the ranking from the most recently completed calendar year, comparing the last closes of the two latest completed Decembers, so that 2018 is invested from the start. Netted weight per ETF = 1/15 - (1/5 if it is a Winner else 0). Do not re-normalise the weights. If any ETF lacks either year-end close, wait without a position until all fifteen have both (this should not happen with data from 2015).
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
