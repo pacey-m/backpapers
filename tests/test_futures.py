@@ -361,3 +361,13 @@ def test_a_strategy_sees_the_roll_yield_of_every_session_up_to_the_decision():
     assert ctx.carry_history["ES=F"].iloc[-1] == ctx.carry["ES=F"] == carry["ES=F"].iloc[300]
     ctx.carry_history.iloc[:] = 9.0                                   # a copy: the market keeps its own
     assert market.carry["ES=F"].iloc[0] == 0.0
+
+
+def test_daily_bars_are_those_of_the_contract_held(vault):
+    m = load_market(["ES=F"], now_utc=pd.Timestamp("2019-07-01 23:00", tz="UTC"), with_factors=False).futures
+    rows = m.bars.rows("ES=F")
+    assert (rows["high"] >= 1).all() and (rows["low"] <= 1).all() and rows.index[-1] == m.end
+    day = m.prices.index[-1]
+    table = m.bars.window(["high", "volume"], m.prices, ["ES=F"], len(m.prices) - 1, 5)
+    assert table["high"].index[-1] == day and (table["high"] >= m.prices.tail(5)).all().all()
+    assert (table["volume"] > 0).all().all()

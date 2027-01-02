@@ -7,7 +7,7 @@ import pytest
 
 from engine import backtest as bt
 from engine import calendar as cal
-from engine import config, download, ledger
+from engine import bars, config, download, ledger
 from engine import universe as uni
 from engine.data import make_market
 from engine.interface import BaseStrategy
@@ -140,7 +140,7 @@ def fake_alpaca(log, stop=None):
         out = {}
         for s in params["symbols"].split(","):
             last = (stop or {}).get(s)
-            out[s] = [{"t": f"{d:%Y-%m-%d}T05:00:00Z", "c": 10.0 + k} for k, d in enumerate(days)
+            out[s] = [{"t": f"{d:%Y-%m-%d}T05:00:00Z", "c": 10.0 + k, "o": 10.0 + k, "h": 11.0 + k, "l": 9.0 + k, "v": 100} for k, d in enumerate(days)
                       if last is None or d <= T(last)]
         return {"bars": out, "next_page_token": None}
     return fetch
@@ -155,7 +155,7 @@ def test_prices_are_requested_as_of_the_last_membership_day(monkeypatch):
                            index=sessions)
     now["members"], log = members, []
     fetch = fake_alpaca(log, stop={"AAA": "2018-06-15"})
-    yahoo = lambda names, start: {t: pd.DataFrame({"close": s, "adj": s}) for t in names     # noqa: E731
+    yahoo = lambda names, start: {t: pd.DataFrame({"close": s, "adj": s, "open": s, "high": s + 1, "low": s - 1, "volume": 5}) for t in names     # noqa: E731
                                   for s in [pd.Series(10.0, index=cal.sessions(start, "2019-01-31"))]}
     assert download.universe(root, "SP500", sessions[-1], fetch, yahoo) == []
     asof = {sym: a for syms, a in log for sym in syms.split(",")}
@@ -163,6 +163,8 @@ def test_prices_are_requested_as_of_the_last_membership_day(monkeypatch):
     data = uni.load("SP500", sessions, root)
     assert data.prices.loc["2018-06-15", "AAA"] > 0 and np.isnan(data.prices.loc["2018-06-18", "AAA"])   # delisted
     assert data.missing == [] and (data.base["BBB"] == data.prices["BBB"]).all()
+    gone, now_in = bars.read(root, "sp500", "AAA"), bars.read(root, "sp500", "BBB")
+    assert gone.index[-1] == T("2018-06-15") and gone["dollars"].iloc[0] == 1000.0 and now_in["high"].iloc[-1] == 1.1
     # same day again: only the current member is checked again
     n = len(log)
     download.universe(root, "SP500", sessions[-1], fetch, yahoo)

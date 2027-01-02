@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from engine import calendar as cal
-from engine import config, store, web
+from engine import bars, config, store, web
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +69,8 @@ def daily(root: Path, group: str, tickers: list[str], end: pd.Timestamp, fetch=N
             adj = adj[adj.index > end - pd.Timedelta(days=OVERLAP_DAYS)]
         elif second and t in second:
             adj = with_missed_payouts(close, adj, *second[t])
+        if "high" in got[name[t]]:
+            bars.add(root, group, t, got[name[t]], end, in_dollars=group == "crypto")
         # Only exchange-listed prices can have an unapplied split; indices and coins really move that much.
         problems += _merge(root, group, t, close, adj, end, splits=group != "crypto" and not t.startswith("^"))
     return problems
@@ -184,7 +186,32 @@ def universe(root: Path, name: str, end: pd.Timestamp, fetch=None, yahoo_fetch=N
                         _merge(root, group, t, raw[t], _until_renamed(raw[t], adj[t], asof), end, CENTS)
                     done[t] = {"asof": asof, "end": f"{end:%Y-%m-%d}"}
                 store.write_json(index_path, done)
-    return problems
+    return problems + _bars_of_leavers(root, group, done, end, fetch)
+
+
+def _bars_of_leavers(root: Path, group: str, done: dict[str, dict], end: pd.Timestamp, fetch=None) -> list[str]:
+    """Daily bars (engine/bars.py) of the stocks that left the index, from Alpaca: the days after the last one
+    stored, as far as their closes go."""
+    from engine import alpaca
+
+    first, todo = pd.Timestamp(config.UNIVERSE_DATA_START), {}
+    for t, info in done.items():
+        closes, have = store.read_daily(root, group, t), bars.read(root, group, t)
+        if closes is not None and len(closes) and (have is None or have.index[-1] < closes.index[-1]):
+            since = first if have is None else have.index[-1]
+            todo.setdefault((info["asof"], since), []).append((t, closes.index[-1]))
+    try:
+        fetch = fetch or (alpaca.http_fetch() if todo else None)
+        for (asof, since), mine in todo.items():
+            for k in range(0, len(mine), SYMBOLS):
+                batch = dict(mine[k:k + SYMBOLS])
+                got = alpaca.fetch_bars(fetch, list(batch), since, end, asof)
+                for t, last in batch.items():
+                    if t in got and len(got[t]):
+                        bars.add(root, group, t, got[t], min(end, last))
+    except alpaca.AlpacaError as exc:
+        return [f"daily bars of former members: {exc}"]
+    return []
 
 
 def _until_renamed(raw: pd.Series, adj: pd.Series, asof: str) -> pd.Series:

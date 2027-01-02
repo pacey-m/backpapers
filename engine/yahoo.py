@@ -13,12 +13,14 @@ import pandas as pd
 log = logging.getLogger(__name__)
 
 BATCH = 40
+BAR = ("Open", "High", "Low", "Volume")
 #: Tries for a ticker that did not come back with its batch.
 SINGLE_TRIES = 3
 
 
 def _frame(raw: pd.DataFrame, ticker: str) -> pd.DataFrame | None:
-    """One ticker's ``close`` (as traded) and ``adj`` (adjusted) from a yfinance download."""
+    """One ticker's ``close`` (as traded), ``adj`` (adjusted), and the day's open, high, low and volume from a
+    yfinance download."""
     if raw is None or raw.empty:
         return None
     if isinstance(raw.columns, pd.MultiIndex):
@@ -26,9 +28,12 @@ def _frame(raw: pd.DataFrame, ticker: str) -> pd.DataFrame | None:
             return None
         close = raw[("Close", ticker)]
         adj = raw[("Adj Close", ticker)] if ("Adj Close", ticker) in raw.columns else close
+        rest = {f: raw[(f, ticker)] for f in BAR if (f, ticker) in raw.columns}
     else:
         close, adj = raw["Close"], raw.get("Adj Close", raw["Close"])
-    out = pd.DataFrame({"close": pd.to_numeric(close, errors="coerce"), "adj": pd.to_numeric(adj, errors="coerce")})
+        rest = {f: raw[f] for f in BAR if f in raw.columns}
+    out = pd.DataFrame({"close": close, "adj": adj} | {f.lower(): s for f, s in rest.items()})
+    out = out.apply(pd.to_numeric, errors="coerce")
     out = out.dropna(subset=["adj"]).astype(float)
     if out.empty:
         return None
@@ -46,7 +51,7 @@ def _download(tickers: list[str], start) -> pd.DataFrame:
 
 
 def fetch(tickers: list[str], start) -> dict[str, pd.DataFrame]:
-    """``{ticker: DataFrame(close, adj)}`` from ``start`` on. A ticker Yahoo has nothing for is missing."""
+    """``{ticker: DataFrame(close, adj, open, high, low, volume)}`` from ``start`` on. A ticker Yahoo has nothing for is missing."""
     tickers = sorted(set(tickers))
     out: dict[str, pd.DataFrame] = {}
     for k in range(0, len(tickers), BATCH):

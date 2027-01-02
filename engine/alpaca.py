@@ -118,6 +118,23 @@ def daily_closes(bars: list[dict]) -> pd.Series:
     return s[~s.index.duplicated(keep="last")].sort_index()
 
 
+def daily_bars(bars: list[dict]) -> pd.DataFrame:
+    """Daily bars -> open, high, low, close and volume indexed by session date."""
+    if not bars:
+        return pd.DataFrame(columns=FIELDS, index=pd.DatetimeIndex([]), dtype=float)
+    idx = pd.to_datetime([b["t"] for b in bars], utc=True).tz_convert(ET).tz_localize(None).normalize()
+    df = pd.DataFrame({f: [float(b[f[0]]) for b in bars] for f in FIELDS}, index=idx.astype("datetime64[ns]"))
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+def fetch_bars(fetch: Fetch, symbols: list[str], first: pd.Timestamp, last: pd.Timestamp,
+               asof: pd.Timestamp | None = None) -> dict[str, pd.DataFrame]:
+    """Daily bars as traded for sessions ``first`` .. ``last``."""
+    lo = pd.Timestamp(first).tz_localize("UTC")
+    hi = pd.Timestamp(last).tz_localize("UTC") + pd.Timedelta(hours=23)
+    return {s: daily_bars(b) for s, b in get_bars(fetch, symbols, "1Day", lo, hi, "raw", asof).items()}
+
+
 def fetch_closes(fetch: Fetch, symbols: list[str], first: pd.Timestamp, last: pd.Timestamp,
                  adjustment: str = "raw", asof: pd.Timestamp | None = None) -> dict[str, pd.Series]:
     """Daily closes for sessions ``first`` .. ``last``; ``adjustment``: raw, split or all (dividends too)."""

@@ -52,6 +52,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from engine import bars as daily_bars
 from engine import config, store, web
 
 log = logging.getLogger(__name__)
@@ -88,6 +89,7 @@ class UniverseData:
     notes: list[str] = field(default_factory=list)
     base: pd.DataFrame | None = None
     accounts: object | None = None       # engine.accounts.AccountsData, for an index "with accounts"
+    bars: object | None = None           # market -> its daily bars with this index's stocks (engine/bars.py)
 
     def coverage(self) -> pd.Series:
         """Per session: the fraction of index members that have a price that session."""
@@ -363,4 +365,5 @@ def load(name: str, sessions: pd.DatetimeIndex, root: Path | None = None) -> Uni
         except FileNotFoundError as exc:
             raise UniverseError(f"{exc} (the nightly collection of the data vault downloads them)") from exc
     return UniverseData(name, pd.DataFrame(prices, index=sessions)[cols], members.reindex(columns=cols, fill_value=False),
-                        sorted(missing), counts, notes, base, accounts)
+                        sorted(missing), counts, notes, base, accounts,
+                        lambda market: daily_bars.of_index(market.bars, group, cols, sessions[-1]))

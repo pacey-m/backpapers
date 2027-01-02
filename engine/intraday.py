@@ -7,7 +7,7 @@ Regular-hours 1-minute bars per ticker, adjusted for splits and dividends
 config.INTRADAY_DATA_START, every minute END from open + 1 minute to the close
 (early closes included). A minute without a trade gets open = high = low =
 close = the last price and volume 0; minutes before a session's first trade
-get that trade's opening price. A session with no trades at all stays NaN.
+get that trade's opening price. A few sessions in a row with no trades at all repeat the last close.
 
 Prices "at" a time: offset 0 of a session is its opening price (the first
 trade's open); offset k >= 1 is the close of the minute ending k minutes after
@@ -68,6 +68,7 @@ from engine import calendar as cal
 log = logging.getLogger(__name__)
 
 FIELDS = config.INTRADAY_FIELDS
+MAX_QUIET = 5          # sessions in a row without any trade that repeat the last close
 _AGG = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
 
 
@@ -138,8 +139,21 @@ class IntradayData:
             for f in ("open", "high", "low", "close"):
                 out[f] = out[f] * px_mult[sid]
             out["volume"] = out["volume"] / vol_div[sid]
+            self._carry_over(out)
             self._cache[key] = out
         return self._cache[key]
+
+    def _carry_over(self, out: dict[str, np.ndarray]) -> None:
+        """Up to MAX_QUIET sessions without any trade, between two with some, repeat the last close (volume 0),
+        as daily closes do. Longer gaps stay empty."""
+        _, _, starts, _ = self.grid()
+        traded = np.nonzero(~np.isnan(out["close"][starts[:-1]]))[0]
+        for a, b in zip(traded[:-1], traded[1:]):
+            if 1 < b - a <= MAX_QUIET + 1:
+                quiet = slice(starts[a + 1], starts[b])
+                for f in ("open", "high", "low", "close"):
+                    out[f][quiet] = out["close"][starts[a + 1] - 1]
+                out["volume"][quiet] = 0.0
 
     def last_session(self, tickers: list[str]) -> int:
         """Position of the last session on which every ticker in ``tickers`` traded (-1 if none)."""

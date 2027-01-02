@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from engine import calendar as cal
+from engine import bars as daily_bars
 from engine import config, store, web
 from engine import universe as uni
 
@@ -90,6 +91,8 @@ class MarketData:
         base:     ``prices`` before each column is scaled to its last real price: the stored
                   index, whose old rows never change (engine/store.py). report.MarketHasher
                   tells by it whether old data changed. None for a market built by hand.
+        bars:     the daily opens, highs, lows and volumes (engine/bars.py: DailyBars), read when a strategy asks
+                  for them; None on a market without any (forex, built by hand).
         spreads:  half the bid-ask spread per ticker, in bps, where one is known (engine/costs.py).
         clock_end: the last completed session by the clock (None: same as ``end``). Later than
                   ``end`` when data lags: the ledger starts new strategies and versions after
@@ -117,6 +120,7 @@ class MarketData:
     clock_end: pd.Timestamp | None = None
     base: pd.DataFrame | None = None
     spreads: dict[str, float] = field(default_factory=dict)
+    bars: object | None = None       # engine.bars.DailyBars
     _derived: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -213,7 +217,7 @@ class MarketData:
             base = pd.concat([*parts, data.base.reindex(self.prices.index)], axis=1)
         market = MarketData(prices=prices, rf=self.rf, cal=self.cal, end=self.end, factors=self.factors,
                             calendar=cal.NYSE, universes=self.universes, members=members, universe_key=key,
-                            accounts=data.accounts,
+                            accounts=data.accounts, bars=data.bars(self) if data.bars else None,
                             clock_end=self.clock_end, base=base, spreads=self.spreads)
         self._derived[key] = market
         return market
@@ -224,7 +228,7 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
                 carry: pd.DataFrame | None = None, forex: MarketData | None = None,
                 universes: dict | None = None, rolls: pd.DataFrame | None = None,
                 futures: MarketData | None = None, base: pd.DataFrame | None = None,
-                spreads: dict[str, float] | None = None) -> MarketData:
+                spreads: dict[str, float] | None = None, bars=None) -> MarketData:
     """Build MarketData from in-memory data (used by tests and by load_market).
 
     ``prices`` must be indexed by sessions of ``calendar``. ``rf`` may be a scalar daily rate.
@@ -251,7 +255,8 @@ def make_market(prices: pd.DataFrame, rf: pd.Series | float = 0.0, factors: pd.D
         rolls = rolls.reindex(idx).fillna(False).astype(bool)
     return MarketData(prices=prices, rf=rf.rename("rf"), cal=frame.loc[idx], end=idx[-1], factors=factors,
                       intraday=intraday, calendar=calendar, crypto=crypto, forex=forex, futures=futures,
-                      carry=carry, rolls=rolls, universes=dict(universes or {}), base=base, spreads=dict(spreads or {}))
+                      carry=carry, rolls=rolls, universes=dict(universes or {}), base=base, spreads=dict(spreads or {}),
+                      bars=bars)
 
 
 # --------------------------------------------------------------------------- #
@@ -441,11 +446,11 @@ def load_factors() -> pd.DataFrame | None:
 # --------------------------------------------------------------------------- #
 # Everything at once
 # --------------------------------------------------------------------------- #
-def _on_sessions(s: pd.Series, idx: pd.DatetimeIndex) -> pd.Series:
-    """``s`` on the sessions ``idx``: a gap of up to 5 sessions repeats the last price, but nothing
+def _on_sessions(s: pd.Series, idx: pd.DatetimeIndex, limit: int = 5) -> pd.Series:
+    """``s`` on the sessions ``idx``: a gap of up to ``limit`` sessions repeats the last price, but nothing
     is filled past the last real one, nor before the first."""
     last = s.last_valid_index()
-    filled = s.reindex(s.index.union(idx)).ffill(limit=5).reindex(idx)
+    filled = s.reindex(s.index.union(idx)).ffill(limit=limit).reindex(idx)
     if last is not None:
         filled[filled.index > last] = np.nan
     return filled
@@ -459,7 +464,8 @@ def _closes(name: str, tickers: list[str], idx: pd.DatetimeIndex,
     own = provider is None
     if provider is None and name in (cal.NYSE, cal.CRYPTO):
         for t, rows in load_daily(name, tickers, idx[-1]).items():
-            base[t] = _on_sessions(rows["index"], idx)
+            # An index of a foreign market is a signal only: its long holidays (Golden Week, New Year) are no gaps.
+            base[t] = _on_sessions(rows["index"], idx, 10 if t.startswith("^") or "." in t else 5)
             prices[t] = base[t] * store.scale(rows)
     else:
         if provider is None and name == cal.FOREX:
@@ -546,7 +552,9 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provide
                         f"{clock_end:%Y-%m-%d}")
         idx = cal.sessions(config.DATA_START, end, name)
         prices, base = _closes(name, mine, idx, provider)
-        rf, spreads = 0.0, {}
+        rf, spreads, bars = 0.0, {}, None
+        if real and name != cal.FOREX:
+            bars = daily_bars.of_market(name, idx[-1])
         if real:
             from engine import forex as fx
             ensure_forex(idx[-1])
@@ -570,7 +578,7 @@ def load_market(tickers: list[str], now_utc: pd.Timestamp | None = None, provide
             except Exception as exc:
                 log.warning("intraday data unavailable (%s): %s", name, exc)
         markets[name] = make_market(prices, rf, factors, intraday, name, carry=carry, rolls=rolls, base=base,
-                                    spreads=spreads)
+                                    spreads=spreads, bars=bars)
         markets[name].carry_error, markets[name].data_error = carry_error, data_error
         markets[name].clock_end = clock_end
     if tickers and not index_names and all(m.prices.shape[1] == 0 and m.data_error is None for m in markets.values()):

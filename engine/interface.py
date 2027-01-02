@@ -29,6 +29,20 @@ How the engine calls a daily strategy (rebalance "D", "W" or "M")
   positions held at the close of t, so rules like "exit 10 sessions after
   entry" or "stop out 5% below the entry price" need no bookkeeping of their own.
 
+Daily open, high, low and volume (``fields``)
+---------------------------------------------
+* ``prices`` is always the closes. A daily strategy that also needs the day's range or its volume
+  lists what it needs, e.g. ``fields = ["high", "low", "volume"]``, and finds each in ``ctx.bars``:
+  ``ctx.bars["high"]`` is a DataFrame with the same rows and columns as ``prices``. Not for forex.
+* ``open``, ``high`` and ``low`` are adjusted like ``prices``, so they compare directly with it (true
+  range, stochastics, overnight and intraday returns). ``volume`` is the number of shares in today's
+  terms: ``ctx.bars["volume"] * prices`` is the value traded in dollars (Amihud illiquidity, turnover
+  = value traded / ``ctx.accounts.market_cap``). Crypto volume is what Yahoo adds up over all
+  exchanges. Futures volume is the number of contracts of the month held, so it jumps at a roll.
+* They are known at the close, like the closes, and a decision still trades at the next close. A rule that
+  buys at the open or sells within the day needs an intraday strategy.
+* An index's stock can have NaN there, as in ``prices``.
+
 Intraday strategies (rebalance "I"; US stocks and ETFs, regular hours)
 ----------------------------------------------------------------------
 * ``decision_times`` lists when ``weights`` is called on every session:
@@ -279,6 +293,7 @@ class Context:
     carry: Mapping[str, float] = field(default_factory=dict)
     carry_history: pd.DataFrame | None = None   # the same for every session up to the decision date, a column per ticker
     accounts: Accounts | None = None   # an index universe with accounts: what was reported before the date
+    bars: Mapping[str, pd.DataFrame] = field(default_factory=dict)   # daily: {field: table like prices} for ``fields``
 
     def sessions_held(self, ticker: str, prices: pd.DataFrame) -> int:
         """Rows of ``prices`` since ``ticker`` was entered (0 on entry; 0 if not held).
@@ -306,9 +321,10 @@ class BaseStrategy:
     #: There are about 750 sessions before OOS_START to fill it (an index universe: 500);
     #: a longer one, or a younger instrument, delays the start (see "Late start").
     lookback: ClassVar[int] = 260
-    #: Intraday only: decision times ("HH:MM" US Eastern, or "close"), bar size and fields.
+    #: Intraday only: decision times ("HH:MM" US Eastern, or "close") and bar size.
     decision_times: ClassVar[list[str]] = []
     bar: ClassVar[str] = "1Min"
+    #: Intraday: the columns of ``prices``. Daily: what the strategy needs beyond closes (``ctx.bars``).
     fields: ClassVar[list[str]] = ["close"]
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:

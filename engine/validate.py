@@ -274,6 +274,13 @@ def check_interface(cls, meta: dict) -> dict:
     lb = cls.lookback
     if isinstance(lb, bool) or not isinstance(lb, int) or lb < 1:
         problems.append(f"lookback must be a positive int, got {lb!r}")
+    if cls.rebalance != "I":
+        fields = cls.fields
+        if (not isinstance(fields, list) or len(set(map(str, fields))) != len(fields)
+                or any(f not in config.INTRADAY_FIELDS for f in fields)):
+            problems.append(f"fields must be a list of distinct {list(config.INTRADAY_FIELDS)}, got {fields!r}")
+        elif set(fields) - {"close"} and uni and isinstance(uni, list) and uni[0] in config.FOREX_PAIRS:
+            problems.append("currency pairs have daily closes only: no open, high, low or volume")
     if cls.weights is BaseStrategy.weights:
         problems.append("weights(prices, ctx) is not implemented")
     if cls.rebalance == "I" and not any(p.startswith("futures are daily only") for p in problems):
@@ -430,6 +437,7 @@ def check_data_coverage(cls, market: MarketData) -> dict:
         return _check("data_coverage", False, "; ".join(problems))
     try:
         start, note = bt.report_start(market, list(cls.universe), int(cls.lookback))
+        bt.check_bars(cls, market)
     except bt.StrategyError as exc:
         return _check("data_coverage", False, str(exc))
     warm = bt.initial_decision_index(idx, start) - int(cls.lookback) + 1
@@ -470,7 +478,7 @@ def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object
     idx = market.prices.index
     rows_at = bt.universe_rows(market, list(cls.universe), list(market.prices.columns))
     return [(idx[dec[p]], (lambda i=dec[p]: bt.price_window(market, cls.universe, i, cls.lookback)),
-             bt.context_for(market, idx[dec[p]], rows_at(dec[p])[0])) for p in picks]
+             bt.context_for(market, idx[dec[p]], rows_at(dec[p])[0], cls)) for p in picks]
 
 
 def _same(a: dict | None, b: dict | None) -> bool:

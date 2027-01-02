@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import pickle
+import re
 import signal
 import sys
 import threading
@@ -40,6 +41,7 @@ from engine import calendar as cal
 from engine import config
 from engine.data import MarketData
 from engine.loader import StrategyEntry, load_strategy_class
+from engine.universe import split_universe
 from engine.validate import validate, validate_meta_only
 
 # The last run_library with a cache: backtests reused, rerun, and why they reran (counts by the
@@ -375,7 +377,7 @@ def _run_many(entries: list[StrategyEntry], market: MarketData | None, workers: 
 # The engine code a backtest runs through. Everything else reaches a backtest only as market data,
 # which each strategy's own fingerprint covers (MarketHasher), or comes after it (ledger, metrics,
 # report): a change there reruns nothing. The intraday modules count for intraday strategies only.
-_ENGINE = ("backtest.py", "calendar.py", "costs.py", "interface.py", "library.py", "loader.py", "validate.py")
+_ENGINE = ("backtest.py", "bars.py", "calendar.py", "costs.py", "interface.py", "library.py", "loader.py", "validate.py")
 _ENGINE_INTRADAY = ("intraday.py", "alpaca.py", "coinbase.py", "dukascopy.py")
 # Settings that cannot change a backtest: folders, addresses, and how the work is spread.
 _NOT_BACKTEST = ("ROOT", "RUN_WORKERS", "EXTEND_FULL_DAYS", "RESUME_SESSIONS", "STRATEGY_TIMEOUT_S", "FF_FILES",
@@ -570,6 +572,11 @@ class MarketHasher:
             own = "|".join(self._ticker(m, t, minutes) for t in sorted(set(tickers)))
         if minutes:
             own += "|" + self._minutes(m)
+        elif m.bars is not None and re.search(r"^\s+fields\b", entry.code, re.M):      # reads daily bars too
+            _, plain = split_universe(tickers)
+            members = self._cut(m.members) if m.members is not None else None
+            stocks = [] if members is None else list(members.columns[members.any(axis=0).to_numpy()])
+            own += "|" + self._once("bars", m, tuple(plain), lambda: m.bars.fingerprint(plain + stocks, self.upto))
         return hashlib.sha256(f"{self._base(m)}|{m.calendar}|{own}".encode()).hexdigest()
 
     def prefix(self, entry: StrategyEntry, upto) -> str:

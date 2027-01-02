@@ -33,6 +33,7 @@ Read the "Intraday strategies" part of the contract above. In short:
 - Return `None` when nothing should change. Costs are charged on every trade, so do not re-send the same weights at every decision.
 - There is one forced first decision two sessions before {{OOS_START}}, so the portfolio is invested when reporting starts. That date is usually **not** a month-end or week-end, so never assume `ctx.is_month_end` is true.
 - Warm-up data starts at {{DATA_START}}. Set `lookback` large enough for the longest signal (a 252-session return needs 253 rows, so use about 300; 60 months about 1,300). Beyond about 750 sessions (500 for an index universe) the backtest starts later, which is right when the rules ask for it: never shorten a window to start earlier, and never make the code hold nothing because its own `lookback` is too short. At least 3 years of backtest must remain.
+- `prices` holds closes only. If the rules need the day's open, high, low or volume, set `fields`, e.g. `fields = ["high", "low", "volume"]`, and read `ctx.bars["high"]` and so on: same rows and columns as `prices` (see "Daily open, high, low and volume" in the contract). `ctx.bars["volume"] * prices` is the value traded in dollars. Never approximate a range or a volume from closes.
 - To use month-end prices, take the last close of each calendar month in the window, for example `prices.groupby(prices.index.to_period("M")).last()`. The decision date's close is then the latest "month-end" row.
 
 # Crypto strategies (`meta.instruments` are pairs such as "BTC-USD")

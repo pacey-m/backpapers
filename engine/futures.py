@@ -355,6 +355,21 @@ def vault_index(ticker: str) -> pd.Series:
     return series.index[rank][series.adjusted[rank].notna()].rename(ticker)
 
 
+def vault_bars(ticker: str) -> pd.DataFrame:
+    """Daily bars of ``ticker`` (engine/bars.py): open, high and low as ratios to the settlement, and the number
+    of contracts traded, of the contract held during the day (the one from the close before)."""
+    from engine import bars
+
+    root, rank = parse_ticker(ticker)
+    held = continuous(root).held[rank].shift().dropna()
+    day = _read("ohlcv-1d", root, ["open", "high", "low", "volume"])
+    day["date"] = pd.to_datetime(day["date"])
+    day = day.merge(contracts(root).rename(columns={"price": "close"})[["date", "expiry", "close"]],
+                    on=["date", "expiry"]).drop_duplicates(["date", "expiry"], keep="last")
+    mine = held.rename("expiry").rename_axis("date").reset_index().merge(day, on=["date", "expiry"]).set_index("date")
+    return bars.ratios(mine).drop(columns="dollars").join(mine["volume"].fillna(0.0))
+
+
 def _on_sessions(frame: pd.DataFrame, sessions: pd.DatetimeIndex, how: str) -> pd.DataFrame:
     """Put a per-trading-date frame on ``sessions``: 'last' known value, or 'any' event since the last session."""
     if how == "any":

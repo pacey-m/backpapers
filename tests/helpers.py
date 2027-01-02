@@ -86,7 +86,24 @@ def synth_universe(name: str, sessions: pd.DatetimeIndex, n: int = 30, seed: int
     members.loc[members.index >= pd.Timestamp("2018-06-01"), "S21"] = True
     keep = [t for t in tickers if members[t].any()]
     accounts = synth_accounts(px[keep], seed) if config.UNIVERSES[name].get("accounts") else None
-    return UniverseData(name, px[keep], members[keep], [], members[keep].sum(axis=1), ["synthetic"], accounts=accounts)
+    return UniverseData(name, px[keep], members[keep], [], members[keep].sum(axis=1), ["synthetic"], accounts=accounts,
+                        bars=lambda market: synth_bars(market.prices.join(px[keep]), seed))
+
+
+def synth_bars(prices: pd.DataFrame, seed: int = 0):
+    """Made-up daily bars (engine.bars.DailyBars) around the closes ``prices``."""
+    from engine.bars import DailyBars
+
+    def rows(t: str) -> pd.DataFrame | None:
+        s = prices[t].dropna() if t in prices else None
+        if s is None:
+            return None
+        rng = np.random.default_rng([seed, *t.encode()])
+        open_ = (s.shift() / s).fillna(1.0) * np.exp(rng.normal(0, 0.002, len(s)))
+        up, down = (np.exp(np.abs(rng.normal(0, 0.005, len(s)))) for _ in range(2))
+        return pd.DataFrame({"open": open_, "high": np.maximum(open_, 1.0) * up, "low": np.minimum(open_, 1.0) / down,
+                             "dollars": rng.lognormal(18.0, 0.5, len(s))})
+    return DailyBars(rows)
 
 
 def synth_accounts(prices: pd.DataFrame, seed: int = 0):
@@ -151,7 +168,8 @@ def synth_market(tickers=("A", "B"), start="2016-06-01", end="2018-12-31", seed=
         ff = pd.DataFrame(rng.normal(0, 0.01, (len(px), 6)), index=px.index, columns=cols)
         ff["RF"] = rf
     universes = {n: synth_universe(n, px.index, seed=seed) for n in names}
-    return make_market(px, rf, ff, calendar=calendar, universes=universes)
+    bars = synth_bars(px, seed) if calendar != cal.FOREX else None
+    return make_market(px, rf, ff, calendar=calendar, universes=universes, bars=bars)
 
 
 def write_rates(root: Path, usd: float = 0.0) -> None:

@@ -259,9 +259,10 @@ def universe_rows(market: MarketData, universe: list[str], columns: list[str]):
     return at
 
 
-def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> Context:
+def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str], strategy=None) -> Context:
     """Calendar flags for ``date`` plus the carry of ``tickers`` known at that close, and at every one before it
-    (forex: rollover rate; futures: roll yield, left out where unknown)."""
+    (forex: rollover rate; futures: roll yield, left out where unknown), and the daily bars of a ``strategy``
+    that lists ``fields``."""
     ctx = cal.context_at(market.cal, date)
     if market.carry is not None:
         row = market.carry.loc[pd.Timestamp(date)]
@@ -270,7 +271,32 @@ def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str]) -> C
                                   carry_history=market.carry.loc[:pd.Timestamp(date), known].copy())
     if market.accounts is not None:
         ctx = dataclasses.replace(ctx, accounts=market.accounts.at(date, [t for t in tickers if t in market.members.columns]))
+    if strategy is not None and bar_fields(strategy):
+        ctx = dataclasses.replace(ctx, bars=market.bars.window(bar_fields(strategy), market.prices, tickers,
+                                                               market.prices.index.get_loc(pd.Timestamp(date)),
+                                                               int(strategy.lookback)))
     return ctx
+
+
+def bar_fields(strategy) -> list[str]:
+    """What a daily strategy (or its class) needs of the day's bar beyond the close."""
+    return [f for f in strategy.fields if f != "close"] if strategy.rebalance != "I" else []
+
+
+def check_bars(strategy, market: MarketData) -> None:
+    """Raises StrategyError if the strategy needs daily bars that are missing."""
+    if not bar_fields(strategy):
+        return
+    _, plain = uni.split_universe(strategy.universe)
+    if market.bars is None:
+        raise StrategyError(f"no daily {', '.join(bar_fields(strategy))} for {market.calendar} (only closes)")
+    if gone := market.bars.missing(plain):
+        raise StrategyError(f"no daily bars for {', '.join(gone[:10])}")
+    if market.members is not None:
+        now = list(market.members.columns[market.members.iloc[-1].to_numpy(bool)])
+        gone = market.bars.missing(now)
+        if len(gone) > (1 - config.UNIVERSE_MIN_COVERAGE) * len(now):
+            raise StrategyError(f"no daily bars for {len(gone)} of the index's {len(now)} members")
 
 
 def price_window(market: MarketData, universe: list[str], i: int, lookback: int) -> pd.DataFrame:
@@ -444,7 +470,7 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, flat_bps: f
                                     f"lookback window (a gap in the data, or before the ticker's first price)")
             held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]
             ctx = dataclasses.replace(
-                context_for(market, index[i], tickers),
+                context_for(market, index[i], tickers, strategy),
                 holdings={t: float(h[k]) for t, k in held},
                 entry_date={t: index[entry[k]] for t, k in held},
                 entry_price={t: float(arr[entry[k], k]) for t, k in held})
