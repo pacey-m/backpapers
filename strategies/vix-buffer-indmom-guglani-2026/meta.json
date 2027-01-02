@@ -1,0 +1,94 @@
+{
+  "id": "vix-buffer-indmom-guglani-2026",
+  "name": "Industry Momentum with a VIX-Dependent Switching Buffer",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLE",
+    "XLK",
+    "XLV",
+    "XLI",
+    "XLP",
+    "XLF",
+    "RTH",
+    "IYZ",
+    "XLU",
+    "^VIX"
+  ],
+  "instrument_description": "Nine US sector and industry ETFs standing in for nine of the ten Fama/French industries (consumer durables has no stand-in); ^VIX is used only as a signal.",
+  "rebalance": "M",
+  "summary": "Each month hold three US industry ETFs chosen by 12-1 month momentum, and when the VIX is unusually high replace a holding only if the challenger ranks more than two places above it.",
+  "rationale": "Industry momentum is usually explained by investors reacting slowly to news that affects a whole sector, so recent relative winners tend to keep leading for some months. Trading every small change in the ranking costs money, and a no-trade buffer avoids some of those switches.\n\nThe idea tested here is that rankings may be less informative in turbulent markets, so the buffer is applied only when the VIX is high relative to its past year. The author finds the evidence for this volatility trigger weak: it changed few allocations, and one month accounts for more than the whole gain over a fixed rule.",
+  "rules": [
+    "Universe: nine industry ETFs, each standing for one Fama/French industry code (our choice of ETFs): Enrgy = XLE, HiTec = XLK, Hlth = XLV, Manuf = XLI, NoDur = XLP, Other = XLF, Shops = RTH, Telcm = IYZ, Utils = XLU. The paper's tenth industry, consumer durables (Durbl), is left out. ^VIX is a signal only and always has weight 0.",
+    "Momentum score: with t the decision month-end, each ETF's score is P(t-1) / P(t-12) - 1, where P(t-k) is its adjusted close on the last session of the calendar month k months before the decision month. This covers eleven months and skips the latest one.",
+    "Ranking: rank the ETFs from 1 (highest score) to 9 (lowest). Ties are broken alphabetically by industry code, in this order: Enrgy, HiTec, Hlth, Manuf, NoDur, Other, Shops, Telcm, Utils.",
+    "Stress flag: let x be the ^VIX close of the equity session immediately before the month-end decision session. The threshold is the linearly interpolated 75th percentile of the 252 ^VIX closes published before that session (x itself excluded). The month is a stress month only if x is strictly above the threshold. Never carry an older VIX value forward: if there is no ^VIX close on that exact session, treat the month as not stressed (our choice).",
+    "Selection: set the buffer b = 2 in a stress month and b = 0 otherwise. The first allocation takes the three top-ranked ETFs. Afterwards start from the three held, compare the best-ranked ETF not held with the worst-ranked ETF held, and swap them only if rank(held) - rank(outsider) > b. Repeat until this test fails; a difference equal to b keeps the holding. With b = 0 this gives the current top three.",
+    "Weights: each of the three selected ETFs gets one third of NAV, reset every month even if the selection does not change. Fully invested, long only, no leverage.",
+    "Timing: decide on the last NYSE session of each month and trade at the next session's close; old holdings earn that session's return, and positions then drift with prices until the next monthly rebalance."
+  ],
+  "paper": {
+    "title": "When Should an Equity Signal Pay to Trade?",
+    "authors": [
+      "Devanshi Guglani"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25851601",
+    "url": "https://doi.org/10.5281/zenodo.25851601",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1999,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.78,
+      "annual_return": 0.1999,
+      "annual_vol": 0.234,
+      "source_note": "Adaptive policy, January 2019 to December 2025, net of 5 bp per dollar traded, on the French ten industry portfolios. Sharpe and net CAGR from Exhibit 1 (p. 1); net volatility from Exhibit 2 (p. 2)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Sector and industry ETFs replace the Kenneth French value-weighted industry portfolios. Rebuilding those from S&P 500 members would need each past date's members and market values, which the engine does not provide; ETF prices reflect each fund's holdings at each date.",
+      "Consumer durables is left out because no suitable US ETF holds it, so three of nine industries are chosen instead of three of ten. In the paper this industry is often held and appears in several of the months where the adaptive and fixed rules differ.",
+      "The ETFs follow other industry classifications than the paper's SIC-based ones. XLF covers only the financial part of Other, RTH covers retail rather than all of Shops and overlaps with XLP in some large retailers, and XLI and IYZ match Manuf and Telcm only roughly.",
+      "The ETF indices are limited to large or listed index constituents, some are capped, some were reclassified or changed index over time, and fund fees are included in their prices.",
+      "A missing VIX close on the session before month-end is treated as no stress; the paper only says stale values are not carried forward.",
+      "Holdings start with the top three at the start of our backtest, not with the paper's first allocation at the end of 2000."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLE, XLK, XLV, XLI, XLP, XLF, RTH, IYZ, XLU",
+      "Daily ^VIX closes from 2015"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "industry momentum",
+    "VIX",
+    "no-trade buffer",
+    "turnover",
+    "sector rotation"
+  ]
+}
