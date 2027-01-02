@@ -1,0 +1,89 @@
+{
+  "id": "variance-vs-beta-noguer-2026",
+  "name": "Low-Variance Spread Minus Low-Beta Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short with value weights inside each decile. SPY is used only to estimate market betas and is never traded.",
+  "rebalance": "M",
+  "summary": "Buy a low-minus-high decile spread of stocks sorted monthly on recent return variance and sell a low-minus-high decile spread sorted each June on market beta, so the two market exposures largely offset.",
+  "rationale": "Borrowing limits and benchmark-tracking mandates can flatten the link between beta and average return, while a preference for lottery-like stocks can depress the returns of very volatile names. Total variance includes stock-specific risk that beta does not measure, so setting one low-risk sort against the other isolates the part of the low-risk effect that beta alone misses.\n\nIn the paper's long US sample the two spreads had similar negative market betas but very different average returns. The gap was much larger among small firms and weak among the largest ones, and the paper does not attribute it to any single risk channel.",
+  "rules": [
+    "Decide on the last session of each month and trade at the next close. The stock universe is drawn from the S&P 500 members. SPY serves only as the market return for beta and always has weight 0.",
+    "Beta signal, computed once a year at the last session of each June: regress each member's monthly returns (month-end adjusted close to month-end adjusted close) on SPY's monthly returns, with an intercept, over up to the latest 60 months ending that June, requiring at least 24 monthly observations. SPY and raw rather than excess returns are our choice.",
+    "Beta deciles, formed only at that June month-end: rank the members on that date that have a valid beta and a market value into ten equal-count deciles (breakpoints from S&P 500 members, our choice). Decile membership stays fixed until the next June ranking. A stock that leaves the index is dropped from its decile, and a stock that joins is not added until the next June (our choice).",
+    "Variance signal, refreshed every month: for each member on the decision date, compute the variance of daily returns over the latest 60 sessions up to and including that date, requiring at least 20 valid returns.",
+    "Variance deciles, re-formed every month: rank the current members that have a valid variance and a market value into ten equal-count deciles (breakpoints from S&P 500 members, our choice).",
+    "Each spread is long its lowest decile and short its highest decile: the variance spread V on variance and the beta spread B on beta. Inside each extreme decile, weight stocks by their market value on the decision date (reset every month), so that each decile's weights sum to 1.",
+    "The target portfolio is the variance spread less the beta spread, scaled by one half to fit the leverage limit (our choice): stock weight = 0.5 × (lowest-variance weight − highest-variance weight) − 0.5 × (lowest-beta weight − highest-beta weight). Weights of a stock appearing in several deciles are netted, so the portfolio is dollar-neutral with gross exposure of at most 2. No beta re-scaling, volatility scaling or stop is applied.",
+    "Hold no positions, in either spread, until the first June beta ranking with at least 24 months of returns exists."
+  ],
+  "paper": {
+    "title": "Low Risk, Momentum and the Choice of Benchmark",
+    "authors": [
+      "Miquel Noguer Alonso"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25396173",
+    "url": "https://doi.org/10.5281/zenodo.25396173",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1963,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.0738,
+      "annual_vol": null,
+      "source_note": "Table 1, row Difference 1963-2025 (also Table 9, row V−B): arithmetic monthly mean times 12 of the variance spread less the beta spread, US value-weighted deciles, July 1963 to December 2025, before costs, at full size (our weights are half that size). No Sharpe ratio or volatility is reported."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses value-weighted deciles of all US stocks with NYSE breakpoints (Kenneth French portfolios); we use S&P 500 members and breakpoints from those members. The paper finds the variance-less-beta gap much weaker among the largest firms.",
+      "The paper's difference is one full variance spread less one full beta spread (up to 4 times capital gross); we hold both at half size to respect the limit of 2.",
+      "Betas are estimated on SPY's raw monthly returns instead of the market excess return.",
+      "Beta deciles are fixed from one June to the next; stocks leaving the index are dropped and new members wait for the following June.",
+      "Value weights are reset at each month-end, and members without a market value are left out.",
+      "The available price history starts too late for a June 2017 ranking with 24 months of returns, so positions begin with the June 2018 ranking, and betas use fewer than 60 months in the early years.",
+      "We trade the plain one-for-one difference. The paper's beta-neutral version uses betas fitted on the full sample and cannot be known when trading."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Market values of the members (shares outstanding times price)",
+      "Daily adjusted closes of SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "low volatility",
+    "low beta",
+    "long-short",
+    "idiosyncratic risk",
+    "decile spread"
+  ]
+}

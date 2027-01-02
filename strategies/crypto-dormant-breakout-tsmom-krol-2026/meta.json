@@ -1,6 +1,6 @@
 {
   "id": "crypto-dormant-breakout-tsmom-krol-2026",
-  "name": "Crypto Time-Series Momentum plus Volatility-Dormancy Breakouts (BTC, ETH)",
+  "name": "Momentum plus Dormancy-Filtered Turtle Breakouts (Bitcoin and Ether)",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -14,21 +14,21 @@
     "BTC-USD",
     "ETH-USD"
   ],
-  "instrument_description": "Bitcoin and Ether spot prices against the US dollar (Yahoo daily closes, 24/7 calendar).",
+  "instrument_description": "Bitcoin and Ether against the US dollar: the two crypto assets in the paper's five-instrument portfolio.",
   "rebalance": "D",
-  "summary": "On Bitcoin and Ether, combine a volatility-scaled 12-month time-series momentum position with Turtle 55-day breakouts that are taken only after a period of compressed volatility, with 2N stops and 20-day opposite-extreme exits.",
-  "rationale": "Crypto assets trend strongly, so being long when the price is above its level a year ago and short otherwise has captured persistent moves. Breakouts of 55-day extremes add exposure when a new trend starts.\n\nThe paper's filter keeps only breakouts that start from a calm market, where short-term volatility is well below its longer-run level. Volatility clusters and mean-reverts, so a breakout out of compression is more likely to be the start of a new regime. A breakout from an already turbulent market is more often noise that reverses. In the paper the filter mainly lowered drawdowns and raised the average result per breakout trade.",
+  "summary": "Run 12-month long/short time-series momentum on Bitcoin and Ether alongside 55-day channel breakouts that are taken only when recent volatility was compressed beforehand.",
+  "rationale": "Trend following relies on investors adjusting slowly to news and on flows that chase past moves, which lets prices keep travelling in one direction.\n\nThe extra filter rests on the author's idea that a market waking from a quiet spell moves further than one that is already turbulent. In practice it resembles the familiar volatility-contraction or squeeze breakout: breakouts from calm conditions are expected to fail less often and to run longer.",
   "rules": [
-    "Universe: BTC-USD and ETH-USD, daily closes on the 24/7 crypto calendar (every calendar day is a session). Decisions are made every day at the close.",
-    "Volatility proxy N: because only closes are available, the true range of day t is |close_t - close_{t-1}|. ATR20 is the simple mean of the last 20 such daily ranges and ATR100 the mean of the last 100. N = ATR20, in price units.",
-    "Momentum leg (per asset): signal = +1 if today's close is above the close 365 days earlier, else -1. Volatility = standard deviation of the last 60 daily log returns times sqrt(365). Raw momentum weight = signal * 0.20 / volatility, capped at 0.5 in absolute value.",
-    "Momentum turnover band: keep yesterday's momentum weight unchanged unless the signal sign flipped or the new raw weight differs from yesterday's by more than 25% of yesterday's absolute weight. In those two cases switch to the new raw weight.",
-    "Breakout leg, entry (per asset, only when flat in this leg): go long if today's close is above the highest close of the previous 55 days (today excluded); go short if today's close is below the lowest close of the previous 55 days. The entry is allowed only if the dormancy condition holds: ATR20/ATR100, both computed with data up to and including yesterday, is at most 0.8. Otherwise the breakout is ignored.",
-    "Breakout leg, sizing (1% risk per trade): at entry, record the entry price P0 and N0 = ATR20 on the entry day. Breakout weight = direction * 0.01 * P0 / (2 * N0), capped at 0.5 in absolute value. The weight stays fixed while the trade is open.",
-    "Breakout leg, exit: exit a long trade when the close falls to or below P0 - 2*N0 (stop) or below the lowest close of the previous 20 days. Exit a short trade when the close rises to or above P0 + 2*N0 or above the highest close of the previous 20 days. After an exit the leg is flat and a new entry may be taken on a later day under the entry rule.",
-    "Each asset's target weight is its momentum weight plus its breakout weight; the two legs may offset each other.",
-    "If the sum of absolute target weights across both assets exceeds 2, scale all weights down proportionally so it equals 2. The remaining capital sits in cash, which earns nothing.",
-    "Before both assets have 366 days of history (ETH-USD starts 2017-11-09), hold no position."
+    "Trade BTC-USD and ETH-USD on daily bars of the 24/7 crypto calendar. Each coin has two separate positions, a momentum position and a breakout position, and its target weight is their sum. All signals use data up to the day's close and trade at the next session's close.",
+    "Momentum signal: on the last calendar day of each month (our choice of monthly evaluation), be long a coin if its close is above its month-end close 12 months earlier, and short otherwise. Hold that position until the next month-end. A coin with no month-end close 12 months back has no momentum position.",
+    "Momentum size (our choice of formula): the absolute weight is 0.01 x close / (2 x N), with close and N (the 20-day average true range) taken at the month-end. This sizes the position inversely to volatility and leaves it fixed until the next month-end.",
+    "Volatility measures: true range is the largest of high minus low, |high minus previous close| and |low minus previous close|. ATR20 and ATR100 are simple averages (our choice) of true range over 20 and 100 days, and N is ATR20.",
+    "Breakout entry, only when the coin has no open breakout position: go long if the day's close is above the highest high of the previous 55 days, and short if it is below the lowest low of the previous 55 days (use of the close against highs and lows, and trading both sides, are our choice).",
+    "Dormancy filter: take a breakout only if ATR20 / ATR100, measured at the close of the day before the breakout day, is 0.8 or lower. Otherwise ignore that breakout.",
+    "Breakout size: the absolute weight is 0.01 x close / (2 x N), with close and N taken on the signal day, so that a move to the stop loses about 1% of capital. It stays fixed for the life of the trade, with one unit per coin and no pyramiding (our choice).",
+    "Stop: the stop lies 2N (N from the signal day) below the entry price for a long and above it for a short, where the entry price is the close at which the trade fills. Exit the breakout position when a daily close is at or beyond the stop (checking on closes is our choice).",
+    "Channel exit: close a long breakout position when the close is below the lowest low of the previous 20 days, and a short one when the close is above the highest high of the previous 20 days. A new entry is possible from the following day (our choice).",
+    "Add the momentum and breakout weights for each coin (running both books at full size is our choice). If the sum of absolute weights across the two coins exceeds 2, scale all weights down proportionally. The rest of the capital stays in cash. Send new targets only on days when a momentum or breakout position changes; otherwise make no change."
   ],
   "paper": {
     "title": "Steretic Logic as a Risk Filter for Trend-Following Trading Systems: Gains over Classical Rules and Limits of the Theory",
@@ -36,7 +36,7 @@
       "Oleksandr Krol"
     ],
     "year": 2026,
-    "journal": "Zenodo",
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.24969583",
@@ -52,42 +52,39 @@
       "annual_vol": null,
       "source_note": null
     },
+    "citation_verified": false,
     "noted": {
       "sharpe": 1.03,
       "annual_return": 0.231,
       "annual_vol": null,
-      "source_note": "Table 3 (and Table 1), row 'M + TS portfolio', 2018–2026 column: Sharpe 1.03, CAGR 23.1%. This is the five-instrument portfolio (BTC, ETH, gold, S&P 500, WTI) at 1% risk per trade, not the crypto-only leg tested here."
-    },
-    "citation_verified": false
+      "source_note": "Table 3 (also Table 1), M + TS portfolio, 2018–2026, all five instruments at 1% risk per trade, after costs. The paper reports no figure for Bitcoin and Ether alone."
+    }
   },
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Only the crypto leg (BTC, ETH) of the paper's five-instrument portfolio; gold, the S&P 500 and WTI are excluded, so a crypto-only universe does not mix with other assets.",
-      "True range is approximated by the absolute close-to-close change because no daily highs and lows are available; the paper's ATR uses high, low and previous close.",
-      "Breakout signals and stops use closing prices only, and trades fill at the next session's close rather than at intraday extremes or the next open.",
-      "The paper does not give the momentum leg's volatility target or how the two legs share capital: we assume a 20% annual volatility target per asset (60-day estimate, 0.5 cap), add the two legs per asset and cap gross exposure at 2.",
-      "The 25% turnover band on the momentum weight is our addition to limit daily trading costs.",
-      "The 12-month lookback is taken as 365 calendar days on the 24/7 calendar.",
-      "Breakout weights are capped at 0.5 of NAV, an assumption the paper does not state.",
-      "Engine costs (25 bps per unit traded, 10% a year on shorts and leverage) replace the paper's 0.11% per side and 8% a year financing on longs.",
-      "ETH-USD history begins in November 2017, so the backtest starts around November 2018.",
-      "Not a faithful copy of the paper: The paper states no crypto-only momentum-plus-dormancy-breakout strategy: Bitcoin and Ether are tested only inside one five-instrument portfolio with gold, the S&P 500 and WTI crude, and no separate rule or result is reported for a crypto leg (the ten-coin tests concern supply-demand zones and voids). Carving out BTC and ETH would be our own portfolio, not one the author tested."
+      "Only Bitcoin and Ether are traded. The paper's portfolio also holds gold, S&P 500 and WTI crude, which cannot share a universe with crypto, and it reports no separate result for the two coins.",
+      "The paper says momentum is sized inversely to volatility but gives no formula. We use the same 1%-risk-over-2N sizing as for the breakouts.",
+      "The paper does not say how often the momentum signal is updated. We update it at each month-end.",
+      "The paper does not say how the momentum and breakout books are combined. We add them at full size.",
+      "The paper does not say whether breakouts trigger intraday or on the close, or how stops are checked. We decide on daily closes and trade at the next day's close.",
+      "Trading breakouts both long and short, simple-average true range, measuring dormancy on the day before the breakout, and using one unit with no pyramiding are our choices.",
+      "Ether history starts in November 2017, so the backtest begins later than 2018 and Ether has no momentum position until 12 months of month-end closes exist."
     ],
     "data_needed": [
-      "Daily closes for BTC-USD and ETH-USD (Yahoo Finance)"
+      "Daily open, high, low and close for BTC-USD and ETH-USD"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-11",
   "tags": [
+    "trend following",
     "time-series momentum",
-    "Turtle breakout",
-    "volatility compression",
-    "dormancy filter",
-    "crypto",
-    "trend following"
+    "turtle breakout",
+    "volatility contraction",
+    "bitcoin",
+    "ether"
   ]
 }

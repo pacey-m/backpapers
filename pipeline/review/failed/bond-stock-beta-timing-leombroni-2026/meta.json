@@ -1,0 +1,84 @@
+{
+  "id": "bond-stock-beta-timing-leombroni-2026",
+  "name": "Treasury Timing with the Bond-Stock Beta",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: ==========\nE   engine.backtest.StrategyError: ZT=F is priced only from 2015-01-02: with lookback 1300 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: ZT=F is priced only from 2015-01-02: with lookback 1300 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[bond-stock-beta-timing-leombroni-2026] - engine.backtest.StrategyError: ZT=F is priced only from 2015-01-02: with lookback 1300 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2520 passed, 1 skipped in 3.56s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ES=F"
+  ],
+  "instrument_description": "2-year, 5-year and 10-year US Treasury note futures, traded long or short; E-mini S&P 500 futures are used only to estimate the betas.",
+  "rebalance": "M",
+  "summary": "Go long Treasury futures when their five-year beta to stocks is positive and short when it is negative, holding each monthly signal for 12 months; the paper measures this link between risk and expected return but trades nothing, so the rule is ours.",
+  "rationale": "A bond that tends to move with the stock market adds to an investor's risk, so it should offer a positive premium. A bond that rises when stocks fall works as a hedge, and investors may accept a premium below zero to hold it. The sign of this co-movement has changed over time, with shifts in how inflation, output and monetary policy interact.\n\nThe authors find that premia implied by market yields and professional forecasts follow the beta closely. The link with returns actually earned is much weaker: on its own the beta does not predict them significantly, and it becomes significant only after removing forecast errors that were not known at the time of the trade.",
+  "rules": [
+    "Trade three Treasury maturities separately: ZT=F, ZF=F and ZN=F stand in for the paper's 3-, 6- and 11-year bonds (our choice of contracts). ES=F is the stock market and is used only as a signal; its weight is always 0.",
+    "At the last session of each month, compute monthly returns for each of the four futures from month-end prices (month-end price divided by the previous month-end price, minus 1). Futures returns are already excess returns, so no risk-free rate is subtracted.",
+    "For each Treasury future, estimate its beta as the slope of an ordinary least squares regression, with intercept, of its monthly returns on the monthly ES=F returns over the latest 60 months, including the month that just ended.",
+    "Turn each beta into a signal: +1 (long) if the beta is above zero, -1 (short) if it is below zero, and 0 if it is exactly zero (trading the sign, with zero as the cut-off, is our choice).",
+    "Hold each monthly signal for 12 months through overlapping portfolios: each maturity's position is the simple average of its signals at the last 12 month-ends, including the current one (our choice of implementation). While fewer than 12 signals exist, average those that do.",
+    "Each maturity gets one third of NAV in notional terms: its target weight is one third times its average signal (equal weights are our choice). Gross exposure is therefore at most 1. No volatility scaling, filter or stop; rebalance to these weights every month."
+  ],
+  "paper": {
+    "title": "Risk and Return in Government Bonds",
+    "authors": [
+      "Matteo Leombroni",
+      "Carolin E. Pflueger",
+      "Aditya Sunderam"
+    ],
+    "year": 2026,
+    "journal": "NBER Working Paper 35973",
+    "volume": null,
+    "pages": null,
+    "doi": "10.2139/ssrn.7697798",
+    "url": "https://doi.org/10.2139/ssrn.7697798",
+    "ssrn_id": "7697798",
+    "arxiv_id": null,
+    "first_public": "2026-10",
+    "sample_start": 1988,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "from_pattern": true,
+    "deviations": [
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper states no trading strategy. It measures a relation between bond-stock betas and bond excess returns, and the long/short rule, the zero cut-off, the overlapping 12-month holding and the equal weights are ours.",
+      "The paper's strong result is for expected returns built from Blue Chip yield forecasts. In its US panel, the beta alone has a positive but statistically insignificant relation with realized one-year excess returns; it becomes significant only when later forecast errors are controlled for, which cannot be traded.",
+      "The paper's regressions use the size of the beta; we trade only its sign.",
+      "Treasury note futures replace the 3-, 6- and 11-year par bonds. The bonds deliverable into these contracts are shorter than those maturities, and futures returns are in excess of the financing rate rather than the one-year yield.",
+      "E-mini S&P 500 futures replace the Ken French total US stock market excess return in the beta regression.",
+      "US only. The paper's international panel covers 11 further developed countries whose individual government bonds are not in our data.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for ZT=F, ZF=F, ZN=F and ES=F from 2012"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bond-stock beta",
+    "term premium",
+    "duration timing",
+    "Treasury futures"
+  ]
+}
