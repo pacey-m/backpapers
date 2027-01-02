@@ -184,6 +184,20 @@ def test_a_stock_joining_the_index_later_does_not_stop_the_extension(library):
     assert lib.MarketHasher(earlier).prefix(entry, "2018-02-28") != h1
 
 
+def test_data_loaded_for_other_strategies_changes_no_key(library):
+    """One strategy more in a run may load another index or ticker; until 2027-01-02 the first one on the
+    company accounts made its machine rerun every stock strategy it had."""
+    m = market("2018-12-31")
+    more = synth_market(("A", "B", "C", "SPY", "SP500", "SP500_ACCOUNTS"), start="2016-06-01",
+                        end="2018-12-31", seed=5)
+    assert set(more.universes) > set(m.universes)
+    wider = make_market(more.prices[[*m.prices.columns, "C"]].assign(**m.prices), 0.0, None,
+                        universes=m.universes | {"SP500_ACCOUNTS": more.universes["SP500_ACCOUNTS"]})
+    for entry in library:
+        assert lib.MarketHasher(wider).strategy(entry) == lib.MarketHasher(m).strategy(entry), entry.id
+        assert lib.MarketHasher(wider).prefix(entry, "2018-02-28") == lib.MarketHasher(m).prefix(entry, "2018-02-28")
+
+
 def test_extended_runs_get_a_periodic_full_rerun(tmp_path, library, monkeypatch):
     cache = tmp_path / "runs-cache"
     lib.run_library(library, market("2018-11-30"), cache_dir=cache, workers=1)

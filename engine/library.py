@@ -465,10 +465,11 @@ class MarketHasher:
         return obj
 
     def _base(self, m: MarketData) -> str:
-        """What every strategy on market ``m`` reads (in prefix(): without the data's end)."""
+        """What every strategy on market ``m`` reads (in prefix(): without the data's end). Never what
+        else happens to be loaded with it: which indexes are depends on the other strategies of the run."""
         def make() -> str:
             h = hashlib.sha256()
-            for x in (m.calendar, m.prices.index, m.cal, m.rf, m.carry_error, m.data_error, sorted(m.universes)):
+            for x in (m.calendar, m.prices.index, m.cal, m.rf, m.carry_error, m.data_error):
                 _add(h, self._cut(x))
             return h.hexdigest()
         return self._once("base", m, None, make)
