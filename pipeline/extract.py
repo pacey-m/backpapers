@@ -22,7 +22,7 @@ from engine import config
 from engine.interface import ACCOUNT_ITEMS
 from engine.loader import StrategyEntry
 from engine.validate import check_meta_schema
-from pipeline import check, settings, texts
+from pipeline import audit, check, settings, texts
 from pipeline.llm import LLM, ParseError, extract_json
 
 TickerCheck = Callable[[list[str]], list[str]]
@@ -468,13 +468,15 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
         siblings: list[str] = (), current: str | None = None, check_llm: LLM | None = None) -> ExtractResult:
     """Ask Claude for the meta.json draft, check it, repair it up to ``rounds`` times.
 
-    A valid draft is compared with the paper once by a second reader (``check_llm``); what they find goes back
-    with the paper for a correction."""
+    A valid draft is compared with the paper by a second reader (``check_llm``); what they find goes back with
+    the paper for a correction. They then grade the corrected rules, and that grade counts, not the writer's
+    own. Rules that could still be a better copy are corrected once more; one that fails again is not built."""
     system = system_prompt(today)
     prompt = user_prompt(cand, text, text_source, siblings, current)
     text = text[:settings.MAX_PAPER_CHARS] if text else None
     answer, problems, reread = "", [], False
     first: ExtractResult | None = None       # the draft the second reader saw
+    graded = False                           # the second reader has graded a corrected draft
     for attempt in range(1, rounds + 2):
         answer = llm(system, prompt if attempt == 1 else repair_prompt(cand, answer, problems, prompt if reread else None))
         reread = False
@@ -507,7 +509,22 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
                                    env.get("reported") if isinstance(env.get("reported"), dict) else None,
                                    attempt, variants=[] if cand.get("variant") else variants_of(env), evidence=evidence,
                                    mistakes=first.mistakes if first else [])
-            if first or not (check_llm and text and meta["status"] == "active"):
+            if not (check_llm and text and meta["status"] == "active"):
+                return result
+            if first:
+                if not meta["replication"].get("from_pattern"):       # that rule is ours, and always graded low
+                    grade, why = audit.run(cand, meta, text, check_llm)
+                    if grade == "rewrite" and not graded and attempt <= rounds:
+                        graded, reread = True, True
+                        problems = [f"A second reader of the paper says the corrected rules are still not the authors' own: {why} "
+                                    "Look it up in the paper and correct the rules, the evidence and the deviations"]
+                        continue
+                    if grade == "rewrite":
+                        _doubt(meta, UNCORRECTED)
+                    else:
+                        meta["replication"]["confidence"] = audit.CONFIDENCE[grade]
+                        if grade == "loose":
+                            meta["replication"]["deviations"].append(why or "The paper allows no faithful copy with our data")
                 return result
             result.mistakes = check.run(cand, meta, text, check_llm)
             if not result.mistakes:

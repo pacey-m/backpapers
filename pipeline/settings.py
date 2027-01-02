@@ -103,7 +103,7 @@ TEXT_TIMEOUT_S = 60
 
 # Paper text sent to Claude. Longer texts are cut at this many characters and the
 # review note says so (references and appendices are usually what gets cut).
-MAX_PAPER_CHARS = 200_000       # about 50,000 tokens; most papers fit without their appendices
+MAX_PAPER_CHARS = 400_000       # about 100,000 tokens: all but books and the longest theses fit whole
 
 # Reported paper statistics proposed by the AI go to the review note, not meta.json,
 # because the site treats meta.paper.reported as checked (CLAUDE.md rule 6). Set True

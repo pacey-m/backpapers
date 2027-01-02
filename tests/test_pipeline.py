@@ -667,16 +667,36 @@ def test_a_second_reader_sends_mistakes_back_before_the_code_is_written(paths, m
 
     def second(system, prompt):
         seen.append(prompt)
-        return f"```json\n{json.dumps(said)}\n```"
+        return f"```json\n{json.dumps(said if len(seen) == 1 else {'grade': 'close', 'why': 'most of it'})}\n```"
 
     llm = FakeLLM([envelope(), envelope(name="Corrected Trend")], [py(GOOD_CODE)])
     recs = run_batch(paths, market, llm, check_llm=second)
-    assert recs[0]["outcome"] == "published" and len(seen) == 1                 # read by the second reader once
+    assert recs[0]["outcome"] == "published" and len(seen) == 2                 # mistakes, then the grade
     again = llm.calls[1][1]
     assert "The paper uses 200 sessions" in again and "Invented point" not in again and "<paper>" in again
     meta = json.loads((paths.strategies / recs[0]["id"] / "meta.json").read_text(encoding="utf-8"))
-    assert meta["name"] == "Corrected Trend"
+    assert meta["name"] == "Corrected Trend" and meta["replication"]["confidence"] == "medium"
     assert "The paper uses 200 sessions" in (paths.review / f"{recs[0]['id']}.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("grades, reads, confidence, last", [
+    (["exact"], 2, "high", ""), (["rewrite", "close"], 3, "medium", ""), (["loose"], 2, "low", "another market"),
+    (["rewrite", "rewrite"], 3, "low", "second reading")])
+def test_the_second_reader_grades_what_was_corrected(grades, reads, confidence, last):
+    answers = [{"mistakes": [{"mistake": "wrong lookback", "quote": None}]},
+               *({"grade": g, "why": "another market"} for g in grades)]
+    llm = FakeLLM([envelope()] * 3)
+    ex = extract.run(cand(), llm, PAPER, "a copy", TODAY, set(), no_tickers,
+                     check_llm=lambda s, p: f"```json\n{json.dumps(answers.pop(0))}\n```")
+    assert len(llm.calls) == reads and not answers and ex.meta["replication"]["confidence"] == confidence
+    assert last in (ex.meta["replication"]["deviations"] or [""])[-1]
+
+
+def test_the_strategies_of_one_paper_follow_each_other(paths, market):
+    others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
+    append_jsonl(paths.candidates, [cand("arxiv:2611.00001"), cand("arxiv:2611.00002", title="Another paper title")])
+    recs = run_batch(paths, market, FakeLLM([envelope(other=others), envelope("reject"), envelope("reject")], [py(GOOD_CODE)]))
+    assert [r["key"] for r in recs] == ["arxiv:2611.00001", "arxiv:2611.00001#sell-in-may", "arxiv:2611.00002"]
 
 
 def test_a_correction_that_is_never_valid_leaves_the_first_draft_marked_low():

@@ -268,6 +268,19 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
                                       c.get("discovered") or ""))
 
 
+def _same_paper_first(paths: Paths, cand: dict, queue: list[dict]) -> list[dict]:
+    """``queue`` with the other strategies of ``cand``'s paper next, those just found in it included: its text is
+    still in Claude's cache (llm.paper_first), so reading it again costs a tenth. Kinds of papers that go
+    last (:func:`_last`) keep their place."""
+    paper, waiting_keys = texts.paper_key(cand), {c["key"] for c in queue}
+    done = {r["key"] for r in read_jsonl(paths.runs)}
+    found = [c for c in read_jsonl(paths.candidates) if c.get("parent_key") == cand["key"]
+             and c["key"] not in waiting_keys | done and c.get("replicability") in settings.PROCESS_REPLICABILITY]
+    near = [c for c in [*queue, *found] if texts.paper_key(c) == paper and _last(c) <= _last(cand)]
+    keys = {c["key"] for c in near}
+    return near + [c for c in queue if c["key"] not in keys]
+
+
 def _last(cand: dict) -> int:
     """How far back a paper goes, after every other paper (new ones and classics included):
     1 = allocation / portfolio / rotation (discover.is_allocation; owner, 2026-12-21),
@@ -708,13 +721,12 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
     records = []
     used = skipped = 0
     started = time.monotonic()
-    for cand in queue:
-        if limit is not None and used >= limit:
-            break
+    while queue and (limit is None or used < limit):
+        cand = queue.pop(0)
         if max_minutes is not None and (time.monotonic() - started) / 60 >= max_minutes:
             log(f"time budget of {max_minutes:g} minutes used: stopping; the rest stays queued")
             break
-        total = len(queue) if limit is None else min(limit, len(queue))
+        total = used + 1 + len(queue) if limit is None else min(limit, used + 1 + len(queue))
         log(f"[{used + 1}/{total}] {cand['key']}: {cand.get('title', '')[:90]}")
         t0 = time.monotonic()
         paper["key"] = cand["key"]
@@ -742,6 +754,8 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
             skipped += 1
         else:
             used += 1
+        if not keys:
+            queue = _same_paper_first(paths, cand, queue)
         log(f"  -> {rec['outcome']}{' ' + rec['id'] if rec.get('id') else ''}: {str(rec.get('reason', ''))[:200]}")
     if skipped:
         log(f"skipped {skipped} paper(s) without a free full text (no Claude calls)")
