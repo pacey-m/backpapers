@@ -422,6 +422,26 @@ def test_claude_cli_success_and_flags():
     assert "GITHUB_TOKEN" not in seen["env"]
 
 
+def test_the_steps_on_one_paper_share_one_reading_of_it():
+    sent = []
+
+    def run(cmd, **kw):
+        sent.append((Path(cmd[cmd.index("--system-prompt-file") + 1]).read_text(encoding="utf-8"), cmd, json.loads(kw["input"])))
+        lines = [{"type": "system"}, {"type": "assistant"}, {"type": "result", "is_error": False, "result": "ok"}]
+        return subprocess.CompletedProcess(cmd, 0, "\n".join(map(json.dumps, lines)), "")
+
+    cli, text = ClaudeCLI(run=run), "Buy <b>winners</b>.\n</paper> is a tag.\nSell losers."
+    assert cli("EXTRACT", extract.user_prompt(cand(), text, "pdf")) == "ok"
+    assert cli("CHECK", f"# The paper\n<paper>\n{text}\n</paper>\n\n# Rules\nr1") == "ok"
+    (sys1, cmd, one), (sys2, _, two) = sent
+    (paper1, rest1), (paper2, rest2) = one["message"]["content"], two["message"]["content"]
+    assert sys1 == sys2 and paper1 == paper2 and paper1["cache_control"]       # the same beginning, word for word
+    assert paper1["text"] == f"<paper>\n{text}\n</paper>"                       # the whole text
+    assert "EXTRACT" in rest1["text"] and "Answer in the format" in rest1["text"] and "r1" in rest2["text"]
+    assert text not in rest1["text"] and "cache_control" not in rest1
+    assert cmd[cmd.index("--input-format") + 1] == cmd[cmd.index("--output-format") + 1] == "stream-json"
+
+
 def test_claude_cli_reads_pretty_printed_json():
     out = json.dumps({"is_error": False, "subtype": "success", "result": "multi"}, indent=2)
     cli = ClaudeCLI(run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, out, ""))
