@@ -1,0 +1,87 @@
+{
+  "id": "index-roll-spread-yinjun-wang-2026",
+  "name": "WTI Calendar Spread Around the Index Roll with Transient Cross-Impact",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "CL2=F",
+    "CL3=F"
+  ],
+  "instrument_description": "WTI crude oil futures: the front and next contracts form the calendar spread; the third contract is used only for its volume.",
+  "rebalance": "D",
+  "summary": "Each month, trade a dollar-neutral WTI front-versus-next spread along a path planned in advance from the average spread return on each business day, penalised by a price-impact model with cross-contract and decaying effects and capped by a tail-risk limit.",
+  "rationale": "Commodity index funds roll their futures on a published schedule early in each month. This predictable passive flow pushes the expiring contract down relative to the next one, and the spread tends to recover once the roll is over. A speculator can position against the flow before the roll and reverse into the recovery.\n\nThe two legs are highly correlated, so their price impacts largely offset, and impact that has not yet decayed helps on the unwind. A cost model that recognises this permits larger and differently timed positions than one that charges each trade separately.",
+  "rules": [
+    "Instruments: the nearby leg is CL=F and the deferred leg is CL2=F. On business day t the spread position is a single number s_t: weight s_t in CL=F and -s_t in CL2=F, in fractions of NAV (NAV stands for the paper's 1 billion dollar gross limit). CL3=F always has weight 0.",
+    "Calendar: business days t = 1, 2, ... are the NYSE sessions of a calendar month. The nearby contract's last trading day L is the third session before the 25th of that month (if the 25th is not a session, the third session before the last session preceding the 25th). T is the business day just before L. s_0 = 0 and s_t = 0 for every t >= T, so each month starts and ends flat.",
+    "Return forecast: for business day t of the planned month, m_t is the mean, over all earlier months in the data (expanding window), of the CL=F daily return minus the CL2=F daily return on business day t of those months.",
+    "Volatility and correlation: compute an exponentially weighted covariance of the daily returns of CL=F and CL2=F with decay 0.97 (zero mean, our choice), using all data up to the estimation date. Volatilities are the square roots of the diagonal and C is the implied 2x2 correlation matrix. Both stay frozen for the whole month.",
+    "Simulated volume: total daily dollar volume of the pair is v = q x 1000 x 70, where q is the average daily contract volume of CL=F + CL2=F + CL3=F over the prior calendar year (our choice of proxy) and 70 dollars per barrel is a fixed price (our choice). For business day t, let e_t be the number of business days remaining until L. The nearby share is w_t = 0.8 / (1 + exp((7 - e_t) / 2)); the nearby volume is w_t x v and the deferred volume is (1 - w_t) x v.",
+    "Wednesdays: when business day t is a Wednesday, multiply v by 1.08 and both volatilities by 1.02.",
+    "Impact matrix for day t: gamma_i = sigma_i x 1e9 / v_i (impact scale l_i = 1), Gamma_t = diag(gamma_nearby, gamma_deferred), Lambda_t = Gamma_t^(1/2) C Gamma_t^(1/2). Lambda_t^(1/2) is its symmetric positive semidefinite square root.",
+    "Decay over days: k(h) = (1 + h/1)^(-0.5), with h the distance in sessions. G_tt = 1 and G_ts = k(|t - s|)/2 for t different from s. With e = (1, -1)', Q_ts = G_ts x e' Lambda_t^(1/2) Lambda_s^(1/2) e.",
+    "Plan: with daily trades d_t = s_t - s_(t-1) for t = 1..T, choose s_1..s_T to maximise sum_t m_t s_t - d' Q d - 0.00025 x sum_t |d_t| (the last term is the paper's 1.0 and 1.5 basis point bid/ask cost on the two legs).",
+    "Position limit: the two legs are equal and opposite and their combined gross notional is at most 100% of NAV, so |s_t| <= 0.5.",
+    "Tail-risk limit: take the 250 daily spread returns z (CL=F return minus CL2=F return) ending at the estimation date. For every t, the 95% CVaR of the loss -s_t x z (the average of the worst 5% of scenarios, 12.5 of the 250, the 13th counted at half weight) must not exceed 0.005. This gives separate upper bounds for long and short s_t, applied together with |s_t| <= 0.5.",
+    "Execution and timing: the plan for a month is solved once and then followed. The estimation date is the second-to-last session of the previous month, so the first trade can be placed in time (our choice). At the close of session d, set the target weights to the planned holding of the session two ahead (business day t of that session's month), so the order fills at the next close and the position earns that business day's close-to-close return."
+  ],
+  "paper": {
+    "title": "Convex Modeling of Price Cross-Impact over Time",
+    "authors": [
+      "Vincent Yinjun-Wang",
+      "Madeleine Udell"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2609.04712",
+    "ssrn_id": null,
+    "arxiv_id": "2609.04712",
+    "first_public": "2026-09",
+    "sample_start": 2004,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper holds the expiring contract against the next one until the day before expiry. Our CL=F and CL2=F are the engine's front (most open interest) and next contracts, and the front switches before expiry, often around the roll window. After that switch the position is a spread one contract further out.",
+      "The return forecast's expanding window starts with our price history (2015) instead of 2004.",
+      "The paper takes total WTI futures volume from a CFTC study and multiplies by the month's opening nearby price. We use the prior-year volume of the first three contracts and a fixed price of 70 dollars per barrel, because back-adjusted prices carry no price level.",
+      "Volatility, correlation and tail scenarios are estimated one session earlier than in the paper (second-to-last session of the previous month), so that the first trade of the month can be placed.",
+      "The paper leaves these open and we choose: distances between dates counted in sessions, a zero-mean EWMA, and the expiry and business-day calendar built from NYSE holiday rules.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices and volume for CL=F, CL2=F, CL3=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "calendar spread",
+    "index roll",
+    "crude oil",
+    "futures",
+    "market impact",
+    "convex optimisation"
+  ]
+}

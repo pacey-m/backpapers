@@ -1,0 +1,89 @@
+{
+  "id": "relative-strength-stock-bond-hens-2019",
+  "name": "Stock-Bond Switching by One-Month Relative Strength",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "^GSPC",
+    "^TNX"
+  ],
+  "instrument_description": "SPY (S&P 500) and IEF (7-10 year Treasuries) are traded. The S&P 500 index (^GSPC) and the 10-year Treasury yield (^TNX) are used only for the signal.",
+  "rebalance": "M",
+  "summary": "Each month, hold mostly the S&P 500 after its monthly average price has risen and mostly 10-year Treasuries after it has fallen, with the tilt set by the size of the move relative to the bond yield.",
+  "rationale": "Time-series momentum rests on the idea that price moves persist for a while, for example because investors take in news slowly or follow one another into rising markets. The rule compares the latest monthly index move with what a bond pays in a month, so any move that is large next to the yield shifts most of the capital towards stocks or away from them.\n\nThe authors find that this rule does very well in their long backtest on monthly data. In their model of competing strategies, however, the advantage fades once enough capital follows it and prices respond.",
+  "rules": [
+    "Decide once a month, on the last session of each month, and hold the resulting weights until the next monthly decision.",
+    "For each calendar month, take the index price level q as the average of all daily closes of ^GSPC in that month, which is how the monthly Shiller series used by the paper is built (our choice of construction from daily data). Compute r = q(t) / q(t-1) - 1, where t is the month that ends on the decision date. Dividends are not part of r.",
+    "Take the 10-year yield of the previous month, t-1, as the average of the daily ^TNX closes in that month, and convert it to a monthly rate: i = annual percentage yield / 100 / 12 (our choice of ^TNX and of the conversion).",
+    "Compute the relative strength signal s = r / (i + |r|), with i from month t-1. It lies between -1 and +1. Set s = 0 if the denominator is zero.",
+    "Compute the stock share lambda = arctan(5 * s) / pi + 1/2, using the aggressiveness value a = 5 that the authors use in their main backtest chart.",
+    "Set the SPY weight to lambda and the IEF weight to 1 - lambda. The portfolio is always fully invested, long only and unlevered. ^GSPC and ^TNX always have weight 0. In months when the average index level falls, the stock share drops below one half (typically far below), which is expected in roughly a third of months or somewhat more."
+  ],
+  "paper": {
+    "title": "Escaping the Backtesting Illusion",
+    "authors": [
+      "Thorsten Hens",
+      "Klaus Reiner Schenk–Hoppé",
+      "Mathis-Hendrik Woesthoff"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2019.1.123",
+    "url": "https://doi.org/10.3905/jpm.2019.1.123",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1871,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.575,
+      "annual_return": 0.1847,
+      "annual_vol": null,
+      "source_note": "Exhibit 2, relative strength (momentum), a = 5, with transaction costs, full sample 1871.01-2018.12. The return is an average annual log return; the Sharpe ratio is annualised from monthly returns over the risk-free rate."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper earns returns on Shiller's monthly average prices, which cannot be traded and which tend to make monthly momentum look much stronger. We compute the signal from monthly averages as the paper's data do, but trade at the close of the session after month-end, so results are likely to be far weaker than reported.",
+      "SPY stands in for the S&P 500 with its dividends.",
+      "IEF (7-10 year Treasuries) stands in for the paper's 10-year government bond that is rolled into a new issue each month.",
+      "The index level is the monthly average of daily ^GSPC closes, used in place of Shiller's price series and of the market capitalisation in the paper's formula.",
+      "The monthly average of daily ^TNX closes stands in for Shiller's GS10 yield, and the monthly rate is the annual yield divided by 12 (the paper does not give the conversion).",
+      "The paper shows several aggressiveness values; we use a = 5, the one in its backtest chart."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and IEF",
+      "Daily closes of ^GSPC and ^TNX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "relative strength",
+    "stock-bond timing",
+    "tactical allocation"
+  ]
+}

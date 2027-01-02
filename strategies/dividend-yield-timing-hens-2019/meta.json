@@ -1,0 +1,91 @@
+{
+  "id": "dividend-yield-timing-hens-2019",
+  "name": "Stock-Bond Timing by Relative Dividend Yield",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IEF",
+    "^GSPC",
+    "^SP500TR",
+    "^TNX"
+  ],
+  "instrument_description": "SPY (S&P 500) and IEF (7-10 year US Treasuries) are traded; the S&P 500 price and total return indices and the 10-year Treasury yield are used only for the signal.",
+  "rebalance": "M",
+  "summary": "Each month, split capital between the S&P 500 and Treasuries, holding more stocks the higher the index dividend yield is relative to the 10-year bond yield.",
+  "rationale": "A high dividend yield compared with the bond yield suggests that stocks are cheap for the cash they pay out relative to bonds. The rule therefore adds to stocks after prices fall faster than dividends and trims them after prices run ahead.\n\nThe authors find only a small edge for it in an ordinary backtest. Their case for it comes from market simulations, where strategies compete for capital and this fundamental rule ends up gaining share from momentum and fixed-weight investors.",
+  "rules": [
+    "Decide on the last NYSE session of each month t and hold the resulting weights until the next month-end decision, when the portfolio is rebalanced to the new targets.",
+    "Let q(t-1) be the average of all daily ^GSPC closes in the calendar month before month t, following Shiller's monthly average prices (our reading of the data source).",
+    "Let d(t) be the monthly S&P 500 dividend in index points. The dividend points of one day are the previous ^GSPC close times the difference between the daily return of ^SP500TR and the daily return of ^GSPC. Sum them over the 12 calendar months ending with month t and divide by 12, to mimic Shiller's smoothed trailing dividend series (our choice).",
+    "Let i(t-1) be the monthly bond yield of the previous month: average the daily ^TNX closes (annual yield in percent) over month t-1, divide by 100 to get y, and set i = (1+y)^(1/12) - 1 (our choice of averaging and conversion).",
+    "Compute the relative dividend yield signal s = (d(t)/q(t-1) - i(t-1)) / (i(t-1) + d(t)/q(t-1)), which lies between -1 and +1 when both terms are positive.",
+    "Turn the signal into the stock weight lambda = arctan(a * s) / pi + 1/2 with aggressiveness a = 1, the value used in the paper's survival tests.",
+    "Put a fraction lambda of NAV in SPY and the remaining 1 - lambda in IEF. There is no leverage and there are no short positions."
+  ],
+  "paper": {
+    "title": "Escaping the Backtesting Illusion",
+    "authors": [
+      "Thorsten Hens",
+      "Klaus Reiner Schenk–Hoppé",
+      "Mathis-Hendrik Woesthoff"
+    ],
+    "year": 2019,
+    "journal": "The Journal of Portfolio Management",
+    "volume": null,
+    "pages": null,
+    "doi": "10.3905/jpm.2019.1.123",
+    "url": "https://doi.org/10.3905/jpm.2019.1.123",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1871,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.351,
+      "annual_return": 0.0678,
+      "annual_vol": null,
+      "source_note": "Exhibit 2, reversal (relative dividend yield), a = 1, with transaction costs, full sample 1871.01-2018.12. The return is the average annual log return."
+    }
+  },
+  "replication": {
+    "confidence": "high",
+    "deviations": [
+      "SPY stands in for the S&P 500 index with dividends, and IEF (7-10 year Treasuries) stands in for a 10-year government bond rolled into the newly issued bond each month.",
+      "Shiller's price, dividend and GS10 series are replaced by Yahoo data: monthly averages of ^GSPC and ^TNX, and dividends backed out of ^SP500TR against ^GSPC and averaged over 12 months.",
+      "The paper does not say how the annual yield is converted to a monthly one; we use compounding.",
+      "The paper's backtest earns returns between monthly average prices. We trade at real closes, at the session after month-end.",
+      "The paper reports aggressiveness a of 0.5, 1, 2 and 5. We use a = 1, as in its survival tests; its backtest chart uses a = 5.",
+      "Only the backtest of the rule is replicated. The paper's impact and survival tests are market simulations with endogenous prices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY and IEF",
+      "Daily closes of ^GSPC, ^SP500TR and ^TNX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "dividend yield",
+    "stock-bond timing",
+    "market timing",
+    "evolutionary finance"
+  ]
+}
