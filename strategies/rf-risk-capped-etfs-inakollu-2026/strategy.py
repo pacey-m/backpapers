@@ -1,62 +1,72 @@
-"""Random forest volatility weights with a VaR cap on US equity ETFs.
+"""Random-forest volatility weights with a VaR cap on US equity ETFs.
 
-Paper: Inakollu, M. V., Sibanbaeva, S. E., Bildebayeva, A. B., Arzikulova, R. K.,
-Ashimova, A. A. and Desh, J. (2026), "Assessing the Impact of Machine Learning on
+Paper: Inakollu, M. V., Sibanbayeva, S. Y., Bildebayeva, A. B., Arzikulova, R. K.,
+Akylbekova, A. A. and Desh, J. (2026), "Assessing the Impact of Machine Learning on
 Investment Risk Evaluation in AI-Powered Financial Decision-Making", Computer and
 Decision Making: An International Journal 4(1s), 1077-1095.
 doi:10.1922/comdem.v4i1s.19846
 
 Rules (meta.json "rules"):
-1. Observation days are the Tuesday and Friday NYSE sessions, about 100 a year
-   (our choice). A holiday on one of these days means that observation is skipped.
-   All returns, windows and forecasts are counted in observations. The strategy
-   trades only on observation days; on other days it returns no change. ^VIX is a
-   signal only and always has weight 0.
-2. For each of SPY, QQQ and IWM, compute the log return between consecutive
-   observation closes. The six predictors at observation t are: the latest return,
-   its absolute value, the sample standard deviations of the last 5, 21 and 60
-   observation returns (including the latest), and the VIX close on day t.
-3. The training target for a row at observation t is the squared log return from
-   t to the next observation. Only rows with all predictors available and a
-   target already known on the fitting date are used.
-4. Refit on the first observation day of each calendar quarter, separately for
-   each ETF, using all preceding complete rows within the history available then
-   (at most about 700 sessions). Keep that forest for the rest of the quarter and
-   feed it the current predictors at every observation.
-5. The model is a random forest regression of 200 trees with maximum depth 8, at
-   least 5 samples in each leaf, a bootstrap sample for each tree, all six
-   predictors considered at every split, squared-error splitting and random seed
-   42. The forecast is the average of the tree outputs.
-6. The volatility forecast for each ETF is the square root of the predicted
-   squared return, with negative predictions set to zero.
-7. Initial weights are proportional to 1 / max(forecast volatility, 0.00001) and
+1. Trade only SPY, QQQ and IWM, long or flat, with no leverage. Any weight not in
+   the ETFs stays in cash. ^VIX is a model input only and always has weight 0.
+2. Observation dates are the first NYSE session of each calendar week and the first
+   session of that week falling on a Thursday or Friday (our choice), about 104 a
+   year. All returns, windows, forecasts and weight changes use only the adjusted
+   closes on these dates, counted from the first one in 2015.
+3. For each ETF, r_t = ln(P_t / P_(t-1)) between consecutive observations. The six
+   predictors at observation t are: r_t; the absolute value of r_t; the sample
+   standard deviations of the last 5, 21 and 60 returns, each including r_t; and
+   the VIX close at t.
+4. The training target for the predictors at observation s is the squared log
+   return of the same ETF from s to s+1.
+5. At the first observation date of each calendar quarter, fit a separate model for
+   each ETF on all rows so far whose target is already known, starting with the
+   61st observation (expanding window). Keep the model fixed for the rest of the
+   quarter. Hold only cash until a quarterly fit has at least 540 such rows, the
+   size of the paper's first training set; this is expected around late 2020 or the
+   start of 2021.
+6. Each model is a random forest regression: 200 trees, each grown on a bootstrap
+   sample of the training rows; maximum depth 8; at least 5 samples in every leaf;
+   splits chosen by the largest reduction in squared error over all six predictors;
+   forecast equal to the average of the trees; random seed 42.
+7. At each observation date t, the volatility forecast of each ETF for the next
+   interval is the square root of max(forest forecast of the squared return, 0).
+8. Initial weights are proportional to 1 / max(volatility forecast, 0.00001) and
    sum to 1 across the three ETFs.
-8. No ETF may exceed 50%. Excess above the cap is redistributed to the uncapped
-   ETFs in proportion to their weights (our choice of method), repeating until
-   all are at or below 50%. No short positions and no leverage.
-9. Build the covariance matrix from the three volatility forecasts and the
-   correlation matrix of the last 60 observation log returns. Forecast portfolio
-   VaR is 1.644854 times the square root of w' S w. Multiply all ETF weights by
-   min(1, 0.015 / VaR) and leave the remainder in cash.
+9. Cap each ETF at 50%. Give any excess to the ETFs below the cap in proportion to
+   their initial weights (our choice), repeating until no weight exceeds 50%. No
+   weight is negative.
+10. Build the forecast covariance matrix D C D, where D is the diagonal matrix of
+    the three volatility forecasts and C is the correlation matrix of the ETFs'
+    returns over the last 60 observations up to t.
+11. Portfolio VaR = 1.644854 * sqrt(w' D C D w). If it exceeds 0.015, multiply all
+    three ETF weights by 0.015 / VaR and leave the remainder in cash; otherwise
+    keep the weights unchanged.
+12. Set the new target weights at each observation date. On all other sessions
+    return no change, so positions drift until the next observation date.
 
 Implementation notes
-* The strategy keeps no state. On each observation day the quarter's forests are
-  rebuilt from exactly the same data: the 685 sessions ending on the refit date.
-  lookback = 750 keeps that whole window visible until the quarter ends.
-* The forest is written in numpy. The validator does not allow numpy's random
-  generators, so bootstrap rows come from a SplitMix64 sequence seeded with 42
-  (restarted for every ETF and fit).
-* Only the prediction for the current predictors is needed, so each tree grows
-  just the branch that contains them. The result equals that of the full tree,
-  because all features are searched at every split.
-* Split thresholds are midpoints between adjacent distinct values in the node.
-  Ties go to the first predictor, then the lowest threshold. A node with a
-  constant target is not split.
-* Targets are multiplied by 1e4 while fitting and the predictions scaled back.
-* A missing ^VIX close is forward-filled. With fewer than 100 training rows the
-  strategy holds cash.
+* A week is Monday to Sunday (the ISO week). A missing VIX close is forward-filled.
+* Observation index 0 is the first observation in 2015. A refit at observation q
+  (the first one of the quarter) trains on rows s = 60..q-1, whose targets end at
+  q or earlier.
+* No state is kept between calls. The quarter's forest is rebuilt at each
+  observation date from the same rows and the same seed, so it is the same model
+  all quarter. Only the branch of each tree that today's predictors follow is
+  grown: a node's split depends only on its own rows, so the forecast equals that
+  of the fully grown tree.
+* Bootstrap draws come from a SplitMix64 hash of (seed 42, quarter, ETF, draw
+  number). Repeated rows count toward the leaf minimum. Split thresholds are
+  midpoints between distinct values in the node; ties go to the first predictor and
+  the lowest threshold. A node with a constant target is not split.
+* Targets are multiplied by 1e4 inside the forest and the forecast is scaled back.
+* lookback = 1450 sessions from 2015 is about when the first quarterly fit has 540
+  rows (late 2020), so the backtest starts there. The engine trades at the next
+  session's close.
 """
 from __future__ import annotations
+
+import math
 
 import numpy as np
 import pandas as pd
@@ -65,155 +75,154 @@ from engine.interface import BaseStrategy, Context
 
 ETFS = ["SPY", "QQQ", "IWM"]
 VIX = "^VIX"
-OBS_WEEKDAYS = [1, 4]  # Tuesday, Friday
-STD_WINDOWS = [5, 21, 60]
-CORR_WINDOW = 60
-TRAIN_SESSIONS = 685
-MIN_TRAIN_ROWS = 100
-
+FIRST_DATE = pd.Timestamp("2015-01-01")
+STD_WINDOWS = (5, 21, 60)
+FIRST_ROW = 60
+MIN_ROWS = 540
 N_TREES = 200
 MAX_DEPTH = 8
 MIN_LEAF = 5
 SEED = 42
 TARGET_SCALE = 1e4
-TIE_TOL = 1e-12
-
-VOL_FLOOR = 0.00001
+MIN_VOL = 0.00001
 CAP = 0.50
+CORR_WINDOW = 60
 Z_95 = 1.644854
 VAR_LIMIT = 0.015
 
 
-def _observations(daily: pd.DataFrame) -> pd.DataFrame:
-    return daily[daily.index.day_of_week.isin(OBS_WEEKDAYS)]
+def _observation_mask(index: pd.DatetimeIndex) -> np.ndarray:
+    """First session of each week, and the first Thursday or Friday session of it."""
+    weeks = index.to_period("W")
+    mask = ~weeks.duplicated()
+    late = np.flatnonzero(index.day_of_week >= 3)
+    mask[late[~weeks[late].duplicated()]] = True
+    return mask
 
 
-def _predictors(obs: pd.DataFrame, ticker: str) -> tuple[pd.DataFrame, pd.Series]:
-    """The six predictors and the next-observation squared return."""
-    returns = np.log(obs[ticker]).diff()
-    columns = {"ret": returns, "abs_ret": returns.abs()}
-    for window in STD_WINDOWS:
-        columns[f"std_{window}"] = returns.rolling(window).std()
-    columns["vix"] = obs[VIX]
-    return pd.DataFrame(columns), returns.shift(-1) ** 2
-
-
-def _bootstrap_rows(n: int) -> np.ndarray:
-    """(N_TREES, n) row numbers drawn with replacement (SplitMix64, seed 42)."""
-    counter = np.arange(1, N_TREES * n + 1, dtype=np.uint64)
-    z = counter * np.uint64(0x9E3779B97F4A7C15) + np.uint64(SEED)
+def _bootstrap_counts(n: int, stream: int) -> np.ndarray:
+    """How often each of n rows is drawn in each tree (trees x rows)."""
+    z = np.arange(N_TREES * n, dtype=np.uint64) + np.uint64((SEED << 56) + (stream << 32))
+    z = z + np.uint64(0x9E3779B97F4A7C15)
     z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
     z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
     z = z ^ (z >> np.uint64(31))
-    return (z % np.uint64(n)).astype(np.int64).reshape(N_TREES, n)
+    draws = (z % np.uint64(n)).astype(np.int64).reshape(N_TREES, n)
+    draws = draws + np.arange(N_TREES)[:, None] * n
+    return np.bincount(draws.ravel(), minlength=N_TREES * n).reshape(N_TREES, n).astype(float)
 
 
-def _forest_predict(x_train: np.ndarray, y: np.ndarray, x_now: np.ndarray) -> float:
-    """Random forest regression prediction at x_now, all trees grown together."""
-    n = len(y)
-    tree = np.arange(N_TREES)
-    flat = (_bootstrap_rows(n) + n * tree[:, None]).ravel()
-    # counts[k, i]: copies of row i in the node of tree k that contains x_now.
-    counts = np.bincount(flat, minlength=N_TREES * n).reshape(N_TREES, n).astype(float)
-    orders = np.argsort(x_train, axis=0, kind="stable")
-
+def _forest_forecast(x: np.ndarray, y: np.ndarray, query: np.ndarray, stream: int) -> float:
+    """Random-forest regression forecast at ``query``, all trees grown level by level."""
+    counts = _bootstrap_counts(len(y), stream)  # rows of each tree's current node
+    columns = x.T
+    order = np.argsort(columns, axis=1, kind="stable")
+    ordered = np.take_along_axis(columns, order, axis=1)
+    live = np.arange(N_TREES)
     for _ in range(MAX_DEPTH):
-        best_score = np.full(N_TREES, -np.inf)
-        best_feature = np.zeros(N_TREES, dtype=np.int64)
-        best_threshold = np.zeros(N_TREES)
-        for f in range(x_train.shape[1]):
-            order = orders[:, f]
-            x = x_train[order, f]
-            w = counts[:, order]
-            left_n = np.cumsum(w, axis=1)
-            left_s = np.cumsum(w * y[order], axis=1)
-            right_n = left_n[:, -1:] - left_n
-            right_s = left_s[:, -1:] - left_s
-            # Next larger-or-equal value present in the node after each position.
-            present_x = np.where(w > 0, x, np.inf)
-            from_here = np.minimum.accumulate(present_x[:, ::-1], axis=1)[:, ::-1]
-            next_x = np.column_stack([from_here[:, 1:], np.full(N_TREES, np.inf)])
-            valid = (w > 0) & (next_x > x) & (left_n >= MIN_LEAF) & (right_n >= MIN_LEAF)
-            # Maximising this is the same as the largest drop in squared error.
-            gain = left_s**2 / np.maximum(left_n, 1.0) + right_s**2 / np.maximum(right_n, 1.0)
-            score = np.where(valid, gain, -np.inf)
-            pos = np.argmax(score, axis=1)
-            top = score[tree, pos]
-            better = top > best_score * (1.0 + TIE_TOL)
-            best_score = np.where(better, top, best_score)
-            best_feature = np.where(better, f, best_feature)
-            best_threshold = np.where(better, 0.5 * (x[pos] + next_x[tree, pos]), best_threshold)
-
-        present = counts > 0
-        varies = np.where(present, y, -np.inf).max(axis=1) > np.where(present, y, np.inf).min(axis=1)
-        split = np.isfinite(best_score) & varies
+        node = counts[live]
+        present = node > 0.0
+        varying = np.where(present, y, -np.inf).max(axis=1) > np.where(present, y, np.inf).min(axis=1)
+        total_n = node.sum(axis=1)
+        total_y = node @ y
+        rows = np.arange(len(live))
+        best_score = np.full(len(live), -np.inf)
+        best_feature = np.zeros(len(live), dtype=int)
+        best_value = np.zeros(len(live))
+        for f in range(len(columns)):
+            sorted_counts = node[:, order[f]]
+            left_n = np.cumsum(sorted_counts, axis=1)[:, :-1]
+            left_y = np.cumsum(sorted_counts * y[order[f]], axis=1)[:, :-1]
+            right_n = total_n[:, None] - left_n
+            right_y = total_y[:, None] - left_y
+            allowed = (ordered[f, 1:] > ordered[f, :-1]) & (left_n >= MIN_LEAF) & (right_n >= MIN_LEAF)
+            # Maximising this is the same as the largest reduction in squared error.
+            gain = left_y ** 2 / np.maximum(left_n, 1.0) + right_y ** 2 / np.maximum(right_n, 1.0)
+            score = np.where(allowed, gain, -np.inf)
+            position = score.argmax(axis=1)
+            top = score[rows, position]
+            better = top > best_score
+            best_score[better] = top[better]
+            best_feature[better] = f
+            best_value[better] = ordered[f, position[better]]
+        split = varying & np.isfinite(best_score)
         if not split.any():
             break
-        row_left = x_train.T[best_feature] <= best_threshold[:, None]
-        now_left = x_now[best_feature] <= best_threshold
-        drop = split[:, None] & (row_left != now_left[:, None])
-        counts = np.where(drop, 0.0, counts)
+        live = live[split]
+        feature = best_feature[split]
+        values = columns[feature]
+        present = present[split]
+        goes_left = values <= best_value[split][:, None]
+        below = np.where(present & goes_left, values, -np.inf).max(axis=1)
+        above = np.where(present & ~goes_left, values, np.inf).min(axis=1)
+        query_left = query[feature] <= 0.5 * (below + above)
+        counts[live] = counts[live] * (goes_left == query_left[:, None])
+    leaves = (counts @ y) / counts.sum(axis=1)
+    return float(leaves.mean())
 
-    leaf_means = (counts * y).sum(axis=1) / counts.sum(axis=1)
-    return float(leaf_means.mean())
+
+def _features(returns: np.ndarray, vix: np.ndarray) -> np.ndarray:
+    """The six predictors at every observation (observations x 6)."""
+    series = pd.Series(returns)
+    stds = [series.rolling(window).std().to_numpy() for window in STD_WINDOWS]
+    return np.column_stack([returns, np.abs(returns), *stds, vix])
 
 
-def _apply_cap(w: np.ndarray) -> np.ndarray:
-    """Move weight above CAP to the uncapped ETFs, pro rata, until none exceeds it."""
-    capped = w.copy()
-    while (capped > CAP + 1e-12).any():
-        over = capped > CAP
-        excess = float((capped[over] - CAP).sum())
-        capped[over] = CAP
-        free = capped < CAP
-        capped[free] += excess * capped[free] / capped[free].sum()
-    return np.minimum(capped, CAP)
+def _capped(initial: np.ndarray) -> np.ndarray:
+    """Cap each weight, sharing the excess in proportion to the initial weights."""
+    weight = initial.copy()
+    while (weight > CAP + 1e-12).any():
+        excess = float(np.maximum(weight - CAP, 0.0).sum())
+        weight = np.minimum(weight, CAP)
+        below = weight < CAP
+        weight[below] += excess * initial[below] / initial[below].sum()
+    return np.minimum(weight, CAP)
 
 
 class Strategy(BaseStrategy):
     universe = ["SPY", "QQQ", "IWM", "^VIX"]
     rebalance = "D"
-    lookback = 750
+    lookback = 1450
+    expanding = True
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        if ctx.date.day_of_week not in OBS_WEEKDAYS:
+        history = prices.loc[prices.index >= FIRST_DATE].ffill()
+        mask = _observation_mask(history.index)
+        if not mask[-1]:
             return None
 
         cash = {ticker: 0.0 for ticker in self.universe}
-        daily = prices.ffill()
-        obs = _observations(daily)
+        observed = history.loc[mask]
+        quarters = observed.index.to_period("Q")
+        refit = int(np.argmax(quarters == quarters[-1]))  # first observation of this quarter
+        if refit - FIRST_ROW < MIN_ROWS:
+            return cash
 
-        # Refit date: first observation day of the current calendar quarter.
-        quarters = obs.index.to_period("Q")
-        refit_date = obs.index[quarters == quarters[-1]][0]
-        train_obs = _observations(daily.loc[:refit_date].iloc[-TRAIN_SESSIONS:])
+        log_price = np.log(observed[ETFS].to_numpy(dtype=float))
+        returns = np.vstack([np.full(len(ETFS), np.nan), np.diff(log_price, axis=0)])
+        vix = observed[VIX].to_numpy(dtype=float)
+        refit_date = observed.index[refit]
+        quarter_number = refit_date.year * 4 + refit_date.quarter - 1
 
-        forecasts = []
-        for ticker in ETFS:
-            train_x, target = _predictors(train_obs, ticker)
-            complete = train_x.notna().all(axis=1) & target.notna()
-            now_x = _predictors(obs, ticker)[0].iloc[-1].to_numpy(dtype=float)
-            if int(complete.sum()) < MIN_TRAIN_ROWS or not np.isfinite(now_x).all():
-                return cash
-            predicted = _forest_predict(
-                train_x[complete].to_numpy(dtype=float),
-                target[complete].to_numpy(dtype=float) * TARGET_SCALE,
-                now_x,
-            ) / TARGET_SCALE
-            forecasts.append(np.sqrt(max(predicted, 0.0)))
-        vol = np.array(forecasts)
+        vol = np.zeros(len(ETFS))
+        for i in range(len(ETFS)):
+            features = _features(returns[:, i], vix)
+            train_x = features[FIRST_ROW:refit]
+            train_y = returns[FIRST_ROW + 1:refit + 1, i] ** 2 * TARGET_SCALE
+            forecast = _forest_forecast(train_x, train_y, features[-1], quarter_number * 8 + i)
+            vol[i] = math.sqrt(max(forecast / TARGET_SCALE, 0.0))
 
-        inverse = 1.0 / np.maximum(vol, VOL_FLOOR)
-        w = _apply_cap(inverse / inverse.sum())
+        inverse = 1.0 / np.maximum(vol, MIN_VOL)
+        weight = _capped(inverse / inverse.sum())
 
-        returns = np.log(obs[ETFS]).diff().iloc[-CORR_WINDOW:]
-        corr = returns.corr().to_numpy(dtype=float)
-        cov = np.outer(vol, vol) * corr
-        value_at_risk = Z_95 * float(np.sqrt(max(float(w @ cov @ w), 0.0)))
-        if value_at_risk > 0.0:
-            w = w * min(1.0, VAR_LIMIT / value_at_risk)
+        corr = np.nan_to_num(np.corrcoef(returns[-CORR_WINDOW:], rowvar=False))
+        np.fill_diagonal(corr, 1.0)
+        exposure = weight * vol
+        value_at_risk = Z_95 * math.sqrt(max(float(exposure @ corr @ exposure), 0.0))
+        if value_at_risk > VAR_LIMIT:
+            weight = weight * (VAR_LIMIT / value_at_risk)
 
-        result = dict(cash)
-        for ticker, weight in zip(ETFS, w):
-            result[ticker] = float(weight)
-        return result
+        target = dict(cash)
+        for ticker, value in zip(ETFS, weight):
+            target[ticker] = float(value)
+        return target
