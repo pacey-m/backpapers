@@ -1,0 +1,87 @@
+{
+  "id": "arima-forecast-kashif-2024",
+  "name": "Walk-Forward ARIMA Next-Day Forecast, Long-Short S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, standing in for the S&P 500 index; held fully long or fully short.",
+  "rebalance": "I",
+  "summary": "Each day, go long the S&P 500 if a walk-forward ARIMA model forecasts a higher close tomorrow and short if it forecasts a lower one.",
+  "rationale": "If daily index changes carry some short-lived linear dependence, such as partial reversal or continuation over the past few days, an autoregressive moving-average model of price changes can pick it up and forecast the direction of the next day's move. Re-selecting and re-estimating the model about once a year lets that dependence change over time.\n\nAny such predictability in a very liquid index is likely to be small and unstable. The paper's own tests do not show that the long-short version beats buy-and-hold by a significant margin on a paired test, although a regression intercept for the S&P 500 was positive.",
+  "rules": [
+    "Trade SPY only, long-short: once the first model has been estimated, the position is always +100% or -100% of NAV.",
+    "Decide every session one minute before the close (15:59 US Eastern), so the order fills at the close. The price at the decision time is used as that day's close (our choice); earlier sessions use their closing prices.",
+    "Walk forward without anchoring: estimate on a window of 1250 consecutive daily closes, keep the chosen model fixed for the following 250 sessions, then move the window forward by 250 sessions and estimate again. The first window is the first 1250 sessions of available data, and no position is taken before it is complete.",
+    "In each window, consider ARIMA(p,1,q) models of the closing price with a constant, for every p from 0 to 6 and q from 0 to 6 (49 models), and keep the one with the lowest Akaike information criterion.",
+    "Estimate each model on first differences of the price by conditional Gaussian maximum likelihood (conditional sum of squares), using the same observations for all orders (the first 6 differences only serve as lags). AIC = -2 ln L + 2k, with k = p + q + 2 (constant and error variance). Fits that are not stationary or not invertible are discarded (our choice).",
+    "On each session t of the 250-session block, keep the order and coefficients fixed, update the model's residuals with all closes up to t, and forecast the close of t+1 one step ahead: the close of t plus the forecast price change.",
+    "If the forecast close for t+1 is above the close of t, hold SPY at +100%; if it is below, hold -100%. If they are exactly equal, keep the previous position (our choice)."
+  ],
+  "paper": {
+    "title": "LSTM-ARIMA as a Hybrid Approach in Algorithmic Investment Strategies",
+    "authors": [
+      "Kamil Kashif",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2024,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2406.18206",
+    "ssrn_id": null,
+    "arxiv_id": "2406.18206",
+    "first_public": "2024-06",
+    "sample_start": 2000,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.4511,
+      "annual_return": 0.0866,
+      "annual_vol": 0.1919,
+      "source_note": "Table 2, Long Short panel, ARIMA row, S&P 500, out of sample 2005-01-25 to 2023-08-30, costs 0.1%. The Sharpe figure is the paper's information ratio IR* (compounded annual return divided by annual standard deviation, 45.11%), not a formally defined Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper applies the rule to the S&P 500, FTSE 100 and CAC 40. We trade only the S&P 500, because FTSE 100 and CAC 40 instruments on their own exchange hours are not available.",
+      "SPY stands in for the S&P 500 index.",
+      "We decide one minute before the close, using the 15:59 price as the day's close, so that the trade fills at that close.",
+      "The paper estimates ARIMA with a Python library that it does not fully specify. We use conditional sum of squares in numpy and discard non-stationary or non-invertible fits.",
+      "The paper does not say how ARIMA is updated inside each walk. We estimate once per 250-session block on the 1250-session in-sample window and make one-step forecasts with fixed coefficients.",
+      "Keeping the previous position when the forecast equals the current price is our choice.",
+      "Intraday data start in 2016, so the first 1250-session window ends around the end of 2020 and the backtest starts later than the paper's 2005.",
+      "This is the paper's ARIMA strategy, not its headline LSTM-ARIMA hybrid. The hybrid is a separate entry, because the paper leaves open choices that matter for its forecasts, such as how inputs and the price target are scaled."
+    ],
+    "data_needed": [
+      "1-minute (or daily-aggregated plus 15:59) prices for SPY from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "ARIMA",
+    "time series forecasting",
+    "walk-forward",
+    "long-short",
+    "S&P 500"
+  ]
+}

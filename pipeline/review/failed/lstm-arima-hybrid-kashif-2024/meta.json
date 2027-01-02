@@ -1,0 +1,97 @@
+{
+  "id": "lstm-arima-hybrid-kashif-2024",
+  "name": "Walk-Forward LSTM-ARIMA Hybrid Forecast, Long-Short S&P 500",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules as written need about 160 LSTM trainings in plain numpy (about 8 walk-forward blocks × 20 trials, up to 100 epochs and 2 × 500 units), which by my untimed estimate is about 2,000 s of matrix arithmetic alone (assuming 45 epochs on average and 100 GFLOP/s) against the 2,100 s validation limit, before ARIMA fitting and other overhead, so I can't deliver a version expected to pass without c",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "^GSPC",
+    "^VIX"
+  ],
+  "instrument_description": "SPY is traded long or short. The S&P 500 index (close and volume) and the VIX are used only as model inputs.",
+  "rebalance": "D",
+  "summary": "Each day, a periodically retrained LSTM network fed with the S&P 500 close, VIX, volume and ARIMA forecast errors predicts the next close, and the strategy goes long if the prediction is above today's close and short if it is below.",
+  "rationale": "The idea is that an ARIMA model picks up short-lived linear dependence in prices, while what it fails to explain may still contain non-linear, longer-memory structure. A recurrent neural network that sees the ARIMA errors together with price, implied volatility and trading volume could exploit that remainder.\n\nThis is a statistical forecasting claim rather than a known risk premium. The paper's own paired test against buy-and-hold does not find the excess return significant for this long-short rule, although a regression intercept is.",
+  "rules": [
+    "Trade only SPY, deciding daily. The model inputs come from the S&P 500 index (^GSPC close and volume) and the VIX (^VIX close), which are never traded.",
+    "Use a rolling walk-forward scheme. Each block has 1000 training sessions, then 250 validation sessions, then 250 test sessions. The first block starts at the first session of the data (our choice), and each later block starts 250 sessions after the previous one with the same lengths. All model fitting and selection is done once per block, using only the 1250 training and validation sessions, and stays frozen over that block's 250 test sessions.",
+    "ARIMA step, per block: fit ARIMA(p,1,q) models with a constant for every p from 0 to 6 and q from 0 to 6 on the 1250 training and validation closes of the index (the fitting window is our choice). Keep the order with the lowest AIC (-2 ln likelihood + 2 x number of estimated parameters). The residual of a day is its close minus the model's one-step-ahead forecast made from earlier closes. Over the test sessions the order and coefficients stay fixed while the forecasts use each newly observed close (our choice).",
+    "The network has four inputs for each day: the index close, the VIX close, the index trading volume and that day's ARIMA residual.",
+    "A sample is the four inputs over L consecutive sessions ending on day t, with the index close of day t+1 as the target. L is a hyperparameter equal to 7, 14 or 21. A sample belongs to training, validation or test according to its target day; its input window may reach into the preceding segment (our choice).",
+    "Scale each input and the target by min-max to the range 0 to 1, with the minimum and maximum taken from the block's 1000 training sessions only and applied unchanged to validation and test. Turn the network output back into a price with the inverse of the target scaling (our choice; the paper does not describe scaling).",
+    "Network: 1 or 2 stacked LSTM layers, each with the same number of units, drawn from 25, 50, 75, 100, 250 or 500. The LSTM layers use a sigmoid activation (in place of the usual tanh for the candidate and output state) with sigmoid gates, each is followed by dropout of 0.075 during training (placement is our choice), and a single output neuron uses tanh.",
+    "Training: mean squared error loss, batch size 32, optimiser Adam, Nadam or Adagrad, learning rate 0.01 or 0.0001, at most 100 epochs, with early stopping on the validation loss after 10 epochs without improvement. Keep the weights of the epoch with the lowest validation loss (our choice). All random numbers use fixed seeds (our choice).",
+    "Random search, per block: draw 20 distinct combinations at random from the grid of units (6 values), layers (2), optimiser (3), learning rate (2) and sequence length (3), and train each one.",
+    "Model selection, per block: take the five trials with the lowest validation loss. For each, apply the long-short signal of the last rule to the training samples and, separately, to the validation samples, and compute IR** = ARC x |ARC| / (ASD x MD) from the daily strategy returns before costs (our choice to leave costs out). ARC is the compound annual return over 252 days, ASD the annualised standard deviation and MD the maximum drawdown as a positive fraction. Among the five, choose the trial with the smallest absolute difference between training and validation IR**, excluding trials whose validation IR** is zero. If all are excluded, take the lowest validation loss (our choice).",
+    "Signal: after the close of day t, the chosen model forecasts the close of day t+1. If the forecast is above the index close of day t, hold SPY at a weight of +1 (long 100% of NAV); if it is below, hold -1 (short 100%). If they are exactly equal, keep the previous position (our choice). Before the first test block the portfolio is in cash."
+  ],
+  "paper": {
+    "title": "LSTM-ARIMA as a Hybrid Approach in Algorithmic Investment Strategies",
+    "authors": [
+      "Kamil Kashif",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2024,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2406.18206",
+    "ssrn_id": null,
+    "arxiv_id": "2406.18206",
+    "first_public": "2024-06",
+    "sample_start": 2000,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.4556,
+      "annual_return": 0.0892,
+      "annual_vol": 0.1958,
+      "source_note": "Table 2 (S&P 500), Long Short panel, LSTM-ARIMA row, out of sample 2005-2023 with 0.1% costs. The ratio is the paper's IR* (compound annual return divided by volatility, no risk-free rate), not a labelled Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades the S&P 500 index; we trade the SPY ETF and use the index only for the inputs.",
+      "The paper also tests the FTSE 100 and CAC 40. We test only the S&P 500, as the engine has no instrument on those two indices that trades on their home market.",
+      "Data start in 2015 instead of 2000. The walk-forward blocks therefore fall on different dates and the first test block begins around the start of 2020, against 2005 in the paper.",
+      "Orders fill at the close one session after the decision. The paper's returns appear to assume the position is taken at the close the forecast is compared with, so a one-day forecast is acted on a day late.",
+      "The paper uses TensorFlow/Keras; the network is rebuilt in numpy with its own seeds and random draws, so individual forecasts will not match the authors'.",
+      "The paper does not say how inputs and target are scaled. We use min-max scaling fitted on the training sessions. With a tanh output this means the forecast cannot exceed the highest training close, which can keep the strategy short when the index is at new highs.",
+      "The paper does not say on which window the ARIMA model is fitted for the residuals. We fit it once per block on the 1250 in-sample sessions, so validation residuals are in-sample.",
+      "Further unstated details are our choice: where the first block starts, how input windows cross segment boundaries, dropout placement, reading 'hidden layers' as stacked LSTM layers of equal size, restoring the best-epoch weights, computing the selection IR** before costs, and tie handling."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY",
+      "Daily close and volume for ^GSPC",
+      "Daily close for ^VIX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "LSTM",
+    "ARIMA",
+    "neural network",
+    "walk-forward",
+    "machine learning",
+    "S&P 500",
+    "long-short"
+  ]
+}

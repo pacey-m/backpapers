@@ -1,0 +1,94 @@
+{
+  "id": "crypto-factor-pairs-figa-talamanca-2021",
+  "name": "Two-Factor Pair Trading on a Four-Coin Crypto Basket",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD",
+    "XMR-USD"
+  ],
+  "instrument_description": "Bitcoin, Ethereum, Litecoin and Monero against the US dollar, held two long and two short when there is a signal.",
+  "rebalance": "D",
+  "summary": "Fit two common factors to three years of daily prices of four cryptocurrencies and, while the second factor is stationary and weakly correlated with the first, take a one-day two-against-two spread position toward the model's one-day-ahead forecast.",
+  "rationale": "The prices of large cryptocurrencies move together, largely with Bitcoin. If one common trend explains most of the movement and a second common component is mean-reverting, then a spread of coins scaled by their exposure to the trend cancels the market and is left with the part that tends to revert.\n\nThe effect depends on that relationship holding. The authors themselves find that the second factor stopped being stationary in late summer 2019, and they stop trading when that happens.",
+  "rules": [
+    "Every UTC day, after the daily close, take the last 1096 daily closes (about three years) of BTC-USD, ETH-USD, LTC-USD and XMR-USD, including that day. No trade is made until all four have a full window. The window moves forward one day at a time.",
+    "Subtract from each coin's price level its mean over the window. Get starting values by principal components: the loadings b_i1 and b_i2 are the unit-length eigenvectors of the two largest eigenvalues of the 4x4 covariance matrix of the demeaned prices. Sign the first so that BTC's loading is positive and the second so that ETH's loading is positive. The starting factors are the sums over coins of b_ik times the demeaned price, and the starting errors e_i are the demeaned prices minus the two factor parts.",
+    "Estimate the factors from a state-space model (this plug-in estimate, in place of the authors' Bayesian one, is our choice). The demeaned price of coin i is b_i1 f1 + b_i2 f2 + e_i, with no other noise. Each factor and each error follows its own independent AR(1) without a constant (AR(1) errors are our choice). The AR coefficients and innovation variances come from the starting factors and errors, and the loadings stay at their principal-component values. Run a Kalman filter and then a smoother over the window; the smoothed f1 and f2 are the factors used below.",
+    "For each smoothed factor, estimate an AR(1) coefficient lambda_k without a constant over the window. The one-day-ahead forecast of each factor is lambda_k times its latest value. The forecast demeaned price of coin i is b_i1 times the first forecast plus b_i2 times the second; the forecast price adds back the coin's window mean. Errors are not forecast.",
+    "Trade only if both conditions hold. The correlation between the two smoothed factors over the window is below 0.18 in absolute value. The second factor is stationary: a Dickey-Fuller regression of its daily change on its lagged level (no constant, no extra lags) gives a t-statistic below -1.94, the 5% critical value (test form and level are our choice). Otherwise hold no positions and stay in cash.",
+    "Rank the four coins by their forecast demeaned price divided by b_i1, highest first. The top two form the first leg (s_i = +1) and the bottom two the second leg (s_i = -1).",
+    "Define the spread value on any day as the sum over coins of s_i times price divided by b_i1, that is, holding 1/b_i1 units of each coin. Let v be its value at today's prices, g its value at tomorrow's forecast prices, and sigma the standard deviation of its daily values over the window (the window as history is our choice), using today's legs and loadings.",
+    "With c = 0.20: if g > v + c*sigma, buy the spread (long the top two coins, short the bottom two). If g < v - c*sigma, sell the spread (short the top two, long the bottom two). Otherwise there is no trade for this day and all weights are zero.",
+    "When there is a trade, set each coin's weight to its signed dollar value in the spread (direction times s_i times price divided by b_i1), divided by the sum of the four absolute dollar values, so that gross exposure is 100% of NAV (gross exposure level is our choice).",
+    "Each position lasts one day: it is closed at the following day's rebalance and replaced only by that day's own signal. Nothing is carried over from earlier days, so a day without a signal is spent in cash."
+  ],
+  "paper": {
+    "title": "Common dynamic factors for cryptocurrencies and multiple pair-trading statistical arbitrages",
+    "authors": [
+      "Gianna Figà‐Talamanca",
+      "Sergio M. Focardi",
+      "Marco Patacca"
+    ],
+    "year": 2021,
+    "journal": "Decisions in Economics and Finance",
+    "volume": "44",
+    "pages": "863-882",
+    "doi": "10.1007/s10203-021-00318-x",
+    "url": "https://doi.org/10.1007/s10203-021-00318-x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2016,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper estimates the factor model as a Bayesian state-space model with Matlab code by Koop and Korobilis, initialised by principal components, and does not give the priors. We keep the state-space form and the principal-component start, but run one Kalman filter and smoother pass with plug-in parameters. Loadings are not re-estimated.",
+      "The paper's errors are autoregressive, with orders of 4 to 10 reported for the first window. Our state-space model uses AR(1) errors for all coins.",
+      "Trades execute at the next day's close, whereas the paper trades at the prices of the signal day. Each one-day position therefore earns the return of the day after the one the forecast is made for. This is forced for the four-coin basket: intraday data cover only BTC, ETH and LTC, not XMR, and daily orders fill at the next close.",
+      "The paper says not to trade when the factors are integrated but does not state the daily test used in the backtest. We use a Dickey-Fuller test at 5% without constant or lags, the default of the Matlab function the paper names for its tests.",
+      "Leg sizing is inconsistent in the paper: the formulas use prices scaled by the first-factor loading, while the worked example sums unscaled prices. We follow the formulas (1/b_i1 units of each coin).",
+      "The ranking uses demeaned scaled forecast prices, as the numbers in the worked example imply; the formulas do not mention demeaning.",
+      "The text describes the basic position as short the higher-ranked half, but its value formula and example imply that buying the spread is long the higher-ranked half. We follow the formula and example.",
+      "The paper's single-day rule says to hold current positions inside the threshold band, but its moving-window backtest liquidates every portfolio on the following date and counts gains only on trade days. We follow the backtest: positions last one day and days without a signal are in cash.",
+      "When signals fall on consecutive days, only the change in weights is traded, instead of closing the whole portfolio and opening it again.",
+      "The paper reports dollar gains with no capital base. We scale positions to 100% gross exposure.",
+      "We take c = 0.20, the value the authors single out after fees, out of the six they test.",
+      "Yahoo history for ETH and XMR is expected to start only in late 2017, so with the three-year window the backtest starts around late 2020.",
+      "A second reading of the paper found differences that are not corrected here"
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, ETH-USD, LTC-USD, XMR-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "statistical arbitrage",
+    "dynamic factor model",
+    "Kalman filter",
+    "cryptocurrency",
+    "market neutral"
+  ]
+}

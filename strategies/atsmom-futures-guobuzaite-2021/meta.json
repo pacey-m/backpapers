@@ -1,0 +1,126 @@
+{
+  "id": "atsmom-futures-guobuzaite-2021",
+  "name": "Adaptive Time-Series Momentum across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6A=F",
+    "6B=F",
+    "6C=F",
+    "6E=F",
+    "6J=F",
+    "6M=F",
+    "6N=F",
+    "ZL=F",
+    "CJ=F",
+    "CL=F",
+    "ZC=F",
+    "TT=F",
+    "GF=F",
+    "GC=F",
+    "HG=F",
+    "HO=F",
+    "KT=F",
+    "LE=F",
+    "HE=F",
+    "NG=F",
+    "PA=F",
+    "PL=F",
+    "YO=F",
+    "ZM=F",
+    "SI=F",
+    "ZS=F",
+    "ZW=F",
+    "RB=F"
+  ],
+  "instrument_description": "36 CME futures: four US equity indices, four US Treasury maturities, seven currencies and 21 commodities.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short each of many futures markets in proportion to how consistently its past returns over every horizon from about two weeks to a year have been positive or negative, sized inversely to its recent volatility.",
+  "rationale": "Trends in futures prices may persist because investors react slowly to news and later follow one another, and because hedgers pay speculators to take over price risk. A long-or-short trend position can gain in long falling markets as well as rising ones.\n\nAveraging the direction over many lookbacks avoids relying on a single horizon: the position is large when all horizons agree and small when they conflict. Scaling by volatility keeps quiet and turbulent markets comparable in risk.",
+  "rules": [
+    "Trade daily. The portfolio has 38 equal slots: one for each of the 36 futures, plus a second slot for CL=F (standing for the paper's E-mini crude oil) and for 6E=F (standing for its E-mini EUR/USD), so L = 38.",
+    "On each decision date d, use closes up to and including d only. The engine trades at the next close, which gives the paper's two-day lag between the last price used and the end of the first return earned.",
+    "For each market and for every whole number t from 10 to 260 (251 lookbacks), take the sign (+1, -1, or 0 if unchanged) of the return from the close t-1 sessions before d to the close on d.",
+    "The market's signal is the sum of these 251 signs divided by 251, a number between -1 and +1. No second sign function is applied to this average.",
+    "Daily volatility of each market: take the last 60 daily returns up to d, with k = 0 for the most recent and k = 59 for the oldest. The variance is (1 - 0.4) times the sum of 0.4^k times (return_k - mean)^2, where 0.4 is the decay factor and mean is the simple average of the 60 returns (our choice). The volatility is its square root.",
+    "The position for one slot is the signal times (0.4 / sqrt(261)) divided by the daily volatility, which targets 40% annualised volatility per market.",
+    "The weight of each future is the sum of its slot positions divided by L = 38 (CL=F and 6E=F count twice). Positive weights are long and negative weights are short.",
+    "If the sum of absolute weights exceeds 2, multiply all weights by 2 divided by that sum (our choice, forced by the engine's exposure limit). Otherwise leave them unscaled."
+  ],
+  "paper": {
+    "title": "Can Economic Factors Improve Momentum Trading Strategies? The Case of Managed Futures during the COVID-19 Pandemic",
+    "authors": [
+      "Renata Guobužaitė",
+      "Deimantė Teresienė"
+    ],
+    "year": 2021,
+    "journal": "Economies",
+    "volume": "9(2)",
+    "pages": "86",
+    "doi": "10.3390/economies9020086",
+    "url": "https://doi.org/10.3390/economies9020086",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-05",
+    "sample_start": 2010,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.027,
+      "annual_return": 0.003,
+      "annual_vol": 0.103,
+      "source_note": "Table 1, column ATSMOM: the 54-futures portfolio, January 2010 to December 2020, which the text says includes average transaction costs."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "38 of the paper's 54 contracts are covered. Missing: Dollar Index, EUR/CHF, FTSE 100, MidCap 400, Nikkei 225, Swiss Market, Euro Stoxx, DAX, Bobl, Bund, Buxl, Schatz, Eurodollar, orange juice, lumber and oats, so the portfolio is much more US-centred.",
+      "SR3=F is not used in place of Eurodollar futures because its short history would delay the whole backtest.",
+      "The paper's E-mini crude oil and E-mini EUR/USD are represented by a second slot in CL=F and 6E=F.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts.",
+      "The printed formula appears to apply a sign function to the averaged signal, while the text says the signal can take any value from -1 to +1. We follow the text.",
+      "The paper states an EWMA decay factor of 0.4, which gives a very short-memory and noisy volatility estimate and may be a confusion with the 40% volatility target. We keep the stated value.",
+      "The mean return inside the volatility formula is not defined in the paper; we use the simple 60-day average.",
+      "The paper counts lookbacks as 10 to 260 in its formula and 10 to 251 in its text. We follow the formula.",
+      "Gross exposure is capped at 2 by scaling all positions together. The cap is likely to bind often, so the portfolio's total risk differs from the paper's.",
+      "Contracts are rolled by the engine (front contract by open interest) rather than on the day before expiry, and no interest on collateral is included.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME futures settlement prices for the 36 markets"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "trend following",
+    "managed futures",
+    "volatility scaling",
+    "multiple lookbacks"
+  ]
+}

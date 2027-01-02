@@ -1,0 +1,126 @@
+{
+  "id": "speed-momentum-guobuzaite-2021",
+  "name": "Slow-Minus-Fast Time-Series Momentum across Futures Markets",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6A=F",
+    "6B=F",
+    "6C=F",
+    "6E=F",
+    "6J=F",
+    "6M=F",
+    "6N=F",
+    "ZL=F",
+    "CJ=F",
+    "CL=F",
+    "ZC=F",
+    "TT=F",
+    "GF=F",
+    "GC=F",
+    "HG=F",
+    "HO=F",
+    "KT=F",
+    "LE=F",
+    "HE=F",
+    "NG=F",
+    "PA=F",
+    "PL=F",
+    "YO=F",
+    "ZM=F",
+    "SI=F",
+    "ZS=F",
+    "ZW=F",
+    "RB=F"
+  ],
+  "instrument_description": "36 CME futures: 4 US equity indices, 4 US Treasury maturities, 7 currencies and 21 commodities.",
+  "rebalance": "D",
+  "summary": "Each day, across many futures markets, hold long-horizon (9-12 month) time-series momentum positions and short the short-horizon (1-3 month) ones, sized inversely to each market's recent volatility.",
+  "rationale": "Long-horizon trends are thought to reflect slow absorption of news and hedging pressure in futures markets. Very recent moves can instead reflect overreaction, liquidity needs or trading frictions and tend to be partly undone.\n\nBuying the slow signal and selling the fast one therefore gives the largest positions where the long trend is intact but the market has recently moved against it, and little or none where both horizons agree. Its returns should differ from those of an ordinary trend follower and of stocks and bonds.",
+  "rules": [
+    "Trade the 36 listed futures. Decide every session using data up to and including that day's close; the new weights are traded at the next session's close.",
+    "For each market and each lookback of t sessions, take the sign (+1, -1 or 0) of the return from the close t sessions ago to the decision day's close. The long-term signal is the simple average of these signs for all t from 189 to 252 (9 to 12 months); the short-term signal is their average for all t from 21 to 63 (1 to 3 months). A month is counted as 21 sessions (our choice).",
+    "Each market's combined signal is the long-term signal minus the short-term signal, a number between -2 and +2: the long-term momentum position is bought and the short-term one is sold.",
+    "Estimate each market's daily volatility from its last 60 daily returns: variance = (1 - 0.4) times the sum over k = 0..59 of 0.4^k times (r(D-k) - rbar)^2, where r(D) is the decision day's return and rbar is the simple average of the 60 returns (our choice). Volatility is the square root.",
+    "Each market's weight is (1/L) x combined signal x 0.4 / (sqrt(261) x daily volatility), where L is the number of markets with enough history on that day (253 closes) (our choice); a market with zero or missing volatility gets zero weight.",
+    "If the sum of absolute weights exceeds 2, multiply all weights by the same factor so that it equals 2 (our choice, forced by the engine's limit). Otherwise keep the weights as they are."
+  ],
+  "paper": {
+    "title": "Can Economic Factors Improve Momentum Trading Strategies? The Case of Managed Futures during the COVID-19 Pandemic",
+    "authors": [
+      "Renata Guobužaitė",
+      "Deimantė Teresienė"
+    ],
+    "year": 2021,
+    "journal": "Economies",
+    "volume": "9(2)",
+    "pages": "86",
+    "doi": "10.3390/economies9020086",
+    "url": "https://doi.org/10.3390/economies9020086",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-05",
+    "sample_start": 2010,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.363,
+      "annual_return": 0.043,
+      "annual_vol": 0.117,
+      "source_note": "Table 1, column 'Speed' Factor: 54 futures, January 2010 to December 2020."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "36 of the paper's 54 futures. Missing: FTSE 100, MidCap 400, Nikkei 225, Swiss Market, Euro Stoxx, DAX, Bobl, Bund, Buxl, Schatz, Eurodollar, Dollar Index, EUR/CHF, orange juice, lumber and oats.",
+      "The paper lists E-mini EUR/USD and E-mini crude oil separately from the full-size contracts; we hold the euro and WTI crude once each.",
+      "Coffee, sugar, cocoa and cotton use CME look-alike contracts.",
+      "The paper defines the short and long horizons in months; we use 21 sessions per month (21-63 and 189-252 sessions).",
+      "The long and short momentum positions in each market are netted into one position.",
+      "Gross exposure is capped at 2 by scaling all positions down together. The paper states no cap, and its volatility scaling would often ask for more, especially with short-term Treasuries.",
+      "The EWMA decay factor of 0.4 is used as the paper states it. It weights almost only the last few days, and may be a mix-up with the 40% volatility target.",
+      "The mean return in the volatility formula is not defined in the paper; we use the simple 60-day average.",
+      "The printed formula appears to wrap the averaged signal in a second sign function, while the text says the signal can take any value from -1 to +1. We follow the text.",
+      "The paper's further regime switch (holding both momentum factors long in 'down' states) is not part of this entry; it is treated as a separate strategy.",
+      "Markets without enough history are left out of the average until they have it.",
+      "Contracts are rolled by the engine's open-interest rule, not on the day before expiry.",
+      "No interest is earned on collateral, whereas the paper collateralises positions with bills or deposits.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "CME daily futures settlement prices for the 36 listed markets"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "managed futures",
+    "speed factor",
+    "volatility scaling"
+  ]
+}
