@@ -901,6 +901,15 @@ def test_a_papers_other_strategy_never_takes_over_the_main_ones_entry(paths, mar
     assert process.may_rewrite(recs[0]["key"], recs[0]["id"], made) and not process.may_rewrite(recs[0]["key"], sid, made)
 
 
+def test_a_second_reading_is_told_of_the_strategies_still_waiting(paths, market):
+    append_jsonl(paths.candidates, [cand()])
+    others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
+    run_batch(paths, market, FakeLLM([envelope(other=others)], [py(GOOD_CODE)]), limit=1)
+    assert process.siblings(paths, cand()) == ["Sell in May: Hold SPY from November to April."]
+    side = process.pending(paths)[0]
+    assert not any("Sell in May" in s for s in process.siblings(paths, side))
+
+
 def test_papers_that_promise_an_exact_copy_come_before_rewrites(paths, market):
     sid = from_abstract(paths, market, name="Guessed From Abstract")
     append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])

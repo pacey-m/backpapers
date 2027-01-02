@@ -335,7 +335,8 @@ def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) 
 
 
 def siblings(paths: Paths, cand: dict) -> list[str]:
-    """The other library entries from the same paper ("name: summary"), so a rewrite repeats none of them."""
+    """The paper's other strategies, in the library or still to be built ("name: summary"), so that a rewrite repeats
+    none of them."""
     ids = {r["id"] for r in read_jsonl(paths.runs) if r.get("id") and r["key"] != cand["key"]
            and r["key"].split("#")[0] == texts.paper_key(cand)}
     out = []
@@ -345,6 +346,10 @@ def siblings(paths: Paths, cand: dict) -> list[str]:
             meta = json.loads(path.read_text(encoding="utf-8"))
             if meta.get("status") == "active":
                 out.append(f"{meta['name']}: {meta['summary']}")
+    if not cand.get("variant"):         # those still waiting in the queue: a second reading must not queue them twice
+        judged = {r["key"] for r in read_jsonl(paths.runs) if r.get("outcome") in TERMINAL}
+        out += [c["variant"] for c in read_jsonl(paths.candidates)
+                if c.get("parent_key") == cand["key"] and c.get("variant") and c["key"] not in judged]
     return out
 
 
