@@ -336,3 +336,22 @@ def test_an_interrupted_rewrite_goes_back_to_the_committed_version(paths):
     assert (paths.strategies / "kept-2020" / "meta.json").read_text() == "new"     # it had passed the gate
     assert (paths.strategies / "half-2021" / "meta.json").read_text() == "old"
     assert g("status", "--porcelain") == ""
+
+
+def test_full_texts_are_found_by_a_job_of_their_own_and_pushed_in_batches(paths, monkeypatch):
+    found, order = [3, 3, 1], []
+
+    def web(p, papers, llm, limit, max_minutes, log):
+        order.append("web")
+        append_jsonl(p.texts, [{"key": f"k{len(order)}-{i}"} for i in range(found.pop(0))])
+
+    monkeypatch.setattr(cycle, "WEB_BATCH", 3)
+    monkeypatch.setattr(cycle.texts, "look_web", web)
+    monkeypatch.setattr(cycle.texts, "look", lambda *a, **k: order.append("catalogues"))
+    git = FakeGit()
+    assert cycle.find_texts(paths, lambda m: None, run_git=git, web=object()) == 0
+    assert order == ["web", "web", "web", "catalogues"] and git.count("push") == 4      # short batch: nothing left
+    order.clear()
+    times = iter([0.0] + [99 * 60.0] * 9)
+    cycle.find_texts(paths, lambda m: None, max_minutes=90, run_git=FakeGit(), web=object(), clock=lambda: next(times))
+    assert order == []

@@ -191,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
     tx = sub.add_parser("texts", help="look for free full texts of the papers that lack one (no AI)")
     tx.add_argument("--max-minutes", type=float, default=None)
     tx.add_argument("--limit", type=int, default=None, help="at most this many papers")
+    tx.add_argument("--push", action="store_true",
+                    help="the scheduled run (texts.yml): also search the web with Claude, and push what was found")
     sub.add_parser("status", help="funnel metrics")
     tk = sub.add_parser("tokens", help="Claude tokens used, per step and model")
     tk.add_argument("--since", default="", help="only calls on or after this day (YYYY-MM-DD)")
@@ -240,7 +242,9 @@ def main(argv: list[str] | None = None) -> int:
         from pipeline import host
         return host.daily(force=args.force)
     if args.cmd == "texts":
-        from pipeline import texts
+        from pipeline import cycle, texts
+        if args.push:
+            return cycle.find_texts(paths, max_minutes=args.max_minutes or 300)
         texts.look(paths, process.without_text(paths)[:args.limit], max_minutes=args.max_minutes)
         print(texts.report(paths))
         return 0

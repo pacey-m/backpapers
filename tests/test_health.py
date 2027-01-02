@@ -23,7 +23,7 @@ def world(tmp_path):
 
     class World:
         updated, accounts, bought, published = ago(hours=9)[:16] + "Z", ago(hours=9)[:16] + "Z", ago(hours=20), ago(hours=5)
-        runs = {"pipeline.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (ago(hours=3), ago(hours=2, minutes=50))}
+        runs = {"pipeline.yml": (ago(hours=8), ago(hours=5)), "texts.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (ago(hours=3), ago(hours=2, minutes=50))}
         build = "success"
         papers = [{"date": "2026-12-26", "outcome": "published", "stage": "done"}] * 30
 
@@ -55,9 +55,9 @@ def test_quiet_while_everything_runs(world):
     ({"bought": ago(days=5)}, "futures prices bought"),
     ({"published": ago(days=3)}, "results published"),
     ({"published": None}, "never"),
-    ({"runs": {"pipeline.yml": (ago(days=4), ago(days=4)), "daily.yml": (ago(hours=1), ago(hours=1))}}, "run of pipeline.yml"),
-    ({"runs": {"pipeline.yml": (ago(hours=9), ago(hours=8)), "daily.yml": (None, None)}}, "run of daily.yml: never"),
-    ({"runs": {"pipeline.yml": (ago(hours=9), ago(hours=8)), "daily.yml": (ago(hours=9), ago(hours=5))}}, "took 240 minutes"),
+    ({"runs": {"pipeline.yml": (ago(days=4), ago(days=4)), "texts.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (ago(hours=1), ago(hours=1))}}, "run of pipeline.yml"),
+    ({"runs": {"pipeline.yml": (ago(hours=9), ago(hours=8)), "texts.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (None, None)}}, "run of daily.yml: never"),
+    ({"runs": {"pipeline.yml": (ago(hours=9), ago(hours=8)), "texts.yml": (ago(hours=8), ago(hours=5)), "daily.yml": (ago(hours=9), ago(hours=5))}}, "took 240 minutes"),
     ({"build": "failure"}, "website was not built"),
 ])
 def test_each_thing_that_stops_is_named(world, change, says):

@@ -6,8 +6,8 @@ because a job ends after 6 hours). It also runs on a computer or server in its o
 
 1. tidies up after an interrupted run (commits finished work, drops a strategy folder that never
    passed the gate), then ``git pull --rebase``; ``pip install`` when requirements.txt changed;
-2. discovers new papers and looks for a free full text of every paper that lacks one (no AI,
-   pipeline/texts.py, at most TEXTS_MINUTES);
+2. discovers new papers (no AI, a few minutes). Free full texts that are still missing are looked for
+   by a job of its own (:func:`find_texts`, texts.yml); a new paper's is looked for when it is read;
 3. processes every new paper (process.is_new: published at most settings.NEW_PAPERS_DAYS
    days before it was found), in batches of settings.DAILY_LIMIT; after each batch it commits
    (strategies/ and the queue, nothing else) and pushes, so an interruption loses at most one
@@ -38,7 +38,7 @@ from typing import Callable, Iterator, TextIO
 from zoneinfo import ZoneInfo
 
 from pipeline import discover, metrics, process, settings, texts, tokens
-from pipeline.llm import ClaudeCLI
+from pipeline.llm import LLM, ClaudeCLI
 from pipeline.store import Paths, read_jsonl, write_text
 
 Log = Callable[[str], None]
@@ -46,8 +46,8 @@ Git = Callable[..., subprocess.CompletedProcess]
 Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
-WEB_MINUTES = 60
-TEXTS_MINUTES = 60            # looking for free full texts, per look
+WEB_BATCH = 100               # the search for full texts pushes what it found this often
+TEXTS_MINUTES = 120           # looking for free full texts in the open catalogues, per run
 TRACK_EVERY_MINUTES = 90      # a long run puts its new strategies on the website this often
 PUSH_TRIES = 3
 TRACKING_WORKFLOW = "daily.yml"   # .github/workflows/daily.yml: track.py, the only writer of ledger/
@@ -334,19 +334,38 @@ def process_all(paths: Paths, log: Log, backlog: bool, limit: int | None, batch:
     return done, False
 
 
-def find_papers(paths: Paths, log: Log) -> None:
-    """Discover new papers, then look for the full texts still missing: in the open catalogues (no AI), then
-    on the web (Claude, at most settings.WEB_PER_RUN papers a look)."""
-    try:
-        discover.run(paths)
-    finally:
-        papers = process.without_text(paths)
-        texts.look(paths, papers, max_minutes=TEXTS_MINUTES, log=log)
+def find_texts(paths: Paths, log: Log = print, max_minutes: float = 300, run_git: Git = git,
+               web: LLM | None = None, clock: Callable[[], float] = time.monotonic) -> int:
+    """Look for the full texts still missing and push what was found every WEB_BATCH papers (texts.yml, a job of
+    its own, so reading papers never waits for it): on the web by Claude, then in the open catalogues (no AI)."""
+    if not update(paths, log, run_git):
+        return 1
+    if web is None:
         web = ClaudeCLI(settings.WEB_MODEL, timeout=settings.WEB_TIMEOUT_S, effort=settings.WEB_EFFORT, web=True)
         tokens.watch(web, paths, "find", {})
-        # last those that are only on SSRN or Zenodo: few have a copy elsewhere
-        papers.sort(key=lambda c: str(c.get("doi") or "").startswith(("10.2139/", "10.5281/")))
-        texts.look_web(paths, papers, web, max_minutes=WEB_MINUTES, log=log)
+    started, pushed = clock(), True
+    left = lambda: max_minutes - (clock() - started) / 60  # noqa: E731
+
+    def save() -> bool:
+        if run_git(paths.root, "status", "--porcelain", "--", "pipeline/queue").stdout.strip():
+            process.git_commit(paths, [], log)
+        return push(paths, log, run_git)
+
+    # last those that are only on SSRN or Zenodo: few have a copy elsewhere
+    papers = sorted(process.without_text(paths),
+                    key=lambda c: str(c.get("doi") or "").startswith(("10.2139/", "10.5281/")))
+    for _ in range(0, settings.WEB_PER_RUN, WEB_BATCH):
+        if left() <= 0:
+            break
+        before = len(read_jsonl(paths.texts))
+        texts.look_web(paths, papers, web, limit=WEB_BATCH, max_minutes=left(), log=log)
+        pushed = save()
+        if len(read_jsonl(paths.texts)) - before < WEB_BATCH:      # all searched for, or Claude's usage limit
+            break
+    if left() > 0:
+        texts.look(paths, process.without_text(paths), max_minutes=min(left(), TEXTS_MINUTES), log=log)
+        pushed = save()
+    return 0 if pushed else 1
 
 
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
@@ -364,7 +383,7 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
     (papers are waiting): start_next_run.
     """
     paths = paths or Paths.default()
-    find = find or (lambda p: find_papers(p, log))
+    find = find or discover.run
     t_start = clock()
     answered, refusals = [0], []        # papers Claude answered; why Claude refused
     untracked, last_track = [False], [t_start]      # strategies pushed since the daily run was last started

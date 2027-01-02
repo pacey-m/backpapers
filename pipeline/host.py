@@ -36,7 +36,8 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parent.parent
 HOST_FILE = Path("pipeline") / "host.txt"
 HOSTS = ("github", "pc")
-WORKFLOWS = [Path(".github/workflows") / n for n in ("pipeline.yml", "daily.yml", "ci.yml", "health.yml", "resume.yml")]
+WORKFLOWS = [Path(".github/workflows") / n for n in ("pipeline.yml", "daily.yml", "ci.yml", "health.yml", "resume.yml",
+                                                  "texts.yml")]
 START, END, OFF = "# host:github-only", "# host:end", "#pc# "
 TASKS = ("Backpapers pipeline", "Backpapers daily")
 CYCLE_MINUTES = 50          # the PC's hourly cycle starts no paper after this (the daily job waits for it)

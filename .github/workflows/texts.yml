@@ -1,0 +1,47 @@
+# Looks for free full texts of the papers that lack one (python -m pipeline texts --push): on the web with
+# Claude (Haiku), then in the open catalogues. A job of its own, so reading papers never waits for it
+# (until 2027-01-02 each pipeline run began with up to two hours of this). Pushes links only (pipeline/queue/).
+name: texts
+
+on:
+  # host:github-only (`python -m pipeline host pc` comments these lines out; pipeline/host.py)
+  schedule:
+    - cron: "52 1,13 * * *"
+  # host:end
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: texts
+  cancel-in-progress: false
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - uses: actions/setup-node@v7      # for the Claude Code CLI
+        with:
+          node-version: "24"
+      - name: Install
+        run: |
+          pip install -q -r requirements.txt
+          # Reads scanned papers (pipeline/fulltext.py: ocr). Without it they count as unreadable.
+          sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr poppler-utils || echo "::warning::scanned papers cannot be read in this run"
+          npm install -g @anthropic-ai/claude-code@latest
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Find full texts
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: python -m pipeline texts --push --max-minutes 300

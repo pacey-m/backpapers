@@ -25,7 +25,7 @@ from engine import publish
 
 ROOT = publish.ROOT
 #: Days without the thing happening before it counts as stopped. Each happens every day.
-MAX_DAYS = {"prices": 2, "accounts": 3, "futures": 4, "website": 2, "pipeline.yml": 3, "daily.yml": 2}
+MAX_DAYS = {"prices": 2, "accounts": 3, "futures": 4, "website": 2, "pipeline.yml": 3, "texts.yml": 3, "daily.yml": 2}
 #: A daily run takes minutes, after a change to the engine about 45. GitHub ends a machine's work at 150.
 MAX_DAILY_MINUTES = 120
 #: Papers: errors of the pipeline itself in the last days, and the share that may fail.
@@ -77,7 +77,7 @@ def problems(vault: Path, now: datetime, root: Path = ROOT, api=github, publishe
         bought = max((row["time"] for row in csv.DictReader(fh)), default=None)
     out += stopped("futures", "futures prices bought (backpapers-data, workflow collect)", when(bought), now)
     out += stopped("website", "results published on the branch live (workflow daily)", when(published(root).get("published")), now)
-    for name in ("pipeline.yml", "daily.yml"):
+    for name in ("pipeline.yml", "texts.yml", "daily.yml"):
         good = api(f"actions/workflows/{name}/runs?status=success&per_page=1")["workflow_runs"]
         out += stopped(name, f"a successful run of {name}", when(good[0]["updated_at"]) if good else None, now)
         if good and name == "daily.yml":
