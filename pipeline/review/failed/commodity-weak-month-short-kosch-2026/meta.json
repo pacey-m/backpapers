@@ -1,0 +1,102 @@
+{
+  "id": "commodity-weak-month-short-kosch-2026",
+  "name": "Shorting a Commodity in Its Weakest Calendar Month",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 3 needs 120 monthly returns, but the engine can only supply prices for all 15 markets from 2015-01-02 (the date reported for CJ=F), so the first full window ends in December 2024 and leaves about 2 years of backtest, below the 3-year minimum; a shorter declared lookback would only pad the backtest with forced cash, so this needs earlier price history (the 2012 start that meta.json assumes, in",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CJ=F",
+    "KT=F",
+    "CL=F",
+    "HG=F",
+    "TT=F",
+    "GC=F",
+    "HE=F",
+    "HO=F",
+    "LE=F",
+    "NG=F",
+    "YO=F",
+    "SI=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F"
+  ],
+  "instrument_description": "Fifteen commodity futures across energy, metals, grains, softs and livestock; at most one is held short at a time. Cocoa, coffee, cotton and sugar use the CME look-alike contracts.",
+  "rebalance": "M",
+  "summary": "Each month, short the one commodity future whose coming calendar month has been the most significantly weak against its other months over the past ten years, or stay in cash if none qualifies.",
+  "rationale": "Harvest and planting cycles, weather risk, storage and seasonal demand can make supply and demand for a commodity follow the calendar, so some months may tend to be weak for a given market. If such a tendency persists, a short position taken only in those months should profit from it.\n\nThe case is fragile: a month's effect is estimated from only ten observations, and seasonal patterns in commodity futures appear to have weakened. The authors themselves found that this short rule lost money over their test period and did not establish any robust outperformance.",
+  "rules": [
+    "Universe: the front contracts of 15 commodity futures: cocoa (CJ=F), coffee (KT=F), WTI crude oil (CL=F), copper (HG=F), cotton (TT=F), gold (GC=F), lean hogs (HE=F), heating oil (HO=F), live cattle (LE=F), natural gas (NG=F), sugar (YO=F), silver (SI=F), corn (ZC=F), soybeans (ZS=F) and wheat (ZW=F). The list is fixed.",
+    "For each market and calendar month, the monthly simple return runs from the open of the month's first session to the close of its last session. The regression uses the log return, ln(1 + simple return).",
+    "Decide on the last session of each month for the coming month. Let m be the coming month's calendar month (1-12). The estimation window is the 120 monthly log returns ending with the month just completed. A market with fewer than 120 monthly returns is not eligible (our choice).",
+    "For each market, run an OLS regression of the 120 returns on a constant and a dummy equal to 1 for observations in calendar month m and 0 otherwise. The slope beta is the mean return of month m minus the mean return of the other eleven months in the window.",
+    "Compute Newey-West standard errors for beta with a Bartlett kernel and 3 lags (max of 1 and floor of 0.75 times 120 to the power one third). The p-value is two-sided, from the standard normal distribution, with no small-sample correction (our choice).",
+    "A market is a short candidate only if beta is below 0 and its p-value is 0.10 or lower.",
+    "Among the candidates, short only the market with the most negative beta.",
+    "If there is no candidate, hold no position for the month; cash earns nothing. The paper's simulations suggest this happens in roughly half of all months.",
+    "The selected market gets a weight of -1.0 (short notional equal to 100% of NAV), reset to that size at each monthly rebalance and held until the next one. All other weights are 0."
+  ],
+  "paper": {
+    "title": "Seasonal Trading in Commodity Futures: Evidence from Regression and Singular Spectrum Signals",
+    "authors": [
+      "Ralph Kosch",
+      "Robin Forsberg"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2609.12227",
+    "ssrn_id": null,
+    "arxiv_id": "2609.12227",
+    "first_public": "2026-09",
+    "sample_start": 2006,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.018,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, DVR, Short, Classical: historical out-of-sample path January 2016 to December 2024, net of costs (cumulative return -19.94%, max drawdown -49.4%). The average across 500 bootstrap paths in Table 5 is a Sharpe of -0.084."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses, for each month, the nearest contract expiring at least two months after it (to avoid delivery), from TradingCharts histories. We use CME front-contract settlement data, chosen by open interest and rolled before expiry, with back-adjusted returns.",
+      "Cocoa, coffee, cotton and sugar are the CME look-alike contracts.",
+      "The paper holds from the first session's open to the last session's close. Our trades execute at the close of the month's first session and are held to the close of the next month's first session. The signal returns are still measured open to close.",
+      "Our futures prices start in 2012, so the full 120-month window first exists at the end of 2021 and the backtest starts in 2022. The paper estimates from 2006 and evaluates from 2016.",
+      "The paper does not state the reference distribution or any small-sample correction for the p-value; we use the standard normal with no correction (our choice).",
+      "A market without a full 120-month window is left out until it has one (our choice).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily open and close (settlement) prices for CJ=F, KT=F, CL=F, HG=F, TT=F, GC=F, HE=F, HO=F, LE=F, NG=F, YO=F, SI=F, ZC=F, ZS=F, ZW=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "seasonality",
+    "commodity futures",
+    "month-of-year",
+    "dummy regression",
+    "short only"
+  ]
+}

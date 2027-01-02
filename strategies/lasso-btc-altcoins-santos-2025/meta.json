@@ -1,0 +1,95 @@
+{
+  "id": "lasso-btc-altcoins-santos-2025",
+  "name": "Bitcoin Timing with LASSO Forecasts from Ten Cryptocurrencies",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "DOGE-USD",
+    "BNB-USD",
+    "XRP-USD",
+    "ADA-USD",
+    "LTC-USD",
+    "TRX-USD",
+    "LINK-USD",
+    "ETC-USD"
+  ],
+  "instrument_description": "Only Bitcoin is traded (long or cash). The other nine coins (Ethereum, Dogecoin, Binance Coin, XRP, Cardano, Litecoin, Tron, Chainlink, Ethereum Classic) are used only as predictors.",
+  "rebalance": "D",
+  "summary": "Each day a LASSO regression on a week of lagged returns, volume changes, volatility and illiquidity of ten large cryptocurrencies forecasts Bitcoin's next return; Bitcoin is bought when the forecast exceeds 0.25% and sold when it falls below -0.25%.",
+  "rationale": "Information may reach the large cryptocurrencies at different speeds, so recent price, trading and liquidity conditions in other coins can help predict Bitcoin. The paper finds causal links running from altcoins to Bitcoin, mainly in parts of the return distribution.\n\nWith hundreds of candidate predictors, LASSO drops those that add little. A threshold on the forecast avoids trading on signals too small to cover transaction costs.",
+  "rules": [
+    "For each of the ten coins and each UTC day compute four series: the log return of the close; the first difference of the log of the USD trading volume; the Parkinson range variance, (ln(High/Low))^2 / (4 ln 2); and Amihud illiquidity, |log return| / USD volume, multiplied by 1e8.",
+    "The predictors for Bitcoin's log return on day t are all four series of all ten coins at lags 1 to 7 days (t-1 to t-7), 10 x 4 x 7 = 280 variables.",
+    "On every day d, use a rolling window of the latest 714 observations (Bitcoin returns for days d-713 to d, each with its own lagged predictors). The model is re-estimated daily and forecasts the Bitcoin log return of day d+1 from the series on days d-6 to d.",
+    "Estimate the linear model by LASSO with an unpenalised intercept. Predictors are standardised with the mean and standard deviation of the estimation sample (our choice).",
+    "Choose the LASSO penalty as the one with the lowest mean squared forecast error over the previous week. For each penalty on a grid, fit on the first 707 observations of the window, compute the mean squared error on the last 7, take the penalty with the smallest error, then re-fit with it on all 714 observations and forecast day d+1 (the train/validation split, the re-fit and the grid are our choice: 50 log-spaced values from the smallest penalty that sets all slopes to zero down to 0.001 of it).",
+    "If the forecast is above +0.0025 (0.25%), hold 100% of NAV in Bitcoin: buy if in cash, otherwise keep the position.",
+    "If the forecast is below -0.0025 (-0.25%), hold cash: sell if holding Bitcoin, otherwise stay out.",
+    "If the forecast is between -0.25% and +0.25% inclusive, leave the position unchanged. The strategy starts in cash, is never short and trades only Bitcoin; the other nine coins always have zero weight. In the paper's test it held Bitcoin on about 60% of days."
+  ],
+  "paper": {
+    "title": "Bitcoin and Main Altcoins: Causality and Trading Strategies",
+    "authors": [
+      "Silvia Edelweiss Crusco dos Santos",
+      "Hélder Sebastião",
+      "Nuno Miguel Barateiro Gonçalves Silva"
+    ],
+    "year": 2025,
+    "journal": "Notas Económicas",
+    "volume": "59",
+    "pages": "7-33",
+    "doi": "10.14195/2183-203x_59_1",
+    "url": "https://doi.org/10.14195/2183-203x_59_1",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025",
+    "sample_start": 2017,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.9459,
+      "annual_return": 0.564,
+      "annual_vol": 0.5963,
+      "source_note": "Table 6, column 'All' (LASSO on all ten cryptocurrencies, ±0.25% threshold, after 0.5% round-trip costs), out of sample from November 2019 to December 2022; annualised mean return, standard deviation and Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The engine trades at the close one day after the decision. The paper acts on its one-day-ahead forecast without this delay, so the position earns the return of a later day than the one forecast. This can matter a lot for a daily signal.",
+      "The paper mentions 10-fold cross-validation and also says the penalty minimises the error of the previous week. We follow the previous-week criterion, with our own train/validation split, re-fit and penalty grid.",
+      "The paper does not state how predictors are scaled before LASSO; we standardise them within the estimation sample.",
+      "Yahoo Finance crypto data are used instead of a direct CoinMarketCap download.",
+      "The ten coins were picked by market value on 1 January 2023, so the predictor set reflects knowledge of which coins survived; only Bitcoin is traded."
+    ],
+    "data_needed": [
+      "Daily close, high, low and USD volume from 2017-11-09 for BTC-USD, ETH-USD, DOGE-USD, BNB-USD, XRP-USD, ADA-USD, LTC-USD, TRX-USD, LINK-USD, ETC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "LASSO",
+    "altcoins",
+    "return forecasting",
+    "market timing"
+  ]
+}

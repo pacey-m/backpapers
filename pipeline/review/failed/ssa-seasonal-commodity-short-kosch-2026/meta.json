@@ -1,0 +1,100 @@
+{
+  "id": "ssa-seasonal-commodity-short-kosch-2026",
+  "name": "SSA Seasonal Forecast: Short the Weakest Commodity Future",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need 120 full monthly returns for all 15 markets, but CJ=F is priced only from 2015-01-02, so the first signal is at the end of December 2024 and only about 2.0 years can be traded (at least 3 required); a shorter `lookback` with `expanding = True` would only pad the backtest with idle cash, and shortening the window would break the rules, so this needs futures history from 2012 in the e",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CJ=F",
+    "KT=F",
+    "CL=F",
+    "HG=F",
+    "TT=F",
+    "GC=F",
+    "HE=F",
+    "HO=F",
+    "LE=F",
+    "NG=F",
+    "YO=F",
+    "SI=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F"
+  ],
+  "instrument_description": "Fifteen commodity futures: cocoa, coffee, WTI crude oil, copper, cotton, gold, lean hogs, heating oil, live cattle, natural gas, sugar, silver, corn, soybeans and wheat.",
+  "rebalance": "M",
+  "summary": "Each month, short the single commodity future that has the lowest one-month-ahead forecast from Singular Spectrum Analysis of its last 120 monthly returns.",
+  "rationale": "Harvests, weather, storage and seasonal demand can make commodity returns recur over the calendar, and these cycles may overlap at several frequencies and drift over time. Singular Spectrum Analysis extracts such structure from past returns without fixing its period in advance, so the market with the weakest forecast is a candidate for a short position.\n\nThe authors find that this signal is fragile: on their observed path the short portfolio lost money with a deep drawdown, and its results varied strongly across subperiods and resampled paths.",
+  "rules": [
+    "The universe is 15 commodity futures (CJ=F, KT=F, CL=F, HG=F, TT=F, GC=F, HE=F, HO=F, LE=F, NG=F, YO=F, SI=F, ZC=F, ZS=F, ZW=F). Signals are computed and positions reset on the last session of each month.",
+    "For each market and calendar month, the simple monthly return is the close of the month's last session divided by the open of its first session, minus 1, and the estimation series is the log of 1 plus that return. If the first session has no valid open, use the previous session's close instead (our choice).",
+    "The estimation window is the latest 120 monthly log returns, including the month just ending, used raw: no volatility normalisation and no demeaning. No position is taken until all 15 markets have a full 120-month window (our choice).",
+    "SSA step, separately per market: build the 36 x 85 Hankel trajectory matrix of the 120 returns (embedding length 36, each column 36 consecutive months). Take its singular value decomposition, keep the 12 components with the largest singular values, and diagonal-average (average the anti-diagonals of) their sum to get a reconstructed series of 120 values.",
+    "Recurrent one-step forecast: for each of the 12 retained left singular vectors U_i, let p_i be its last element, and let v2 be the sum of p_i squared. The coefficient vector R is the sum of p_i times the first 35 elements of U_i, divided by (1 - v2). The forecast is the dot product of R with the last 35 values of the reconstructed series, oldest first. A market whose forecast is not finite is not ranked.",
+    "Rank the markets by forecast and short the one with the lowest, at a weight of -1.0 (100% of NAV notional). Do this even if that forecast is positive: there is no sign, strength or significance filter, so once started the strategy is always short one market. All other weights are 0.",
+    "Hold the position for one month. At each month-end, reset the weight to -1.0 in the newly selected market, even if it is the same one as before."
+  ],
+  "paper": {
+    "title": "Seasonal Trading in Commodity Futures: Evidence from Regression and Singular Spectrum Signals",
+    "authors": [
+      "Ralph Kosch",
+      "Robin Forsberg"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2609.12227",
+    "ssrn_id": null,
+    "arxiv_id": "2609.12227",
+    "first_public": "2026-09",
+    "sample_start": 2006,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.119,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, SSA short, classical (raw-return) specification, observed historical path January 2016 to December 2024, net of 8.6 bps one-way costs (cumulative return -35.83%, maximum drawdown -0.799). Table 5 gives a mean Sharpe of 0.161 across 500 bootstrap paths."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper takes, for each month, the nearest contract expiring at least two months after that month. We use the back-adjusted front contract (most open interest, rolled before expiry).",
+      "Coffee, sugar, cocoa and cotton use the CME look-alike futures, which are thinly traded, in place of the contract histories the authors obtained from their data provider.",
+      "The paper's position earns the return from the first session's open to the last session's close of the month. We decide at the month-end close, trade at the next session's close and hold until the corresponding close one month later. The signal still uses first-open to last-close returns.",
+      "Where a month's first session has no valid open, the previous session's close is used (our choice).",
+      "Futures data begin in 2012, so with the paper's 120-month window the backtest starts around 2022, while the paper evaluates 2016-2024.",
+      "No position is taken until all 15 markets have a full window (our choice).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily open and settlement prices for the 15 commodity futures"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "seasonality",
+    "singular spectrum analysis",
+    "commodity futures",
+    "short-only",
+    "cross-sectional"
+  ]
+}

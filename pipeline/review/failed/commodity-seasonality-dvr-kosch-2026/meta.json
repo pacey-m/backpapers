@@ -1,0 +1,103 @@
+{
+  "id": "commodity-seasonality-dvr-kosch-2026",
+  "name": "Commodity Month-of-Year Regression, Best Single Future (Long)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need 120 monthly returns, but the validator reports CJ=F prices only from 2015-01-02, so cocoa cannot be ranked until about the end of 2024 and the engine starts the backtest in 2025 (1.9 years, below the 3 required); a shorter window would break rule 3, and using `expanding = True` with a short `lookback` would not add history and could pass the check by padding the backtest with cash, ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CJ=F",
+    "KT=F",
+    "CL=F",
+    "HG=F",
+    "TT=F",
+    "GC=F",
+    "HE=F",
+    "HO=F",
+    "LE=F",
+    "NG=F",
+    "YO=F",
+    "SI=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F"
+  ],
+  "instrument_description": "Fifteen commodity futures: cocoa, coffee, WTI crude oil, copper, cotton, gold, lean hogs, heating oil, live cattle, natural gas, sugar, silver, corn, soybeans and wheat.",
+  "rebalance": "M",
+  "summary": "Each month, hold the one commodity future whose coming calendar month has been significantly better than its other months over the past ten years, and stay in cash if none qualifies.",
+  "rationale": "Many commodities follow recurring physical cycles such as planting and harvest, weather, storage capacity and seasonal demand. If hedging pressure or risk premia move with these cycles and are not fully priced in advance, a calendar month that has been unusually strong for a market may be strong again.\n\nThe authors find this fragile. Their historical result for this rule was slightly ahead of an equal-weight long commodity basket, but not by a statistically reliable margin.",
+  "rules": [
+    "Universe: 15 commodity futures (cocoa CJ=F, coffee KT=F, WTI crude CL=F, copper HG=F, cotton TT=F, gold GC=F, lean hogs HE=F, heating oil HO=F, live cattle LE=F, natural gas NG=F, sugar YO=F, silver SI=F, corn ZC=F, soybeans ZS=F, wheat ZW=F). The portfolio is reviewed on the last session of each month.",
+    "For each market and each calendar month, compute the monthly simple return R = (close of the month's last session / open of the month's first session) - 1, and convert it to a log return ln(1 + R). The move from the previous month's last close to this month's first open is not part of the return. If the open or close is missing on that session, use the first session of the month with a valid open, or the last with a valid close (our choice).",
+    "The estimation window is the latest 120 monthly log returns, ending with the month that closes on the decision date. A market with fewer than 120 monthly returns is left out of that month's ranking (our choice).",
+    "Let m be the calendar month that starts after the decision date. For each market, regress by ordinary least squares the 120 log returns on a constant and a dummy that is 1 for observations in calendar month m and 0 otherwise. The dummy coefficient beta is the market's score: the mean return in month m minus the mean return in the other eleven months.",
+    "Compute the standard error of beta with the Newey-West heteroskedasticity and autocorrelation consistent estimator, Bartlett kernel, 3 lags (max(1, floor(0.75 * 120^(1/3)))), lag weights 0.75, 0.50 and 0.25, without a small-sample correction (our choice). The two-sided p-value of beta / standard error is taken from the standard normal distribution (our choice).",
+    "A market is eligible only if beta > 0 and the p-value is 0.10 or lower.",
+    "Hold a long position in the single eligible market with the highest beta. Ties go to the first market in the universe list (our choice).",
+    "If no market is eligible, hold nothing for the month (all cash).",
+    "The selected future gets a notional weight of +1.0 (100% of NAV) and all others 0. The position is held for one month until the next month-end decision."
+  ],
+  "paper": {
+    "title": "Seasonal Trading in Commodity Futures: Evidence from Regression and Singular Spectrum Signals",
+    "authors": [
+      "Ralph Kosch",
+      "Robin Forsberg"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2609.12227",
+    "ssrn_id": null,
+    "arxiv_id": "2609.12227",
+    "first_public": "2026-09",
+    "sample_start": 2006,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.245,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2: DVR, long, classical, observed historical path January 2016 to December 2024, net of costs (cumulative return 0.2966, max drawdown -0.308). The average over 500 bootstrap paths in Table 3 is a lower 0.095."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses, for each month, the nearest contract expiring at least two calendar months after the observation month. We use the CME front contract (most open interest, rolled before expiry), back-adjusted.",
+      "Estimation returns run from the first session's open to the last session's close, as in the paper, but our close is the CME daily settlement price and sessions follow the NYSE calendar.",
+      "The paper earns each traded month's return from the first day's open to the last day's close. We trade at the close of the first session of the new month and hold until the next rebalance trade, so the realised holding period is close to close and shifted by about one session.",
+      "Cocoa, coffee, sugar and cotton are the CME look-alike contracts.",
+      "Our futures prices start in 2012, so the 120-month window gives a first signal in about early 2022. The backtest is therefore much shorter than, and mostly different from, the paper's 2016-2024 evaluation.",
+      "The paper does not say which distribution gives the p-value or whether a small-sample correction is applied to the Newey-West errors. We use the normal distribution and no correction.",
+      "Handling of ties, of missing opens or closes and of markets with too little history is our choice.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily opens and settlement prices of the 15 commodity futures"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "seasonality",
+    "month of year",
+    "commodity futures",
+    "dummy regression",
+    "Newey-West"
+  ]
+}

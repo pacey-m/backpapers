@@ -1,0 +1,89 @@
+{
+  "id": "markov-switching-delatorre-2018",
+  "name": "Markov-Switching Regime Timing of the S&P 500",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY",
+    "BIL",
+    "^GSPC"
+  ],
+  "instrument_description": "SPY as the S&P 500 tracking fund, BIL (1-3 month Treasury bills) as the risk-free asset, and the S&P 500 index (^GSPC) as the signal only.",
+  "rebalance": "W",
+  "summary": "Each week, hold the S&P 500 unless a two-regime Markov-switching model of its weekly returns says the market is more likely than not in the high-volatility regime, in which case hold Treasury bills.",
+  "rationale": "Equity returns tend to alternate between long calm stretches and clusters of high volatility, and the turbulent stretches usually come with poor average returns. Because these regimes persist, knowing that the market is currently in the turbulent one says something about the coming weeks.\n\nA Markov-switching model infers the current regime from the returns themselves, so it can serve as a warning signal for moving to the risk-free asset until conditions calm down.",
+  "rules": [
+    "Decide once a week, on the last trading session of the week (Friday, or the previous session if Friday is a holiday). The whole portfolio is in either SPY or BIL. ^GSPC is only a signal and always has weight 0.",
+    "Build the weekly series of S&P 500 (^GSPC) closes, taking the last close of each week up to and including the decision date, and compute simple percentage returns. Use all the history available (expanding window, from 2015). Make no decision and hold nothing until at least 150 weekly returns exist (our choice).",
+    "Each week, re-estimate by maximum likelihood a two-regime Gaussian Markov-switching model on those returns: each regime has its own mean and standard deviation, and the 2x2 matrix of regime transition probabilities is constant over time.",
+    "The bad (crisis) regime is the one with the larger estimated standard deviation. Take its smoothed probability at the last observation, which is the decision week.",
+    "If that probability is above 0.5, put 100% in BIL. Otherwise put 100% in SPY. The portfolio is expected to be out of the stock market in roughly a quarter to a third of weeks (our expectation, not a figure from the paper).",
+    "Trade only when the asset called for differs from the one held. There are no stops, filters, short positions or volatility scaling."
+  ],
+  "paper": {
+    "title": "Using Markov-Switching models in Italian, British, U.S. and Mexican equity portfolios: a performance test",
+    "authors": [
+      "Oscar Valdemar De la Torre-Torres",
+      "Evaristo Galeana Figueroa",
+      "José Álvarez‐García"
+    ],
+    "year": 2018,
+    "journal": "Electronic Journal of Applied Statistical Analysis",
+    "volume": "11(2)",
+    "pages": "489-505",
+    "doi": "10.1285/i20705948v11n2p489",
+    "url": "https://doi.org/10.1285/i20705948v11n2p489",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018",
+    "sample_start": 1963,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.090538,
+      "annual_vol": 0.08397,
+      "source_note": "Table of simulated portfolio results (p. 500), panel a 'Mean ret.' and panel b 'Return Std. Dev.', U.S.A. with 0% commission. With 0.35% commission plus tax the figures are 7.72% and 8.40%. The paper does not state how they are annualised and gives no Sharpe ratio."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The model is estimated on weekly returns from 2015 onward. The paper's US estimation sample starts at the end of 1963, so our regimes, especially in the early years, are identified from a much shorter and calmer history.",
+      "Only the US market is traded. The paper also tests the UK (FTSE 100), Italy (FTSE MIB) and Mexico (IPC) in local currency, and we have no tradable instrument on those indices.",
+      "SPY (which includes dividends) replaces the paper's theoretical ETF built from the index level. The signal still uses the price index.",
+      "BIL (Treasury bill ETF) replaces the theoretical overnight LIBOR fund, as LIBOR has been discontinued. The paper's Table 1 appears to swap the LIBOR currencies of the US and Italy.",
+      "A minimum of 150 weekly returns before the first decision is our choice.",
+      "The model is fitted with our own deterministic maximum-likelihood routine, not the MATLAB package by Perlin that the authors use.",
+      "The paper numbers the two regimes inconsistently between sections. We define the crisis regime as the one with the higher standard deviation.",
+      "Trades execute at the next session's close. The paper assumes the previous week's closing price.",
+      "The engine's trading costs apply instead of the paper's 0% and 0.35% commission (plus tax) scenarios."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, BIL and ^GSPC"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "Markov switching",
+    "regime switching",
+    "market timing",
+    "warning system"
+  ]
+}

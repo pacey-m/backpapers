@@ -1,0 +1,100 @@
+{
+  "id": "ssa-commodity-long-kosch-2026",
+  "name": "Commodity Futures SSA Forecast, Top-1 Long",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: CJ=F is priced only from 2015-01-02, so the 120 monthly returns for all 15 markets are first complete at the end of December 2024, leaving about 2 years of backtest against the required 3, and a shorter window, dropping cocoa or sitting in cash or ranking fewer markets to pass the check would not be a faithful fix (it needs earlier price history that the engine can supply, or a re-run from about t",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CJ=F",
+    "KT=F",
+    "CL=F",
+    "HG=F",
+    "TT=F",
+    "GC=F",
+    "HE=F",
+    "HO=F",
+    "LE=F",
+    "NG=F",
+    "YO=F",
+    "SI=F",
+    "ZC=F",
+    "ZS=F",
+    "ZW=F"
+  ],
+  "instrument_description": "Fifteen commodity futures covering cocoa, coffee, crude oil, copper, cotton, gold, lean hogs, heating oil, live cattle, natural gas, sugar, silver, corn, soybeans and wheat. Only one is held at a time.",
+  "rebalance": "M",
+  "summary": "Each month, hold long the one commodity future whose next-month return, forecast by Singular Spectrum Analysis of its last ten years of monthly returns, is the highest of fifteen.",
+  "rationale": "Commodity supply and demand follow harvests, weather, storage and seasonal consumption, which may leave recurring patterns in futures returns. Singular Spectrum Analysis does not impose a fixed calendar-month effect: it extracts the dominant recurring components of a return series, which could capture overlapping quarterly, half-yearly and annual cycles, and extrapolates them one month ahead.\n\nThe case is weak in the paper itself. The historical Sharpe ratio of this portfolio is close to zero with a deep drawdown, and it does not beat an equal-weight long commodity basket in the authors' tests.",
+  "rules": [
+    "On the last session of each month, consider the 15 commodity futures: cocoa, coffee, WTI crude oil, copper, cotton, gold, lean hogs, heating oil, live cattle, natural gas, sugar, silver, corn, soybeans and wheat.",
+    "For each market and calendar month, the monthly simple return runs from the open of the month's first session to the close of the month's last session, on the same back-adjusted series. The monthly log return is ln(last close / first open). If the first session has no valid open, use the close of the session before it instead (our choice).",
+    "The estimation window is the latest N = 120 of these monthly log returns, including the month just ended. Raw returns are used, with no volatility normalisation and no demeaning. A market without a complete window is not ranked (our choice).",
+    "For each market, build the L x K trajectory (Hankel) matrix of the window with L = 36 and K = N - L + 1 = 85, take its singular value decomposition, keep the 12 components with the largest singular values, and turn the rank-12 matrix back into a series of 120 values by averaging along the anti-diagonals.",
+    "Forecast the next month's log return with the standard recurrent SSA formula. Let u_i be the 12 retained left singular vectors, p_i the last element of u_i, and v2 the sum of p_i squared. The coefficient vector R is the sum of p_i times the first 35 elements of u_i, divided by (1 - v2). The forecast is the dot product of R with the last 35 values of the reconstructed series. A forecast that is not finite (including v2 equal to 1) makes the market ineligible.",
+    "Put 100% of NAV (notional) long in the eligible market with the highest forecast, and zero in all other markets.",
+    "Hold that position until the next month-end, then re-forecast all markets and reset the position to 100% of NAV. The strategy is always invested: it holds the top-ranked market even if its forecast is negative, with no threshold, sign filter or stop."
+  ],
+  "paper": {
+    "title": "Seasonal Trading in Commodity Futures: Evidence from Regression and Singular Spectrum Signals",
+    "authors": [
+      "Ralph Kosch",
+      "Robin Forsberg"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2609.12227",
+    "ssrn_id": null,
+    "arxiv_id": "2609.12227",
+    "first_public": "2026-09",
+    "sample_start": 2006,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.014,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2: SSA, long, classical (raw returns), historical out-of-sample path January 2016 to December 2024, net of costs (cumulative return -32.41%, maximum drawdown -60.5%). Table 3 gives a mean Sharpe of 0.131 for the same specification across 500 bootstrap paths."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Contracts: the paper uses the nearest expiry at least two calendar months after the observation month (delivery avoidance). We use the engine's front contract (most open interest, rolled before expiry), back-adjusted, for both the signal and trading.",
+      "Holding period: the paper's traded return runs from the month's first open to its last close. The signal uses that same definition, but the engine trades a new position at the close of the first session of the month and holds it into the next rebalance.",
+      "Where a month's first session has no valid open (possible in thinly traded contracts), the previous session's close is used.",
+      "Coffee, sugar, cocoa and cotton are traded through CME look-alike contracts.",
+      "CME data start in 2012, so the first complete 120-month window ends around the start of 2022 and the backtest begins then. The paper estimates from 2006 and evaluates 2016-2024.",
+      "The paper names recurrent SSA without writing out the forecast recursion. We use the standard textbook form, applied to the reconstructed series without centring.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily open and settlement prices for CJ=F, KT=F, CL=F, HG=F, TT=F, GC=F, HE=F, HO=F, LE=F, NG=F, YO=F, SI=F, ZC=F, ZS=F, ZW=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "singular spectrum analysis",
+    "seasonality",
+    "commodity futures",
+    "cross-sectional",
+    "top-1"
+  ]
+}
