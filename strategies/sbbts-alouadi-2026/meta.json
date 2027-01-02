@@ -1,0 +1,79 @@
+{
+  "id": "sbbts-alouadi-2026",
+  "name": "Daily Stock Direction Forecasts Trained on Synthetic Schrödinger-Bass Paths",
+  "status": "not_replicable",
+  "status_reason": "The signal comes from the pretrained TabICL transformer, further trained on synthetic paths produced by a GPU-trained neural Schrödinger-Bass generator. The engine cannot load external pretrained weights or train these networks, and without them there is no signal to copy.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "433 tradable S&P 500 stocks, each held long or short according to the model's forecast for the next day.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short every stock in an S&P 500 panel in proportion to how far a tabular foundation model, further trained on synthetic market data, puts the probability of a positive next-day return from one half.",
+  "rationale": "Daily stock returns are mostly noise and there is only one observed history, which limits what a flexible forecasting model can learn. The authors argue that a generator able to reproduce both drift and changing volatility and correlation can supply many more plausible market paths, so the forecaster picks up weak time-series and cross-stock patterns more reliably.\n\nThe paper presents the trading results as a test of the generator rather than as a finished strategy. It ignores transaction costs, and its own bootstrap intervals do not show a statistically significant Sharpe improvement over training on real data alone.",
+  "rules": [
+    "Universe: 433 S&P 500 stocks with daily returns from 2010 to 2021. Training covers 2010 to 2018, validation January 2019 to June 2020, and testing July 2020 to December 2021.",
+    "Synthetic data: reduce the training returns to 16 principal-component factors, split the factors into 3 groups with k-means, and fit the Schrödinger-Bass time-series generator to each group on rolling windows of 253 days. Model each stock's residual separately with a two-component Gaussian mixture, then rebuild synthetic stock returns from factors plus residuals.",
+    "Features: for each stock and day, compute the market's previous-day return (average across stocks); the stock's cumulative return and volatility over 5, 10, 21, 63, 126 and 252 days; the z-score of its lagged return; and the market's cumulative return, volatility and mean return over 3, 5, 10 and 21 days.",
+    "Model: continue training the pretrained TabICL classifier on synthetic episodes only (200 times as many paths as real data), each with a 22-day context, to predict whether the next day's return is positive. The loss is log loss weighted by the size of the realised return, and training stops early based on the real validation period.",
+    "Position: each day, each stock's weight is twice its predicted probability of a positive return minus one, so it lies between -1 and +1.",
+    "Portfolio return: the average across all stocks of weight times next-day return, rebalanced daily, with no transaction costs. Reported results are averaged over 5 random seeds."
+  ],
+  "paper": {
+    "title": "SBBTS: A Unified Schrödinger-Bass Framework for Synthetic Financial Time Series",
+    "authors": [
+      "Alexandre Alouadi",
+      "Grégoire Loeper",
+      "Célian Marsala",
+      "Othmane Mazhar",
+      "Huyên Pham"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2604.07159",
+    "ssrn_id": null,
+    "arxiv_id": "2604.07159",
+    "first_public": "2026-04",
+    "sample_start": 2010,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.113,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, SBBTS column (test set July 2020 to December 2021, mean of 5 seeds, no transaction costs). The same column's average daily return (0.143%) and daily standard deviation (0.108%) appear inconsistent with this Sharpe ratio, so the table's units should be checked."
+    }
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Pretrained TabICL model weights",
+      "A trained neural Schrödinger-Bass generator and GPU training of both models",
+      "Daily returns of the 433 S&P 500 stocks used by the authors, 2010-2021"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "synthetic data",
+    "machine learning",
+    "Schrödinger bridge",
+    "TabICL",
+    "data augmentation"
+  ]
+}

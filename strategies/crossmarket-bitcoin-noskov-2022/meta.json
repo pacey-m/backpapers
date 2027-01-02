@@ -1,0 +1,87 @@
+{
+  "id": "crossmarket-bitcoin-noskov-2022",
+  "name": "Bitcoin Timing from Lagged Traditional-Market Returns",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "GBTC",
+    "^GSPC",
+    "^VIX",
+    "^OVX",
+    "DX-Y.NYB",
+    "000001.SS"
+  ],
+  "instrument_description": "GBTC (a trust holding Bitcoin) is the only traded instrument. The S&P 500, VIX, oil volatility (OVX), dollar index and Shanghai Composite are signals only.",
+  "rebalance": "D",
+  "summary": "Hold Bitcoin only when a daily regression on recent stock, volatility, dollar and Chinese equity index returns, re-estimated on the last 30 days, forecasts a positive next-day return.",
+  "rationale": "The authors argue that after the 2020 pandemic, large institutional investors entered crypto and its prices began to move more closely with traditional markets. If crypto reacts to that information with a delay, recent returns of equity, volatility and currency indices should help forecast its next return, which would contradict weak-form market efficiency in its broad sense.\n\nThe evidence is thin: the paper's test covers about one year of a mostly falling market, and the authors themselves caution that the excess return over buy-and-hold may not carry over to a rising market.",
+  "rules": [
+    "Trade a single instrument, GBTC, as a stand-in for Bitcoin priced in US dollars (our choice). Decide at every NYSE session close.",
+    "Compute daily log returns ln(P_t / P_(t-1)) from closing prices for GBTC (the variable to forecast) and for five factors: ^GSPC (S&P 500), ^VIX, ^OVX, DX-Y.NYB (dollar index) and 000001.SS (Shanghai Composite). If a factor has no price on a session, carry its last price forward, so its return that day is zero (our choice).",
+    "The model is an ordinary least squares regression with an intercept. GBTC's return on session s is regressed on lags 1 to 5 of the S&P 500 return, lags 1 to 4 of the VIX return, lags 1 to 4 of the OVX return, lags 1 to 4 of the dollar index return and lags 1 to 3 of the Shanghai Composite return (20 regressors). These are the lag counts the paper selected for Bitcoin with the Schwarz criterion; they stay fixed.",
+    "On each decision date t, re-estimate the coefficients on the 30 most recent observations, that is, dependent returns on sessions t-29 to t with their own lagged factor returns.",
+    "Forecast GBTC's return for session t+1 with these coefficients and the factor returns observed up to and including t (lag 1 is the return on session t).",
+    "If the forecast is positive, set the GBTC weight to 1.0 (buy, or keep holding). If it is negative, set the weight to 0 (sell and hold cash). If it is exactly zero, make no change (our choice).",
+    "Never sell short and never use leverage: a sell signal while in cash does nothing. The rule is expected to be out of the market a large part of the time, roughly half."
+  ],
+  "paper": {
+    "title": "Efficiency of the Cryptocurrency Market After the COVID-19 Pandemic",
+    "authors": [
+      "Nikita A. Noskov",
+      "Шилов Кирилл Дмитриевич"
+    ],
+    "year": 2022,
+    "journal": "Ekonomicheskaya Politika (Economic Policy)",
+    "volume": "17(6)",
+    "pages": "140-165",
+    "doi": "10.18288/1994-5124-2022-6-140-165",
+    "url": "https://doi.org/10.18288/1994-5124-2022-6-140-165",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2022",
+    "sample_start": 2020,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper runs the rule separately on nine coins (Bitcoin, Litecoin, Dash, Zcash, XRP, Lumen, Ethereum, Huobi, MANA). We trade Bitcoin only, because the index signals need the NYSE calendar and cannot be combined with crypto pairs, and stock-market vehicles for the other coins are missing or much younger and distorted.",
+      "GBTC is used instead of the Bitcoin spot price. Before its conversion to an ETF in January 2024 it traded at large and changing premiums and discounts to the Bitcoin it held, and it carries a management fee.",
+      "The paper trades at the price at the time of the forecast. We trade at the next session's close, so the one day that the model forecasts is not the day first earned by a new position. This can matter a great deal for the result.",
+      "Returns are computed from closing prices on NYSE sessions; the paper uses daily opening prices from Investing.com, and its crypto data include weekends.",
+      "The re-estimation window of 30 days is counted as 30 NYSE sessions.",
+      "The paper reports coefficients fixed once on March 2020 to March 2021, and coefficients re-estimated daily on 30, 60, 90 or 180 days. We use a rolling version, because fixed coefficients would apply later data to earlier years of the backtest, and take the 30-day window, the first rolling one the paper lists.",
+      "The lag counts come from the paper's selection on March 2020 to March 2021 data, so the backtest before that date uses information that was not then available.",
+      "Missing factor prices are carried forward, and a forecast of exactly zero leaves the position unchanged (the paper does not say).",
+      "Not every rule could be traced to a passage of the paper"
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GBTC, ^GSPC, ^VIX, ^OVX, DX-Y.NYB and 000001.SS"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "cross-market predictability",
+    "rolling regression",
+    "market timing",
+    "efficient market hypothesis"
+  ]
+}
