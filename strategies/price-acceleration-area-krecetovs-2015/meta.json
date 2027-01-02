@@ -1,0 +1,88 @@
+{
+  "id": "price-acceleration-area-krecetovs-2015",
+  "name": "Price Acceleration Long-Short (Area Under the Month's Price Path)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with SIC industry codes and market values for industry adjustment and value weighting.",
+  "rebalance": "M",
+  "summary": "Each month, buy the stocks whose price path decelerated most relative to their industry and short those that accelerated most, measured by the gap between the month's daily prices and a straight line from its start to its end.",
+  "rationale": "A price that moves slowly at first and then speeds up (or the reverse) may reflect temporary demand for liquidity or investor overreaction late in the move, which later corrects. Betting against acceleration is therefore a contrarian trade that looks at the shape of the month's path and not only at its total return.\n\nThe author finds that standard equity factor models do not explain the profits, but that a reversal factor built on the last five days of the month absorbs much of them. He doubts that acceleration is a separate effect.",
+  "rules": [
+    "At the last session of each month, take the S&P 500 members on that date. A stock is eligible only if it has a close on the last session of the previous month and on every session of the month just ended, and a market value on the decision date.",
+    "For each eligible stock, let P0 be the close on the last session of the previous month and P_t the close on session t of the month just ended (t = 1..N, with N the number of sessions in that month). Rebase the path to the starting price: p_t = P_t / P0 (the rebasing is our choice).",
+    "Compute acA = sum over t = 1..N-1 of [1 + (p_N - 1) * t / N - p_t], that is, the straight line from the start price to the end price minus the actual price, added over the days. A positive value means the path ran below the line (accelerating); a negative value means it ran above (decelerating).",
+    "Industry-adjust: assign each stock to one of the Fama-French 49 industries from its SIC code (missing or unmatched codes go to 'Other', our choice), and subtract from its acA the equal-weighted mean acA of the eligible stocks in the same industry (equal weighting of the mean is our choice).",
+    "Rank all eligible stocks on the industry-adjusted acA and split them into ten equal-count groups (breakpoints from all eligible members, our choice). Go long the group with the lowest values and short the group with the highest values.",
+    "Weight stocks within each group by market value on the decision date. The long side totals +100% of NAV and the short side -100% of NAV. All other stocks have zero weight.",
+    "Hold the positions for one month and rebuild both groups at the next month-end."
+  ],
+  "paper": {
+    "title": "Essays on empirical asset pricing",
+    "authors": [
+      "Aleksejs Krecetovs"
+    ],
+    "year": 2015,
+    "journal": "PhD thesis, Imperial College London (Spiral)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.25560/44527",
+    "url": "https://doi.org/10.25560/44527",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-09",
+    "sample_start": 1993,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.86,
+      "annual_return": 0.144,
+      "annual_vol": null,
+      "source_note": "Chapter 4, Section 4.4 text with Table 4.2: acA low-minus-high, value-weighted deciles, all filtered CRSP stocks, 1993-2014, gross of costs. The Sharpe ratio is the annualised figure in the text; the 14.4% is the text's annualised value of the roughly 1.2% monthly mean."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts all CRSP common stocks (about 4,000 per date); we sort only the point-in-time S&P 500 members, which are large companies.",
+      "The paper drops stocks priced below 5 US dollars or below the smallest NYSE size decile. We apply neither filter separately: only adjusted prices are available, and index members almost always pass both.",
+      "The paper does not state how prices are scaled. We rebase each stock's path to 1 at the previous month-end so that the measure does not depend on the share price level.",
+      "The formula as printed leaves out the starting price in the interpolated line. We include it, following the text's description of a line between the start and end prices.",
+      "The paper uses returns from bid-ask midpoints with CRSP delisting returns; we use adjusted closing prices from Yahoo Finance.",
+      "Industries come from the SEC SIC code rather than the Compustat-merged database; the industry mean is equal-weighted over eligible index members (our choice).",
+      "Decile breakpoints use all eligible members (our choice; the paper does not say).",
+      "The paper forms portfolios at the month-end close; our trades execute at the next session's close."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SIC industry codes and market values of the members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "acceleration",
+    "short-term reversal",
+    "long-short",
+    "cross-sectional",
+    "price path",
+    "industry-adjusted"
+  ]
+}
