@@ -1,0 +1,87 @@
+{
+  "id": "context-mean-reversion-wolyniak-2026",
+  "name": "Hourly Bitcoin Context-Mean Reversion with Information-Ratio Threshold Selection",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, long, short or in cash, on hourly bars.",
+  "rebalance": "I",
+  "summary": "Each hour, trade Bitcoin back toward its 512-hour average price when the gap exceeds a threshold re-chosen from 21 candidates by trailing one-year information ratio, and stay in cash otherwise.",
+  "rationale": "A price far from its average over roughly the last three weeks may reflect a short-term overreaction or a burst of forced trading that partly reverses, so a trader taking the other side could be paid for supplying liquidity. Picking the threshold from recent results, with cash always available, is meant to trade only gap sizes that have paid lately.\n\nThe authors use this signal as a simple control against forecasting models. In their sample it lost money after costs, which is consistent with large gaps often marking trends that continue.",
+  "rules": [
+    "Trade BTC-USD using 60-minute bars. Decide at the end of every UTC hour, every calendar day (01:00, 02:00, ..., 23:00 and the 24:00 close). An order fills one minute after the decision.",
+    "Signal at each decision: take the arithmetic mean M of the last 512 hourly closes, including the just-completed close P, and compute the edge e = M / P - 1. A positive edge means the price is below its recent average.",
+    "A signal is allowed only if the last 512 hourly bars are consecutive calendar hours with none missing. Otherwise the position at that hour is zero (flat), both for the live position and inside the candidate histories.",
+    "There are 21 candidate thresholds tau, in percent: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5 and 30. Each defines a position p: +1 if e > tau, -1 if e < -tau, and 0 if the absolute value of e is at most tau.",
+    "For each threshold keep a hypothetical account. Row s has net return R_s = (1 - 0.001 * |p_s - p_(s-1)|) * (1 + p_s * r_s) - 1, where r_s is the BTC return from the close of bar s to the close of bar s+1 and the position before the first row is 0. The 0.001 charge is part of the threshold score.",
+    "At the decision after bar b, score each threshold on at most the 8,760 most recent rows ending with row b-2. The row that starts at bar b-1 and the current row are left out. Use fewer rows when fewer are available.",
+    "Score = ARC / ASD, with Y = 8765.82 and n the number of rows: ARC = exp((Y / n) * sum of ln(1 + R_s)) - 1, and ASD = sqrt(Y) * sample standard deviation of R_s (denominator n - 1).",
+    "Cash has a score of 0. Choose the threshold with the highest score, but only among those with a finite, positive score (positive historical growth). If none qualifies, choose cash. Also choose cash when there are fewer than 24 completed rows; a threshold with zero or undefined volatility cannot be chosen. If positive scores tie numerically, take the largest threshold.",
+    "Target BTC-USD weight = the position p of the chosen threshold applied to the current edge e (+1.0, -1.0 or 0), or 0 if cash is chosen. Flat hours leave the capital in cash. Trade only when the target differs from the position already held; otherwise make no change. The strategy is expected to be out of the market in the large majority of hours (about 98% in the paper)."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.46,
+      "annual_return": -0.1243,
+      "annual_vol": 0.2321,
+      "source_note": "Context-mean control, 2018 to July 2025, one-minute delayed execution, 10 bp per unit of exposure change. Sharpe (zero cash rate) from Table B.2; annualised compounded return from Table 5; annualised standard deviation from Table B.1. The paper's own IR* for this path is -0.54 (Table B.1)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase BTC-USD prices instead of the paper's Bitstamp BTC/USD minute archive.",
+      "The paper measures the hypothetical threshold accounts between minute opens one minute after each hour; we measure them between hourly closes. Live orders still fill one minute after the decision, and the paper's exclusion of the latest return row is kept.",
+      "The paper requires each of the 512 context hours to contain all 60 minute records; we only require the 512 hourly bars to be present and consecutive.",
+      "The paper's threshold histories start with 8,209 rows from 2017, so its first window is shorter than one year; we use whatever earlier rows are available, up to 8,760.",
+      "The paper says signals are disabled while the context is incomplete; we read this as holding no position in those hours.",
+      "The paper does not spell out the averaging formula; we take the simple mean of the 512 closes including the current one, divided by the current close, minus one (the same edge definition it uses for its forecasts)."
+    ],
+    "data_needed": [
+      "Hourly BTC-USD bars (from 1-minute data) from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "mean reversion",
+    "intraday",
+    "adaptive threshold",
+    "information ratio"
+  ]
+}

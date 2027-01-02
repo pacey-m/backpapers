@@ -1,58 +1,52 @@
-"""Broad-versus-part pairs trading in bond, commodity and currency ETFs.
+"""Pairs trading broad bond, commodity and currency funds against their parts.
 
 Paper: Verma, A. K. and Barkam, S. (2026), "The Cost of Waiting When Mean
 Reversion Fails to Pay What Investors Capture after Execution and Costs",
-arXiv:2612.49486.
+arXiv:2612.49486. https://arxiv.org/abs/2612.49486
 
 Rules (meta.json "rules"):
-1. Trade 20 pairs, each written (broad fund, part). Bonds: AGG with each of SHY,
-   IEI, IEF, TLH, TLT, LQD, IGSB, IGIB, MBB and AGZ. Commodities: DBC with each
-   of DBA, DBB, DBE, DBP and DBO. Currencies: UDN with each of FXE, FXY, FXB,
-   FXC and FXF. The exact list of funds is our choice.
-2. Hedge slope h for each pair: for signals in calendar year Y, take the ordinary
-   least squares slope (with intercept) of the part's daily simple returns on the
-   broad fund's daily simple returns over calendar years Y-2 and Y-1, using
-   adjusted closes. It is re-estimated each January. If h is zero or negative, or
-   fewer than 120 returns are available, the pair opens no new trade that year
-   (our choice).
-3. Gap with financing interest:
-   g_t = (h * ln(P_broad,t) - ln(P_part,t)) / (1 + h) - ((h - 1) / (1 + h)) * C_t.
-   C_t is the running sum of the daily T-bill interest, taken as the previous
-   session's ^IRX close / 100 / 252 (the exact interest formula is our choice).
-4. Score: z_t = (g_t - average) / standard deviation, where both statistics use
-   the gap on the 60 sessions before t, excluding t. The whole window is computed
-   with the same h. The sample standard deviation is used (our choice).
-5. Entry, only when the pair is flat: if z_t < -2, buy the broad fund and short
-   the part. If z_t > +2, short the broad fund and buy the part. The broad leg has
-   size h/(1+h) of the pair's capital and the part leg 1/(1+h). The order executes
-   at the next session's close.
-6. Exit: a trade keeps the h of its signal day. A position bought at z < -2 is
-   closed when z_t >= 0, and one sold at z > +2 is closed when z_t <= 0, with the
-   score computed using that h. The order executes at the next close. There is no
-   stop-loss, time limit or year-end close. An opposite entry signal on the exit
-   day opens the reverse trade (our choice).
-7. Sizing: each pair has a fixed 1/20 of NAV (equal split is our choice for this
-   set of pairs). Its two legs have a total absolute weight of 1/20 while open and
-   zero while flat. Add the legs of all pairs by ticker. ^IRX always has weight 0.
-   Unused capital stays in cash.
-8. Evaluate at every daily close. If no pair opens or closes a trade that day,
-   return no change. Otherwise return the target weights of all open pairs (our
-   choice).
+1. Trade 20 pairs, each a broad fund B and one of its parts P. Bonds: B = AGG
+   with P = GOVT, SHY, IEI, IEF, TLH, TLT, MBB, LQD, IGSB, IGIB. Commodities:
+   B = DBC with P = DBA, DBB, DBE, DBP, DBO. Currencies: B = UDN with P = FXE,
+   FXY, FXB, FXC, FXF.
+2. For each pair and each calendar year, the hedge slope h is the slope of an OLS
+   regression (with intercept) of P's daily simple returns on B's daily simple
+   returns over the two preceding calendar years. It is re-estimated each
+   January. A pair whose h is zero or negative opens no trade that year. A dollar
+   of the pair is split into h/(1+h) dollars of B and 1/(1+h) dollars of P, on
+   opposite sides.
+3. The gap on day t is g_t = (h*(ln B_t - ln BIL_t) - (ln P_t - ln BIL_t)) /
+   (1+h), using adjusted closes. The score is z_t = (g_t - mean) / standard
+   deviation, both taken over the 60 sessions before day t (day t excluded,
+   sample standard deviation), all computed with the same h.
+4. A pair opens no new trade during a calendar year if either of its funds had a
+   median daily value traded (close times volume) below 100,000 US dollars in the
+   preceding calendar year.
+5. When a pair is flat and z_t > 2, short B with weight h/(1+h) and buy P with
+   weight 1/(1+h) of the pair's capital. When z_t < -2, buy B and short P in the
+   same amounts. The decision is made at the close of day t and executed at the
+   next session's close. Each pair holds at most one position at a time.
+6. While a position is open, compute the gap and score with the h of its signal
+   day. A position opened on z > 2 gets its exit signal on the first later close
+   with z <= 0, and one opened on z < -2 on the first later close with z >= 0. It
+   is then closed at the next session's close. There is no stop-loss, time limit
+   or year-end closing, and no new trade is opened for that pair on the day of
+   its exit signal.
+7. Each pair receives 1/20 of NAV. Weights of a fund used by several pairs are
+   added. Idle capital stays in cash. Targets are sent only on days when some
+   pair opens or closes a position, otherwise the portfolio is left unchanged.
 
 Implementation notes
-* No state is kept between calls. Each call replays every pair from flat over the
-  last 250 sessions of the window. A pair's state is its side and the calendar
-  year of its signal day, which fixes its h.
-* A pair opens or closes today if its side after today differs from its side
-  after the previous session. When nothing is held but the replay has open pairs
-  (the first call), the current target weights are returned.
-* lookback = 750 sessions (about three years). Where the window cuts off part of
-  the two hedge years (older years seen in the replay), the regression uses the
-  returns that are available, subject to the 120-return minimum.
-* ^IRX is forward-filled. C_t starts at an arbitrary point in the window, since a
-  constant shift does not change z.
-* A pair has no score on a date unless both funds have that day's price and the
-  60 before it; it then neither opens nor closes.
+* BIL is used only in the gap and is never traded.
+* The netted holdings cannot be split back into pairs, so each pair's state is
+  rebuilt on every call by running its entry/exit rules forward from the first
+  session of 2017 (the first year with two full calendar years for the hedge).
+  Positions open at the start of the backtest therefore carry in.
+* A pair gets no signal on a day if B, P or BIL is missing on that day or in the
+  60 sessions before it, or if the standard deviation is zero. An open position
+  then stays as it is.
+* With nothing held (the first decision), the full target is sent even if no
+  pair changed state on that day.
 """
 from __future__ import annotations
 
@@ -61,107 +55,111 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-BOND_PARTS = ["SHY", "IEI", "IEF", "TLH", "TLT", "LQD", "IGSB", "IGIB", "MBB", "AGZ"]
-COMMODITY_PARTS = ["DBA", "DBB", "DBE", "DBP", "DBO"]
-CURRENCY_PARTS = ["FXE", "FXY", "FXB", "FXC", "FXF"]
 PAIRS = (
-    [("AGG", part) for part in BOND_PARTS]
-    + [("DBC", part) for part in COMMODITY_PARTS]
-    + [("UDN", part) for part in CURRENCY_PARTS]
+    [("AGG", part) for part in ("GOVT", "SHY", "IEI", "IEF", "TLH", "TLT", "MBB", "LQD", "IGSB", "IGIB")]
+    + [("DBC", part) for part in ("DBA", "DBB", "DBE", "DBP", "DBO")]
+    + [("UDN", part) for part in ("FXE", "FXY", "FXB", "FXC", "FXF")]
 )
-RATE = "^IRX"
-
+BILL = "BIL"
+FIRST_YEAR = 2017
 HEDGE_YEARS = 2
-MIN_RETURNS = 120
-SCORE_WINDOW = 60
+WINDOW = 60
 ENTRY_Z = 2.0
-PAIR_CAPITAL = 1.0 / 20.0
-REPLAY = 250
-DAYS_PER_YEAR = 252.0
+MIN_VALUE_TRADED = 100_000.0
+PAIR_CAPITAL = 1.0 / len(PAIRS)
 
 
-def hedge_slopes(returns: pd.DataFrame, year: int) -> list[float]:
-    """h of every pair for signals in ``year``; NaN if no new trade is allowed."""
-    years = [year - k for k in range(1, HEDGE_YEARS + 1)]
-    sample = returns.loc[returns.index.year.isin(years)]
-    slopes = []
-    for broad, part in PAIRS:
-        both = sample[[broad, part]].dropna()
-        slope = np.nan
-        if len(both) >= MIN_RETURNS:
-            variance = float(both[broad].var())
-            if variance > 0.0:
-                slope = float(both[broad].cov(both[part])) / variance
-        slopes.append(slope if slope > 0.0 else np.nan)
-    return slopes
-
-
-def pair_scores(log_price: pd.DataFrame, interest: pd.Series, slopes: list[float]) -> np.ndarray:
-    """z-scores (rows = sessions, columns = pairs), each window using one h."""
-    gaps = {}
-    for i, (broad, part) in enumerate(PAIRS):
-        h = slopes[i]
-        gaps[i] = (h * log_price[broad] - log_price[part]) / (1.0 + h) - (h - 1.0) / (1.0 + h) * interest
-    gap = pd.DataFrame(gaps)
-    past = gap.shift(1).rolling(SCORE_WINDOW)
-    std = past.std()
-    return ((gap - past.mean()) / std.where(std > 0.0)).to_numpy()
+def hedge_slopes(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """OLS slope (with intercept) of each column of y on the same column of x; NaN unless positive."""
+    valid = np.isfinite(x) & np.isfinite(y)
+    count = np.maximum(valid.sum(axis=0), 1)
+    x0 = np.where(valid, x, 0.0)
+    y0 = np.where(valid, y, 0.0)
+    dx = np.where(valid, x0 - x0.sum(axis=0) / count, 0.0)
+    dy = np.where(valid, y0 - y0.sum(axis=0) / count, 0.0)
+    variance = (dx * dx).sum(axis=0)
+    slope = (dx * dy).sum(axis=0) / np.where(variance > 0.0, variance, np.nan)
+    return np.where(slope > 0.0, slope, np.nan)
 
 
 class Strategy(BaseStrategy):
-    universe = ["AGG"] + BOND_PARTS + ["DBC"] + COMMODITY_PARTS + ["UDN"] + CURRENCY_PARTS + [RATE]
+    universe = [
+        "AGG", "GOVT", "SHY", "IEI", "IEF", "TLH", "TLT", "MBB", "LQD", "IGSB", "IGIB",
+        "DBC", "DBA", "DBB", "DBE", "DBP", "DBO",
+        "UDN", "FXE", "FXY", "FXB", "FXC", "FXF",
+        "BIL",
+    ]
     rebalance = "D"
-    lookback = 750
+    lookback = 700
+    expanding = True
+    fields = ["volume"]
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        funds = prices.drop(columns=RATE)
-        returns = funds.pct_change()
-        daily_interest = prices[RATE].ffill().shift(1) / 100.0 / DAYS_PER_YEAR
-        interest = daily_interest.fillna(0.0).cumsum()
+        broad = [b for b, _ in PAIRS]
+        part = [p for _, p in PAIRS]
+        years = prices.index.year.to_numpy()
+        rows, count = len(years), len(PAIRS)
 
-        recent = funds.iloc[-(REPLAY + SCORE_WINDOW):]
-        log_price = np.log(recent)
-        recent_interest = interest.loc[recent.index]
-        start = max(len(recent) - REPLAY, 0)
-        years = [int(y) for y in recent.index.year]
+        log_prices = np.log(prices)
+        relative = log_prices.sub(log_prices[BILL], axis=0)
+        x_broad = relative[broad].to_numpy()
+        x_part = relative[part].to_numpy()
+        returns = prices.pct_change()
+        r_broad = returns[broad].to_numpy()
+        r_part = returns[part].to_numpy()
+        value_traded = (ctx.bars["volume"] * prices).groupby(years).median()
 
-        slopes: dict[int, list[float]] = {}
+        slopes: dict[int, np.ndarray] = {}
         scores: dict[int, np.ndarray] = {}
-        for year in sorted(set(years[start:])):
-            slopes[year] = hedge_slopes(returns, year)
-            scores[year] = pair_scores(log_price, recent_interest, slopes[year])
+        entry_score = np.full((rows, count), np.nan)
+        for year in range(FIRST_YEAR, int(years[-1]) + 1):
+            hedge_rows = (years >= year - HEDGE_YEARS) & (years < year)
+            h = hedge_slopes(r_broad[hedge_rows], r_part[hedge_rows])
 
-        side = [0] * len(PAIRS)  # +1 = long broad, short part; -1 = the reverse
-        signal_year = [0] * len(PAIRS)
-        previous = list(side)
-        for row in range(start, len(recent)):
-            if row == len(recent) - 1:
-                previous = list(side)
-            year = years[row]
-            for i in range(len(PAIRS)):
-                closed = 0
-                if side[i] != 0:
-                    held_z = scores[signal_year[i]][row, i]
-                    # Exit when z, with the entry h, reaches the average.
-                    if not ((side[i] > 0 and held_z >= 0.0) or (side[i] < 0 and held_z <= 0.0)):
-                        continue
-                    closed = side[i]
-                    side[i] = 0
-                z = scores[year][row, i]
-                signal = 1 if z < -ENTRY_Z else -1 if z > ENTRY_Z else 0
-                # On an exit day only the opposite trade may open.
-                if signal != 0 and signal != closed:
-                    side[i] = signal
-                    signal_year[i] = year
+            # Scores with this year's h, from its first session on (an open trade keeps them).
+            first = int(np.searchsorted(years, year))
+            start = max(first - WINDOW, 0)
+            gap = pd.DataFrame((h * x_broad[start:] - x_part[start:]) / (1.0 + h))
+            past = gap.rolling(WINDOW)
+            mean = past.mean().shift(1)
+            std = past.std().shift(1)
+            score = np.full((rows, count), np.nan)
+            score[start:] = ((gap - mean) / std.where(std > 0.0)).to_numpy()
 
-        if side == previous and (ctx.holdings or not any(side)):
+            last_year = value_traded.reindex([year - 1]).iloc[0]
+            liquid = (last_year[broad].to_numpy() >= MIN_VALUE_TRADED) & (
+                last_year[part].to_numpy() >= MIN_VALUE_TRADED
+            )
+            in_year = years == year
+            entry_score[in_year] = np.where(liquid, score[in_year], np.nan)
+            slopes[year] = h
+            scores[year] = score
+
+        target: dict[str, float] = {}
+        changed = False
+        first_row = int(np.searchsorted(years, FIRST_YEAR))
+        for j, (b, p) in enumerate(PAIRS):
+            row = first_row
+            while True:
+                signals = np.flatnonzero(np.abs(entry_score[row:, j]) > ENTRY_Z)
+                if signals.size == 0:
+                    break
+                entry = row + int(signals[0])
+                # Direction of the B leg: short when the gap is high, long when it is low.
+                side = -1.0 if entry_score[entry, j] > 0.0 else 1.0
+                year = int(years[entry])
+                later = scores[year][entry + 1:, j]
+                exits = np.flatnonzero(side * later >= 0.0)
+                if exits.size == 0:
+                    h = float(slopes[year][j])
+                    target[b] = target.get(b, 0.0) + side * PAIR_CAPITAL * h / (1.0 + h)
+                    target[p] = target.get(p, 0.0) - side * PAIR_CAPITAL / (1.0 + h)
+                    changed = changed or entry == rows - 1
+                    break
+                exit_row = entry + 1 + int(exits[0])
+                changed = changed or exit_row == rows - 1
+                row = exit_row + 1
+
+        if not changed and ctx.holdings:
             return None
-
-        target = {ticker: 0.0 for ticker in self.universe}
-        for i, (broad, part) in enumerate(PAIRS):
-            if side[i] == 0:
-                continue
-            h = slopes[signal_year[i]][i]
-            target[broad] += side[i] * PAIR_CAPITAL * h / (1.0 + h)
-            target[part] -= side[i] * PAIR_CAPITAL / (1.0 + h)
-        return {ticker: float(weight) for ticker, weight in target.items()}
+        return target

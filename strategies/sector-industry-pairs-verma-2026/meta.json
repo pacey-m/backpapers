@@ -29,19 +29,18 @@
     "XHB",
     "XRT"
   ],
-  "instrument_description": "Eleven long-short pairs, each an SPDR industry ETF against the Select Sector SPDR of its sector (energy, materials, financials, health care, technology, consumer discretionary).",
+  "instrument_description": "Eleven pairs, each made of an SPDR S&P industry ETF and the Select Sector SPDR of its sector: energy, materials, financials (four pairs), health care (two), technology and consumer discretionary (two).",
   "rebalance": "D",
-  "summary": "When an industry ETF moves unusually far from its hedged sector ETF, buy the cheap side and short the rich side until the gap meets its 60-day average again.",
-  "rationale": "An industry and the sector that contains it react to much of the same news, so a sudden gap between their ETFs may partly reflect temporary selling or buying pressure that later reverses. A hedged long-short position aims to collect that reversal without taking a view on the sector's direction.\n\nThe authors are sceptical. The two funds are not substitutes, so a gap can reflect a lasting change in relative value, and the moving average drifting toward the gap can end a trade without any price recovery. In their sample this portfolio lost money after costs, and the test here checks whether that continues.",
+  "summary": "When the hedged price gap between an industry ETF and its sector ETF is more than two standard deviations from its 60-day average, buy the cheap side and short the rich side until the gap meets the average again or the year ends.",
+  "rationale": "An industry fund and the fund of its sector react to many of the same influences, so an unusually wide gap between them might be a temporary mispricing, for example from short-lived selling pressure, that later closes.\n\nThe authors doubt that it pays. The two funds are not substitutes, so a gap can reflect a lasting change in relative value. The moving average also drifts toward the gap, so a trade can end without prices recovering. In their sample the portfolio of these pairs lost money after costs.",
   "rules": [
-    "Trade eleven pairs, written as (sector fund S, industry fund I): (XLE, XES), (XLB, XME), (XLF, KBE), (XLF, KRE), (XLF, KIE), (XLF, KCE), (XLV, XBI), (XLV, XPH), (XLK, XSD), (XLY, XHB), (XLY, XRT).",
-    "Give each pair one eleventh of NAV as its gross position when it is open. A pair without a position leaves its eleventh in cash, and capital is never shifted between pairs.",
-    "For each calendar year Y and each pair, fix a hedge slope h for the whole year: the OLS slope (with intercept) of I's daily simple returns on S's daily simple returns, using the last 440 daily returns that end on the final session of year Y-1 (our choice of length; the paper uses the two full preceding calendar years).",
-    "Every session t, compute the hedged gap g = (h * ln(P_S) - ln(P_I)) / (1 + h) from adjusted closes, using the current year's h. The score is z = (g_t - mean) / sd, where mean and sd (sample standard deviation, our choice) are taken over the 60 sessions before t, not including t.",
-    "When a pair is flat and the close-based score is above +2, I looks undervalued: buy I and short S. When the score is below -2, buy S and short I. The trade executes at the next session's close. A pair that is flat on any day with |z| > 2 opens (our choice: no fresh crossing of the threshold is required).",
-    "Within a pair's eleventh, the S leg has size h/(1+h) and the I leg 1/(1+h), on opposite sides, with h fixed for the life of the trade. The weight of each ticker is the sum of its legs over all open pairs.",
-    "Close a pair when its score returns to zero: a long-I/short-S trade (opened at z > 2) exits when z <= 0, and a long-S/short-I trade (opened at z < -2) exits when z >= 0. The exit executes at the next session's close. There is no stop-loss and no time limit. A pair does not reopen on the same day as its exit signal (our choice).",
-    "Close all positions at the end of each year: from the second-to-last session of December set every weight to zero, so that the portfolio is flat at the year's last close, and open nothing until the first session of the new year, when every pair starts flat with the new h."
+    "Trade eleven pairs (sector ETF / industry ETF): XLE/XES, XLB/XME, XLF/KBE, XLF/KRE, XLF/KIE, XLF/KCE, XLV/XBI, XLV/XPH, XLK/XSD, XLY/XHB, XLY/XRT. The energy pair XLE/XOP is not traded.",
+    "Hedge: for each pair and each calendar year, h is the slope of a regression of the industry fund's daily returns on the sector fund's daily returns (simple returns, with intercept, our choice) over the two preceding calendar years. It is re-estimated each January and held fixed for the whole year. A position puts h/(1+h) of its size in the sector fund and 1/(1+h) in the industry fund, on opposite sides.",
+    "Gap and score: on each session t, g_t = (h * ln(sector close) - ln(industry close)) / (1 + h) on adjusted closes. The score is z_t = (g_t - mean) / sd, where mean and sd (sample standard deviation, our choice) are taken over the 60 sessions before t, not including t, with every gap in the window computed with the current year's h.",
+    "Entry: when a pair is flat and z_t > 2, go short the sector fund and long the industry fund. When z_t < -2, go long the sector fund and short the industry fund. The signal is read at the close and the trade is made at the next session's close. Each pair holds at most one position at a time, and any flat day with the score beyond the threshold opens one, without requiring a fresh crossing (our choice).",
+    "Exit: a position opened on z > 2 gets its exit signal on the first later session with z <= 0, and one opened on z < -2 on the first later session with z >= 0. It is closed at the following session's close. There is no stop-loss or time limit. If the same session's score is beyond the opposite entry threshold, the position is reversed (our choice).",
+    "Year end: all positions are closed at the close of the last session of each calendar year, so the order is decided at the second-to-last session. No position is opened on a signal from either of the last two sessions (our choice); signals start again with the new hedge on the first session of January.",
+    "Sizing: capital is split equally among the eleven pairs, so each open pair has gross exposure of 1/11 of NAV (sector leg h/(11*(1+h)), industry leg 1/(11*(1+h))). Flat pairs stay in cash. Positions in a sector fund shared by several pairs are added together. There is no stress filter and no volatility scaling. Weights are reset to these targets only on sessions when some pair opens, closes or reverses; otherwise nothing is traded (our choice)."
   ],
   "paper": {
     "title": "The Cost of Waiting When Mean Reversion Fails to Pay What Investors Capture after Execution and Costs",
@@ -58,7 +57,7 @@
     "ssrn_id": null,
     "arxiv_id": "2612.49486",
     "first_public": "2026-12",
-    "sample_start": 2008,
+    "sample_start": 2006,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -71,22 +70,23 @@
       "sharpe": -0.35,
       "annual_return": -0.009,
       "annual_vol": 0.025,
-      "source_note": "Table 8, column 'Full size' (also Table A5, portfolio without signals): equal-weight portfolio of the eleven test pairs after costs of 10 basis points per dollar traded, July 2008 to December 2026."
+      "source_note": "Table 8, column 'Full size' (matches Table A5, Portfolio without stress signals): equal-weight portfolio of the eleven test pairs, July 2008 to December 2026, after costs of 10 basis points per dollar traded, cash earning no interest."
     }
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "high",
     "deviations": [
-      "The hedge slope uses the last 440 daily returns before each year (about 21 months) instead of the two full preceding calendar years, because the engine's price history is limited to about 700 sessions.",
-      "Legs in a sector ETF shared by several pairs are netted into one position, and open pairs are reset to their target weights whenever any pair trades.",
-      "The main test omits the paper's two risk overlays (stress-state signals and volatility-based sizing), which the paper presents as variants of the basic rule.",
-      "Where the paper is silent we use a sample standard deviation, allow entry on any day beyond the threshold while flat, and do not reopen a pair on its exit day."
+      "This entry is the authors' portfolio of their eleven test pairs. They also apply the rule to 92 further pairs, added after the first results, which are not part of that portfolio. Several groups of those have their own library entries, and the paper's text does not name all their tickers.",
+      "The paper does not say whether the hedge regression uses simple or log returns, or which standard deviation the score uses. We use simple returns with an intercept and the sample standard deviation.",
+      "Re-entry, same-day reversal and signals in the last two sessions of a year are not specified in the paper. We allow re-entry on any flat day beyond the threshold and reversal on the same day, and open nothing on the last two sessions.",
+      "Opposite or repeated positions in a sector fund shared by several pairs are netted in one account, so less is traded than if each pair were run separately.",
+      "Open positions are reset to their target weights only when some pair changes. The paper does not say how weights drift within a trade."
     ],
     "data_needed": [
-      "Daily adjusted closes for the six Select Sector SPDRs and eleven SPDR industry ETFs"
+      "Daily adjusted closes for XLE, XLB, XLF, XLV, XLK, XLY, XES, XME, KBE, KRE, KIE, KCE, XBI, XPH, XSD, XHB, XRT"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2027-01-01",

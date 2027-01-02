@@ -1,0 +1,89 @@
+{
+  "id": "fx-range-grid-nehrebetius-2026",
+  "name": "Helios Grid: Range Grid Trading in EUR/GBP and AUD/USD",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_GBP",
+    "AUD_USD"
+  ],
+  "instrument_description": "Two currency pairs, euro against sterling and Australian dollar against US dollar, each run as its own grid with up to half of NAV long or short.",
+  "rebalance": "D",
+  "summary": "Inside an established 20-day range in EUR/GBP and AUD/USD, buy in steps as the rate falls and sell in steps as it rises across eight evenly spaced levels, and close everything when a daily close leaves the range.",
+  "rationale": "Some currency pairs, especially between closely linked economies, can swing back and forth in a band for long stretches. A grid supplies liquidity to those swings and collects a small gain each time the rate moves down a step and back, or up a step and back.\n\nThe cost of this is exposure to breakouts: when the rate trends out of the range, the grid holds its largest position against the move and takes the loss at the stop. It behaves like a short-volatility trade with many small gains and occasional larger losses.",
+  "rules": [
+    "Trade EUR_GBP and AUD_USD, each with its own independent grid. Decide once per weekday using daily closing rates. Grid state follows from replaying the rules day by day over all history available, starting with no grid.",
+    "When a pair has no active grid, measure its range on today's close: H is the highest and L the lowest of the last 20 daily closes, today's included.",
+    "Place eight evenly spaced levels inside that range: P_k = L + k*(H-L)/9 for k = 1 to 8 (placement is our choice).",
+    "A grid may open only if each edge of the range has been bounced off at least twice in the 20 closes: there are at least two separate runs of consecutive closes at or below P_1, and at least two separate runs of consecutive closes at or above P_8 (the definition of a bounce is our choice).",
+    "A grid may also open only if the level spacing (H-L)/9 is at least 6 times the cost of one trade, taken as 2 basis points of the range midpoint (H+L)/2 (our choice), that is (H-L)/9 >= 0.0012*(H+L)/2. If both conditions hold, the grid opens today and H, L and the levels stay fixed while it is active (keeping them fixed is our choice).",
+    "Each lower level k = 1 to 4 carries one long lot: it is bought when a daily close is at or below P_k and sold when a later daily close is at or above P_(k+1). Each upper level k = 5 to 8 carries one short lot: it is sold short when a close is at or above P_k and bought back when a later close is at or below P_(k-1). On the opening day every lot whose entry condition the close already meets is opened; several lots can change on one day (the buy-low, sell-high layout is our choice).",
+    "Every lot has the same size, 12.5% of NAV (our choice). A pair's target weight is 0.125 times (open long lots minus open short lots), so it lies between -0.5 and +0.5 and gross exposure never exceeds 100% of NAV.",
+    "If a daily close is above H or below L of an active grid, the range has broken: close all of that pair's lots (weight 0) and end the grid. A new grid can be set up from the next session on, under the same conditions (our choice).",
+    "Send new target weights (for both pairs) only on days when at least one pair's open lots change; otherwise leave positions unchanged. A pair with no active grid has weight 0."
+  ],
+  "paper": {
+    "title": "RiskAnalysisVector: a trade-filtering layer for rule-based crypto and FX strategies — a 12-month own-account study",
+    "authors": [
+      "Dom Inwestycyjny Nehrebetius S.A."
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24573856",
+    "url": "https://doi.org/10.5281/zenodo.24573856",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.355,
+      "annual_vol": 0.092,
+      "source_note": "Table 1, Helios Grid: firm's own accounts, 2025-12-01 to 2026-11-26, gross of the profit-share fee, with the unpublished ML filter active; volatility from monthly returns. No Sharpe ratio is reported."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's results include the RiskAnalysisVector machine-learning filter, which blocks and resizes trades. It is not published, so only the rule-based grid is tested.",
+      "The paper's grid acts on level crossings as they happen. We check once a day on ECB reference rates and trade at the next close, so crossings within a day are missed and fills are not at the grid levels.",
+      "The 20-day high and low are taken from daily closes, because no intraday highs and lows exist for currencies in our data.",
+      "The paper does not say where the eight levels sit or which side each trades. We space them inside the range, buy in the lower half, sell short in the upper half and take profit one level away.",
+      "The paper does not say whether the range is fixed or rolling, or when a stopped grid restarts. We fix it until a close breaks out and allow a new grid from the next session.",
+      "The paper asks for at least two bounces off each edge without defining a bounce. We count separate runs of closes within one level spacing of an edge.",
+      "The paper does not state the cost per trade behind its minimum spacing of six times cost. We assume 2 basis points.",
+      "The paper gives no position size. We use 12.5% of NAV per lot, at most 50% per pair. The paper's monthly profit and loss suggests it may have run larger exposure."
+    ],
+    "data_needed": [
+      "Daily reference rates for EUR_GBP and AUD_USD",
+      "Interest rates of EUR, GBP, AUD and USD for rollover"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "grid trading",
+    "range trading",
+    "mean reversion",
+    "forex"
+  ]
+}

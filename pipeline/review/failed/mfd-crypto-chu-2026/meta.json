@@ -1,0 +1,123 @@
+{
+  "id": "mfd-crypto-chu-2026",
+  "name": "Machine Forecast Disagreement in Cryptocurrencies (Long Low-Disagreement, Short High-Disagreement)",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need up to 1,175 days of history (83 since the last re-fit + 104 training weeks + 52 weeks of features), but KNC-USD is priced only from 2021-07-28 and keeping 3 years of backtest allows a lookback of only about 890 days, so no compliant code can pass without shortening a rule's window or sitting in cash for lack of data; the fix belongs in meta.json (remove KNC-USD from `instruments`, t",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "XLM-USD",
+    "EOS-USD",
+    "TRX-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD",
+    "NEO-USD",
+    "ZEC-USD",
+    "DOGE-USD",
+    "BNB-USD",
+    "LINK-USD",
+    "XEM-USD",
+    "QTUM-USD",
+    "WAVES-USD",
+    "BAT-USD",
+    "ZRX-USD",
+    "DCR-USD",
+    "LSK-USD",
+    "ZEN-USD",
+    "MANA-USD",
+    "BTG-USD",
+    "DGB-USD",
+    "STEEM-USD",
+    "KNC-USD",
+    "GNO-USD",
+    "ARK-USD",
+    "OMG-USD",
+    "MKR-USD",
+    "USDT-USD"
+  ],
+  "instrument_description": "A fixed list of 35 older crypto pairs against the US dollar that are still quoted today, including one stablecoin (Tether).",
+  "rebalance": "W",
+  "summary": "Each week 100 random forests, each seeing a different random set of coin characteristics, forecast every coin's next-week return; the strategy buys the tenth of coins where the forecasts differ least and shorts the tenth where they differ most.",
+  "rationale": "When investors disagree about what an asset is worth and pessimists find it hard to sell short, the price mostly reflects the optimists, so the assets with the most disagreement tend to be overpriced and earn less afterwards. Cryptocurrencies have no accepted fundamental value and no broad analyst coverage, so the authors stand in for a crowd of investors with many machine-learning forecasters that see different information.\n\nThe paper finds the effect stronger in coins that are hard to arbitrage, in coins that already look overpriced and after periods of high market sentiment. It also finds that past-return information drives much of the disagreement.",
+  "rules": [
+    "Decide at the end of each week (Sunday close, our choice of week end) and trade at the next session's close. A coin is eligible that week if its close is at least 0.1 US dollars, its dollar volume on that day is at least 100,000 US dollars (testing the decision day is our choice) and it has at least 52 weeks (364 days) of price history. Stablecoins are not excluded: USDT is in the list and passes the same filters as any other coin. The paper's market-capitalisation floor is not applied.",
+    "Price characteristics for each coin at decision day d, where the formation week is the 7 days ending on d: log of the close on d; highest daily close of the week (our choice of close); log of the number of days since the coin's first price in our data; returns over the past 1, 2, 3, 4, 8, 16, 32 and 52 weeks, C[d]/C[d-7k]-1; the return from d-28 to d-7; the return of the formation week (the same value as the 1-week return, kept as a separate input as in the paper).",
+    "Volume and liquidity characteristics, where dollar volume is Yahoo's volume figure and unit volume is dollar volume divided by the close: log of mean daily unit volume in the week; that value minus the log of mean daily unit volume over the preceding 12 weeks (84 days); log of mean daily dollar volume in the week; log of the standard deviation of daily dollar volume in the week; log of the standard deviation of daily closes in the week; Amihud illiquidity, the mean of |daily return| divided by daily dollar volume, over the last 1, 3, 6 and 12 weeks.",
+    "Weekly risk characteristics from daily returns: standard deviation in the formation week; largest daily return of the formation week; mean of the weekly largest daily returns over the 3 weeks before the formation week, and the same over the 5 weeks before it; largest daily return of the formation week divided by the standard deviation of that week's daily returns.",
+    "Longer-window risk characteristics use the 90 daily returns before the formation week, dated d-96 to d-7, so no return of the formation week enters them. The market return is the equal-weighted mean daily return of all listed coins with data that day (our choice) and the risk-free rate is zero (our choice). They are: market beta; beta squared; standard deviation of the residuals of that regression; downside beta (days with market return below its mean in the window) and upside beta (above it), each covariance over variance on those days; Scholes-Williams beta, the sum of the slopes on the market of the previous, same and next day inside the window, divided by 1 plus twice the market's first-order autocorrelation (our reading); Dimson beta, the sum of the slopes from one regression on the market at offsets -5 to +5 days, all inside the window; price delay, the R-squared of a regression on the market today and 1 and 2 days earlier minus the R-squared with today only; skewness of returns; skewness of the market-model residuals; coefficient on the squared market return in a regression on the market return and its square. The paper states no window for the Scholes-Williams and Dimson betas, so using the same one is our choice.",
+    "This gives 38 characteristics (the paper's 40 without market capitalisation and volume divided by market capitalisation). Each week rank every characteristic across the eligible coins and map the ranks linearly to [-1, +1]; a missing value is set to 0 (our choice). The target is the coin's return over the following week, winsorised across coins at the 1st and 99th percentiles of that week.",
+    "Training data is a rolling window of the last 104 weekly cross-sections whose next-week return is fully known at the fit date, pooled over coins; every one of those weeks must have at least 10 eligible coins (our choice), otherwise no position is taken. Models are re-fitted every 12 weeks on a fixed calendar counted from Sunday 2015-01-04 (the anchor is our choice); between fits the latest models forecast from the current week's characteristics.",
+    "There are 100 simulated investors. Each is given 24 characteristics drawn at random without replacement from the 38 (drawn once with a fixed seed and kept over time, our choice) and fits its own random forest regression: 2000 trees of maximum depth 3, each tree on a bootstrap sample (with replacement) of 5% of the training rows, each split choosing the best squared-error cut among a random 10% of the investor's characteristics (2 of 24). Minimum leaf size of 1 row and split points on 32 equal-width bins of [-1, +1] are our choices.",
+    "A coin's machine forecast disagreement (MFD) is the standard deviation, across the 100 investors, of their forecasts of its next-week return (divide by 100).",
+    "Sort the eligible coins by MFD into deciles: with N eligible coins, each extreme group holds n = floor(N/10 + 0.5) coins, at least 1 (the rounding is our choice). If N is below 10 (our choice), stay in cash.",
+    "Buy the n lowest-MFD coins with equal weights summing to +100% of NAV and short the n highest-MFD coins with equal weights summing to -100% of NAV. Hold for one week, then re-form the portfolio. All other coins have zero weight."
+  ],
+  "paper": {
+    "title": "Machine Forecast Disagreement in the Cryptocurrency Market",
+    "authors": [
+      "Gang Chu",
+      "Dehua Shen",
+      "Zhaobo Zhu"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103408",
+    "url": "https://doi.org/10.1017/s0022109026103408",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2013,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The universe is 35 older coins from Yahoo that are still quoted today, not the paper's 3,024 CoinMarketCap coins including defunct ones. This introduces survivorship bias, leaves only about 3 or 4 coins on each side and lacks most of the small, hard-to-arbitrage coins where the paper finds the effect strongest.",
+      "Both sides are equal-weighted. The paper's headline portfolios are value-weighted; it also reports the equal-weighted version, which is the one copied here, because we have no market capitalisation.",
+      "Two of the 40 characteristics (market capitalisation and volume scaled by market capitalisation) are missing, so each investor draws its 24 from 38.",
+      "The 1 million US dollar market-capitalisation filter is not applied.",
+      "The paper's main sample includes stablecoins; ours holds only Tether (USDT). USDC, TUSD, DAI and later ones have shorter price histories than the rest of the list and would delay the start of the whole backtest. In so small a universe USDT may often be in the long group, a much larger role than one stablecoin has among thousands of coins.",
+      "The market return is the equal-weighted mean of our coins instead of a value-weighted market index, and the risk-free rate is taken as zero.",
+      "Coin age is counted from the first price in our data (2015 at the earliest), not from the CoinMarketCap listing date.",
+      "Details the paper leaves open are our choices: week ending Sunday, handling of missing values, fixed characteristic draw per investor, random seeds, minimum leaf size, binned split points, re-fit calendar, Scholes-Williams beta definition, the window of the Scholes-Williams and Dimson betas, volume filter day, decile rounding and a minimum of 10 eligible coins.",
+      "Orders fill at the close of the day after the weekly decision, whereas the paper measures returns from the formation-week close.",
+      "The 52-week history requirement plus the 104-week training window delay the start of the backtest to about late 2020."
+    ],
+    "data_needed": [
+      "Daily close and dollar volume for the 35 crypto pairs (Yahoo Finance)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-13",
+  "tags": [
+    "cryptocurrency",
+    "disagreement",
+    "random forest",
+    "machine learning",
+    "cross-sectional",
+    "long-short"
+  ]
+}
