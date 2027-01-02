@@ -38,8 +38,8 @@ def company(scale=1.0) -> dict:
             "Revenues": usd(fact("2016-12-31", 50, "2017-02-20", "2016-01-01")),
             "CostOfRevenue": usd(fact("2016-12-31", 30, "2017-02-20", "2016-01-01")),
         },
-        "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": [fact("2017-02-10", 1000, "2017-02-20")]}},
-                "EntityPublicFloat": {"units": {"USD": [fact("2016-06-30", 90_000, "2017-02-20")]}}},
+        "dei": {"EntityCommonStockSharesOutstanding": {"units": {"shares": [fact("2017-02-10", 1e6, "2017-02-20")]}},
+                "EntityPublicFloat": {"units": {"USD": [fact("2016-06-30", 90e6, "2017-02-20")]}}},
     }
 
 
@@ -75,10 +75,24 @@ def test_missing_quarters_are_the_longer_span_minus_the_shorter(data):
 
 def test_market_value_puts_later_splits_in(data):
     at = lambda d: data.at(pd.Timestamp(d), ["X", "Y"])
-    assert at("2017-03-01").market_cap["X"] == 100_000
-    assert at("2017-06-16").market_cap["X"] == 100_000             # twice the shares at half the price
+    assert at("2017-03-01").market_cap["X"] == 100e6
+    assert at("2017-06-16").market_cap["X"] == 100e6             # twice the shares at half the price
     assert np.isnan(at("2017-03-01").market_cap["Y"])              # no traded closes
     assert at("2017-03-01").industry["X"] == 3571
+
+
+@pytest.mark.parametrize("filed, count, close, split, expected", [
+    ("2017-06-20", 2.02e6, 50.0, 2.0, 101e6),      # filed after the split and already in new shares
+    ("2017-06-20", 1.01e6, 50.0, 2.0, 101e6),      # filed after the split but still in old shares
+    ("2017-06-10", 1.01e6, 50.0, 2.0, 101e6),      # filed before the split
+    ("2017-06-10", 1.01e6, 90.0, 1 / 3, 90.9e6)])  # a spin-off booked as a split: the price shows none
+def test_a_split_around_the_filing_counts_once(filed, count, close, split, expected):
+    c = company()
+    c["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"].append(fact("2017-06-05", count, filed))
+    idx = synth_prices(("X",), "2016-06-01", "2018-12-31").index
+    closes = pd.DataFrame({"close": [100.0, close], "split": [1.0, split]}, index=pd.DatetimeIndex(["2017-05-31", "2017-06-15"]))
+    d = acc.AccountsData({"X": acc.parse(c)}, {}, {"X": closes}, pd.DataFrame({"X": 50.0}, index=idx))
+    assert d.at(pd.Timestamp("2017-06-30"), ["X"]).market_cap["X"] == pytest.approx(expected)
 
 
 def test_closes_as_traded_keep_month_ends_and_split_days():

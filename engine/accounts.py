@@ -54,10 +54,14 @@ AGENT = "backpapers-research/1.0"      # never a name or address (CLAUDE.md)
 PER_SECOND = 8.0                       # the SEC allows 10 requests a second
 #: A company whose latest report covers a period that ended longer ago than this has no figures.
 STALE_DAYS = {"A": 550, "Q": 280}
-#: Market value is left out when it is this far from the public float the company itself states.
+#: Market value is left out when it is this far from the public float the company itself states, carried on with its price.
 FLOAT_RANGE = (0.3, 30.0)
+#: Fewer shares than this are a shell company before its spin-off, not the listed one.
+MIN_SHARES = 1e6
 #: Share count: how old the cover page may be before the balance sheet or income statement is used.
 SHARES_STALE_DAYS = 400
+#: ... and how far it may be behind them (companies with two share classes often stop giving one number).
+COVER_BEHIND_DAYS = 100
 
 _REV = ("RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet")
@@ -245,12 +249,29 @@ class AccountsData:
         """``facts`` and ``closes`` by ticker (two classes of one company share a frame); ``index``:
         the stocks' total-return index (UniverseData.base), which carries a month-end price on to the day."""
         self.sic, self.cik = sic, cik or {}
-        self._index = index
+        self._days = index.index.to_numpy("datetime64[D]")
+        self._level = {t: index[t].ffill().to_numpy(float) for t in closes if t in index.columns}
         self._rows = {t: (f["filed"].to_numpy("datetime64[D]"), f["end"].to_numpy("datetime64[D]"), f["kind"].to_numpy(str),
                           f[ITEMS + ["public_float"]].to_numpy(float)) for t, f in facts.items()}
-        self._closes = {t: (c.index.to_numpy("datetime64[D]"), c["close"].to_numpy(float), c["split"].to_numpy(float))
-                        for t, c in closes.items()}
+        self._closes = {t: self._with_real_splits(t, c) for t, c in closes.items()}
         self._known = lru_cache(maxsize=3000)(self._known)
+
+    def _at(self, ticker: str, day: np.datetime64) -> float:
+        """The ticker's total-return index on ``day`` (or the last one before it)."""
+        i = int(np.searchsorted(self._days, day, side="right")) - 1
+        return float(self._level[ticker][i]) if i >= 0 else float("nan")
+
+    def _with_real_splits(self, ticker: str, c: pd.DataFrame) -> tuple:
+        """(days, closes, splits) without the "splits" the price does not show: Alpaca books a spin-off
+        of one new share per three as a split too, though nobody's number of shares changed."""
+        days, close, split = c.index.to_numpy("datetime64[D]"), c["close"].to_numpy(float), c["split"].to_numpy(float).copy()
+        for i in np.nonzero(split != 1.0)[0]:
+            if i and ticker in self._level:
+                then, now = self._at(ticker, days[i - 1]), self._at(ticker, days[i])
+                shown = np.log(close[i - 1] * now / then / close[i])
+                if abs(shown - np.log(split[i])) > abs(shown):
+                    split[i] = 1.0
+        return days, close, split
 
     @property
     def tickers(self) -> list[str]:
@@ -264,14 +285,31 @@ class AccountsData:
         self._known = lru_cache(maxsize=3000)(type(self)._known.__get__(self))
 
     def _known(self, ticker: str, n: int) -> tuple:
-        """After the first ``n`` rows of a ticker: {kind: (ends, filed, values), newest period first}."""
+        """After the first ``n`` rows of a ticker: {"A" / "Q": (newest period end, values by periods back and
+        item, [period ends, filing dates] by periods back)} and "shares": [(as of, filed, count)], "float"."""
         filed, end, kind, values = (x[:n] for x in self._rows[ticker])
-        out = {}
+        out, rows, s = {}, {}, ITEMS.index("shares")
         for k in "AQS":
             pos = np.nonzero(kind == k)[0]
             last = dict(zip(end[pos].tolist(), pos.tolist()))         # the latest row of each period
-            order = [last[e] for e in sorted(last, reverse=True)][:60]
-            out[k] = (end[order], filed[order], values[order])
+            rows[k] = [last[e] for e in sorted(last, reverse=True)][:60]
+        for k, step, depth in (("A", 365.25, config.ACCOUNT_YEARS), ("Q", 91.3125, config.ACCOUNT_QUARTERS)):
+            if not rows[k]:
+                continue
+            newest = end[rows[k][0]]
+            grid, dates = np.full((depth, len(ITEMS)), np.nan), np.full((2, depth), np.datetime64("NaT", "D"))
+            for i in reversed(rows[k]):                               # two ends in one slot: the newer wins
+                back = int(np.rint((newest - end[i]).astype(int) / step))
+                if back < depth:
+                    grid[back], dates[0, back], dates[1, back] = values[i, :len(ITEMS)], end[i], filed[i]
+            out[k] = (newest, grid, dates)
+        cover = [(end[i], filed[i], values[i, s]) for i in rows["S"] if values[i, s] >= MIN_SHARES]
+        sheet = [(end[i], filed[i], x) for i in rows["Q"] for x in values[i, s:s + 3][values[i, s:s + 3] >= MIN_SHARES][:1]]
+        usual = np.median([x for *_, x in cover + sheet]) if cover or sheet else 1.0      # some file in thousands
+        cover, sheet = ([c for c in cs if 1 / 300 < c[2] / usual < 300][:2] for cs in (cover, sheet))
+        late = bool(cover and sheet) and (sheet[0][0] - cover[0][0]).astype(int) > COVER_BEHIND_DAYS
+        out["shares"] = (sheet, cover) if late else (cover, sheet)
+        out["float"] = next(((end[i], values[i, -1]) for i in rows["S"] if values[i, -1] > 0), None)
         return out
 
     def at(self, date: pd.Timestamp, tickers: list[str]) -> Accounts:
@@ -288,15 +326,9 @@ class AccountsData:
             if not n:
                 continue
             known = self._known(t, n)
-            for k, step in (("A", 365.25), ("Q", 91.3125)):
-                ends, filed, vals = known[k]
-                if not len(ends) or (day - ends[0]).astype(int) > STALE_DAYS[k]:
-                    continue
-                back = np.rint((ends[0] - ends).astype(int) / step).astype(int)
-                for i in range(len(ends) - 1, -1, -1):                       # two ends in one slot: the newer wins
-                    if back[i] < depth[k]:
-                        values[k][back[i], :, j] = vals[i, :len(ITEMS)]
-                        dates[k][0, back[i], j], dates[k][1, back[i], j] = ends[i], filed[i]
+            for k in depth:
+                if k in known and (day - known[k][0]).astype(int) <= STALE_DAYS[k]:
+                    values[k][:, :, j], dates[k][:, :, j] = known[k][1:]
             cap[j] = self._market_cap(t, known, day)
         return Accounts(tickers=tuple(tickers), annual_values=values["A"], quarterly_values=values["Q"],
                         annual_dates=dates["A"], quarterly_dates=dates["Q"],
@@ -304,29 +336,38 @@ class AccountsData:
                         industry=pd.Series([self.sic.get(t, np.nan) for t in tickers], index=list(tickers), dtype=float))
 
     def _market_cap(self, ticker: str, known: dict, day: np.datetime64) -> float:
-        ends, _, vals = known["S"]
-        k = ITEMS.index("shares")
-        found = [(e, v[k]) for e, v in zip(ends, vals) if v[k] > 0][:1]
-        if not found or (day - found[0][0]).astype(int) > SHARES_STALE_DAYS:
-            q_ends, _, q = known["Q"]
-            found = [(e, x) for e, v in zip(q_ends, q) for x in v[k:k + 3] if x > 0][:1]
-            if not found or (day - found[0][0]).astype(int) > SHARES_STALE_DAYS:
-                return float("nan")
-        since, shares = found[0]
-        if ticker not in self._closes:
+        """Share count (the cover page's, else the balance sheet's) times the price of ``day``."""
+        found = next((f for f in known["shares"] if f and (day - f[0][0]).astype(int) <= SHARES_STALE_DAYS), None)
+        if not found or ticker not in self._closes:
             return float("nan")
         days, close, split = self._closes[ticker]
         m = int(np.searchsorted(days, day, side="right")) - 1
-        if m < 0 or ticker not in self._index.columns:
+        if m < 0 or ticker not in self._level:
             return float("nan")
-        idx = self._index[ticker]
-        then, now = idx.asof(pd.Timestamp(days[m])), idx.asof(pd.Timestamp(day))
-        shares = shares * float(np.prod(split[(days > since) & (days <= day)]))
+        then, now = self._at(ticker, days[m]), self._at(ticker, day)
+        shares = self._shares_now(found, days, split, day)
         value = shares * close[m] * (now / then if then and then == then else 1.0)
-        floats = [v[-1] for v in vals if v[-1] > 0][:1]
-        if floats and not FLOAT_RANGE[0] <= value / floats[0] <= FLOAT_RANGE[1]:
-            return float("nan")
+        if known["float"]:
+            since, public = known["float"]
+            was = self._at(ticker, since)                       # the float at today's price
+            if not FLOAT_RANGE[0] <= value / (public * (now / was if was > 0 else 1.0)) <= FLOAT_RANGE[1]:
+                return float("nan")
         return float(value)
+
+    @staticmethod
+    def _shares_now(found: list[tuple], days: np.ndarray, split: np.ndarray, day: np.datetime64) -> float:
+        """The latest count with every later split in it. A split between the count's own date and its filing
+        may already be in the count or not: whichever is closer to the count before it."""
+        def after(since) -> float:
+            return float(np.prod(split[(days > since) & (days <= day)]))
+        end, filed, count = found[0]
+        plain, stated = count * after(end), count * after(filed)
+        if plain == stated:
+            return plain
+        if len(found) < 2:
+            return stated
+        before = found[1][2] * after(found[1][1])
+        return min((stated, plain), key=lambda x: abs(np.log(x / before)))
 
     def fingerprint(self, upto=None) -> str:
         """Hash of everything filed (and traded) before ``upto``, or of everything."""
