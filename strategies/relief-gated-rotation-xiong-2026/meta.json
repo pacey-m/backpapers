@@ -1,0 +1,94 @@
+{
+  "id": "relief-gated-rotation-xiong-2026",
+  "name": "Relief-Gated Relative Rotation between QQQ and DIA",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ",
+    "DIA",
+    "SPY",
+    "HYG",
+    "SHY",
+    "^VIX",
+    "^TNX"
+  ],
+  "instrument_description": "QQQ (Nasdaq-100) and DIA (Dow Jones Industrial Average) are traded. SPY, HYG, SHY, the VIX and the 10-year Treasury yield index are signals only.",
+  "rebalance": "D",
+  "summary": "Each day, set a fully invested QQQ/DIA split from a score built on interest-rate, volatility, credit, drawdown and QQQ-versus-DIA states, with the weights of three signal groups re-chosen every 63 sessions and the position heavily smoothed.",
+  "rationale": "QQQ is tilted to growth and technology, while DIA leans toward value and profitable industrials, so their relative return can depend on the macro backdrop. The author argues that a weak spell for QQQ against DIA, or falling yields, is informative mainly in combination with other conditions such as volatility, credit appetite or a broad market drawdown.\n\nThe signals and their directions were screened on the whole 2006-2026 sample, so a backtest over those years is not a true out-of-sample test of them.",
+  "rules": [
+    "Trade only QQQ and DIA. SPY, HYG, SHY, ^VIX and ^TNX are signals and always have weight 0. The portfolio is always fully invested: the QQQ weight is between 0 and 1 and DIA gets the rest, with no cash, short positions or leverage.",
+    "Relative states on each session s. rel_mom126 = z of [(QQQ(s)/QQQ(s-126) - 1) - (DIA(s)/DIA(s-126) - 1)] (return difference is our choice). rel_reversal = z of the drawdown depth of the ratio R = QQQ/DIA, depth(s) = 1 - R(s)/max(R up to s) (running peak over all history is our choice).",
+    "Macro states. rate_relief = -z of (^TNX(s) - ^TNX(s-21)). spy_drawdown = z of 1 - SPY(s)/max(SPY up to s). high_vix = z of the VIX percentile, where the percentile is the share of all ^VIX closes up to s that are at or below the close on s (our choice). low_vix = -high_vix. vix_relief = -z of (^VIX(s) - ^VIX(s-21)). credit_relief = z of [(HYG(s)/HYG(s-21) - 1) - (SHY(s)/SHY(s-21) - 1)]. credit_stress = -credit_relief.",
+    "z(v)(s) is expanding standardisation: (v(s) minus the mean of all v up to s) divided by the standard deviation of all v up to s, with at least 252 observations. Each interaction is the product of its standardised states, standardised again with z. The 252 minimum is also used for interactions, group scores and the final score (our choice for these).",
+    "Signals and fixed signs. Main: +rate_relief. Nine pairs: -vix_relief*credit_stress, -rel_mom126*credit_relief, -rate_relief*low_vix, -rate_relief*credit_relief, -rel_reversal*high_vix, +rate_relief*spy_drawdown, +rel_reversal*rate_relief, -credit_relief*credit_stress, +rel_reversal*credit_relief. Two triples: -rel_mom126*rel_reversal*rate_relief, +rel_reversal*rate_relief*spy_drawdown. The sign multiplies the standardised interaction.",
+    "Group scores: S_main = z(+rate_relief), S_ix2 = z(simple mean of the nine signed pairs), S_ix3 = z(simple mean of the two signed triples). A group score exists only when all its members exist (our choice). For weights (a, b, c), S = a*S_main + b*S_ix2 + c*S_ix3 and Z = z(S).",
+    "Weight mapping: raw QQQ target u(s) = 0.5 + 0.50*tanh(Z(s)/0.75), with u(s) = 0.5 while Z is missing (our choice). Smoothed weight w(s) = 0.95*w(s-1) + 0.05*u(s), recursive from a starting value of 0.5 (our choice). The code adds no further lag, because the engine already trades after the decision.",
+    "Walk-forward: sessions are numbered from 0 at the first session of the price data. Test block k covers sessions 756+63k to 756+63k+62. For each block, choose a, b and c, each from {0.25, 0.50, 0.75, 1.00} (64 combinations), using only the 756 sessions just before the block. The signal list, signs and mapping never change.",
+    "Selection score for each combination, using its own w path over the whole history. Daily training return p(s) = w(s-1)*rQQQ(s) + (1-w(s-1))*rDIA(s) - 0.001*2*|w(s-1)-w(s-2)| (the paper's own cost convention, used only to rank candidates). Score = mean(p)/std(p)*sqrt(252) - 0.05*max(0, T - 3.0), where T = 252*mean(2*|w(s-1)-w(s-2)|). Sharpe as the base score and the 0.05 penalty size are our choices. Take the highest score. Ties, a training window with no valid Z, and sessions before block 0 use a = b = c = 1 (our choice).",
+    "Trade every session. The live path takes u(s) from the weights chosen for the block that contains s, and smooths it continuously across blocks: w(t) = 0.95*w(t-1) + 0.05*u(t) (carrying the weight across blocks is our choice). On decision date t, return QQQ = w(t), DIA = 1 - w(t), all other tickers 0."
+  ],
+  "paper": {
+    "title": "Relief-Gated Relative Rotation for QQQ-DIA Allocation: Globally Screened Relative States, Fixed Position Mapping, Incremental Interaction Admission, and Walk-Forward Validation",
+    "authors": [
+      "Zheli Xiong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2607.06117",
+    "ssrn_id": null,
+    "arxiv_id": "2607.06117",
+    "first_public": "2026-07",
+    "sample_start": 2006,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.94,
+      "annual_return": 0.1833,
+      "annual_vol": null,
+      "source_note": "Table 15 (also Table 16), RGRR, rolling 2018 OOS (from 2018-06-28), net of 10 bps one-way cost; Sharpe on raw (not excess) daily returns."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not define the training score used to pick the three group weights, or the size of its penalty for turnover above 300%. We use the annualised Sharpe ratio of net training returns, minus 0.05 for each 100 percentage points of excess annual turnover.",
+      "The paper's data start in 2006 (local Moomoo data); ours are Yahoo data from 2015. Expanding standardisations, percentiles and drawdown peaks use a shorter history, and the first score, and so the backtest, comes only around mid-2019.",
+      "Details the paper leaves open are our choices: relative momentum as a difference of returns, drawdowns from the running peak, the expanding VIX percentile, changes in yield and VIX points, the 252 minimum beyond the state variables, tie-breaks, block numbering and the starting weight.",
+      "The 10-year Treasury yield is taken from the Yahoo index ^TNX.",
+      "The paper's one-day lag amounts to trading at the close of the signal day; the engine trades at the next session's close, one session later."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ, DIA, SPY, HYG and SHY",
+      "Daily closes of ^VIX and ^TNX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "ETF rotation",
+    "QQQ",
+    "DIA",
+    "walk-forward",
+    "interaction signals",
+    "relative allocation"
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "id": "panel-commodity-momentum-jacquier-2025",
+  "name": "Pooled Panel Regression on Commodity Momentum Sharpe Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "HG=F",
+    "HO=F",
+    "CL=F",
+    "GC=F",
+    "SI=F",
+    "KT=F",
+    "CJ=F",
+    "YO=F"
+  ],
+  "instrument_description": "Eight commodity futures: copper, heating oil (standing in for gasoil), WTI crude, gold, silver, coffee, cocoa and sugar.",
+  "rebalance": "D",
+  "summary": "Each day, forecast every commodity future from its own 5-day, 1-year and 5-year Sharpe ratios, using three coefficients shared by all markets, and hold the mean-variance long-short portfolio of those forecasts.",
+  "rationale": "Commodity prices may trend or revert because information spreads slowly, producers and consumers hedge under pressure, and capital moves into these markets with delay. Past risk-adjusted returns over short and long horizons are a simple way to measure such patterns.\n\nForcing all markets to share one coefficient per horizon leaves only three parameters to estimate. The authors argue that this limits overfitting, so that more of the in-sample performance survives out of sample than with a separate coefficient for every market and signal.",
+  "rules": [
+    "Trade eight commodity futures, long or short: HG=F, HO=F, CL=F, GC=F, SI=F, KT=F, CJ=F and YO=F. Decide at every daily close.",
+    "For each future, take daily returns as the close-to-close percentage change of its back-adjusted price.",
+    "For each future and each session, compute three signals from its own returns up to and including that session: the mean daily return divided by the sample standard deviation of daily returns over the last 5, 252 and 1260 sessions (our choice of formula and session counts; a zero standard deviation gives a signal of 0).",
+    "Standardise each of the 24 signal series (future by horizon) to mean zero and unit variance, using that series' mean and standard deviation over all sessions up to the decision date on which all signals of all eight futures exist (our choice of window).",
+    "Fit one pooled regression of each future's next-session return on its own three standardised signals, with a single coefficient per horizon shared by all eight futures and no intercept (3 parameters in total).",
+    "Estimate the three coefficients by ordinary least squares, refitted at every decision on an expanding window: all pairs of signals at session u and returns at session u+1 for which u+1 is no later than the decision date (our choice). Hold cash until at least 252 such sessions exist, which needs 1513 sessions of prices (our choice of minimum).",
+    "The forecast for each future is the three coefficients times its current standardised signals. The raw portfolio is the inverse of the 8x8 sample covariance matrix of the regression residuals (same window) multiplied by the vector of forecasts.",
+    "Multiply the raw portfolio by one constant so that gross exposure (sum of absolute weights) would have averaged 1.0 over the estimation window and decision date, computed with the current coefficients and covariance. If the current gross exposure then exceeds 2.0, scale all weights down proportionally to 2.0 (our choice)."
+  ],
+  "paper": {
+    "title": "In-Sample and Out-of-Sample Sharpe Ratios for Linear Predictive Models",
+    "authors": [
+      "Antoine Jacquier",
+      "Johannes Muhle-Karbe",
+      "Joseph Mulligan"
+    ],
+    "year": 2025,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2501.03938",
+    "ssrn_id": null,
+    "arxiv_id": "2501.03938",
+    "first_public": "2025-01",
+    "sample_start": 1998,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.5,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5 text (real-data comparison of the panel and full regressions): out-of-sample Sharpe ratio of the panel portfolio 0.5, against 0.7 in sample, on 12 commodity futures. The out-of-sample period is not stated."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only 8 of the paper's 12 markets: LME aluminium, nickel, zinc and lead are not available.",
+      "COMEX copper replaces LME copper, NY Harbor ULSD (heating oil) replaces ICE gasoil, and CME look-alike contracts replace the NYBOT coffee, cocoa and sugar futures.",
+      "Futures history starts in 2012 instead of May 1998.",
+      "The paper does not say how the panel regression's real-data in-sample and out-of-sample periods are split. We refit daily on an expanding window with at least 252 sessions (its simulations use 10 years in sample and 3 out of sample).",
+      "The formula of the Sharpe-ratio signals and the session counts for 5 days, 1 year and 5 years are our choice.",
+      "Signals are standardised using only data known on the decision date; the paper does not state its window.",
+      "The paper does not detail the panel estimator. We use ordinary least squares without intercept (the paper's ridge penalty of 0.1 is stated for calibrating the full model).",
+      "The residual covariance matrix is the sample estimate from the same expanding window.",
+      "The paper sets no position size. We scale to an average gross exposure of 1 with a cap of 2.",
+      "Trades execute at the close one session after the signal, whereas the paper's model earns the return of the very next session.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices of HG=F, HO=F, CL=F, GC=F, SI=F, KT=F, CJ=F and YO=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "commodity futures",
+    "momentum",
+    "panel regression",
+    "mean-variance",
+    "long-short",
+    "overfitting"
+  ]
+}

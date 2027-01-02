@@ -1,0 +1,97 @@
+{
+  "id": "commodity-regression-jacquier-2025",
+  "name": "Commodity Futures Forecasts from a Full Regression on Momentum Sharpe Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "HO=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "KT=F",
+    "CJ=F",
+    "YO=F"
+  ],
+  "instrument_description": "Eight commodity futures: WTI crude oil, NY Harbor ULSD (in place of gasoil), gold, silver, copper, coffee, cocoa and sugar.",
+  "rebalance": "D",
+  "summary": "Each day, forecast every commodity future's next return by regressing it on the 5-day, 1-year and 5-year Sharpe ratios of all the commodities, and hold the mean-variance portfolio of those forecasts, long and short.",
+  "rationale": "Past risk-adjusted returns over short and long horizons may carry information about the next move, through trend continuation, long-horizon reversal or spillovers between related commodities. A mean-variance portfolio turns those forecasts into positions while allowing for how the forecast errors move together.\n\nThe authors use this strategy mainly to show overfitting: with a separate coefficient for every signal in every market, the in-sample result is far better than what survives out of sample.",
+  "rules": [
+    "Universe: CL=F, HO=F, GC=F, SI=F, HG=F, KT=F, CJ=F and YO=F. For each market take daily close-to-close percentage returns of the front contract (back-adjusted series).",
+    "On each day t, compute three signals for each market: the Sharpe ratio (mean of daily returns divided by their sample standard deviation) over the last 5, 252 and 1260 daily returns, each window ending on day t (window lengths in sessions and the exact formula are our choice). This gives 24 signals, and every market's forecast uses all of them.",
+    "Standardise each of the 24 signals to mean zero and unit variance, using its mean and standard deviation over the training sample of the current fit (the choice of sample is ours). Apply the same two numbers to the signals of the decision day.",
+    "Fit one ordinary least squares regression per market: the return of day t+1 on an intercept and the 24 standardised signals of day t (25 regressors). No penalty, no shrinkage, no selection of signals.",
+    "Refit once a month: decisions in a calendar month use a fit made on data up to the last session of the previous month. The training sample is the most recent 2520 pairs of signals and next-day return (10 years), or all pairs if fewer exist, and at least 756 pairs are required; until then hold nothing (monthly refit, the rolling window and the minimum are our choice).",
+    "Each day, compute the raw positions as the inverse of the covariance matrix of the training residuals times the vector of forecast returns (intercept plus coefficients times the day's standardised signals). Positions can be long or short and are rebalanced daily.",
+    "Scale the raw positions by one constant, set at each monthly fit so that the average sum of absolute positions over the training sample equals 1. If a day's sum of absolute weights exceeds 2, shrink all weights proportionally to 2 (our choice; the paper sets no leverage)."
+  ],
+  "paper": {
+    "title": "In-Sample and Out-of-Sample Sharpe Ratios for Linear Predictive Models",
+    "authors": [
+      "Antoine Jacquier",
+      "Johannes Muhle-Karbe",
+      "Joseph Mulligan"
+    ],
+    "year": 2025,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2501.03938",
+    "ssrn_id": null,
+    "arxiv_id": "2501.03938",
+    "first_public": "2025-01",
+    "sample_start": 1998,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.3,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Section 5, text before 5.1: out-of-sample Sharpe ratio of the full (not panel) regression model on the real commodity data, 12 markets (in-sample 3.6). The split dates and cost treatment are not stated there."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades 12 commodities; LME aluminium, nickel, zinc and lead are not available, so we trade 8. This leaves 24 signals and 25 regressors per market instead of 36 and 37.",
+      "COMEX copper stands in for LME copper, NY Harbor ULSD for ICE gasoil, and CME look-alike contracts for coffee, cocoa and sugar.",
+      "We use CME settlement prices of the most-held front contract, while the paper uses close prices of the closest-to-expiry contract.",
+      "The paper does not say how its real-data in-sample and out-of-sample periods were chosen or whether the model was refitted. We use a monthly walk-forward fit on up to 10 years of pairs (the in-sample length of its simulations) with at least 3 years.",
+      "Because of the 5-year signal and the 3-year minimum training sample, the backtest starts later than 2018, and the early fits use far less than 10 years of data.",
+      "We use ordinary least squares, the paper's portfolio estimator. The paper uses ridge regression (0.1) to calibrate its simulation and does not say which estimator gives its real-data figure.",
+      "The exact Sharpe-ratio formula, the window lengths in sessions and the sample used to standardise the signals are our choice.",
+      "The paper sets no position size. We scale to an average gross exposure of 1 in the training sample and cap it at 2.",
+      "Trades are executed at the next session's close, one day later than the paper's timing, which matters for the 5-day signal.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices for CL=F, HO=F, GC=F, SI=F, HG=F, KT=F, CJ=F, YO=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "predictive regression",
+    "momentum",
+    "commodity futures",
+    "mean-variance",
+    "overfitting"
+  ]
+}
