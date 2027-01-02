@@ -1,0 +1,87 @@
+{
+  "id": "changepoint-value-timing-noguer-2026",
+  "name": "Changepoint-Filter Timing of the Value Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "S&P 500 members sorted on size and book-to-market to form a high-minus-low value spread, which is held long or short.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short the value-minus-growth stock spread, sized by a Bayesian changepoint forecast of its next return, with a no-trade band around the current position.",
+  "rationale": "Factor returns pass through periods with different averages and volatility. A changepoint filter assigns probabilities to how long the current period has lasted, so it can drop stale history quickly after an apparent break and keep more of it when conditions look stable.\n\nThe position grows with the forecast mean and shrinks with forecast risk, including disagreement between the candidate regime ages. The paper finds the gain mainly against long rolling windows. A short 12-month window forecasts about as well, and the author does not claim that the trading result shows a lasting edge.",
+  "rules": [
+    "Universe: on each month-end, the S&P 500 members of that date with company accounts. The traded object is a high-minus-low book-to-market (HML) spread built from them, standing in for the French library's U.S. HML factor.",
+    "Build HML in the French library's way (our choice, as the paper only names the data source). Portfolios are formed at each end of June from the fiscal year that ended in the previous calendar year. Book equity = equity + deferred_tax - preferred, with a missing deferred_tax or preferred counted as 0; stocks with missing or non-positive book equity are left out. Book-to-market divides book equity by market value at the end of December of the previous year. Size splits at the members' median June market value, and book-to-market at the members' 30th and 70th percentiles. Each of the four corner portfolios is value-weighted. HML = half of (small value + big value) minus half of (small growth + big growth).",
+    "Monthly history: on each month-end decision, compute the decimal month-end to month-end HML return for every complete month available in the price window (about 23 months at the start, at most about 33), ending with the month just finished. Each month uses the portfolios from the latest June formation before it. Forecasts use only these returns. If fewer than 12 months are available, hold nothing (our choice).",
+    "Segment model: a segment with r past monthly returns y has K = 4 + r, m = sum(y)/K, a = 4 + r/2 and b = 0.0027 + (sum(y^2) - K*m^2)/2 (prior mean 0, K0 = 4, a0 = 4, b0 = 0.0027; r = 0 gives the prior). Its next-return predictive is a Student t with 2a degrees of freedom, location m and squared scale b*(1 + 1/K)/a. Its variance is v = b*(1 + 1/K)/(a - 1).",
+    "Filter with constant hazard h = 1/24 (expected regime length 24 months). Start at the first month of the history with all weight on the new segment (r = 0). For each observed return, multiply each component's weight by its predictive density of that return, normalise, and raise each age by one. Before the next return, the new segment (r = 0) gets weight h and each older age r >= 1 gets its posterior weight times (1 - h). No components are pruned.",
+    "Forecast for the coming month: with weights q over ages, mean mbar = sum(q*m) and second moment M2 = sum(q*(v + m^2)).",
+    "Risk aversion gamma = 5 and cost parameter c = 0.001 (10 basis points per unit change of the spread position) set the target f* = mbar/(gamma*M2) and a no-trade half-width w = c/(gamma*M2).",
+    "New position f: clip the previous position into [f* - w, f* + w], then into [-1, 1]. The previous position is obtained by running the same rule month by month through the available HML history, starting from 0 (our choice of start).",
+    "Hold f times the current HML portfolio: at f = 1 the value leg is long 100% of NAV (half small value, half big value) and the growth leg is short 100% of NAV. A negative f reverses both legs. Rebalance every month-end; the rest of the capital stays in uninvested cash."
+  ],
+  "paper": {
+    "title": "When Does a Changepoint Filter Improve Factor Forecasts?",
+    "authors": [
+      "Miquel Noguer Alonso"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24958420",
+    "url": "https://doi.org/10.5281/zenodo.24958420",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 1960,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.378,
+      "annual_return": 0.0334,
+      "annual_vol": null,
+      "source_note": "Table 1, row BOCPD 24: monthly U.S. HML overlay, 1990-2025, net of a 10 bp cost on changes in the overlay only (not the underlying stock trading)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses the French library's HML, built from all NYSE, AMEX and Nasdaq stocks. We build it from S&P 500 members, with size and book-to-market breakpoints taken from those members instead of NYSE stocks. This leaves out true small caps.",
+      "The French construction (June formation, 2x3 sorts, value weights) is not described in the paper; we follow the library's usual definition using SEC-filed accounts instead of Compustat.",
+      "The paper's filter starts in 1960 (30 years before evaluation) and keeps all segment ages. Our price data allow only about 23 to 33 monthly returns, so older regime ages are cut off.",
+      "Past HML returns are reconstructed with the decision date's index members, because earlier members' prices are not supplied. This tilts the signal's history towards survivors and later additions; the traded returns are not affected.",
+      "Historical market values are approximated by scaling the current market value with adjusted price changes.",
+      "The previous position for the no-trade band is rebuilt from the available history, starting at zero, and no position is taken with fewer than 12 months of history (our choices)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SEC-filed equity, deferred tax, preferred stock and market value of those members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "changepoint detection",
+    "BOCPD",
+    "factor timing",
+    "value",
+    "HML"
+  ]
+}

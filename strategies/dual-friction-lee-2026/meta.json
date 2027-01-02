@@ -1,0 +1,103 @@
+{
+  "id": "dual-friction-lee-2026",
+  "name": "Dual-Friction Cross-Asset: Path-Efficient Momentum plus Month-End Rebalancing Flow",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "IEF",
+    "TIP",
+    "LQD",
+    "GLD",
+    "DBC",
+    "^IRX"
+  ],
+  "instrument_description": "Twelve ETFs covering US and foreign equities, real estate, Treasuries, inflation-linked and corporate bonds, gold and commodities. The 13-week T-bill yield (^IRX) is used only in the signal.",
+  "rebalance": "D",
+  "summary": "Hold up to five assets with the smoothest upward trends each month and, in the last five sessions of the month, add a long-short bet that the lagging side of equities versus bonds catches up.",
+  "rationale": "The first part rests on slow reaction to information: a trend built from many small moves in the same direction draws less attention than one made of a few large jumps, so it is more likely to continue.\n\nThe second part rests on forced trading. Pensions and balanced funds must bring their equity and bond weights back to target near month-end, selling whatever has run ahead and buying the laggard regardless of price. The two effects work on different horizons, so the author combines them with similar risk budgets.",
+  "rules": [
+    "The strategy has two sleeves on twelve ETFs: SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, TIP, LQD, GLD, DBC. Sleeve 1 is a long-only monthly momentum portfolio. Sleeve 2 is a month-end equity-versus-bond spread. ^IRX is used only to compute excess returns and always has weight 0.",
+    "Timing: let T be the last NYSE session of a calendar month and T-k the session k sessions before it. There are two decision dates a month. On the close of T-6 the combined target with both sleeves is set and fills at the T-5 close. On the close of T-1 the sleeve 2 position is removed and the new sleeve 1 weights are set, and this fills at the T close. On all other sessions return no change.",
+    "Daily excess return of an ETF on session t is its simple return minus rf, where rf = max(^IRX close two sessions before t, 0) / 100 / 252.",
+    "Momentum signal, computed at T-1: for each ETF and each L in 63, 126 and 252 sessions, SPE(L) is the sum of the last L daily excess returns divided by the sum of their absolute values. The ETF's score is the average of the three SPE values.",
+    "Sleeve 1 weights w1: select up to 5 ETFs with the highest scores, only those with a score above 0, and let n be the number selected. Each ETF's volatility is the standard deviation of its last 60 daily simple returns times sqrt(252), with a floor of 0.04. Selected ETFs get (n/5) times their inverse-volatility share among the selected. The remaining 1 - n/5 stays in cash. w1 is fixed until the next month's T-1.",
+    "Sleeve 2 gap, computed at T-6: equities E = SPY, IWM, EFA, EEM and bonds B = TLT, IEF, LQD. For each basket, take the equal-weighted average of its ETFs' simple daily returns for every session from the first session of the month through T-6 and compound these averages. D is the compounded equity return minus the compounded bond return.",
+    "Sleeve 2 signal: s = -tanh(D / 0.04). It is positive (long equities, short bonds) when equities have lagged this month and negative when they have led.",
+    "Sleeve 2 weights w2: within each basket, weights u are proportional to 1 / volatility (60 sessions through T-6, floor 0.04) and sum to 1. Basket volatility is the u-weighted average of its ETFs' volatilities. Leg notional N = 0.5 * 0.22 / basket volatility, clipped to 0.15 to 0.85. Equity ETFs get +s * N_E * u and bond ETFs get -s * N_B * u. If |s| * (N_E + N_B) exceeds 1.50, scale w2 down to gross 1.50.",
+    "Sleeve volatilities, updated at each T-1: rebuild from price history the daily returns of each unscaled sleeve through that close. Sleeve 1 holds w1 from the session after its T close, with weights drifting until the next monthly reset. Sleeve 2 holds w2 over sessions T-4 to T, drifting, and returns 0 on all other sessions. sigma1 and sigma2 are the standard deviations of the last 252 daily sleeve returns times sqrt(252). If fewer than 252 returns exist, use 0.095 for sigma1 and 0.045 for sigma2 (our choice of when the paper's starting values apply).",
+    "Sleeve multipliers, set at T-1 and kept until the next T-1: m1 = clip((0.085 / sqrt(2)) / sigma1, 0.35, 1.00) and m2 = clip((0.085 / sqrt(2)) / sigma2, 0.40, 1.40).",
+    "Combined target: at T-6 the weights are kappa * (m1 * w1 + m2 * w2), using w1, m1 and m2 from the previous month's T-1, and kappa = min(1, 2.0 / sum of absolute values of (m1 * w1 + m2 * w2)). At T-1 the weights are m1 * w1 using the newly computed values, with sleeve 2 at zero.",
+    "Between the two trades each month, positions are left to drift with market prices. Sleeve 2 is therefore held only over sessions T-4 to T, and the session after month-end is not traded by it."
+  ],
+  "paper": {
+    "title": "Two Frequencies of Institutional Friction: Path-Efficient Cross-Asset Momentum and Month-End Rebalancing Flows",
+    "authors": [
+      "Juhan Lee"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25828536",
+    "url": "https://doi.org/10.5281/zenodo.25828536",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2007,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.11,
+      "annual_return": 0.1068,
+      "annual_vol": 0.0803,
+      "source_note": "Table 2, Panel C, row DF-CA (Primary, Causal RP), full sample 2007-2026, net of 5 bps one-way costs and 30 bps/yr short borrow; Sharpe on returns in excess of T-bills."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper measures the month-end equity-bond gap at the T-5 close and trades at that same close. We measure it at the T-6 close so that the order fills at the T-5 close. The paper reports that the month-end sleeve holds up with earlier cutoffs.",
+      "The paper computes the momentum signal and volatilities at the month-end close and trades at that close. We compute them one session earlier (T-1) so that the trade fills at the month-end close together with the exit of the month-end spread.",
+      "The T-bill rate comes from Yahoo's ^IRX, lagged two sessions, instead of the FRED DTB3 series.",
+      "Cash not used by the momentum sleeve earns nothing, while the paper credits it with the T-bill yield.",
+      "The paper does not say exactly how the sleeve return history and its starting volatilities are handled. We rebuild the unscaled sleeve returns before costs from price history and use the starting values only when fewer than 252 returns exist.",
+      "The paper does not state the type of standard deviation; we use the sample standard deviation of simple returns."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, TIP, LQD, GLD, DBC",
+      "Daily ^IRX 13-week T-bill yield",
+      "NYSE trading calendar"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cross-asset momentum",
+    "path efficiency",
+    "month-end",
+    "rebalancing flows",
+    "risk parity"
+  ]
+}
