@@ -286,11 +286,12 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
            # allocation and volatility-dial papers never count as new: they wait until everything else is done
            and (backlog or (is_new(c) and not _last(c)))]
     # Ranked with the current discover.priority, so ranking changes apply to the existing queue.
-    # Library strategies written from an abstract come first: they are rewritten from the whole paper.
+    # Papers that promise an exact copy come first of all (owner, 2027-01-02: the share of strategies with an edge).
+    # Then library strategies written from an abstract: they are rewritten from the whole paper.
     # Classic pre-2010 papers (pipeline/classics.py) come after the whole backlog, and
     # allocation papers, then volatility-dial papers, after everything, classics included (_last).
-    return sorted(out, key=lambda c: (not c.get("entry"), _last(c), bool(c.get("classic")), -discover.priority(c),
-                                      c.get("discovered") or ""))
+    return sorted(out, key=lambda c: (_last(c) or not discover.is_copyable(c), not c.get("entry"), _last(c),
+                                      bool(c.get("classic")), -discover.priority(c), c.get("discovered") or ""))
 
 
 def _same_paper_first(paths: Paths, cand: dict, queue: list[dict]) -> list[dict]:

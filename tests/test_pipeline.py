@@ -901,6 +901,17 @@ def test_a_papers_other_strategy_never_takes_over_the_main_ones_entry(paths, mar
     assert process.may_rewrite(recs[0]["key"], recs[0]["id"], made) and not process.may_rewrite(recs[0]["key"], sid, made)
 
 
+def test_papers_that_promise_an_exact_copy_come_before_rewrites(paths, market):
+    sid = from_abstract(paths, market, name="Guessed From Abstract")
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    append_jsonl(paths.candidates, [
+        cand("arxiv:8", title="A plain paper", abstract="Nothing much.", priority=99.0),
+        cand("arxiv:9", title="Month-end trading in SPY", abstract="We backtest a trading strategy on the SPY ETF.")])
+    queue = process.pending(paths)
+    assert discover.is_copyable(queue[0]) and [c["key"] for c in queue] == ["arxiv:9", cand()["key"], "arxiv:8"]
+    assert queue[1]["entry"] == sid
+
+
 def test_side_strategies_never_shrink_the_main_one():
     """"Value and Momentum Everywhere" came back as commodities only: stocks and currencies had entries (2026-12-29)."""
     main = extract.user_prompt(cand(), "text", "a copy", ["FX blend: x"], "Everywhere: y")
