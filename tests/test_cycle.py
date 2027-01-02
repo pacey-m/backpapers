@@ -355,3 +355,11 @@ def test_full_texts_are_found_by_a_job_of_their_own_and_pushed_in_batches(paths,
     times = iter([0.0] + [99 * 60.0] * 9)
     cycle.find_texts(paths, lambda m: None, max_minutes=90, run_git=FakeGit(), web=object(), clock=lambda: next(times))
     assert order == []
+
+
+def test_machines_share_the_papers_and_only_pull_for_new_ones(paths):
+    seen = []
+    git = FakeGit()
+    cycle.run(paths, batch=lambda p, shard, **kw: seen.append(shard) or [], run_git=git, log=lambda m: None, shard=(2, 4),
+              track=lambda log: None, chain=lambda log: None)
+    assert seen == [(2, 4)] and git.count("pull") == 3       # at the start, instead of discovering, and with the push

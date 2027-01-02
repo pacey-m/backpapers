@@ -46,6 +46,7 @@ from typing import Callable
 from engine import alpaca, data
 from engine import calendar as cal
 from engine import universe as uni
+from engine.library import shard_of
 from pipeline import audit, coder, discover, extract, screen, settings, texts, tokens
 from pipeline.coder import safe_env
 from pipeline.llm import LLM, ClaudeCLI, LLMError
@@ -674,12 +675,14 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
               keys: list[str] | None = None, commit: bool = False,
               today: date | None = None, model: str | None = settings.MODEL, log: Log = print,
               allow_abstract: bool = False, backlog: bool = False,
-              max_minutes: float | None = settings.MAX_RUN_MINUTES, **stage_overrides) -> list[dict]:
+              max_minutes: float | None = settings.MAX_RUN_MINUTES, shard: tuple[int, int] | None = None,
+              **stage_overrides) -> list[dict]:
     """Process candidates until ``limit`` of them reached Claude. Returns their runs.jsonl records.
 
     Only new papers (:func:`is_new`) unless ``backlog`` is True or ``keys`` are given; the run
     never reaches back for older papers to fill ``limit``. ``limit=None`` takes every pending
-    paper. No new paper is started after ``max_minutes``. Candidates skipped for lack of a free
+    paper. ``shard`` = (k, n): only the k-th of n machines' share of the papers. No new paper is started after
+    ``max_minutes``. Candidates skipped for lack of a free
     full text (``no_text``) do not count toward ``limit``. Each record carries ``seconds``, the time the paper took.
     """
     paths = paths or Paths.default()
@@ -696,6 +699,8 @@ def run_batch(paths: Paths | None = None, llm: LLM | None = None, limit: int | N
             tokens.watch(one, paths, step, paper)
         model = f"screen {settings.SCREEN_MODEL}, extract {settings.EXTRACT_MODEL}, code {model}"
     queue = pending(paths, keys, backlog=backlog or bool(keys), today=today)
+    if shard:
+        queue = [c for c in queue if shard_of(texts.paper_key(c), shard[1]) == shard[0] - 1]
     if not queue:
         if backlog or keys:
             log("queue is empty: run `python -m pipeline discover` first")

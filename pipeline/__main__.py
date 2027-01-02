@@ -182,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--max-minutes", type=float, default=None,
                    help="start no paper after this many minutes (default: no limit)")
     c.add_argument("--model", default=settings.MODEL, help=f"model for claude --model (default {settings.MODEL})")
+    c.add_argument("--shard", metavar="K/N", help="only this machine's share of the papers (pipeline.yml)")
     c.add_argument("--anywhere", action="store_true",
                    help="run even if pipeline/host.txt names the other host (GitHub vs this computer)")
     h = sub.add_parser("host", help="show or switch where the scheduled work runs: github or pc (pipeline/host.py)")
@@ -231,7 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "cycle":
         from pipeline import cycle
         return cycle.main(limit=args.limit, backlog=args.backlog, do_push=not args.no_push,
-                          model=args.model or None, max_minutes=args.max_minutes, anywhere=args.anywhere)
+                          model=args.model or None, max_minutes=args.max_minutes, anywhere=args.anywhere,
+                          shard=tuple(int(x) for x in args.shard.split("/")) if args.shard else None)
     if args.cmd == "host":
         from pipeline import host
         if args.target is None:

@@ -18,6 +18,10 @@ because a job ends after 6 hours). It also runs on a computer or server in its o
    an abstract and are now rewritten from the whole paper, still taking newly found papers first
    (discovery runs again every DISCOVER_EVERY_HOURS during a long run).
 
+On GitHub four machines share the papers (``--shard K/4``: always the same papers on the same machine, all
+strategies of one paper together), after a job that only discovers (``--limit 0``); a machine pulls where
+a lone run would discover.
+
 It stops cleanly at the Claude usage limit; whatever is left waits for the next cycle. Only one
 cycle runs at a time (an OS file lock in logs/, released even if the process dies). Everything
 is logged to logs/pipeline-<date>.log.
@@ -33,6 +37,7 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Callable, Iterator, TextIO
 from zoneinfo import ZoneInfo
@@ -371,7 +376,7 @@ def find_texts(paths: Paths, log: Log = print, max_minutes: float = 300, run_git
 def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, do_push: bool = True,
         model: str | None = settings.MODEL, log: Log = print, run_git: Git = git,
         batch: Batch = process.run_batch, find: Callable[[Paths], object] | None = None,
-        max_minutes: float | None = None, clock: Callable[[], float] = time.monotonic,
+        max_minutes: float | None = None, shard: tuple[int, int] | None = None, clock: Callable[[], float] = time.monotonic,
         track: Callable[[Log], None] = start_tracking,
         chain: Callable[[Log], None] = start_next_run) -> int:
     """One cycle (see the module docstring). Returns a process exit code (0 = fine).
@@ -383,6 +388,9 @@ def run(paths: Paths | None = None, limit: int | None = None, backlog: int = 0, 
     (papers are waiting): start_next_run.
     """
     paths = paths or Paths.default()
+    if shard:
+        batch = partial(batch, shard=shard)
+        find = find or (lambda p: update(p, log, run_git))
     find = find or discover.run
     t_start = clock()
     answered, refusals = [0], []        # papers Claude answered; why Claude refused
@@ -502,7 +510,7 @@ def paused_until(root: Path, now: datetime | None = None) -> datetime | None:
 
 
 def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
-         max_minutes: float | None = None, anywhere: bool = False) -> int:
+         max_minutes: float | None = None, anywhere: bool = False, shard: tuple[int, int] | None = None) -> int:
     """Entry point for ``python -m pipeline cycle``: log to logs/pipeline-<date>.log and run.
 
     Does nothing when the configured host (pipeline/host.py) is elsewhere, unless ``anywhere``.
@@ -527,7 +535,7 @@ def main(limit: int | None, backlog: int, do_push: bool, model: str | None,
             log(f"=== cycle start: new papers{'' if limit is None else f' (up to {limit})'}"
                 f"{f', then up to {backlog} backlog papers' if backlog else ''}")
             code = run(paths, limit=limit, backlog=backlog, do_push=do_push, model=model, log=log,
-                       max_minutes=max_minutes)
+                       max_minutes=max_minutes, shard=shard)
             print(metrics.report(paths))
             return code
         finally:

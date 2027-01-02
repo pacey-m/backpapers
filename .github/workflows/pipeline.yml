@@ -18,7 +18,8 @@
 # the token under Settings -> Secrets and variables -> Actions). Optional: OPENALEX_API_KEY, and
 # APCA_API_KEY_ID / APCA_API_SECRET_KEY for intraday and S&P 500 papers.
 #
-# Backlog papers per run: the repository variable BACKLOG_PER_RUN (Settings -> Secrets and
+# Four machines work at the same time, each on its own quarter of the papers (owner has Claude Max, 2027-01-02).
+# Backlog papers per run and machine: the repository variable BACKLOG_PER_RUN (Settings -> Secrets and
 # variables -> Actions -> Variables), default 100 (= as many as fit). Set it to 0 for new papers
 # only, e.g. to leave more of the Claude Pro usage for your own chats.
 name: pipeline
@@ -46,7 +47,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # New papers, no AI: one machine finds them, the four below share them.
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Discover
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m pipeline cycle --limit 0
+
   cycle:
+    needs: discover
+    if: ${{ !cancelled() }}      # a failed search for new papers never stops the queue
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [1, 2, 3, 4]      # the number of machines is also in "--shard" below
     runs-on: ubuntu-latest
     # cycle starts no paper after --max-minutes 270; the rest is for finishing the last one.
     timeout-minutes: 350
@@ -109,7 +135,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: data/cache
-          key: new-prices-${{ github.run_id }}
+          key: new-prices-${{ github.run_id }}-${{ matrix.k }}
           restore-keys: new-prices-
 
       # The engine's tests. The per-strategy tests are skipped ("-"): the publish gate runs
@@ -156,7 +182,7 @@ jobs:
              fi
            done) &
           code=0
-          python -m pipeline cycle --max-minutes 270 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
+          python -m pipeline cycle --shard ${{ matrix.k }}/4 --max-minutes 270 --backlog "$BACKLOG" ${LIMIT:+--limit "$LIMIT"} || code=$?
           kill %1 2>/dev/null || true
           read -r low_m low_d < "$RUNNER_TEMP/lowest" || true
           echo "::notice::lowest during the cycle: ${low_m:-?} MB memory available, ${low_d:-?} MB disk free"

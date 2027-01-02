@@ -699,6 +699,12 @@ def test_the_strategies_of_one_paper_follow_each_other(paths, market):
     assert [r["key"] for r in recs] == ["arxiv:2611.00001", "arxiv:2611.00001#sell-in-may", "arxiv:2611.00002"]
 
 
+def test_every_paper_belongs_to_exactly_one_machine(paths, market):
+    append_jsonl(paths.candidates, [cand(f"arxiv:2611.0000{i}", title=f"Paper number {i} about trends") for i in range(6)])
+    done = [[r["key"] for r in run_batch(paths, market, FakeLLM([envelope("reject")] * 6), shard=(k, 3))] for k in (1, 2, 3)]
+    assert sorted(sum(done, [])) == [f"arxiv:2611.0000{i}" for i in range(6)] and max(map(len, done)) < 6
+
+
 def test_a_correction_that_is_never_valid_leaves_the_first_draft_marked_low():
     second = lambda s, p: '```json\n{"mistakes": [{"mistake": "wrong lookback", "quote": null}]}\n```'  # noqa: E731
     ex = extract.run(cand(), FakeLLM([envelope()] + ["no json"] * settings.META_REPAIR_ROUNDS), PAPER, "a copy", TODAY,
