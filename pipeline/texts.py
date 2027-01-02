@@ -302,10 +302,15 @@ _ANY_PDF = re.compile(r"https?://[^\s\"'<>;&]+?\.pdf", re.I)
 _DSPACE = re.compile(r"(https?://[^/]+)/bitstreams/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/download\b.*", re.I)
 
 
+_OJS_VIEW = re.compile(r"(https?://.+/article)/view/(\d+/\d+)/?", re.I)
+
+
 def pdf_links(html: str, url: str) -> list[str]:
     """The PDFs a paper's web page at ``url`` points to, best first."""
     named = [c.group(1) for m in _META_PDF.findall(html) if (c := _CONTENT.search(m))]
     found = named + _HREF.findall(html) + _ANY_PDF.findall(urllib.parse.unquote(html))
+    if view := _OJS_VIEW.fullmatch(url):           # Open Journal Systems shows the PDF in a viewer
+        found.insert(0, f"{view.group(1)}/download/{view.group(2)}")
     links = (urllib.parse.urljoin(url, unescape(unescape(u))) for u in found)       # some escape twice
     # Many universities' archives (DSpace) answer a program's "download" with an empty page; the file is here:
     return list(dict.fromkeys(_DSPACE.sub(r"\1/server/api/core/bitstreams/\2/content", u) for u in links))[:5]

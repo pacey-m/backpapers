@@ -84,12 +84,17 @@ def pdf_to_text(data: bytes) -> str | None:
         text, n = "\n\n".join((page.extract_text() or "") for page in reader.pages).strip(), len(reader.pages)
     except Exception:  # a malformed PDF must not stop the pipeline
         return None
-    if len(text) < SCAN_CHARS_PER_PAGE * n:         # pictures of pages: an older paper that was scanned
-        text = max(text, ocr(data) or "", key=len)
+    # Pictures of pages (an older paper that was scanned), or letters stored under a code of the PDF's own, which
+    # come out as gibberish (many old NBER papers): either way the pages can still be read by eye.
+    gibberish = len(text) > 5000 and not _ENGLISH.search(text)
+    if len(text) < SCAN_CHARS_PER_PAGE * n or gibberish:
+        seen = ocr(data) or ""
+        text = seen if gibberish and seen else max(text, seen, key=len)
     return text or None
 
 
 SCAN_CHARS_PER_PAGE = 300
+_ENGLISH = re.compile(r"(?i)\b(?:the|and|der|die|les|los|dan|yang)\b")
 OCR_PAGES = 90               # of a longer scan, the first ones
 OCR_TIMEOUT_S = 120          # per page image, and for turning the PDF into images
 _one_scan = threading.Lock()

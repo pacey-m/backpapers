@@ -349,3 +349,21 @@ def test_a_scanned_paper_is_read_from_its_pictures(tmp_path):
         w, h, len(pixels), pixels)
     scan = pdf(b"612 0 0 792 0 0 cm /I Do", b"/XObject<</I 5 0 R>>", (picture,))
     assert words in fulltext.pdf_to_text(scan)
+
+
+def test_a_pdf_whose_letters_come_out_as_gibberish_is_read_by_eye(monkeypatch):
+    import pypdf
+
+    class Reader:
+        def __init__(self, *_):
+            self.pages = [type("P", (), {"extract_text": lambda self: "/LTXLGLW\\ 5LVN DQG " * 400})()]
+    monkeypatch.setattr(pypdf, "PdfReader", Reader)
+    monkeypatch.setattr(fulltext, "ocr", lambda data: "Liquidity Risk and Expected Stock Returns")
+    assert fulltext.pdf_to_text(b"%PDF-1.4") == "Liquidity Risk and Expected Stock Returns"
+    monkeypatch.setattr(fulltext, "ocr", lambda data: None)                       # not installed: as before
+    assert fulltext.pdf_to_text(b"%PDF-1.4").startswith("/LTX")
+
+
+def test_the_viewer_page_of_a_journal_leads_to_its_pdf():
+    url = "http://www.journal.example/index.php/ejsd/article/view/324/321"
+    assert texts.pdf_links("<title>View of it</title>", url)[0].endswith("/article/download/324/321")
