@@ -1,19 +1,31 @@
 # Currency Prospect-Theory Value Long-Short (G10) (`fx-prospect-theory-xu-2026`)
 
-- Outcome: **published** on 2026-12-08 (AI-generated, unverified)
+- Outcome: **published** on 2027-01-02 (AI-generated, unverified)
 - Paper: Prospect Theory and Currency Returns: Empirical Evidence (Qi Lei Xu, Roman Kozhan, Mark Taylor, 2026). https://doi.org/10.1017/s0022109026103469
-- Found by: openalex (`doi:10.1017/s0022109026103469`); text used: open-access PDF (https://www.cambridge.org/core/services/aop-cambridge-core/content/view/0325C341CB05C04D9AC46DB5E8F22156/S0022109026103469a.pdf/div-class-title-prospect-theory-and-currency-returns-empirical-evidence-div.pdf), read in memory
-- Model: claude-opus-5-5
-- Decision: replicate. The signal is a prospect-theory value computed only from each currency's past monthly spot returns against the USD, and the strategy is a monthly cross-sectional long-short sort of G10 currencies. The engine's G10 currency pairs with rollover cover it directly. The main compromise is a shorter 30-month window, because the engine provides only about 700 sessions of history.
+- Found by: openalex (`doi:10.1017/s0022109026103469`); text used: full text (https://www.cambridge.org/core/services/aop-cambridge-core/content/view/0325C341CB05C04D9AC46DB5E8F22156/S0022109026103469a.pdf/div-class-title-prospect-theory-and-currency-returns-empirical-evidence-div.pdf), read in memory, references and proofs removed (17,796 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: replicate. The paper states and tests a monthly long-short currency portfolio sorted on a prospect-theory value computed only from past spot exchange rate returns. It can be built on nine of the ten currencies the authors' sample holds after 1999.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
 - Sharpe: 0.59, annual return: 0.0504, annual vol: None
-- Where: Table 3, Panel A, PTP column (P1 minus P5, quintile sort, 15 developed currencies, Jan 1990 to Feb 2018, excess returns before transaction costs): mean 0.42% per month (5.04% per annum) and Sharpe ratio 0.59 per annum, as stated in Section IV.A.
+- Where: Section IV.A text and Table 3, Panel A, PTP column (currency excess returns): 0.42% per month (5.04% a year), Sharpe ratio 0.17 monthly, 0.59 annualised. Low-minus-high TK quintile portfolio of the 15 developed-economy currencies, January 1990 to February 2018, before transaction costs.
+
+## Where each rule comes from
+Checked: a rule marked as found has a passage in the paper's text.
+
+- Rule 1: found in the paper (Section III.A, Data); our own choice: Nine of the currencies only; the Danish krone is not available.
+- Rule 2: found in the paper (Section III.A, Data)
+- Rule 3: found in the paper (Section III.B, p. 11)
+- Rule 4: found in the paper (Section III.B, parameter values)
+- Rule 5: found in the paper (Section III.B, equation (1))
+- Rule 6: found in the paper (Section IV.A, portfolio construction); our own choice: Two currencies in each extreme portfolio when sorting nine currencies.
+- Rule 7: found in the paper (Section IV.A, Table 3 discussion); our own choice: Equal weights within each side and 100% of NAV per side.
+- Rule 8: found in the paper (Section IV.A, portfolio construction)
 
 ## Notes from extraction to coding
-Month-ends: group the forex price index by (year, month) and take the last available row in each group; the current decision date is treated as the latest month-end. Convert USD_X pairs to the dollar value of the foreign currency (1/price) before computing returns. If a currency has fewer than 31 month-end prices, skip that rebalance and return no positions; the backtest starts once all nine currencies have 30 returns. Ties in TK: break them by currency order in the universe list. Use the TK parameters exactly: alpha 0.88, lambda 2.25, gamma 0.61 (gains), delta 0.69 (losses). Treat zero returns as gains (their value is 0 anyway). Each pair's weight is +/-1/6 or 0, so total gross is exactly 1.0.
+Request at least about 1,450 weekdays of history so that 61 month-end prices are always available; the ECB data start in 1999, so the full backtest is possible. The month-end of the decision date is the decision date's own close. Invert USD_xxx prices before computing returns; do not just negate the returns. Returns are decimal fractions. A return of exactly zero counts as non-negative (its value is zero). For ties in TK, break them by the order of the instrument list. If fewer than 5 currencies can be ranked, hold nothing. The pair weight for USD_xxx is the negative of the foreign-currency weight, so a long foreign currency in P1 means a negative weight in USD_JPY and similar pairs. Gross exposure is exactly 2.0.
 
 ## Validation
 - Code attempts: 1 (passed on the first try: yes)
@@ -24,5 +36,5 @@ Month-ends: group the forex price index by (year, month) and take the last avail
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review fx-prospect-theory-xu-2026 --match yes` (or `--match no --note "..."`)

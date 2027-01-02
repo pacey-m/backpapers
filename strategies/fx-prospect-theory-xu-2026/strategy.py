@@ -1,53 +1,45 @@
 """Currency prospect-theory value long-short (G10).
 
-Paper: Xu, Q. L., Kozhan, R. and Taylor, M. (2026), "Prospect Theory and
-Currency Returns: Empirical Evidence", Journal of Financial and Quantitative
-Analysis. doi:10.1017/s0022109026103469
+Paper: Xu, Q. L., Kozhan, R. and Taylor, M. (2026), "Prospect Theory and Currency
+Returns: Empirical Evidence", Journal of Financial and Quantitative Analysis.
+doi:10.1017/s0022109026103469
 
 Rules (meta.json "rules"):
-1. Universe: nine foreign currencies against USD: EUR, GBP, AUD, NZD, JPY, CHF,
-   CAD, NOK, SEK. For EUR_USD, GBP_USD, AUD_USD and NZD_USD, the dollar value of
-   one unit of foreign currency is the pair price. For USD_JPY, USD_CHF,
-   USD_CAD, USD_NOK and USD_SEK, it is 1 / pair price.
-2. Month-end prices: on each rebalance date (last forex session of the month),
-   take each currency's dollar value at the last session of each calendar
-   month. The current rebalance date counts as the latest month-end.
-3. Monthly spot returns: compute the simple returns r = S_t / S_{t-1} - 1
-   between consecutive month-ends. Use the most recent K = 30 monthly returns
-   (31 month-end prices) for each currency.
-4. Value function: v(x) = x^0.88 if x >= 0, and v(x) = -2.25 * (-x)^0.88 if
-   x < 0. Returns are in decimals.
-5. Probability weighting: w+(p) = p^0.61 / (p^0.61 + (1-p)^0.61)^(1/0.61) for
-   gains, and w-(p) = p^0.69 / (p^0.69 + (1-p)^0.69)^(1/0.69) for losses, with
-   w(0) = 0.
-6. Decision weights: each of the K returns has probability 1/K. Split the
-   returns into m losses (r < 0) and n gains (r >= 0), with K = m + n. Sort the
-   losses from most negative to least negative. The i-th most negative loss
-   (i = 1..m) gets weight w-(i/K) - w-((i-1)/K). Sort the gains from largest to
-   smallest. The i-th largest gain (i = 1..n) gets weight
-   w+(i/K) - w+((i-1)/K).
-7. Prospect-theory value TK of a currency = sum over all K returns of decision
-   weight times v(return).
-8. Sort: rank the nine currencies by TK. Go long the 3 currencies with the
-   lowest TK. Go short the 3 currencies with the highest TK. The middle 3 get
-   zero weight.
-9. Sizing: each long currency gets +1/6 of NAV and each short currency -1/6 of
-   NAV, for a gross exposure of 1.0. For an X_USD pair, the pair weight equals
-   the currency weight. For a USD_X pair, the pair weight is the negative of
-   the currency weight.
-10. Hold the positions until the next month-end, then recompute TK and
-    rebalance. Positions earn or pay the engine's rollover.
+1. Universe: nine currencies against the US dollar (AUD, EUR, GBP, NZD, CAD, CHF,
+   JPY, NOK, SEK), traded as AUD_USD, EUR_USD, GBP_USD, NZD_USD, USD_CAD,
+   USD_CHF, USD_JPY, USD_NOK and USD_SEK.
+2. Express every exchange rate as US dollars per unit of foreign currency, using
+   1/price for the USD_xxx pairs. Take the last close of each calendar month.
+3. At each month-end, compute for each currency its 60 most recent monthly simple
+   spot returns, S(m)/S(m-1) - 1, up to and including the month just ended (61
+   month-end prices). Interest rate differentials are not part of the signal. A
+   currency without 60 returns is not ranked.
+4. Value of each return x: v(x) = x^0.88 if x >= 0, and
+   v(x) = -2.25 * (-x)^0.88 if x < 0.
+5. Sort the 60 returns from most negative to most positive, each with probability
+   1/60. The weighting functions are
+   w+(p) = p^0.61 / (p^0.61 + (1-p)^0.61)^(1/0.61) for gains and
+   w-(p) = p^0.69 / (p^0.69 + (1-p)^0.69)^(1/0.69) for losses. The i-th worst
+   loss has decision weight w-(i/60) - w-((i-1)/60). The r-th best non-negative
+   return has decision weight w+(r/60) - w+((r-1)/60). The prospect-theory value
+   TK is the sum over all 60 returns of decision weight times v(x).
+6. Rank the currencies by TK. The low portfolio (P1) holds the 2 currencies with
+   the lowest TK and the high portfolio (P5) the 2 with the highest TK.
+7. Long the P1 currencies and short the P5 currencies, equally weighted within
+   each side: +50% of NAV in each P1 currency and -50% in each P5 currency. A
+   long position means long the foreign currency against the dollar, so for a
+   USD_xxx pair the sign of the pair weight is reversed. The other five
+   currencies have zero weight.
+8. Hold for one month, then recompute TK and rebalance at the next month-end.
 
 Implementation notes
-* Month-ends are the last row of each calendar month in the window; the
-  decision date's row is the latest "month-end" (this also covers the engine's
-  forced first decision, which is not a month-end).
-* lookback = 700 weekdays (about 32 months), enough for 31 month-end prices.
-  If fewer than 31 month-end prices (or any NaN) are available, no positions
-  are held ({}).
-* Zero returns are treated as gains (v(0) = 0). Ties in TK are broken by the
-  order of the universe list (stable sort): the first three after an ascending
-  stable sort are long, the last three short.
+* Month-end prices are the last close of each calendar month in the window. The
+  decision date's close is the last one. (On the engine's forced initial
+  decision, which is not a month-end, the latest close stands in for it.)
+* lookback = 1450 weekdays, which always contains at least 61 month-ends.
+* Ties in TK are broken by the order of the instrument list (a stable sort of
+  that list by TK).
+* If fewer than 5 currencies can be ranked, nothing is held.
 """
 from __future__ import annotations
 
@@ -56,62 +48,67 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-K = 30
+N_RETURNS = 60
 ALPHA = 0.88
-LAMBDA = 2.25
-GAMMA = 0.61  # gains
-DELTA = 0.69  # losses
-N_SIDE = 3
-LEG_WEIGHT = 1.0 / 6.0
-
-USD_QUOTE = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]
-USD_BASE = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]
+LOSS_AVERSION = 2.25
+GAMMA_GAIN = 0.61
+GAMMA_LOSS = 0.69
+N_PER_SIDE = 2
+MIN_RANKED = 5
+POSITION = 0.50
 
 
-def _pw(p: float, g: float) -> float:
-    if p <= 0.0:
-        return 0.0
-    return p ** g / (p ** g + (1.0 - p) ** g) ** (1.0 / g)
+def _weighting(p: np.ndarray, gamma: float) -> np.ndarray:
+    """Tversky-Kahneman probability weighting function."""
+    return p ** gamma / (p ** gamma + (1.0 - p) ** gamma) ** (1.0 / gamma)
 
 
-def _tk(returns: np.ndarray) -> float:
-    k = len(returns)
-    losses = np.sort(returns[returns < 0])            # most negative first
-    gains = np.sort(returns[returns >= 0])[::-1]      # largest first
-    total = 0.0
-    for i, x in enumerate(losses, start=1):
-        dw = _pw(i / k, DELTA) - _pw((i - 1) / k, DELTA)
-        total += dw * (-LAMBDA * (-float(x)) ** ALPHA)
-    for i, x in enumerate(gains, start=1):
-        dw = _pw(i / k, GAMMA) - _pw((i - 1) / k, GAMMA)
-        total += dw * float(x) ** ALPHA
-    return total
+def _tk_value(returns: np.ndarray) -> float:
+    """Prospect-theory value of N_RETURNS equally likely returns."""
+    x = np.sort(returns)
+    p = np.arange(N_RETURNS + 1) / N_RETURNS
+    # Position j in ascending order is the (j+1)-th worst and the (N-j)-th best.
+    loss_weights = np.diff(_weighting(p, GAMMA_LOSS))
+    gain_weights = np.diff(_weighting(p, GAMMA_GAIN))[::-1]
+    decision = np.where(x < 0.0, loss_weights, gain_weights)
+    magnitude = np.abs(x) ** ALPHA
+    value = np.where(x < 0.0, -LOSS_AVERSION * magnitude, magnitude)
+    return float(np.sum(decision * value))
 
 
 class Strategy(BaseStrategy):
-    universe = USD_QUOTE + USD_BASE
+    universe = [
+        "AUD_USD",
+        "EUR_USD",
+        "GBP_USD",
+        "NZD_USD",
+        "USD_CAD",
+        "USD_CHF",
+        "USD_JPY",
+        "USD_NOK",
+        "USD_SEK",
+    ]
     rebalance = "M"
-    lookback = 700
+    lookback = 1450
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        month_end = prices.groupby(prices.index.to_period("M")).last()
-        if len(month_end) < K + 1:
-            return {}
-        month_end = month_end.iloc[-(K + 1):]
-        dollar_value = pd.concat(
-            [month_end[USD_QUOTE], 1.0 / month_end[USD_BASE]], axis=1
-        )[self.universe]
-        rets = dollar_value.pct_change().iloc[1:]
-        if rets.isna().to_numpy().any() or not np.isfinite(rets.to_numpy()).all():
-            return {}
+        month_end = prices.groupby(prices.index.to_period("M")).last().iloc[-(N_RETURNS + 1):]
 
-        tk = pd.Series({t: _tk(rets[t].to_numpy()) for t in self.universe})
-        order = list(tk.sort_values(kind="stable").index)
-        longs = order[:N_SIDE]
-        shorts = order[-N_SIDE:]
+        tk: dict[str, float] = {}
+        for pair in self.universe:
+            quoted = month_end[pair].to_numpy(dtype=float)
+            if len(quoted) < N_RETURNS + 1 or not np.all(np.isfinite(quoted) & (quoted > 0.0)):
+                continue
+            spot = 1.0 / quoted if pair.startswith("USD_") else quoted  # USD per foreign unit
+            tk[pair] = _tk_value(spot[1:] / spot[:-1] - 1.0)
 
-        out: dict[str, float] = {}
-        for t in self.universe:
-            cw = LEG_WEIGHT if t in longs else (-LEG_WEIGHT if t in shorts else 0.0)
-            out[t] = float(-cw if t in USD_BASE else cw)
-        return out
+        target = {pair: 0.0 for pair in self.universe}
+        if len(tk) < MIN_RANKED:
+            return target
+
+        ranked = sorted(tk, key=lambda pair: tk[pair])
+        for pair in ranked[:N_PER_SIDE]:
+            target[pair] = -POSITION if pair.startswith("USD_") else POSITION
+        for pair in ranked[-N_PER_SIDE:]:
+            target[pair] = POSITION if pair.startswith("USD_") else -POSITION
+        return target
