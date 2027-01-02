@@ -1,0 +1,80 @@
+{
+  "id": "momentum-buy-hold-novy-marx-2016",
+  "name": "Momentum with a 10%/20% Buy/Hold Spread",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: in fixed if window[t].isna().any()]\n                    raise StrategyError(f\"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session \"\n                                        f\"lookback window (a gap in the data, or before the ticker's first price)\")\n                held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]\n                ctx = dataclasses.replace(\n                    context_for(market, index[i], tickers),\n                    holdings={t: float(h[k]) for t, k in held},\n                    entry_date={t: index[entry[k]] for t, k in held},\n                    entry_price={t: float(arr[entry[k], k]) for t, k in held})\n                try:\n                    w = strategy.weights(window, ctx)\n                except Exception as exc:\n                    tb = traceback.format_exception_only(type(exc), exc)[-1].strip()\n>                   raise StrategyError(f\"{index[i]:%Y-%m-%d}: weights() raised {tb}\") fro",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, long recent winners and short recent losers. The accounts universe is used for the market values needed for value weighting.",
+  "rebalance": "M",
+  "summary": "Each month, buy stocks that enter the top tenth by past-year return (skipping the latest month) and short those that enter the bottom tenth, keeping each position until the stock leaves the top or bottom fifth, with both sides value-weighted.",
+  "rationale": "Stocks that have done well or badly over the past year tend to keep doing so for some months, which is usually attributed to slow reaction to news and to investors chasing trends. The plain decile strategy replaces a large part of its holdings every month, so trading costs absorb much of the spread.\n\nRequiring a stricter rank to open a position than to keep it avoids swapping stocks that are near substitutes. In the authors' tests this cuts turnover and costs far more than it reduces the gross return.",
+  "rules": [
+    "Universe: on each decision date, take the S&P 500 members of that day that have the price history needed for the signal and a positive market value. The portfolio is long-short.",
+    "Signal, computed at each month-end t: each stock's cumulative return from the close of month-end t-12 to the close of month-end t-1, that is, eleven months that skip the most recent month. Use adjusted closes on the last session of each month.",
+    "Rank all eligible stocks on the signal and compute percentile breakpoints over this whole eligible set (our choice: S&P 500 breakpoints in place of NYSE breakpoints). The entry groups are the top and bottom 10%, and the holding groups are the top and bottom 20%.",
+    "Open a long position in every stock in the top 10% that is not already held long. Open a short position in every stock in the bottom 10% that is not already held short. At the first decision date, the portfolio consists of exactly these two groups.",
+    "Keep an existing long while the stock remains in the top 20%, and an existing short while it remains in the bottom 20%. Close a position once the stock falls outside that band. Also close it if the stock is no longer an eligible member (our choice).",
+    "Weighting: value-weight each side by current market value. Long weights are proportional to market value and sum to +1.0 of NAV. Short weights are proportional to market value and sum to -1.0 of NAV, for a gross exposure of 2.",
+    "Rebalance monthly on the last session of each month. Every held name is re-weighted to its current value weight, and trades execute at the next session's close."
+  ],
+  "paper": {
+    "title": "A Taxonomy of Anomalies and Their Trading Costs",
+    "authors": [
+      "Robert Novy‐Marx",
+      "Mihail Velikov"
+    ],
+    "year": 2016,
+    "journal": "Review of Financial Studies",
+    "volume": "29(1)",
+    "pages": "104-147",
+    "doi": "10.1093/rfs/hhv063",
+    "url": "https://doi.org/10.1093/rfs/hhv063",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-12",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and Nasdaq common stocks; we use only point-in-time S&P 500 members, which are large caps.",
+      "The paper sets the 10% and 20% breakpoints from NYSE stocks; we compute them across eligible S&P 500 members.",
+      "Market value for weighting is shares outstanding from SEC filings times price, not CRSP market equity.",
+      "CRSP delisting returns are not available; a stock that leaves the eligible set is closed at the next rebalance.",
+      "Trading and short-borrowing costs are those of the engine, not the paper's Hasbrouck effective-spread estimates.",
+      "The rules were taken from the NBER working paper version (December 2014), not the final journal text."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Shares outstanding (market value) from SEC filings"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "momentum",
+    "buy/hold spread",
+    "trading costs",
+    "long-short",
+    "cross-sectional"
+  ]
+}

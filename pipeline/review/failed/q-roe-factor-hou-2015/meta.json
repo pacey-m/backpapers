@@ -1,0 +1,89 @@
+{
+  "id": "q-roe-factor-hou-2015",
+  "name": "q-Factor Model ROE Factor: High minus Low Return on Equity",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1:   bad = [t for t in fixed if window[t].isna().any()]\n                    raise StrategyError(f\"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session \"\n                                        f\"lookback window (a gap in the data, or before the ticker's first price)\")\n                held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]\n                ctx = dataclasses.replace(\n                    context_for(market, index[i], tickers),\n                    holdings={t: float(h[k]) for t, k in held},\n                    entry_date={t: index[entry[k]] for t, k in held},\n                    entry_price={t: float(arr[entry[k], k]) for t, k in held})\n                try:\n                    w = strategy.weights(window, ctx)\n                except Exception as exc:\n                    tb = traceback.format_exception_only(type(exc), exc)[-1].strip()\n>                   raise StrategyError(f\"{index[i]:%Y-%m-%d}: weights() ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, excluding financial firms and firms with negative book equity, with their filed annual and quarterly accounts.",
+  "rebalance": "M",
+  "summary": "Each month, buy stocks with high quarterly return on equity and short those with low return on equity, balanced across size and asset-growth groups.",
+  "rationale": "In investment-based asset pricing, a firm that is very profitable but does not invest much more than others must face a high cost of capital, so its expected return is high. The reverse holds for firms with weak profitability.\n\nRecent quarterly ROE serves as the estimate of future profitability. The authors find that this factor accounts for much of price momentum, post-earnings-announcement drift and the low returns of distressed firms. Investor underreaction to earnings news would be a competing explanation.",
+  "rules": [
+    "Universe: on each month-end decision date, take the S&P 500 members on that date. Exclude financial firms (SIC codes 6000-6999) and firms with negative or zero book equity (the quarterly book equity of rule 2). Names missing any input needed below are left out.",
+    "Quarterly book equity is shareholders' equity plus deferred taxes (deferred_tax, zero if missing) minus preferred stock (preferred, zero if missing). Shareholders' equity is the reported equity item, or total assets minus total liabilities if equity is missing.",
+    "ROE is the quarter's income before extraordinary items divided by the book equity of the fiscal quarter before it. If income_before_extraordinary is missing, use net_income (our choice). The lagged book equity must be positive.",
+    "ROE uses the most recent fiscal quarter filed with the SEC before the decision date, and it is updated every month. The quarter's period end must be no more than 6 months before the decision date (our choice).",
+    "Size is fixed once a year. At the end of June of year t, split stocks into small and big at the median market value of the eligible members. The June market value is the decision date's market value times the ratio of the adjusted close on the last session of June to the adjusted close on the decision date (our choice of reconstruction). The assignment applies from the June month-end decision of year t through the May month-end decision of year t+1.",
+    "Investment-to-assets is total assets of the fiscal year ending in calendar year t-1 minus total assets of the fiscal year before, divided by the latter. It is sorted in June of year t into low (bottom 30%), middle (40%) and high (top 30%) groups, with breakpoints from the eligible members. The values stay fixed until the next June sort.",
+    "At every month-end, independently sort the eligible stocks on the latest ROE into low (bottom 30%), middle (40%) and high (top 30%) groups, with breakpoints from the eligible members.",
+    "Intersect the 2 size, 3 investment and 3 ROE groups into 18 portfolios. Within each, weight stocks by their market value on the decision date. Rebalance every month.",
+    "Long leg: the six portfolios in the high-ROE group, each given 1/6 of +100% of NAV. Short leg: the six portfolios in the low-ROE group, each given 1/6 of -100% of NAV. The middle-ROE portfolios are not held. If one of the six cells on a side is empty, share that side's 100% equally among the non-empty cells (our choice). Gross exposure is 200% and net exposure is zero."
+  ],
+  "paper": {
+    "title": "Digesting Anomalies: An Investment Approach",
+    "authors": [
+      "Kewei Hou",
+      "Chen Xue",
+      "Lu Zhang"
+    ],
+    "year": 2015,
+    "journal": "Review of Financial Studies",
+    "volume": "28(3)",
+    "pages": "650-705",
+    "doi": "10.1093/rfs/hhu068",
+    "url": "https://doi.org/10.1093/rfs/hhu068",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2012-10",
+    "sample_start": 1972,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The universe is S&P 500 members instead of all NYSE, Amex and Nasdaq stocks, so the small group holds large and mid-sized firms.",
+      "Breakpoints come from the eligible S&P 500 members, not from NYSE stocks.",
+      "Accounting data become usable only after the SEC filing date. The paper uses them from the earnings announcement date, which is earlier.",
+      "Compustat items are mapped to SEC filing items. Investment tax credits are not separately available, and preferred stock uses the single reported figure rather than redemption or carrying value.",
+      "Net income replaces income before extraordinary items when the latter is missing.",
+      "The June market value is reconstructed from the current market value and the adjusted price change since June, which ignores share issuance, buybacks and dividends.",
+      "June size and investment breakpoints are recomputed each month over the current members, using the June-fixed values.",
+      "Financial firms are identified by SIC codes 6000-6999, which the paper's text does not spell out.",
+      "The 6-month staleness limit on quarterly data and the handling of empty cells are our choices.",
+      "The rules follow the 2012 NBER working paper version of the article; the journal version appeared in 2015."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Annual total assets from SEC filings",
+      "Quarterly income before extraordinary items, equity, deferred taxes, preferred stock, assets and liabilities",
+      "Market value and SIC code for each member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "q-factor",
+    "return on equity",
+    "profitability",
+    "long-short",
+    "cross-sectional"
+  ]
+}
