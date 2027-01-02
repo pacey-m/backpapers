@@ -1,0 +1,88 @@
+{
+  "id": "dbn-treasury-spread-sharang-2015",
+  "name": "Deep Belief Network Forecast of the 5-Year vs 10-Year Treasury Futures Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "bonds"
+  ],
+  "instruments": [
+    "ZF=F",
+    "ZN=F"
+  ],
+  "instrument_description": "5-year and 10-year US Treasury note futures, traded as a hedged spread.",
+  "rebalance": "D",
+  "summary": "Each day, a neural feature extractor with a logistic classifier forecasts whether a hedged 5-year minus 10-year Treasury futures spread will rise over the next five sessions, and a five-day position is opened in that direction.",
+  "rationale": "Both futures are driven mostly by the level of interest rates. A spread weighted to offset that common factor is left with a much smaller and fairly stable residual, which the authors argue is lower in risk and has little drift.\n\nThe bet is that recent departures of each future from its short moving averages carry some information about where this residual goes over the next week, and that unsupervised feature learning can pick up non-linear patterns in them. The paper reports accuracy only modestly above chance, gives no Sharpe ratio, and reports profit before exchange fees and taxes.",
+  "rules": [
+    "Instruments are the 5-year (ZF=F) and 10-year (ZN=F) Treasury note futures. Each future's daily price is the average of that session's open and close.",
+    "Raw features on day t (20 in all): for each of the five sessions t-4 to t, for each future, the price's trend against its 5-session and its 10-session simple moving average, both ending on that session (inclusion of the current session is our choice). The trend is price divided by moving average minus 1.",
+    "Each feature is min-max scaled using the minimum and maximum over the training sample only (our choice).",
+    "The label of day t is +1 if the spread rises over the next 5 sessions and -1 otherwise. The paper's spread is 0.83 times the ZF price minus 0.59 times the ZN price (its second principal component loadings from its training data). In returns, its 5-session change is 0.83 times the ZF return minus 0.59 times 1.07 times the ZN return, where 1.07 is a fixed ratio of the ZN price to the ZF price (our choice).",
+    "The model is refitted at the start of each calendar year on all days before 1 January whose 5-session label is already known (expanding window and yearly refit are our choice). The sample is split in time order, the first eight ninths for training and the last ninth for validation (the paper's 80 to 10 proportion). The fitted model is used for all days of that year.",
+    "Feature extractor: two stacked restricted Boltzmann machines trained greedily on the training features. The first is Gaussian-Bernoulli with 15 hidden units, the second Bernoulli-Bernoulli with 20 hidden units. The 20 final outputs are binary, set to 1 when the unit's activation probability exceeds 0.5 (threshold is our choice).",
+    "Each machine is trained by one-step contrastive divergence for 100 epochs with mini-batches of 100, reshuffling the training days every epoch, with learning rate 0.01 and a fixed random seed (one step, learning rate and seed are our choice).",
+    "Classifier: logistic regression with an intercept and a ridge penalty on the 20 binary outputs, fitted by gradient ascent. The number of epochs, up to 1000, is the one with the best validation accuracy (penalty 0.01, learning rate 0.1 and the 1000 cap are our choice). The forecast is +1 if the fitted probability of a rise exceeds 0.5, else -1.",
+    "Every session, open a new tranche in the forecast direction: +1 means long the spread (long ZF, short ZN) and -1 means short the spread (short ZF, long ZN). The paper's sentence states the reverse direction, which we read as a wording error.",
+    "The authors trade 10 ZF contracts against 8 ZN contracts. Both contracts have the same face value, so the money ratio is 0.8 times the ZN price divided by the ZF price, with that price ratio fixed at 1.07 (our choice). A full position across all tranches is 1.0 of NAV in ZF against 0.856 of NAV in the opposite direction in ZN (the overall scale is our choice).",
+    "Each tranche is held for 5 sessions and then closed, so five tranches overlap, each one fifth of the full position. With s the average of the last five daily forecasts (+1 or -1), the target weights are ZF = s and ZN = -0.856 times s."
+  ],
+  "paper": {
+    "title": "Using machine learning for medium frequency derivative portfolio trading",
+    "authors": [
+      "Abhijit Sharang",
+      "Chetan Rao"
+    ],
+    "year": 2015,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1512.06228",
+    "ssrn_id": null,
+    "arxiv_id": "1512.06228",
+    "first_public": "2015-12",
+    "sample_start": 1985,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trains once on about 20 years of daily data from 1985 (80% of about 6,000 days). Our history starts much later, so the first models learn from only a few years; we refit each January on an expanding window.",
+      "The paper gives no learning rate, number of contrastive divergence steps, ridge penalty or binarisation rule for the network and classifier; these values are our choice.",
+      "Of the paper's three classifiers (logistic regression, support vector machine, neural network) we use logistic regression, the first one it defines. The paper does not say which one produced its profit chart.",
+      "The trading section says to buy when the price is predicted to fall. We buy when it is predicted to rise, since the reported profit and the classification target only make sense that way.",
+      "Trends are measured as ratios to the moving average instead of price differences, and the spread's change uses returns instead of price levels, because our futures prices are back-adjusted.",
+      "The spread loadings are fixed at the paper's training values (0.83 and -0.59) rather than re-estimated by principal components.",
+      "The paper holds 10 ZF contracts against 8 ZN contracts. Turning this into money weights, and the price spread into returns, needs the ratio of the two contracts' prices. Back-adjusted prices do not give it reliably, so we fix ZN price over ZF price at 1.07, roughly the quoted ratio when the paper appeared. The true ratio moves by a few percent over time.",
+      "The paper enters at the start of the day; our orders fill at the next session's close, one session after the forecast's starting price.",
+      "The paper states no capital; we set the full five-tranche position to 1.0 of NAV in ZF and 0.856 in ZN. A small account cannot hold these exact weights in whole contracts.",
+      "The paper's removal of some 2008 crisis observations does not apply to our sample."
+    ],
+    "data_needed": [
+      "Daily open and close for ZF=F and ZN=F futures"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "machine learning",
+    "deep belief network",
+    "treasury futures",
+    "spread trading",
+    "relative value"
+  ]
+}

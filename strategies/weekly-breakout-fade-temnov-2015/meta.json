@@ -1,0 +1,82 @@
+{
+  "id": "weekly-breakout-fade-temnov-2015",
+  "name": "Weekly EUR/USD Breakout Fade with Trailing Stop",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "FXE"
+  ],
+  "instrument_description": "Euro currency ETF (FXE), used intraday as a stand-in for the EUR/USD spot rate.",
+  "rebalance": "I",
+  "summary": "Each week, trade against the euro's first sufficiently large move away from the previous week's close, and exit on a trailing stop, a profit target or the end of the week, with thresholds re-fitted yearly on the prior year.",
+  "rationale": "The author argues that exchange rates behave somewhat like a mean-reverting (Ornstein-Uhlenbeck) process. A sharp burst of volatility, often from economic news early in the week, tends to be followed by a partial correction, and a position against the burst aims to collect it.\n\nThe main risk is that the first move is the start of a real trend. The paper itself reports losses in late 2014, when the euro fell persistently.",
+  "rules": [
+    "Trade only FXE, using 30-minute bars of regular US hours. Decide at 10:00, 10:30, 11:00 and so on every 30 minutes up to 15:30, and once more one minute before the close (our choice of bar length and times). Each order fills one minute after the decision. One pip of EUR/USD is taken as 0.01 USD of the FXE share price (our choice).",
+    "For each calendar week, set the zero level Z to FXE's closing price on the last session of the previous week (the weekend rate; our choice between this and the week's opening rate).",
+    "At each decision time, if no position has yet been opened this week: go short if the price is at or above Z + U pips; go long if the price is at or below Z - D pips. Whichever level is reached first decides the direction. At most one position is opened per week (our choice: no re-entry after an exit).",
+    "An open position is closed at the first decision time at which either exit is met. Trailing stop: a long closes when the price is TS pips or more below the highest decision-time price since entry (entry price included); a short closes when the price is TS pips or more above the lowest. Profit target: close when the price has moved PC pips or more in the position's favour from the entry price. The price at the entry decision is the entry price (our choice).",
+    "Any position still open is closed at the decision one minute before the close on the last session of the week, and no new position is opened at that time. Between events the position is held unchanged, including overnight.",
+    "The position is +100% of NAV in FXE when long and -100% when short (our choice of size); otherwise the portfolio is in cash.",
+    "For each calendar year N, choose (U, D, TS, PC) once, using only the bars of year N-1: simulate rules 2 to 5 on each week of year N-1 and take the set with the largest mean weekly price return, counting weeks without a trade as zero. Search U and D over 15, 20, 25, 30, 35, 40, 45 and 50 pips, TS over 40, 45, 50, 55, 60 and 65 pips, and PC over 45, 50, 55, 60, 65 and 70 pips (our choice of grid). Use the chosen set for all of year N."
+  ],
+  "paper": {
+    "title": "Analysis of Ornstein-Uhlenbeck process stopped at maximum drawdown and application to trading strategies with trailing stops",
+    "authors": [
+      "Grigory Temnov"
+    ],
+    "year": 2015,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1507.01610",
+    "ssrn_id": null,
+    "arxiv_id": "1507.01610",
+    "first_public": "2015-07",
+    "sample_start": 2011,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades spot EUR/USD around the clock. We trade the euro ETF FXE, because intraday data exist only for US-listed funds.",
+      "Only regular US hours are observed. Moves in the Asian and European sessions appear as gaps at the next US open, so entries and exits can happen later and at worse levels than in the paper.",
+      "Triggers, trailing stop and profit target are checked every 30 minutes and filled one minute later, not executed as resting orders at the exact level.",
+      "One EUR/USD pip is mapped to 0.01 USD of the FXE share price, which is only approximately equal.",
+      "The paper optimised its four parameters only approximately and gives no search method or grid. The grid, and the use of the mean weekly price return on 30-minute bars as the objective, are our choices.",
+      "The paper allows either the weekend rate or the week's opening rate as the zero level; we use the previous week's close.",
+      "One position per week with no re-entry is our reading of the weekly scheme.",
+      "The paper assumes a highly leveraged fixed-size position (1:200). We use 100% of NAV.",
+      "The Ornstein-Uhlenbeck screen for skipping weeks with negative expected return is only proposed in the paper, not part of its test run, and is not used."
+    ],
+    "data_needed": [
+      "Intraday (1-minute, resampled to 30-minute) bars for FXE from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "forex",
+    "EUR/USD",
+    "mean reversion",
+    "trailing stop",
+    "intraday",
+    "Ornstein-Uhlenbeck"
+  ]
+}
