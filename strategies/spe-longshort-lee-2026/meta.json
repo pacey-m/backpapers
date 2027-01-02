@@ -1,0 +1,95 @@
+{
+  "id": "spe-longshort-lee-2026",
+  "name": "Path-Efficiency Long-Short Cross-Asset Trend",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "VNQ",
+    "TLT",
+    "IEF",
+    "TIP",
+    "LQD",
+    "GLD",
+    "DBC",
+    "^IRX"
+  ],
+  "instrument_description": "Twelve ETFs covering US and foreign equities, REITs, Treasuries, inflation-linked and investment-grade bonds, gold and broad commodities. The 13-week T-bill yield index (^IRX) is used only to compute excess returns.",
+  "rebalance": "M",
+  "summary": "Each month, go long or short each of 12 asset-class ETFs according to how steady its up or down path has been, with inverse-volatility sizing and a 10% portfolio volatility target.",
+  "rationale": "The author argues that information arriving in small, steady steps attracts little attention and is absorbed slowly by large investment committees, so smooth trends tend to continue. Large sudden moves draw quick scrutiny and are priced faster.\n\nMeasuring net movement relative to the total distance travelled separates these two cases. Holding both long and short positions aims to earn the trend effect with little lasting exposure to equities or bonds.",
+  "rules": [
+    "Trade 12 ETFs: SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, TIP, LQD, GLD and DBC. Decide once a month on the close of the last trading day; trades execute at the next session's close. ^IRX is a signal only and always has weight 0.",
+    "For each ETF and each day s, the daily excess return is its simple adjusted-close return minus the daily risk-free rate rf(s) = max(^IRX close two sessions earlier, 0) / (100 * 252). Forward-fill missing ^IRX values.",
+    "For L = 63, 126 and 252 sessions ending on the decision date, compute SPE(L) = (sum of the last L daily excess returns) / (sum of their absolute values), which lies between -1 and +1. The signal SPE is the simple average of the three. If there are fewer than 252 excess returns for any ETF, hold no positions.",
+    "For each ETF, volatility sigma is the standard deviation (sample, our choice) of its last 60 daily simple returns, times sqrt(252), with a floor of 0.04.",
+    "Conviction is c = tanh(SPE / 0.10). The unscaled weight of each ETF is c / sigma, across all 12 ETFs; positive values are long and negative values are short.",
+    "Estimate the sample covariance S of the 12 ETFs' daily simple returns (not excess returns, our choice) over the last 60 sessions, and shrink it: Sigma = 0.8 * S + 0.2 * diag(S). Multiply all unscaled weights by 0.10 / sqrt(252 * w' Sigma w), so that ex-ante annualised volatility is 10%. If the sum of absolute weights then exceeds 1.8, scale all weights down proportionally so that it equals 1.8.",
+    "Hold these positions until the next month-end decision, letting weights drift with prices in between. There are no stops or other filters."
+  ],
+  "paper": {
+    "title": "Two Frequencies of Institutional Friction: Path-Efficient Cross-Asset Momentum and Month-End Rebalancing Flows",
+    "authors": [
+      "Juhan Lee"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25828536",
+    "url": "https://doi.org/10.5281/zenodo.25828536",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2007,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.66,
+      "annual_return": 0.0857,
+      "annual_vol": 0.1107,
+      "source_note": "Table 2, Panel B, row Pillar1_SPE_LS (Vol-Tgt): full sample 2007-2026, net of 5 bps one-way costs and 30 bps/yr borrow; annual return is CAGR. The same row gives Sharpe 0.80 for 2007-2016 and 0.51 for 2017-2026."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The risk-free rate comes from the Yahoo ^IRX 13-week T-bill index instead of the FRED DTB3 series, with the same two-day lag.",
+      "The paper applies new weights from the month-end close onward; we execute at the close of the following session.",
+      "The paper credits a T-bill return on collateral in its total returns; in our backtest uninvested cash earns nothing.",
+      "The paper does not say whether the volatility and covariance estimates use raw or excess returns, or which standard deviation estimator; we use raw returns and sample estimates."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, QQQ, IWM, EFA, EEM, VNQ, TLT, IEF, TIP, LQD, GLD, DBC",
+      "Daily closes of ^IRX"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "time-series momentum",
+    "path efficiency",
+    "long-short",
+    "volatility targeting",
+    "cross-asset"
+  ]
+}

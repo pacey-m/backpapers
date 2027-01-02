@@ -1,0 +1,91 @@
+{
+  "id": "monthend-rebalancing-flow-lee-2026",
+  "name": "Month-End Rebalancing Flow: Equities versus Bonds",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "seasonality",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SPY",
+    "IWM",
+    "EFA",
+    "EEM",
+    "TLT",
+    "IEF",
+    "LQD"
+  ],
+  "instrument_description": "Equity basket of US large-cap, US small-cap, developed ex-US and emerging-market ETFs, traded against a bond basket of long Treasury, intermediate Treasury and investment-grade corporate ETFs.",
+  "rebalance": "D",
+  "summary": "In the last five sessions of each month, buy whichever of equities or bonds has lagged month to date and short the leader, sized by the size of the gap, and stay flat otherwise.",
+  "rationale": "Pensions, target-date funds and balanced funds have fixed policy weights between equities and bonds. When one side outperforms during a month, they must sell it and buy the other to get back to target, and much of this happens shortly before month-end.\n\nThese orders are predictable and carry no information, so they push prices while dealers absorb them. Taking the same side as the rebalancers ahead of and during the window aims to earn that price pressure.",
+  "rules": [
+    "Two baskets are traded: equities (SPY, IWM, EFA, EEM) and bonds (TLT, IEF, LQD). All returns are daily close-to-close returns of adjusted closes.",
+    "Let T be the last NYSE session of the month. The signal is computed once a month, at the close of session T-6 (the session with exactly six sessions after it in the month), so the order fills at the T-5 close. For each session from the first of the month through T-6, average the returns within each basket with equal weights and compound these averages. The gap is the compounded equity return minus the compounded bond return.",
+    "The signal is s = -tanh(gap / 0.04). It is negative when equities lead (short equities, long bonds) and positive when equities lag (long equities, short bonds).",
+    "For each ETF, volatility is the standard deviation of its last 60 daily returns up to the signal date, times the square root of 252, with a floor of 0.04.",
+    "Within each basket, ETF weights are proportional to inverse volatility and sum to 1. The basket volatility is the weighted sum of its ETFs' volatilities using these weights.",
+    "Each leg's notional is 0.5 x 0.22 / basket volatility, clipped to between 0.15 and 0.85. If |s| x (equity notional + bond notional) exceeds 1.50, scale both notionals down proportionally so that it equals 1.50.",
+    "Each equity ETF gets weight s x equity notional x its basket weight. Each bond ETF gets weight -s x bond notional x its basket weight. The positions are held unchanged (no resizing) so that they earn the returns of sessions T-4 through T.",
+    "At the close of session T-1, set all weights to zero so the exit fills at the T close. The portfolio stays fully in cash at all other times, which is about three quarters of all sessions."
+  ],
+  "paper": {
+    "title": "Two Frequencies of Institutional Friction: Path-Efficient Cross-Asset Momentum and Month-End Rebalancing Flows",
+    "authors": [
+      "Juhan Lee"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25828536",
+    "url": "https://doi.org/10.5281/zenodo.25828536",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2007,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.79,
+      "annual_return": 0.0493,
+      "annual_vol": 0.0419,
+      "source_note": "Table 2, Panel B, row Pillar2_MERF (Push T-4..T), full sample 2007-2026, net of 5 bps one-way costs and 30 bps/yr short borrow. Sharpe is on excess returns over T-bills (in-sample 0.77, out-of-sample 0.85); the CAGR includes T-bill yield on collateral."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper reads the month-to-date gap and the volatilities at the T-5 close and enters at that same close. We read them at the T-6 close and enter at the T-5 close, because orders fill one session after the decision. The paper's robustness test reports similar results for earlier signal cut-offs.",
+      "The paper credits the T-bill yield on collateral and charges it on leveraged long positions. In our backtest uninvested cash earns nothing.",
+      "The paper does not say how the 60-day standard deviation is estimated; we use the sample standard deviation.",
+      "The 4% volatility floor is stated in the paper for its momentum sleeve's volatility estimate; we apply the same estimate, floor included, to this trade."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, IWM, EFA, EEM, TLT, IEF, LQD",
+      "NYSE holiday calendar (computed by rule)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "month-end",
+    "rebalancing flows",
+    "calendar effect",
+    "equity-bond spread",
+    "long-short"
+  ]
+}
