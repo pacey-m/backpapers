@@ -53,6 +53,7 @@ CORE_PAUSE_S = 15.0        # CORE answers 100 questions a day without a key, at 
 CORE_WAIT_S = 60.0         # after it says "too many", before asking once more
 CORE_TITLES = 10           # titles in one question to CORE: it answers with at most 100 copies
 HOST_REFUSALS = 6          # a site that refuses this often in a row is left alone for the rest of the run
+PASS_ON = ("doi.org", "hdl.handle.net")      # they only pass on to another site, so a refusal is never theirs
 DEAD = ("HTTP 404", "HTTP 410", "failed", "timed out", "CERTIFICATE")    # the link no longer works
 MIN_HTML_CHARS = 20_000    # a web page shorter than this is a landing page, not the paper
 #: Never opened: SSRN (rule 5), sites that forbid automatic downloads, and pirate copies.
@@ -88,6 +89,14 @@ def known(paths: Paths) -> dict[str, dict]:
 
 def has_text(rec: dict | None) -> bool:
     return bool(rec and rec.get("url"))
+
+
+def one_per_paper(papers: Iterable[dict]) -> dict[str, dict]:
+    """{paper key: its first candidate}, in the order given: the most wanted papers stay first."""
+    out: dict[str, dict] = {}
+    for c in papers:
+        out.setdefault(paper_key(c), c)
+    return out
 
 
 def is_missing(rec: dict | None, today: date) -> bool:
@@ -275,7 +284,7 @@ class Downloader:
             try:
                 data = self.fetch(url)
             except HttpError as exc:
-                if "HTTP 404" not in str(exc) and host != "doi.org":     # doi.org only passes on
+                if "HTTP 404" not in str(exc) and host not in PASS_ON:
                     self.refused[host] += 1
                 raise
             finally:
@@ -318,6 +327,7 @@ def open_link(url: str, fetch: Fetch) -> tuple[str | None, list[str]]:
 
 def try_links(cand: dict, links: list[str], fetch: Fetch, tried: dict[str, str]) -> tuple[str, str] | None:
     """(link, text) of the first link that holds the paper, or None. ``tried`` collects {link: why not}."""
+    links = [re.sub(r"(?i)^https?://(dx\.)?doi\.org/", "https://doi.org/", u) for u in links]
     queue = [u for u in dict.fromkeys(links) if allowed(u) and u not in tried]
     budget = MAX_DOWNLOADS
     while queue and budget:
@@ -459,8 +469,7 @@ def look(paths: Paths, papers: list[dict], today: date | None = None, max_minute
     """Look up every paper that has no record yet (or whose last look is old). Returns how many were found."""
     today = today or date.today()
     have = known(paths)
-    todo = list({paper_key(c): c for c in reversed(papers)
-                 if not has_text(have.get(paper_key(c))) and not is_missing(have.get(paper_key(c)), today)}.values())[::-1]
+    todo = [c for k, c in one_per_paper(papers).items() if not has_text(have.get(k)) and not is_missing(have.get(k), today)]
     # papers never looked up before those with only a silent source left to ask
     todo.sort(key=lambda c: paper_key(c) in have and bool(have[paper_key(c)].get("unasked")))
     if not todo:
@@ -504,8 +513,8 @@ def look_web(paths: Paths, papers: list[dict], llm: LLM, today: date | None = No
     Returns how many were found. Stops at Claude's usage limit."""
     today = today or date.today()
     have, since = known(paths), (today - timedelta(days=settings.WEB_RETRY_DAYS)).isoformat()
-    todo = [c for k, c in {paper_key(c): c for c in reversed(papers)}.items()
-            if k in have and not has_text(have[k]) and str(have[k].get("web") or "") <= since][::-1][:limit]
+    todo = [c for k, c in one_per_paper(papers).items()
+            if k in have and not has_text(have[k]) and str(have[k].get("web") or "") <= since][:limit]
     if not todo:
         return 0
     log(f"searching the web for {len(todo)} papers the catalogues have no free copy of")

@@ -254,7 +254,9 @@ def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 
         headers["Accept"] = accept
     if data is not None:
         headers["Content-Type"] = "application/json"
-    open_url = urllib.request.build_opener(_Redirects(allowed)).open if allowed else urllib.request.urlopen
+    # cookies within one request: some journals redirect in circles until the one they set comes back
+    open_url = (urllib.request.build_opener(_Redirects(allowed), urllib.request.HTTPCookieProcessor()).open
+                if allowed else urllib.request.urlopen)
     last: Exception | None = None
     for attempt in range(retries + 1):
         try:
