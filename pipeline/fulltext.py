@@ -194,9 +194,38 @@ def strip_proof_appendices(text: str) -> str:
     return "\n\n".join(p.strip() for p in out if p.strip())
 
 
+_LEADER = re.compile(r"(?m)^[^\n]*(?:\.{5,}|(?:\. ){5,}|…{2,})[ \t.]*(?:\d{1,3}|[ivxlc]{1,6})[ \t]*$\n?")      # "3.1 Data ..... 12"
+INDEX_RE = re.compile(r"(?im)^[ \t]*(?:(?:subject|author|name|general) )?index[ \t]*$")
+_ENTRY = re.compile(r"^[^\d\n]{2,90}?,?[ \t]+\d{1,3}(?:[ \t]*[-–][ \t]*\d{1,3})?(?:,[ \t]*\d{1,3}(?:[ \t]*[-–][ \t]*\d{1,3})?)*[ \t]*$")
+INDEX_LINES = 20          # lines of an index judged at a time; most must be a term and its pages
+
+
+def strip_indexes(text: str) -> str:
+    """The text without the page lists of a book or thesis: the dotted lines of its table of contents, and
+    the index at its end (only as far as the lines really are terms with page numbers)."""
+    text = _LEADER.sub("", text)
+    out, pos = [], 0
+    for m in INDEX_RE.finditer(text):
+        if m.start() < max(pos, len(text) * 3 // 4):
+            continue
+        end = m.end()
+        while end < len(text):
+            lines = text[end:].split("\n", INDEX_LINES + 1)[:INDEX_LINES + 1]
+            full = [x for x in lines if x.strip()]
+            if sum(bool(_ENTRY.match(x.strip())) for x in full) < max(5, 0.6 * len(full)):
+                break
+            end = min(end + sum(len(x) + 1 for x in lines), len(text))
+        if end > m.end():
+            out.append(text[pos:m.start()])
+            pos = end
+    out.append(text[pos:])
+    return "\n\n".join(p.strip() for p in out if p.strip())
+
+
 def shorten(text: str, source: str) -> tuple[str, str]:
-    """(the text without references and proof appendices, ``source`` with what was removed)."""
-    short = strip_proof_appendices(strip_references(text))
+    """(the text without reference lists, proof appendices and indexes, ``source`` with what was removed).
+    Everything else stays, tables and the other appendices included; pictures never were in the text."""
+    short = strip_proof_appendices(strip_references(strip_indexes(text)))
     if len(short) < len(text):
         source += f", references and proofs removed ({len(text) - len(short):,} characters)"
     return short, source

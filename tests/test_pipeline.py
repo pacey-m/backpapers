@@ -1246,6 +1246,18 @@ def test_noted_block_keeps_figures_with_a_source_only():
     assert extract.noted_block(None) is None
 
 
+def test_an_index_and_the_dotted_contents_are_removed_and_nothing_else():
+    from pipeline.fulltext import shorten, strip_indexes
+    contents = "1 Introduction ........ 3\n2.1 Data . . . . . . . 12\n"
+    body = "We buy the winners each month, as in 1993.\nThe spread is 0.8 ... 1.2 percent.\n" * 200
+    table = "Index\nS&P 500 0.51 0.72 12\nNASDAQ 0.40 0.61 15\n" + "The next paragraph explains the table.\n" * 10
+    index = "Subject Index\n" + "momentum, 12, 45–47\nreversal, short-term 8\n" * 40
+    out = strip_indexes(contents + body + table + index)
+    assert out == (body + table).strip()
+    assert strip_indexes(body + table) == (body + table).strip()      # a table headed "Index" stays
+    assert shorten(body.strip(), "pdf") == (body.strip(), "pdf")
+
+
 def test_strip_references_keeps_appendices_and_removes_the_list():
     from pipeline.fulltext import strip_proof_appendices, strip_references
 
