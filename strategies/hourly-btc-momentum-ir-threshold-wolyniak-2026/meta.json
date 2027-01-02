@@ -1,0 +1,87 @@
+{
+  "id": "hourly-btc-momentum-ir-threshold-wolyniak-2026",
+  "name": "Hourly Bitcoin Momentum with Information-Ratio Threshold Selection",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, traded long, short or flat on hourly bars.",
+  "rebalance": "I",
+  "summary": "Each hour, follow the direction of Bitcoin's last hourly return when it exceeds a threshold picked from 21 candidates by their trailing one-year information ratio, and otherwise stay in cash.",
+  "rationale": "Short-horizon momentum would arise if traders react slowly to news or if large moves set off further orders in the same direction, such as stop-outs or liquidations. Requiring a minimum move, and choosing that minimum from recent net results, is meant to trade only when continuation has recently paid for the cost of trading.\n\nThe authors use this rule as a simple comparison for forecasting models, not as their proposal, and report that it lost money in their sample while being in the market very rarely.",
+  "rules": [
+    "Trade BTC-USD on 60-minute bars around the clock. Decide at the end of every UTC hour (01:00 to 23:00 and the 24:00 close), using only completed bars; each order fills one minute later.",
+    "The signal e at each decision is the last observed hourly return: the close of the bar just completed divided by the close of the previous hourly bar, minus 1.",
+    "For a threshold tau, the position is +1 (long, 100% of NAV) if e > tau, -1 (short, 100% of NAV) if e < -tau, and 0 (cash) if |e| <= tau. There is no fixed holding period: the position is set again at every decision.",
+    "The candidate thresholds are these 21 values of tau, in percent of price: 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5 and 30 (so 0.125 means tau = 0.00125).",
+    "Context filter: a nonzero position is allowed only if the latest 512 hourly bars, including the one just completed, all exist and are consecutive calendar hours (our choice: a bar counts as present whatever the number of one-minute records in it). Otherwise the target is 0. The same filter sets the candidate positions at past hours to 0.",
+    "For each threshold keep a hypothetical account over past hours. Its position p_s at hour s follows the rules above. Its return for that hour is R_s = (1 - 0.001 * |p_s - p_(s-1)|) * (1 + p_s * r_s) - 1. Here r_s runs from the execution price after hour s to the next execution price, taken as the open of the following hourly bar (our choice). The 0.001 is part of the authors' scoring of thresholds. Each account starts flat, and the history starts on 1 January 2017.",
+    "At the decision after bar b, score each threshold on the most recent 8,760 (or fewer, if fewer exist) hourly rows whose return had fully ended before this decision. This means rows up to s = b-2: exclude the current row b and row b-1.",
+    "Score: ARC = exp((8765.82 / n) * sum(ln(1 + R_s))) - 1; ASD = sqrt(8765.82) * sample standard deviation (n-1) of R_s; S = ARC / ASD, where n is the number of rows in the window and flat hours are included.",
+    "Cash has score 0. A threshold may be chosen only if its S is finite and its ARC is positive; take the one with the highest S. Cash wins if no threshold qualifies, and among thresholds with an equal positive S the largest tau wins.",
+    "Use cash if there are fewer than 24 completed rows. A threshold whose standard deviation is zero or undefined cannot be chosen. No minimum number of trades is required.",
+    "The target weight in BTC-USD is the position given by the chosen threshold applied to the current signal e, subject to the context filter; it is 0 if cash was chosen."
+  ],
+  "paper": {
+    "title": "From Forecast Error to Trading Outcomes: A Chronological Decision-Layer Evaluation of Frozen Models in Hourly Bitcoin",
+    "authors": [
+      "Jan Wołyniak",
+      "Robert Ślepaczuk"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.03609",
+    "ssrn_id": null,
+    "arxiv_id": "2612.03609",
+    "first_public": "2026-12",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": -0.55,
+      "annual_return": -0.063,
+      "annual_vol": 0.1069,
+      "source_note": "Momentum control, 2018 to July 2025, net of 10 bp per exposure unit. Sharpe from Table B.2 (zero cash rate), annual compounded return from Table 5, annualised standard deviation from Table B.1."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase BTC-USD prices instead of the paper's Bitstamp BTC/USD archive.",
+      "The paper scores thresholds on returns between minute opens taken one minute after each hour ends; we use the opens of the hourly bars, at the hour boundary.",
+      "The paper's context filter also requires all 60 one-minute records in each of the 512 hours. We require only that each hourly bar exists, because minutes without trades can be missing from our data.",
+      "The paper builds its 2017 calibration accounts and its 2018-2025 accounts separately, each starting flat, with 8,209 calibration rows. We run one continuous candidate history from 1 January 2017."
+    ],
+    "data_needed": [
+      "Hourly bars for BTC-USD from 2016 (built from Coinbase one-minute data)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "intraday momentum",
+    "adaptive threshold",
+    "information ratio",
+    "hourly"
+  ]
+}

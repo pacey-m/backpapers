@@ -1,0 +1,89 @@
+{
+  "id": "helix-drift-nehrebetius-2026-2",
+  "name": "Helix Drift: Range-Filtered Mean Reversion in Major Currency Pairs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "6E=F",
+    "6B=F",
+    "6J=F"
+  ],
+  "instrument_description": "CME euro, British pound and Japanese yen futures, standing in for EUR/USD, GBP/USD and USD/JPY (the yen leg is inverted).",
+  "rebalance": "D",
+  "summary": "In EUR/USD, GBP/USD and USD/JPY, trade against a daily close more than two standard deviations from its 20-day average while ADX(14) is below 20, and exit on a 2-ATR stop or after seven sessions.",
+  "rationale": "In calm, directionless markets an unusually large move in a major currency pair may reflect temporary order flow or short-term overreaction, so the price tends to drift back towards its recent average. The trend-strength filter is meant to avoid fading moves that belong to a sustained swing, which currencies are known to have.\n\nThe stop and the short holding limit cap the damage when the move turns out to be the start of a trend. The authors name trending markets as the strategy's weak point.",
+  "rules": [
+    "Trade three pairs independently, deciding at every daily close: EUR/USD through 6E=F, GBP/USD through 6B=F and USD/JPY through 6J=F. For USD/JPY, compute everything on the inverted yen future (close = 1/close, high = 1/low, low = 1/high); being long USD/JPY means a negative weight in 6J=F, and being short USD/JPY a positive one.",
+    "For each pair, take the mean and the standard deviation of the last 20 daily closes, including today's (sample standard deviation, our choice), and set z = (today's close - mean) / standard deviation.",
+    "For each pair, compute ATR(14) and ADX(14) from daily high, low and close with Wilder's smoothing (our choice).",
+    "Entry, only when the pair has no open position: if ADX(14) is below 20 and z is above +2, sell the pair short; if ADX(14) is below 20 and z is below -2, buy the pair. Otherwise open nothing. The trade fills at the next session's close.",
+    "Size each trade for the same fixed risk in every pair: notional as a fraction of NAV = 0.0025 / (2 x ATR(14) / close) on the signal day, capped at one third of NAV (the 0.25% risk and the cap are our choice), so total exposure never exceeds 100% of NAV (the strategy uses no leverage). The size is set at entry and not adjusted afterwards; unused capital stays in cash.",
+    "Stop: the stop distance is 2 x ATR(14) / close as measured on the signal day. At each daily close (our choice: closes only), exit if the pair has moved against the position by that fraction or more from the fill price.",
+    "Time exit: hold for at most 7 sessions after the entry fill. If the stop has not been hit, order the exit at the close of the sixth session after the fill, so that it fills at the close of the seventh.",
+    "The ADX filter blocks new entries only and never closes an open position. There is no exit on a return to the average and no adding to an open position. A pair whose exit is ordered today can signal a new entry from the next session (our choice)."
+  ],
+  "paper": {
+    "title": "RiskAnalysisVector: a trade-filtering layer for rule-based crypto and FX strategies — a 12-month own-account study",
+    "authors": [
+      "Dom Inwestycyjny Nehrebetius S.A."
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.24573856",
+    "url": "https://doi.org/10.5281/zenodo.24573856",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.669,
+      "annual_vol": 0.149,
+      "source_note": "Table 1 (Section 6.1), Helix Drift: own-account results for 2025-12-01 to 2026-11-26, before the profit-share fee, with the ML filter active. Volatility is annualised from monthly returns. No Sharpe ratio is reported."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The authors' machine-learning filter (RiskAnalysisVector), which blocks and resizes trades using market data and news, is not published and is left out. Their reported results measure the rules and the filter together.",
+      "The paper blocks entries near central-bank meetings. We leave this out: we have no meeting calendar, and the paper does not say how wide the blackout is.",
+      "CME currency futures replace the spot pairs, because ADX and ATR need daily highs and lows and our spot currency data hold closing rates only. USD/JPY is built as the inverse of the yen future, and the daily bars follow the futures session rather than a spot FX day.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "Entries and exits fill at the next session's close, not at the close that gives the signal.",
+      "The paper states a fixed, equal risk per trade and no leverage but gives no size for this strategy. We risk 0.25% of NAV per trade, with each pair capped at one third of NAV.",
+      "The stop is checked on daily closes only; the paper does not say how it is executed.",
+      "The paper does not define the standard deviation, the ADX and ATR smoothing, the session count or re-entry. We use a 20-close sample standard deviation, Wilder smoothing, a seven-session hold counted from the fill, one position per pair and no re-entry on the day an exit is ordered."
+    ],
+    "data_needed": [
+      "Daily high, low and close of the CME futures 6E=F, 6B=F and 6J=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "mean reversion",
+    "forex",
+    "ADX",
+    "ATR stop",
+    "Bollinger bands"
+  ]
+}
