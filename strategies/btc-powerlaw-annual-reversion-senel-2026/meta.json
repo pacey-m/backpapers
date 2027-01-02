@@ -1,0 +1,82 @@
+{
+  "id": "btc-powerlaw-annual-reversion-senel-2026",
+  "name": "Bitcoin Power Law Annual Mean Reversion",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "value",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long or short.",
+  "rebalance": "D",
+  "summary": "Each day opens a one-year slice that is long Bitcoin when its gap to a power law time trend ranks in the first or fifth decile and short when it ranks in the top two deciles; the paper only measures these return differences, and the trading rule is ours.",
+  "rationale": "The idea is that Bitcoin swings around a slow growth path that depends on its age. Speculative excess far above that path tends to be followed by weaker returns over the next year, while prices at or below the path leave more room for growth.\n\nThe evidence rests on heavily overlapping one-year returns over only a few market cycles and on a trend fitted to a strongly autocorrelated price series, so the pattern may be much weaker than it looks.",
+  "rules": [
+    "Trade only BTC-USD and make a decision at every daily close (every calendar day). Use only closes up to and including the decision day, taking all the history available (expanding window).",
+    "For each day s in the history, regress log10 of the close on log10 of the number of calendar days since 3 January 2009, using ordinary least squares on all available days from the first one through s (at least 10 observations). The fair value of day s is 10 to the power of the fitted value at s. A past day's estimate is never revised with later data.",
+    "The deviation of day s is its close divided by its fair value, minus 1.",
+    "The decile of day s is found by taking the share of all deviations from the first estimate through day s (day s included) that are less than or equal to the deviation of day s, and computing ceil(10 x share), limited to 1..10. Decile 1 is the most undervalued and decile 10 the most overvalued. No decile is assigned until at least 365 deviations exist (our choice).",
+    "The signal of day s is +1 (long) if its decile is 1 or 5 (our choice of which deciles to buy, based on the paper's annual results).",
+    "The signal of day s is -1 (short) if its decile is 9 or 10, the two deciles the paper finds weakest over one year, although their mean returns are still positive (our choice to short them). It is 0 for every other decile and for days without a decile.",
+    "Each day's signal is a slice of 1/365 of NAV held for 365 days. The target weight in BTC-USD is the sum of the signals of the last 365 days (decision day included) divided by 365, so it lies between -1 and +1. Rebalance to this weight every day and leave the rest in cash (our choice of overlapping equal slices)."
+  ],
+  "paper": {
+    "title": "Bitcoin valuation through power law analysis: Evidence for long-term mean reversion and short-term momentum",
+    "authors": [
+      "Kerem Şenel",
+      "Faruk YILMAZ"
+    ],
+    "year": 2026,
+    "journal": "Journal of Business, Economics and Finance",
+    "volume": "15(1)",
+    "pages": "65-77",
+    "doi": "10.17261/pressacademia.2026.2034",
+    "url": "https://doi.org/10.17261/pressacademia.2026.2034",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026",
+    "sample_start": 2010,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper measures returns by valuation decile and tests no trade. The long, short and cash positions, the choice of deciles 1, 5, 9 and 10 and the overlapping 365-day slices are our construction.",
+      "The paper's price series starts in July 2010. Ours starts much later (Yahoo BTC-USD, about 2015), so the fitted trend, the deviations and the decile boundaries differ materially from the paper's.",
+      "Deciles are ranked only against deviations known on each day. The paper appears to rank them over its full sample.",
+      "We require 365 past deviations before assigning a decile. The paper states only a minimum of 10 observations for the regression.",
+      "The deciles traded were picked from the paper's full-sample results (2010-2025), so a backtest over those years is not free of hindsight.",
+      "Decile 5 is bought for its highest mean annual return and decile 1 for its best Sharpe ratio.",
+      "Deciles 9 and 10 are shorted because the paper finds their one-year returns lower than the rest, not negative: their mean annual returns are still positive (106.51% and 50.57%), while their medians are negative (-23.13% and -32.22%). The short loses if Bitcoin keeps rising from these levels."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD"
+    ],
+    "free_data": true,
+    "from_pattern": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "power law",
+    "mean reversion",
+    "valuation",
+    "overlapping portfolios"
+  ]
+}

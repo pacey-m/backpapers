@@ -1,0 +1,92 @@
+{
+  "id": "eth-ltc-pairs-tadi-2021",
+  "name": "Ether-Litecoin Cointegration Pairs Trading on Minute Bars",
+  "status": "failed",
+  "status_reason": "validation still failing after repairs: speed: the whole backtest did not finish within 20 minutes. weights() does too much at each decision: return early when nothing can change, cut the window to the rows needed, and work on numpy arrays (to_numpy, reduceat) instead of pandas groupby, apply or loops over rows",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "LTC-USD"
+  ],
+  "instrument_description": "Ether and Litecoin priced in bitcoin, built from their US dollar pairs and the bitcoin pair.",
+  "rebalance": "I",
+  "summary": "Trade the minute-by-minute spread between bitcoin-priced Ether and Litecoin, entering when its one-day Z-score passes two and exiting when it falls back inside one, with hedge weights re-estimated weekly.",
+  "rationale": "Large coins are driven by common flows and sentiment, so a suitable combination of their bitcoin prices can stay close to a recent equilibrium. When one coin moves ahead of the other within a day, the gap may reflect temporary order-flow pressure or slow adjustment in a young and fragmented market, and a trader who takes the other side earns the reversion.\n\nThe main risks are that the relationship breaks and the gap keeps widening, and that frequent trading costs more than the small reversions pay.",
+  "rules": [
+    "Trade one fixed pair, Ether and Litecoin, each priced in bitcoin: ETH = ETH-USD / BTC-USD and LTC = LTC-USD / BTC-USD. The pair is never reselected and is traded in every week, with no cointegration or half-life filter.",
+    "Use 1-minute bar closes for the weights and the signals, and evaluate the signal at every minute of every UTC day. A missing minute carries the last price forward (our choice).",
+    "Weights are re-estimated once a week. A trading week starts on Wednesday 00:00 UTC, as the paper's first week did, and lasts seven days. The formation window is the minute closes of the 90 days (our reading of three months) ending just before the week starts.",
+    "Run a Johansen procedure on the two price series over the formation window, with a constant, no trend and one lagged difference (our choice). Take the eigenvector with the largest eigenvalue (our choice), divide it by its smallest absolute element and round both elements to integers. The spread is S = w_ETH * ETH + w_LTC * LTC, with no intercept.",
+    "The Z-score window is one day, the last 1440 one-minute values of S including the current one. Z = (S - mean of the window) / sample standard deviation of the window, with the current week's weights applied to every value, including those from before the week started.",
+    "When flat, open a position once the Z-score is more than two standard deviations from zero: short the spread if Z > 2 and long the spread if Z < -2. Trades fill one minute after the signal.",
+    "Close the position when |Z| < 1. There is no stop-loss. If Z crosses the opposite entry threshold while a position is open, reverse it (our choice). Each week starts flat and any open position is closed when the week ends (our choice).",
+    "Long the spread means holding w_i units of each coin, and short the spread means holding -w_i units. The capital is split between the two coins in proportion to the value of these units (our choice): leg_i = side * w_i * P_i / (|w_ETH| * ETH + |w_LTC| * LTC), with side = +1 long and -1 short, and P_i the coin's bitcoin price at entry. Gross exposure in bitcoin terms is 100% of NAV (our choice). The position is held unchanged until exit, and unused capital stays in cash.",
+    "Because profit is measured in bitcoin, a leg v in ETH or LTC is held as +v of NAV in that coin's US dollar pair and -v in BTC-USD. The BTC-USD weights of the two legs are netted."
+  ],
+  "paper": {
+    "title": "Evaluation of Dynamic Cointegration-Based Pairs Trading Strategy in the Cryptocurrency Market",
+    "authors": [
+      "Masood Tadi",
+      "Irina Kortchmeski"
+    ],
+    "year": 2021,
+    "journal": "Studies in Economics and Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1108/sef-12-2020-0497",
+    "url": "https://arxiv.org/abs/2109.10662",
+    "ssrn_id": null,
+    "arxiv_id": "2109.10662",
+    "first_public": "2021-09",
+    "sample_start": 2018,
+    "sample_end": 2019,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 3.11,
+      "annual_return": 0.843,
+      "annual_vol": 0.2708,
+      "source_note": "Table VI, row ETH(F)-LTC, columns 12-14 (annual pairs return, standard deviation and Sharpe ratio): third scenario, fixed pair over the 39 trading weeks on BitMEX data."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Coinbase spot prices replace BitMEX's ETH/BTC and LTC/BTC futures. Each bitcoin price is built from two US dollar pairs, which adds a netted BTC-USD position and its trading costs.",
+      "The paper simulates fills on best bid/ask quotes and market trades, mostly with limit orders that earn a maker rebate; we fill one minute after the signal and pay the engine's costs.",
+      "The paper describes the fixed-pair test only as similar to its Johansen basket, apart from pair selection and the window. We therefore take the weekly weights from a Johansen procedure on the two coins; the lag order and the eigenvector used are our choice.",
+      "The paper does not say exactly how the 1 bitcoin of capital is divided between the coins; we divide it in proportion to the value of the spread's units.",
+      "Not stated in the paper and chosen by us: 90 days as the three-month formation window, reversal on an opposite signal, closing positions at the end of each week and carrying prices over missing minutes.",
+      "The authors present fixed pairs as a study of what each pair would have earned, not as their main strategy, which is the weekly basket. This pair is used because our data hold both of its legs.",
+      "The other pairs of the paper's fixed-pair table are not built."
+    ],
+    "data_needed": [
+      "1-minute bars for BTC-USD, ETH-USD and LTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "Johansen test",
+    "statistical arbitrage",
+    "mean reversion",
+    "intraday",
+    "crypto"
+  ]
+}
