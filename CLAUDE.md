@@ -79,6 +79,7 @@ pipeline/      Milestone 2: AI paper ingestion (python -m pipeline)
   texts.py       finds a free full text of each paper (catalogues, then a web search by Claude) -> queue/texts.jsonl (links only)
   extract.py     paper -> meta.json draft (Claude, prompts/extract.md)
   audit.py       compares an older entry with its whole paper: exact, close, write again, or loose (Claude, prompts/audit.md)
+  check_code.py  the coder's check: validation, then the whole backtest within half the daily time limit
   check.py       second reading: a fresh Claude call compares the rules with the paper before they are coded (prompts/check.md)
   coder.py       meta.json -> strategy.py, validated in a child process (Claude, prompts/code.md)
   process.py     batch: extract, code, gate (run.py --only + tests), publish, review notes
@@ -127,7 +128,7 @@ There `gh` reaches only GitHub's REST API (`gh api`, `gh run`, `gh workflow`; no
 - Fix what is clearly asked without asking back. Ask only about spending money or reversing one of the owner's decisions.
 - Remarks and examples are context, not requirements: never turn them into prompt rules, settings or decisions here.
 - Say plainly what was checked and what was not. Spending stays hard-capped.
-- **A professional, institutional backend** (owner, 2027-01-02): streamlined and efficient, and built with care while adding, so nothing has to be repaired later. One way to do each thing, no patches or special cases, nothing left behind that is not used, every fix with a test. Something that causes the same trouble twice, however mild, is fixed at its root; what works is left alone.
+- **A professional, institutional backend** (owner, 2027-01-02): streamlined and efficient, and built with care while adding, so nothing has to be repaired later. One way to do each thing, no patches or special cases, nothing left behind that is not used, every fix with a test. A problem is never fixed for the one case only: the same change makes sure that kind cannot come back (a check, a limit, a rule in a prompt). What works is left alone.
 - Keep `CLAUDE.md` and `OWNER.md` short: every session reads them whole. Replace what is out of date instead of adding to it.
 
 ## Rules that must not be broken

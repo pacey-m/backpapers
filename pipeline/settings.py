@@ -125,6 +125,8 @@ LATE_START_WARMUP_YEARS = 1
 # subprocess limits (generated code runs in a child process with a timeout)
 # --------------------------------------------------------------------------- #
 VALIDATE_TIMEOUT_S = 900
+# A new strategy's whole backtest must finish in half the time the daily run allows it (pipeline/check_code.py).
+MAX_BACKTEST_S = config.STRATEGY_TIMEOUT_S / 2
 GATE_TIMEOUT_S = 1800
 # Never passed to child processes that run generated code.
 SECRET_ENV_VARS = ("GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",

@@ -102,13 +102,13 @@ def safe_env() -> dict[str, str]:
     return env
 
 
-def validate_subprocess(folder: Path, timeout: float = settings.VALIDATE_TIMEOUT_S) -> dict:
-    """``python -m engine.validate <folder> --json`` in a child process. Never raises."""
+def validate_subprocess(folder: Path, timeout: float = settings.VALIDATE_TIMEOUT_S + settings.MAX_BACKTEST_S) -> dict:
+    """``python -m pipeline.check_code <folder>`` (validation and speed) in a child process. Never raises."""
     def failed(detail: str) -> dict:
         return {"passed": False, "checks": [{"name": "validation", "passed": False, "detail": detail}]}
 
     try:
-        proc = subprocess.run([sys.executable, "-m", "engine.validate", str(folder), "--json"],
+        proc = subprocess.run([sys.executable, "-m", "pipeline.check_code", str(folder)],
                               cwd=str(config.ROOT), capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, env=safe_env())
     except subprocess.TimeoutExpired:

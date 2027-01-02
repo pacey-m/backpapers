@@ -12,11 +12,13 @@ import io
 import json
 import re
 import subprocess
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
+from engine.interface import BaseStrategy
 from engine.validate import validate_folder
 from helpers import synth_market, valid_meta
 from pipeline import coder, discover, extract, fulltext, metrics, process, settings
@@ -583,6 +585,23 @@ def test_validate_subprocess_reports_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(coder.subprocess, "run", slow)
     rep = coder.validate_subprocess(tmp_path)
     assert not rep["passed"] and "did not finish" in rep["checks"][0]["detail"]
+
+
+@pytest.mark.parametrize("nap, passed", [(0.0, True), (0.05, False)])
+def test_a_strategy_too_slow_for_the_daily_run_goes_back_to_the_coder(tmp_path, monkeypatch, market, capsys, nap, passed):
+    from pipeline import check_code
+    (tmp_path / "strategy.py").write_text("")
+    cls = type("S", (BaseStrategy,), {"universe": ["SPY"], "rebalance": "D", "lookback": 20,
+                                      "weights": lambda self, p, ctx: time.sleep(nap) or {"SPY": 1.0}})
+    monkeypatch.setattr(check_code, "validate_folder", lambda f: {"passed": True, "checks": []})
+    monkeypatch.setattr(check_code, "load_entry", lambda f: None)
+    monkeypatch.setattr(check_code, "load_strategy_class", lambda e: cls)
+    monkeypatch.setattr(check_code, "load_market", lambda *a, **kw: market)
+    slow = check_code.speed(tmp_path, limit=2.0)
+    assert slow["passed"] is passed and ("did not finish within" in slow["detail"]) is not passed
+    monkeypatch.setattr(check_code, "speed", lambda f: slow)
+    assert check_code.main(tmp_path) == (0 if passed else 1)
+    assert json.loads(capsys.readouterr().out)["passed"] is passed
 
 
 # --------------------------------------------------------------------------- #
