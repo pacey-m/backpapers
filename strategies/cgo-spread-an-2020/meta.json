@@ -1,0 +1,85 @@
+{
+  "id": "cgo-spread-an-2020",
+  "name": "Capital Gains Overhang Spread in S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with volume and market value used to estimate each stock's average holder purchase price.",
+  "rebalance": "M",
+  "summary": "Each month, buy the fifth of stocks whose holders sit on the largest estimated unrealised gains and short the fifth with the largest unrealised losses, weighting by market value.",
+  "rationale": "Investors tend to sell positions that show a gain and to hold on to those that show a loss. Stocks whose holders are mostly in profit therefore face extra selling that keeps their price below fair value, while stocks held at a loss are sold too little and stay too expensive.\n\nAs these mispricings correct, high-overhang stocks should earn more than low-overhang stocks. In the paper's sample the raw spread was small and not statistically significant, although it was significant after adjusting for the three Fama-French factors.",
+  "rules": [
+    "At the last session of each month, take the S&P 500 members on that date. Keep those with non-negative book equity (equity minus preferred stock, preferred counted as zero if missing, from the latest annual report filed before the date; exclude if equity is missing) (our choice of definition and timing), a close of at least $5, at least 10 daily returns within that month, and an available market value.",
+    "Build weekly data for each stock over calendar weeks: the weekly price is the last adjusted close of the week, and weekly turnover is the week's total share volume divided by shares outstanding (market value divided by close). Limit weekly turnover to between 0 and 1 (our choice).",
+    "Let week t be the calendar week containing the month-end decision date (it may be a partial week). The reference price is a weighted average of the weekly prices P(t-n), n = 1 to 260. The raw weight of week t-n is its turnover V(t-n) times the product of (1 - V) over all later weeks t-n+1 through t-1 (an empty product, equal to 1, for n = 1). Divide the weights by their sum so they add to one.",
+    "A stock needs at least 150 weeks with both a price and a volume among the 260 weeks before week t. Weeks with missing data get no weight and do not reduce the weight of older weeks (our choice).",
+    "Capital gains overhang (CGO) = (P(t-1) - reference price) / P(t-1), where P(t-1) is the weekly price of the week before the decision week. The decision week's own price and volume are not used.",
+    "Rank all eligible stocks with a CGO value into five equal-sized groups (quintiles of the eligible S&P 500 members).",
+    "Go long the top CGO quintile and short the bottom CGO quintile. Within each leg, weight stocks in proportion to market value on the decision date. The long weights sum to +100% of NAV and the short weights to -100% (gross exposure 200%). All other stocks get zero weight.",
+    "Hold the positions for one month and re-form both legs at the next month-end. Before any stock has 150 weeks of history, stay entirely in cash."
+  ],
+  "paper": {
+    "title": "Lottery-Related Anomalies: The Role of Reference-Dependent Preferences",
+    "authors": [
+      "Li An",
+      "Huijun Wang",
+      "Wang Jian",
+      "Jianfeng Yu"
+    ],
+    "year": 2020,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2018.3205",
+    "url": "https://doi.org/10.1287/mnsc.2018.3205",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-12",
+    "sample_start": 1965,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ common stocks; we use only the point-in-time S&P 500 members, which are much larger companies.",
+      "Price and volume data start in 2016, so the first portfolios (from about late 2018) use 150 to 260 weeks of history rather than a mostly full five years. The paper's 150-week minimum is kept.",
+      "The paper scales down NASDAQ volume to remove double counting; we do not know each stock's exchange and apply no adjustment.",
+      "Shares outstanding for past weeks may be approximated by the figure implied on the decision date, so buybacks and share issues within the five-year window can be missed in turnover.",
+      "Adjusted closes (including dividend adjustment) are used for the reference price, the current price and the $5 filter.",
+      "The appendix mentions a 200-week minimum in one place; we use the 150 weeks stated in the main text and repeated at the end of the appendix.",
+      "The paper does not spell out the book equity definition or its timing, the weekly turnover cap, or how missing weeks are treated; these are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes and volume for point-in-time S&P 500 members",
+      "Market value (shares outstanding times price) for each member",
+      "Book equity and preferred stock from SEC filings"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "capital gains overhang",
+    "disposition effect",
+    "reference price",
+    "long-short",
+    "cross-sectional"
+  ]
+}

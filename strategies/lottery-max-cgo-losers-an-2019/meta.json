@@ -1,0 +1,86 @@
+{
+  "id": "lottery-max-cgo-losers-an-2019",
+  "name": "Lottery Anomaly Among Capital-Loss Stocks (MAX Long-Short)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, traded long-short, with prices, volume, market value and filed book equity.",
+  "rebalance": "M",
+  "summary": "Each month, within the fifth of stocks furthest below their holders' estimated purchase price, buy those with the smallest best day of the past month and short those with the largest, value-weighted.",
+  "rationale": "Investors who are sitting on losses are eager to get back to break-even, so stocks that offer a small chance of a very large gain become especially attractive to them. If short-selling frictions stop arbitrageurs from correcting the extra demand, these lottery-like stocks become overpriced and later lag calmer stocks with similarly large paper losses.\n\nAmong stocks whose holders are sitting on gains, the authors find that this motive fades and the lottery effect is weak or even reverses.",
+  "rules": [
+    "On the last session of each month, start from the S&P 500 members on that date. A stock is eligible if its close is at least $5, its most recently filed book equity (the 'equity' item) is zero or positive, and it has at least 10 daily returns in the month just ending. Stocks with missing equity are left out.",
+    "For each eligible stock, build weekly data from calendar weeks. The weekly price P is the last close of the week. The weekly turnover V is the shares traded in the week divided by shares outstanding (value traded over market value), limited to the range 0 to 1.",
+    "Let week t be the week that contains the decision date. The reference price is the sum over n = 1 to N of w_n * P(t-n), divided by the sum of the w_n. Here w_n = V(t-n) times the product over tau = 1 to n-1 of (1 - V(t-n+tau)). N is 260 weeks, or all the weeks available if fewer, and a stock needs at least 150 weeks with data.",
+    "The capital gains overhang is CGO = (P(t-1) - reference price) / P(t-1). P(t-1) is the close of the week before the decision week, so the decision week's own price and volume are not used.",
+    "MAX is the largest single daily close-to-close return of the stock within the month just ending.",
+    "Among all eligible stocks with both values, sort independently into quintiles by CGO and into quintiles by MAX, using this universe's own breakpoints.",
+    "Take only the lowest CGO quintile (largest paper losses). Go long its stocks that are also in the lowest MAX quintile and short its stocks that are also in the highest MAX quintile. Each side is weighted by market value at the decision date. The long side totals +100% of NAV and the short side -100%. If either side is empty, hold no position that month.",
+    "Hold the portfolio for one month and rebuild it at the next month-end, with no stops or other filters."
+  ],
+  "paper": {
+    "title": "Lottery-Related Anomalies: The Role of Reference-Dependent Preferences",
+    "authors": [
+      "Li An",
+      "Huijun Wang",
+      "Wang Jian",
+      "Jianfeng Yu"
+    ],
+    "year": 2019,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2018.3205",
+    "url": "https://doi.org/10.1287/mnsc.2018.3205",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-12",
+    "sample_start": 1965,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ common stocks; we use the point-in-time S&P 500 members, with quintiles formed among them. The effect is likely weaker in large, institutionally held stocks.",
+      "Turnover comes from Yahoo volume and shares outstanding based on SEC filings, not CRSP. The paper scales down NASDAQ volume; we do not, because the listing exchange is not available.",
+      "The reference price and the $5 filter use adjusted closes, which also adjust for dividends.",
+      "Price history for index members starts in 2016, so the backtest starts once 150 weeks are available. The reference-price window grows from there to the paper's 260 weeks.",
+      "The paper's main text requires at least 150 weeks of data for CGO, while its appendix mentions both 200 and 150; we use 150.",
+      "Book equity is the latest filed 'equity' item rather than the Compustat definition, and stocks without it are excluded.",
+      "Weekly turnover is limited to 0-1, value weights use market value at formation, and each side is sized at 100% of NAV (our choices).",
+      "Trades are executed at the close of the session after the month-end.",
+      "The rules follow the 2015 working-paper version (Dallas Fed Working Paper 259); the published Management Science text was not read and may differ."
+    ],
+    "data_needed": [
+      "Daily adjusted closes and volume for point-in-time S&P 500 members",
+      "Market value / shares outstanding and book equity from SEC filings"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "lottery stocks",
+    "MAX effect",
+    "capital gains overhang",
+    "reference-dependent preferences",
+    "long-short"
+  ]
+}

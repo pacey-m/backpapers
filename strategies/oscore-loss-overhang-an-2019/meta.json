@@ -1,0 +1,90 @@
+{
+  "id": "oscore-loss-overhang-an-2019",
+  "name": "Bankruptcy-Risk Spread among S&P 500 Stocks Held at a Loss (O-Score)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their filed annual accounts, market values, prices and volume.",
+  "rebalance": "M",
+  "summary": "Each month, among the fifth of stocks whose holders sit on the largest estimated losses, buy those least likely to go bankrupt by Ohlson's O-score and short those most likely, weighted by market value.",
+  "rationale": "Shares of firms with a high chance of failure offer a small chance of a very large payoff, much like a lottery ticket. The authors argue that investors who are below their purchase price are especially drawn to such bets because they offer a way to break even, which pushes up the price of the riskiest names and lowers their later returns.\n\nThe effect should therefore show up mainly among stocks whose average holder has a paper loss, where limits to shorting let the overpricing persist. Among stocks held at a gain, the authors do not find the same underperformance.",
+  "rules": [
+    "Decide on the last session of each month. Start from that date's S&P 500 members. A stock is eligible only if its close is at least 5 dollars, it has at least 10 daily returns in that month, and the book equity in its current annual report is zero or positive.",
+    "Weekly data: a week ends on its last session, and its price is the close of that session. Weekly turnover is the shares traded in the week divided by the shares outstanding (equivalently, value traded over market value). Where a historical share count is not available, use the latest one known at the decision date (our choice).",
+    "Reference price for week t (the week ending on the decision date): a weighted average of the week-end closes P(t-n) for n = 1 to 260. The weight of week t-n is its turnover V(t-n) multiplied by the product of (1 - V(t-n+j)) for j = 1 to n-1. Divide the weights by their sum so that they add to one. Require at least 150 weeks with data in this window; a shorter history than 260 weeks uses all weeks available.",
+    "Capital gains overhang (CGO) = (P(t-1) - reference price for week t) / P(t-1), where P(t-1) is the close of the last week before week t. The value for the week ending on the decision date is the month's CGO.",
+    "Ohlson O-score from annual accounts = -1.32 - 0.407 ln(assets) + 6.03 liabilities/assets - 1.43 (current_assets - current_liabilities)/assets + 0.076 current_liabilities/current_assets - 2.37 net_income/assets - 1.72 X - 1.83 operating_cash_flow/liabilities - 0.521 (NI - NIprev)/(|NI| + |NIprev|) + 0.285 Y. X is 1 if liabilities exceed assets, else 0. Y is 1 if net income was negative in both of the last two fiscal years, else 0. NI and NIprev are net income of the latest and the previous fiscal year. Bankruptcy probability is 1/(1 + exp(-O)), so ranking on O gives the same groups. The price-level deflator of assets is left out, and operating cash flow stands for funds from operations (our choice).",
+    "Use the latest fiscal year filed with the SEC before the decision date, with a period end no more than 18 months old (our choice). If liabilities is missing, use assets - equity - minority_interest, taking minority_interest as 0 when absent (our choice). A stock missing any other needed item, or with non-positive assets, liabilities or current_assets, gets no O-score and is left out. If NI and NIprev are both zero, the change term is 0.",
+    "Among eligible stocks that have both a CGO and an O-score (our choice), sort independently into CGO quintiles and into O-score quintiles, with breakpoints taken over all these stocks.",
+    "Within the lowest CGO quintile (largest losses), buy the stocks in the lowest O-score quintile with total weight +100% of NAV and short those in the highest O-score quintile with total weight -100% of NAV. Each leg is weighted by market value on the decision date. Hold until the next month-end rebalance. If either leg has no stocks, hold cash (our choice)."
+  ],
+  "paper": {
+    "title": "Lottery-Related Anomalies: The Role of Reference-Dependent Preferences",
+    "authors": [
+      "Li An",
+      "Huijun Wang",
+      "Wang Jian",
+      "Jianfeng Yu"
+    ],
+    "year": 2019,
+    "journal": "Management Science",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1287/mnsc.2018.3205",
+    "url": "https://doi.org/10.1287/mnsc.2018.3205",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2015-12",
+    "sample_start": 1965,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ common stocks; we use S&P 500 members, which are much larger and rarely close to bankruptcy, so the spread in bankruptcy risk is far narrower.",
+      "Prices start in 2016, so with the 150-week minimum the backtest begins only around the end of 2018, and the reference price uses less than five years of history until 2021.",
+      "Total assets are not divided by the GNP price-level index, which we do not have. The index is essentially the same for all firms at one date, so it has little or no effect on the ranking.",
+      "Funds from operations is not defined further in the paper; we use operating cash flow.",
+      "The paper does not say when a new annual report enters the score; we use it from its SEC filing date and drop reports with a period end more than 18 months old.",
+      "Total liabilities is derived from assets, equity and minority interest when not reported.",
+      "Stocks without current assets or current liabilities (mostly banks and insurers) have no O-score and drop out.",
+      "Quintile breakpoints are taken over stocks that have both signals; the paper does not spell this out.",
+      "The paper scales down NASDAQ trading volume to correct double counting; we use reported volume without adjustment.",
+      "Yahoo adjusted closes are used for the reference price and the 5-dollar filter instead of CRSP prices.",
+      "Where historical share counts are not available, turnover uses the latest known share count.",
+      "Each leg is sized at 100% of NAV (gross exposure 200%)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes and volume of point-in-time S&P 500 members",
+      "Annual accounts filed with the SEC (assets, liabilities, current assets and liabilities, equity, minority interest, net income, operating cash flow)",
+      "Shares outstanding and market values"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "distress anomaly",
+    "O-score",
+    "capital gains overhang",
+    "reference-dependent preferences",
+    "long-short"
+  ]
+}
