@@ -28,7 +28,7 @@ class Web:
 
     def __init__(self, pages: dict[str, str | int]):
         self.pages = pages | {"https://export.arxiv.org": EMPTY_FEED, "https://api.openalex.org": NOTHING,
-                              "https://api.core.ac.uk": NOTHING}
+                              "https://api.core.ac.uk": NOTHING, "https://api.openaire.eu": NOTHING}
         self.asked: list[str] = []
 
     def __call__(self, url: str) -> bytes:
@@ -125,6 +125,21 @@ def test_core_finds_the_copy_in_a_university_archive(paths):
     web = Web({"https://api.core.ac.uk/v3": core((TITLE, "Lovelace, Ada", ""), ("Momentum in Bonds", "Ada Lovelace", pdf + "x"),
                                               (TITLE, "Lovelace, Ada", pdf)), pdf: "%PDF-" + PAPER})
     assert look(paths, web)["url"] == pdf and not any(u.endswith("pdfx") or "//core.ac.uk" in u for u in web.asked)
+
+
+def test_openaire_ties_the_doi_to_a_copy_in_another_archive(paths):
+    pdf = "https://www.econstor.eu/1.pdf"
+    other = {"pids": [{"value": "10.1/other"}], "instances": [{"urls": [pdf + "x"]}]}
+    hit = {"pids": [], "instances": [{"alternateIdentifiers": [{"value": "10.1/PAPER"}], "urls": [pdf]}]}
+    web = Web({"https://api.openaire.eu/graph": json.dumps({"results": [other, hit]}), pdf: "%PDF-" + PAPER})
+    paper = dict(CAND, doi="10.1/paper")
+    texts.look(paths, [paper], TODAY, fetch=web, post=lambda u, d: b"[null]", log=lambda m: None)
+    assert texts.known(paths)[CAND["key"]]["url"] == pdf and not any(u.endswith("pdfx") for u in web.asked)
+
+
+@pytest.mark.parametrize("top", ["Supplement to", "Online Appendix for", "Internet Appendix to:"])
+def test_a_supplement_is_not_the_paper(top):
+    assert texts.is_paper(PAPER, CAND) and not texts.is_paper(f"{top} {PAPER}", CAND)
 
 
 def test_core_is_asked_again_when_it_was_too_busy(paths):

@@ -6,8 +6,9 @@ arXiv, at a university, a central bank or a working-paper series. For each paper
 
 1. arXiv and the PDF link discovery stored;
 2. every free location OpenAlex knows, and the open copy Semantic Scholar knows;
-3. other versions under the same title (arXiv, OpenAlex, and CORE, which lists the open archives of
-   universities) and the Internet Archive's scholarly catalogue, also for a free PDF whose own link is dead.
+3. other versions under the same title (arXiv, OpenAlex), OpenAIRE, which ties a journal's DOI to copies in
+   other archives (tried 2027-01-02: 4 of about 200 papers still missing), CORE, which lists the
+   open archives of universities, and the Internet Archive's scholarly catalogue, also for a free PDF whose own link is dead.
 
 A paper none of them knows is then searched for on the web by Claude (:func:`look_web`, prompts/find.md;
 since 2027-01-01): authors often keep a free copy on their own or their employer's site. Claude only
@@ -51,6 +52,7 @@ PAUSE_S = 1.0              # between two requests to one site
 ARXIV_API_PAUSE_S = 3.0    # what arXiv asks for
 CORE_PAUSE_S = 15.0        # CORE answers 100 questions a day without a key, at most 10 a minute
 CORE_WAIT_S = 60.0         # after it says "too many", before asking once more
+OPENAIRE_DOIS = 10         # DOIs in one question to OpenAIRE, its limit; it answers 60 questions an hour
 CORE_TITLES = 10           # titles in one question to CORE: it answers with at most 100 copies
 HOST_REFUSALS = 6          # a site that refuses this often in a row is left alone for the rest of the run
 PASS_ON = ("doi.org", "hdl.handle.net")      # they only pass on to another site, so a refusal is never theirs
@@ -60,11 +62,12 @@ MIN_HTML_CHARS = 20_000    # a web page shorter than this is a landing page, not
 SKIP_HOSTS = ("ssrn.com", "researchgate.net", "academia.edu", "sci-hub", "libgen", "scribd.com", "jstor.org",
               "core.ac.uk")     # its API answers programs, its website does not
 #: Asked in this order. "own link": the arXiv id and PDF link discovery stored.
-SOURCES = ("own link", "openalex", "semantic scholar", "arxiv", "openalex titles", "core", "internet archive")
+SOURCES = ("own link", "openalex", "semantic scholar", "arxiv", "openalex titles", "openaire", "core", "internet archive")
 #: A source added later: a paper without a copy whose last look was before this day still has to be asked there.
-ADDED = {"core": "2027-01-02"}
+ADDED = {"core": "2027-01-02", "openaire": "2027-01-03"}
 S2_BATCH = "https://api.semanticscholar.org/graph/v1/paper/batch?fields=title,openAccessPdf,externalIds"
 CORE = "https://api.core.ac.uk/v3/search/outputs/"
+OPENAIRE = "https://api.openaire.eu/graph/v2/researchProducts"
 FATCAT = "https://api.fatcat.wiki/v0/release/lookup"
 WAYBACK = "https://web.archive.org/web/2id_/"
 
@@ -125,9 +128,15 @@ def _surnames(authors: Iterable[str]) -> set[str]:
             and len(s) > 1}
 
 
+_SUPPLEMENT = re.compile("supplementto|supplementalmaterial|supplementarymaterial|onlineappendix|internetappendix")
+
+
 def is_paper(text: str, cand: dict) -> bool:
-    """Is this the paper? Most words of its title, and an author, stand on the first pages."""
+    """Is this the paper? Most words of its title, and an author, stand on the first pages, and it is not only
+    the paper's supplement."""
     head = _compact(text[:5000])
+    if _SUPPLEMENT.search(head[:250]):
+        return False
     words = [w for w in (norm_title(cand.get("title")) or "").split() if len(w) > 3]
     names = _surnames(cand.get("authors"))
     return (bool(words) and sum(w in head for w in words) >= 0.75 * len(words)
@@ -229,6 +238,22 @@ def from_openalex_titles(cand: dict, fetch: Fetch) -> list[str]:
             if same_paper(w.get("display_name"), [(a.get("author") or {}).get("display_name") or ""
                                                   for a in w.get("authorships") or []], cand)
             for u in _work_links(w)]
+
+
+def from_openaire(papers: list[dict], fetch: Fetch) -> Links:
+    """Every place OpenAIRE, Europe's open catalogue of research, knows for the papers' DOIs (at most
+    OPENAIRE_DOIS): it joins the versions of a paper that stand in different archives."""
+    by_doi = {doi: paper_key(c) for c in papers if (doi := norm_doi(c.get("doi"))) and "," not in doi}
+    if not by_doi:
+        return {}
+    answer = fetch(f"{OPENAIRE}?" + urllib.parse.urlencode({"pid": ",".join(by_doi), "pageSize": 100}))
+    out: Links = {}
+    for work in json.loads(answer).get("results") or []:
+        places = work.get("instances") or []
+        ids = (work.get("pids") or []) + [i for p in places for i in (p.get("pids") or []) + (p.get("alternateIdentifiers") or [])]
+        for doi in {norm_doi(str(i.get("value"))) for i in ids} & set(by_doi):
+            out.setdefault(by_doi[doi], []).extend(u for p in places for u in p.get("urls") or [])
+    return out
 
 
 def from_core(papers: list[dict], fetch: Fetch) -> Links:
@@ -410,7 +435,7 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
         except Exception as exc:        # one source down must not stop the others
             if source not in closed:
                 log(f"  {source}: no answer ({type(exc).__name__}: ...{str(exc)[-80:]})")
-            if source.startswith(("openalex", "core")) and re.search("429|refuses", str(exc)):
+            if source.startswith(("openalex", "openaire", "core")) and re.search("429|refuses", str(exc)):
                 closed.update(x for x in SOURCES if x.startswith(source.split()[0]))
             for c in some:
                 unasked[paper_key(c)].add(source)
@@ -440,12 +465,13 @@ def search(papers: list[dict], today: date, fetch: Fetch = _polite,
     for c in left("openalex titles"):
         titles |= ask("openalex titles", [c], lambda: {paper_key(c): from_openalex_titles(c, get)})
     attempt(titles)
-    copies: Links = {}
-    waiting = left("core")
-    for i in range(0, len(waiting), CORE_TITLES):
-        some = waiting[i:i + CORE_TITLES]
-        copies |= ask("core", some, lambda: from_core(some, get))
-    attempt(copies)
+    for source, size, question in (("openaire", OPENAIRE_DOIS, from_openaire), ("core", CORE_TITLES, from_core)):
+        copies: Links = {}
+        waiting = left(source)
+        for i in range(0, len(waiting), size):
+            some = waiting[i:i + size]
+            copies |= ask(source, some, lambda: question(some, get))
+        attempt(copies)
     archive = left("internet archive")
     with ThreadPoolExecutor(4) as pool:
         ia = dict(zip(map(paper_key, archive), pool.map(lambda c: _quiet(lambda: from_internet_archive(c, get)), archive)))
