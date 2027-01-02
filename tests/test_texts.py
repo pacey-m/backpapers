@@ -312,3 +312,12 @@ def test_only_the_web_search_has_a_tool():
 def test_a_link_escaped_twice_is_read_right():
     page = '<meta name="citation_pdf_url" content="https://uni.edu/cgi/view.cgi?article=7&amp;amp;context=papers">'
     assert texts.pdf_links(page, "https://uni.edu/7") == ["https://uni.edu/cgi/view.cgi?article=7&context=papers"]
+
+
+def test_links_on_a_page_reached_by_a_redirect_belong_to_the_site_it_ended_on():
+    from pipeline.store import Page
+    file = "6d20e4ef-7741-419e-b2ea-0cb103bfa1dd"
+    page = Page(f'<a href="/bitstreams/{file}/download">PDF</a>'.encode())
+    page.url = "https://archive.uni.example/items/1"
+    _, links = texts.open_link("https://hdl.handle.net/10024/1", lambda u: page)
+    assert links == [f"https://archive.uni.example/server/api/core/bitstreams/{file}/content"]

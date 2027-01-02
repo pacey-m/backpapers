@@ -99,7 +99,7 @@ WEB_TIMEOUT_S = 180
 WEB_PER_RUN = 600
 WEB_RETRY_DAYS = 180
 MIN_TEXT_CHARS = 10_000         # less than this is a preview or a cover page, not a paper
-TEXT_TIMEOUT_S = 30
+TEXT_TIMEOUT_S = 60
 
 # Paper text sent to Claude. Longer texts are cut at this many characters and the
 # review note says so (references and appendices are usually what gets cut).

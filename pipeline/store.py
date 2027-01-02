@@ -239,10 +239,16 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class Page(bytes):
+    """What a download returned; ``url`` is where it came from in the end, after any redirects."""
+
+    url: str = ""
+
+
 def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 3,
              accept: str | None = None, data: bytes | None = None,
              allowed: Callable[[str], bool] | None = None) -> bytes:
-    """GET ``url`` (POST with JSON ``data``) and return the body. Retries 429/5xx and network errors with backoff.
+    """GET ``url`` (POST with JSON ``data``) and return the body (a Page). Retries 429/5xx and network errors with backoff.
 
     A 404 raises immediately. Nothing identifying the user is sent (generic User-Agent). Some
     publishers' links hold spaces or accents, which are encoded here (what is encoded already stays).
@@ -262,7 +268,9 @@ def http_get(url: str, timeout: float = settings.HTTP_TIMEOUT_S, retries: int = 
         try:
             req = urllib.request.Request(url, data=data, headers=headers)
             with open_url(req, timeout=timeout) as resp:
-                return resp.read()
+                page = Page(resp.read())
+                page.url = getattr(resp, "url", None) or url
+                return page
         except urllib.error.HTTPError as exc:
             last = exc
             if exc.code not in (408, 429, 500, 502, 503, 504):

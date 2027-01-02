@@ -299,11 +299,16 @@ _HREF = re.compile(r"(?:href|value)\s*=\s*[\"']([^\"']+?\.pdf(?:\?[^\"']*)?|[^\"
 _ANY_PDF = re.compile(r"https?://[^\s\"'<>;&]+?\.pdf", re.I)
 
 
+_DSPACE = re.compile(r"(https?://[^/]+)/bitstreams/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/download\b.*", re.I)
+
+
 def pdf_links(html: str, url: str) -> list[str]:
-    """The PDFs a paper's web page points to, best first."""
+    """The PDFs a paper's web page at ``url`` points to, best first."""
     named = [c.group(1) for m in _META_PDF.findall(html) if (c := _CONTENT.search(m))]
     found = named + _HREF.findall(html) + _ANY_PDF.findall(urllib.parse.unquote(html))
-    return list(dict.fromkeys(urllib.parse.urljoin(url, unescape(unescape(u))) for u in found))[:5]   # some escape twice
+    links = (urllib.parse.urljoin(url, unescape(unescape(u))) for u in found)       # some escape twice
+    # Many universities' archives (DSpace) answer a program's "download" with an empty page; the file is here:
+    return list(dict.fromkeys(_DSPACE.sub(r"\1/server/api/core/bitstreams/\2/content", u) for u in links))[:5]
 
 
 def allowed(url: str) -> bool:
@@ -322,12 +327,13 @@ def open_link(url: str, fetch: Fetch) -> tuple[str | None, list[str]]:
     html = data.decode("utf-8", "replace")
     text = html_to_text(html)
     whole = len(text) >= MIN_HTML_CHARS and re.search(r"(?i)\bintroduction\b", text) and re.search(r"(?i)\bconclu", text)
-    return (text if whole else None), pdf_links(html, url)
+    return (text if whole else None), pdf_links(html, getattr(data, "url", "") or url)
 
 
 def try_links(cand: dict, links: list[str], fetch: Fetch, tried: dict[str, str]) -> tuple[str, str] | None:
     """(link, text) of the first link that holds the paper, or None. ``tried`` collects {link: why not}."""
     links = [re.sub(r"(?i)^https?://(dx\.)?doi\.org/", "https://doi.org/", u) for u in links]
+    links = [_DSPACE.sub(r"\1/server/api/core/bitstreams/\2/content", u) for u in links]
     queue = [u for u in dict.fromkeys(links) if allowed(u) and u not in tried]
     budget = MAX_DOWNLOADS
     while queue and budget:
