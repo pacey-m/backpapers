@@ -1,0 +1,90 @@
+{
+  "id": "macd-huang-2006",
+  "name": "MACD Crossover with Yearly Re-fitted Parameters on US Indices",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "DIA",
+    "ONEQ",
+    "SPY",
+    "^DJI",
+    "^IXIC",
+    "^GSPC"
+  ],
+  "instrument_description": "ETFs on the Dow Jones Industrial Average (DIA), Nasdaq Composite (ONEQ) and S&P 500 (SPY) are traded. The three index levels (^DJI, ^IXIC, ^GSPC) are used only to compute the signals.",
+  "rebalance": "D",
+  "summary": "Go long or short each of three US stock indices on MACD line crossovers, using the three MACD lengths that would have earned the most over the previous two calendar years.",
+  "rationale": "If prices adjust slowly to new information, trends persist long enough for a moving-average crossover to capture part of them. Re-fitting the averaging lengths on recent data is meant to follow changes in how fast those trends develop.\n\nThe authors find that the apparent gains over buy-and-hold shrink or disappear once trading costs are charged, and that the differences are not statistically significant then. Fitting thousands of parameter combinations on short windows also carries a large risk of overfitting.",
+  "rules": [
+    "The portfolio has three equal slices of one third of NAV (our choice): the Dow Jones Industrial Average (signal ^DJI, traded DIA), the Nasdaq Composite (signal ^IXIC, traded ONEQ) and the S&P 500 (signal ^GSPC, traded SPY). Each slice is handled independently, with its own parameters and signals.",
+    "Parameters are re-fitted once per calendar year for each index. The three lengths (fast, slow, signal) used throughout year Y are those that scored best on all daily index closes of calendar years Y-2 and Y-1 (a 24-month learning window followed by a 12-month applying period).",
+    "MACD for lengths (fast, slow, signal): each EMA of length N uses a = 2/(N+1) and EMA_t = a*x_t + (1-a)*EMA_(t-1). Its first value, dated at the N-th observation of the data segment in use, is the weighted mean of the first N observations with weights (1-a)^k, where k = 0 for the newest of them. The MACD line is the fast EMA minus the slow EMA of the closes, starting where the slow EMA starts. The signal line is the EMA of length `signal` of the MACD line, seeded the same way.",
+    "A buy cross occurs on day t if MACD_t > Signal_t and either MACD was below Signal on t-1, or MACD equalled Signal on t-1 and was below it on t-2. A sell cross is the mirror image (MACD_t < Signal_t after being above). Crosses are looked for from the day after the first signal-line value.",
+    "Parameter grid: fast from 1 to 29, slow from fast+1 to 30, signal from 2 to 10 (3,915 combinations). For each one, compute the three series using only the learning-window closes (seeded at the window's start).",
+    "Score of a combination on the learning window: the position starts flat, the first cross opens a long (buy) or short (sell), every later opposite cross closes it and opens the reverse at that day's close, a cross on the window's last day is ignored, and the open position is closed at the last close. The score is the product over all round trips of (1 + d*(exit/entry - 1)), with d = +1 long and -1 short, minus 1, with no trading costs. Take the highest score; ties go to the first in ascending order of fast, slow, signal. A combination with no trade scores 0 (our choice).",
+    "Applying in year Y: compute the series with the chosen lengths on a segment that begins exactly slow+signal-1 sessions before the first session of Y (EMAs seeded there), so the first signal-line value falls on the last session of Y-1 and crosses can occur from the first session of Y.",
+    "In year Y each slice is flat until the first cross dated in Y. It is then long (+1/3) after a buy cross or short (-1/3) after a sell cross, and holds that until the opposite cross reverses it. No stop, target or filter is used.",
+    "No position carries over between years: at each new year the target comes only from crosses dated in the new year, so a slice goes to zero on the first session of the year unless a cross occurs that day.",
+    "Decide after each session's close. Return new weights only when at least one slice's direction differs from the previous session's (or at the first decision); otherwise make no change. Cash is the remainder."
+  ],
+  "paper": {
+    "title": "A TEST OF MACD TRADING STRATEGY",
+    "authors": [
+      "Bill X. Huang",
+      "Yong Soo Kim"
+    ],
+    "year": 2006,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://summit.sfu.ca/_flysystem/fedora/sfu_migrate/7584/etd2727.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2006",
+    "sample_start": 1980,
+    "sample_end": 2006,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the three US indices of the paper's ten are traded. TSX, DAX, FTSE 100, Hang Seng, KOSPI, Nikkei 225 and the Taiwan index have no instrument on the same index in our data.",
+      "The indices are traded through ETFs (DIA, ONEQ, SPY). Signals and parameter fitting use the index levels, as in the paper.",
+      "The paper reports each index separately. We combine the three in equal slices of one third (our choice).",
+      "The paper trades at the close of the signal day. We trade at the next session's close. The parameter score on the learning window still uses signal-day closes, as the authors do.",
+      "The paper closes each position at the last close of the applying year. We close it just after the new year begins, because of the one-session execution lag.",
+      "Of the paper's nine learning/applying settings we use 24-12, which the authors call probably the most useful. The best setting they report for each index differs (for example 6-3 for the Dow and a 36-12 refined MACD for the Nasdaq) and was picked after seeing the results.",
+      "The parameter score ignores trading costs, as in the paper's main out-of-sample table. The authors also test cost levels and find the outperformance largely disappears.",
+      "A parameter combination that never trades in the learning window scores zero (our choice)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for DIA, ONEQ, SPY",
+      "Daily closes for ^DJI, ^IXIC, ^GSPC"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "technical analysis",
+    "trend following",
+    "walk-forward optimisation",
+    "long-short"
+  ]
+}
