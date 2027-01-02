@@ -50,6 +50,7 @@ General rules
                 "days_per_year": 252, "benchmark_id": "spy-buy-hold", "max_rank": 3,
                 "roll": "most open interest (previous session's) among the nearest 4 months with real open interest, never back",
                 "markets": {"ES=F": "E-mini S&P 500", "...": "..."}},   // the 41 futures markets (ROOT=F; ROOT2=F = 2nd contract)
+    // "SP500_ACCOUNTS" is the same index, for strategies that also read the companies' accounts (engine/accounts.py)
     "universes": {"SP500": {"name": "S&P 500", "data_start": "2016-01-04",   // index universes; prices start data_start
                             "members_today": 503, "stocks": 771}}            // null counts: not loaded this run
   },

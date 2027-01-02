@@ -120,3 +120,26 @@ def test_every_item_has_tags_and_the_index_keeps_its_source():
     assert set(acc.ITEMS) == set(ACCOUNT_ITEMS)
     assert uni.source_name("SP500_ACCOUNTS") == "SP500" and uni.source_name("SP500") == "SP500"
     assert config.UNIVERSES["SP500_ACCOUNTS"]["accounts"]
+
+
+def test_collection_keeps_the_old_companys_reports_after_a_reorganisation(tmp_path, monkeypatch):
+    """One night the index page shows a new company number: the old reports stay its history."""
+    days = pd.bdate_range("2016-01-04", "2017-12-29")
+    (acc.folder(tmp_path) / "facts").mkdir(parents=True)
+    (acc.folder(tmp_path) / "tickers.csv").write_text("ticker,cik,sic,before,until\nX,1,3571,,\n")
+    (tmp_path / "current.html").write_text("")
+    monkeypatch.setattr(uni, "load_membership", lambda *a: (pd.DataFrame({"X": True}, index=days), None))
+    monkeypatch.setattr(uni, "members_today", lambda m: ["X"])
+    monkeypatch.setattr(uni, "source_path", lambda *a: tmp_path / "current.html")
+    monkeypatch.setattr(uni, "current_ciks", lambda text: {"X": 2})
+    monkeypatch.setattr(acc, "_closes", lambda *a: [])
+    later = {"us-gaap": {"Assets": {"units": {"USD": [fact("2017-09-30", 7, "2017-11-01")]}},
+                         "Revenues": {"units": {"USD": [fact("2017-09-30", 3, "2017-11-01", "2017-07-01")]}}}}
+    answers = {"submissions/CIK0000000002.json": {"sic": "3572"},
+               "api/xbrl/companyfacts/CIK0000000001.json": {"facts": company()},
+               "api/xbrl/companyfacts/CIK0000000002.json": {"facts": later}}
+    assert acc.collect(tmp_path, "SP500_ACCOUNTS", days[-1], fetch=object(), ask=answers.__getitem__) == []
+    assert (acc.folder(tmp_path) / "tickers.csv").read_text().splitlines()[1] == "X,2,3572,1,"
+    a = acc.load(tmp_path, pd.DataFrame({"X": 50.0}, index=days))
+    assert a.at(pd.Timestamp("2017-10-31"), ["X"]).quarterly("assets").loc[0, "X"] == 108
+    assert a.at(pd.Timestamp("2017-11-02"), ["X"]).quarterly("assets").loc[0, "X"] == 7

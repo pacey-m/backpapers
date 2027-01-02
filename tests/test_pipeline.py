@@ -740,6 +740,18 @@ def from_abstract(paths, market, **meta) -> str:
     return recs[0]["id"]
 
 
+def test_a_paper_turned_away_for_missing_data_is_read_again_once_the_data_is_there(paths):
+    append_jsonl(paths.candidates, [cand()])
+    append_jsonl(paths.runs, [{"key": cand()["key"], "date": "2026-11-01", "outcome": "rejected", "id": None,
+                               "text_source": "open copy"}])
+    assert process.pending(paths) == []
+    append_jsonl(paths.reopen, [{"key": cand()["key"], "date": "2027-01-02", "why": "accounts"}])
+    assert [c["key"] for c in process.pending(paths)] == [cand()["key"]]
+    assert process.without_text(paths)[0]["key"] == cand()["key"]
+    append_jsonl(paths.runs, [{"key": cand()["key"], "date": "2027-01-02", "outcome": "rejected", "id": None}])
+    assert process.pending(paths) == []                                         # judged since: done
+
+
 def test_a_strategy_from_an_abstract_is_rewritten_once_its_text_is_found(paths, market):
     sid = from_abstract(paths, market, name="Guessed From Abstract")
     append_jsonl(paths.candidates, [cand("arxiv:9", title="An unread paper title", priority=99.0)])

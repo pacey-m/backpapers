@@ -378,7 +378,7 @@ def load(root: Path, index: pd.DataFrame) -> AccountsData:
         ciks = _numbers(known, t)
         if ciks not in by_cik:
             paths = [folder(root) / "facts" / f"{c}.csv" for c in ciks]
-            parts = [pd.read_csv(p, parse_dates=["end", "filed"], float_precision="round_trip") if p.exists()
+            parts = [pd.read_csv(p, parse_dates=["end", "filed"]) if p.exists()
                      else pd.DataFrame(columns=COLUMNS) for p in paths]
             by_cik[ciks] = _joined(*parts, known.at[t, "until"]) if len(parts) == 2 else parts[0]
         if not len(by_cik[ciks]):
@@ -386,7 +386,7 @@ def load(root: Path, index: pd.DataFrame) -> AccountsData:
         facts[t] = by_cik[ciks]
         path = folder(root) / "closes" / f"{store.safe(t)}.csv"
         if path.exists():
-            closes[t] = pd.read_csv(path, index_col=0, parse_dates=True, float_precision="round_trip")
+            closes[t] = pd.read_csv(path, index_col=0, parse_dates=True)
     if not facts:
         raise FileNotFoundError(f"no company accounts in {folder(root)}")
     sic = {t: int(known.at[t, "sic"]) for t in facts if pd.notna(known.at[t, "sic"])}
@@ -430,6 +430,8 @@ def collect(root: Path, name: str, end: pd.Timestamp, fetch=None, ask=None) -> l
     new = {t: ciks[t] for t in sorted(today & set(ciks)) if t not in known.index or int(known.at[t, "cik"]) != ciks[t]}
     for t, cik in new.items():
         try:
+            if t in known.index:           # a reorganisation: the old number's reports stay its history
+                known.loc[t, ["before", "until"]] = [known.at[t, "cik"], None]
             known.loc[t, ["cik", "sic"]] = [cik, int(ask(f"submissions/CIK{cik:010d}.json").get("sic") or 0) or np.nan]
         except Exception as exc:
             problems.append(f"{t}: {exc}")
@@ -496,7 +498,7 @@ def _closes(root: Path, last: dict[str, pd.Timestamp], today: set[str], end: pd.
                     fresh = fresh[(fresh.index < end.replace(day=1)) | (fresh["split"] != 1.0)]
                 path = folder(root) / "closes" / f"{store.safe(t)}.csv"
                 if path.exists():
-                    old = pd.read_csv(path, index_col=0, parse_dates=True, float_precision="round_trip")
+                    old = pd.read_csv(path, index_col=0, parse_dates=True)
                     fresh = pd.concat([old, fresh[fresh.index > old.index[-1]]]) if len(old) else fresh
                 text = fresh.to_csv(float_format="%.10g")
                 if not path.exists() or path.read_text(encoding="utf-8") != text:
