@@ -1,0 +1,95 @@
+{
+  "id": "anomaly-combo-chu-2020-2",
+  "name": "Eleven-Anomaly Combined Decile Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their prices, market values and SEC-filed annual and quarterly accounts.",
+  "rebalance": "M",
+  "summary": "Each month, run eleven separate long-short decile portfolios on S&P 500 stocks (momentum, profitability, investment, accruals, issuance and distress signals), weight stocks within each leg by last month's gross return, and hold the equal-weighted average of the eleven.",
+  "rationale": "Each of the eleven characteristics has predicted stock returns in earlier research in a way that the Fama-French three factors do not explain. The authors argue that much of this is mispricing that lasts because arbitrage, and short selling in particular, is costly or restricted.\n\nTheir test uses a regulatory experiment that relaxed short-sale price tests for a quasi-random group of stocks. Anomaly returns fell for those stocks, mainly because the overpriced short legs became less overpriced. This suggests the premium should be smaller where shorting is easy, as it is for large index members.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members on that date. Each of the eleven signals below is sorted separately into ten equal-count groups among the stocks that have a valid value for it. Positions are held for one month, until the next month-end rebalance.",
+    "For each signal, buy the decile that past research says performs best and short the decile it says performs worst. Best means: high for momentum, gross profitability and return on assets; low for asset growth, investment to assets, net operating assets, accruals, net stock issues, composite equity issues, failure probability and O-score.",
+    "Inside each decile, a stock's weight is proportional to its gross return over the month just ended (month-end close divided by the previous month-end close). Scale each long decile to sum to +1 and each short decile to sum to -1.",
+    "Timing of annual accounts (gross profitability, asset growth, investment to assets, net operating assets, accruals, net stock issues): from the end-of-June decision of year t to the end-of-May decision of year t+1, use the fiscal year that ended in calendar year t-1, with the fiscal year before it as the lag. Only filings made before the decision date are used.",
+    "Timing of quarterly accounts (return on assets, failure probability, O-score): use the latest filed fiscal quarter whose period ended at least three months before the decision date (our reading of a one-quarter lag), and earlier quarters counted back from that one.",
+    "Momentum: close at the end of the previous month divided by the close at the month-end eleven months before that, minus 1. This is the 11 months from t-12 to t-2 for holding month t, skipping the latest month.",
+    "Gross profitability: (revenue - cogs) / assets of the same fiscal year. If cogs is missing, use gross_profit / assets (our choice). Drop the stock if neither can be computed.",
+    "Asset growth: (assets this fiscal year - assets previous year) / assets previous year.",
+    "Investment to assets: (change in ppe_gross + change in inventory over the fiscal year) / previous-year assets. Missing inventory counts as 0 (our choice); missing ppe_gross drops the stock.",
+    "Return on assets: quarterly income_before_extraordinary / assets of the same quarter. If it is missing, use quarterly net_income (our choice).",
+    "Net operating assets: operating assets minus operating liabilities, divided by previous-year assets. Operating assets = assets - cash - short_investments. Operating liabilities = assets - debt_current - debt_long - minority_interest - equity, where equity is total stockholders' equity including preferred stock. Missing short_investments, debt items and minority_interest count as 0 (our choice); missing assets, cash or equity drops the stock.",
+    "Accruals: [(change in current_assets - change in (cash + short_investments)) - (change in current_liabilities - change in debt_current - change in tax_payable) - depreciation] / previous-year assets. Missing short_investments, debt_current and tax_payable count as 0 (our choice); if current assets, current liabilities, cash or depreciation is missing, drop the stock.",
+    "Net stock issues: natural log of split-adjusted shares in the fiscal year minus the same in the previous fiscal year, using the annual shares item. A year-on-year share ratio within 5% of 1.5, 2, 3, 4, 5, 7, 10 or 20, or of one of their inverses, is treated as a split and divided out (our choice).",
+    "Composite equity issues, the five-year growth of market equity not explained by stock returns: approximated (our choice) as the summed log changes in split-adjusted annual shares over the five fiscal years up to the latest filed one (splits removed as for net stock issues), minus the dividends paid in those five years divided by today's market value. Missing dividends count as 0. Stocks without six fiscal years of shares are dropped.",
+    "Failure probability (Campbell, Hilscher and Szilagyi): FP = -9.16 - 20.26 NIMTAAVG + 1.42 TLMTA - 7.13 EXRETAVG + 1.41 SIGMA - 0.045 RSIZE - 2.13 CASHMTA + 0.075 MB - 0.058 PRICE. Variables follow that study. NIMTA is quarterly net_income / (market equity + liabilities), and NIMTAAVG weights the last four quarters in proportion to 1, 1/2, 1/4, 1/8. TLMTA is liabilities / (market equity + liabilities) and CASHMTA is (cash + short_investments) / the same denominator. EXRETAVG weights the last 12 monthly log returns in excess of the S&P 500 by 2^(-k/3), k = 0 for the latest, with the weights summing to 1. SIGMA is sqrt(252 / (N-1) x sum of squared daily returns) over the last 3 months. RSIZE is log(market equity / total market equity of the members). MB is market equity / (equity + 0.1 x (market equity - equity)). PRICE is log(min(share price, 15)). Each input is cut to its cross-sectional 5th-95th percentile range (our choice).",
+    "O-score: OS = -1.32 - 0.407 log(ADJ) + 6.03 TLTA - 1.43 WCTA + 0.076 CLCA - 1.72 OENEG - 2.37 NITA - 1.83 FUTL + 0.285 INTWO - 0.521 CHIN, on quarterly data. ADJ = assets + 0.1 x (market equity - equity). TLTA = (debt_current + debt_long) / ADJ. WCTA = (current_assets - current_liabilities) / ADJ. CLCA = current_liabilities / current_assets. OENEG = 1 if liabilities exceed assets, else 0. NITA = net_income / ADJ. FUTL = pretax_income / liabilities. INTWO = 1 if net_income was negative in both of the last two quarters, else 0. CHIN = (NI_t - NI_t-1) / (|NI_t| + |NI_t-1|) with quarterly net_income. Missing debt items count as 0 (our choice); any other missing input drops the stock.",
+    "Combine the eleven long-short portfolios with equal weight (1/11 each) and net the positions stock by stock, so gross exposure is at most 2. If a signal has fewer than 50 valid stocks on a date, leave it out that month and average the rest (our choice)."
+  ],
+  "paper": {
+    "title": "The Causal Effect of Limits to Arbitrage on Asset Pricing Anomalies",
+    "authors": [
+      "Yongqiang Chu",
+      "David A. Hirshleifer",
+      "Liang Ma"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12947",
+    "url": "https://doi.org/10.1111/jofi.12947",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-12",
+    "sample_start": 1980,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Universe: the paper uses NYSE/AMEX stocks from the June 2004 Russell 3000 that were in the Regulation SHO pilot or control group. We use point-in-time S&P 500 members, including Nasdaq stocks. These are larger and easier to short, and the paper finds anomalies depend on limits to arbitrage.",
+      "The paper's main test compares pilot with non-pilot stocks during 2005-2007. That experiment has ended, so we trade the combined anomaly long-short portfolio itself without the split.",
+      "Composite equity issues: the paper uses the five-year change in market equity minus the five-year stock return. Past market values are not available, so we use split-adjusted share growth less dividends paid relative to today's market value.",
+      "Share splits are not given in the data, so they are inferred from share-count ratios close to common split factors. This affects net stock issues and composite equity issues.",
+      "Accounting items come from SEC filings instead of Compustat, with missing minor items set to 0. Firms without the needed items (for example banks without current assets) drop out of that signal only.",
+      "Failure probability variables follow the original Campbell-Hilscher-Szilagyi study, which the paper cites for them. Past market equity is approximated by today's value scaled by the price ratio, and inputs are cut at the 5th and 95th percentiles of each month's cross-section.",
+      "The one-quarter lag for quarterly data is applied as a period end at least three months before the decision date.",
+      "The rules were taken from the 2018 NBER working paper version (No. 24144); the journal version may differ in details."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SEC-filed annual and quarterly accounts of members",
+      "Market value of members on each decision date"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "anomalies",
+    "long-short",
+    "cross-sectional",
+    "limits to arbitrage",
+    "mispricing",
+    "Regulation SHO"
+  ]
+}

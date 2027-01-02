@@ -1,0 +1,83 @@
+{
+  "id": "gross-profitability-ls-chu-2020",
+  "name": "Gross Profitability Decile Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their filed annual accounts: long the most gross-profitable tenth and short the least.",
+  "rebalance": "M",
+  "summary": "Each month, buy the tenth of S&P 500 stocks with the highest gross profit relative to total assets and short the tenth with the lowest, using annual accounts from the following July and weighting stocks by their latest monthly gross return.",
+  "rationale": "Companies that earn a large gross profit on their asset base have tended to beat companies that earn little, an effect first documented by Novy-Marx. One reading is that investors do not fully price how durable this productivity is; another is that it reflects compensation for risk.\n\nThe paper studies this as one of eleven anomalies and asks whether easier short selling weakens them, which would point to mispricing, mainly on the short side. In the paper's own stock sample before the short-sale experiment, the raw spread of this particular anomaly was small and not statistically significant, while the spread adjusted for the Fama-French three factors was positive.",
+  "rules": [
+    "Decide on the last session of each month. The candidates are the S&P 500 members on that date that have a closing price. No sector, including financials, is excluded.",
+    "Timing of accounts: in decision months June to December of year Y, use the fiscal year that ended in calendar year Y-1; in decision months January to May of year Y, use the fiscal year that ended in calendar year Y-2. This way the accounts of fiscal years ending in one calendar year drive the holding months from July of the next year to June of the year after. Only filings made before the decision date are used. If two fiscal year ends fall in the required calendar year, take the later one (our choice).",
+    "Signal: gross profitability = (revenue - cogs) / assets, all from that same fiscal year. If revenue or cogs is missing, use the reported gross_profit as the numerator (our choice). A stock with no numerator, or with assets missing or not positive, is left out.",
+    "For each remaining stock compute the gross return of the month just ended, R = adjusted close on the decision date / adjusted close on the last session of the previous month. A stock missing either price is left out.",
+    "Sort the N remaining stocks by gross profitability and cut them into deciles with n = floor(N/10) stocks in each extreme group (our choice). The long leg is the n stocks with the highest value and the short leg the n stocks with the lowest. Ties are broken by ticker (our choice). If n is zero, hold cash.",
+    "Weight by gross return: each long stock gets +R divided by the sum of R over the long leg, and each short stock gets -R divided by the sum of R over the short leg. The long leg totals +100% of NAV and the short leg -100%.",
+    "Re-sort and reweight every month, trade at the next session's close (our choice) and hold until the next monthly rebalance. There are no stops, filters or volatility scaling."
+  ],
+  "paper": {
+    "title": "The Causal Effect of Limits to Arbitrage on Asset Pricing Anomalies",
+    "authors": [
+      "Yongqiang Chu",
+      "David A. Hirshleifer",
+      "Liang Ma"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12947",
+    "url": "https://doi.org/10.1111/jofi.12947",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-12",
+    "sample_start": 1980,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts NYSE/AMEX stocks from the Russell 3000 short-sale pilot sample (both pilot and non-pilot in its summary table). We sort the point-in-time S&P 500 members, which are larger companies and include Nasdaq listings.",
+      "The paper's question is the difference between pilot and non-pilot stocks during the 2005-2007 experiment. We trade only the underlying anomaly long-short that it builds and reports.",
+      "Accounts come from SEC filings instead of Compustat annual data. The filed cost of revenue can differ from Compustat's cost of goods sold, for example in how depreciation is treated.",
+      "When revenue or cost of goods sold is missing we use reported gross profit. The paper does not describe a fallback.",
+      "The paper states no exclusion of financial firms, so none is applied. Those without a cost of goods sold or gross profit drop out.",
+      "Decile size rounding and tie breaking are our choices.",
+      "Trades are made at the close of the session after the month-end decision, whereas the paper measures returns from month-end to month-end.",
+      "The rules were taken from the NBER working paper version (revised October 2018), not from the journal text."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Annual revenue, cost of goods sold, gross profit and total assets from SEC filings"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "gross profitability",
+    "quality",
+    "anomaly",
+    "long-short",
+    "cross-sectional"
+  ]
+}

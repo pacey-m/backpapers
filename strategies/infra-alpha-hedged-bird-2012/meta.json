@@ -16,16 +16,16 @@
     "TIP",
     "XLU"
   ],
-  "instrument_description": "PBP (S&P 500 buy-write, covered calls) and TIP (US inflation-linked Treasuries) are traded. XLU (US utilities) is only the series being replicated and is never held.",
+  "instrument_description": "PBP (S&P 500 buy-write ETF) and TIP (US inflation-linked Treasuries) are traded. XLU (US utilities) is only the series the mix is fitted to and is never held.",
   "rebalance": "M",
-  "summary": "Mimic listed infrastructure with a monthly re-estimated mix of an S&P 500 covered-call fund and inflation-linked Treasuries, aiming for a smoother and better inflation-protected return.",
-  "rationale": "The authors view infrastructure as a regulated asset: the regulator limits the upside, much as if investors had sold a call option, and the premium for that cap can be earned directly by writing index calls. Inflation-linked bonds add the inflation protection investors seek from infrastructure and act as a cushion when equities fall.\n\nThe expected benefit comes from the option premium (investors paying for upside and protection) and from the real-rate bond exposure, not from any market-timing signal. In the paper the mix had much shallower drawdowns than holding infrastructure and utility shares directly.",
+  "summary": "Mimic US listed infrastructure and utilities with a mix of an S&P 500 covered-call fund and inflation-linked Treasuries, with weights re-estimated each month by regression on all history so far.",
+  "rationale": "The authors find that listed infrastructure and utilities earn excess returns and offer some inflation protection but do not defend well in falling equity markets. They view a regulatory cap on returns as similar to having sold a call option, so writing covered calls on the broad market is meant to capture a comparable premium.\n\nInflation-linked government bonds supply the inflation hedge and act as a floor. In the paper's US sample the mix had a higher return, much lower volatility and smaller drawdowns than holding the infrastructure and utility index directly.",
   "rules": [
-    "Trade two ETFs: PBP, standing for the covered-call (buy-write) index on the S&P 500, and TIP, standing for the US inflation-linked bond index. XLU stands for the US listed infrastructure and utilities index; it is used only in the estimation and its weight is always 0.",
-    "At the last session of each month, take the month-end adjusted closes of XLU, PBP and TIP for every month-end in the available history, including the current one, and compute monthly log returns. The estimation window lengthens as months are added, up to the engine's limit of about 700 sessions.",
-    "At least 30 monthly returns are needed to estimate the weights; with fewer, hold nothing.",
-    "Regress the XLU monthly returns on the PBP and TIP monthly returns, with no intercept and the two weights summing to 1 (our choice). This gives w = sum(x*y) / sum(x*x), where x = r_PBP - r_TIP and y = r_XLU - r_TIP. Limit w to the range 0 to 1 (our choice).",
-    "Hold weight w in PBP and 1 - w in TIP for the following month, then re-estimate and reset the weights at the next month-end. The authors report that the mix settles near half in each."
+    "Decide on the last session of each month. Use three series: XLU (the listed infrastructure and utility returns to be replicated, never held), PBP (the S&P 500 covered-call factor) and TIP (the inflation-linked bond factor).",
+    "For each series take the adjusted close on the last session of every month, including the decision month, and compute monthly log total returns.",
+    "The initial estimation window is the first three calendar years of data, January 2015 to December 2017 (35 monthly returns). The first weights are set at the end of December 2017 and held in January 2018. Each later decision uses all monthly returns from the start of the data up to and including the decision month (an expanding window that grows by one month at each decision). With fewer than 35 monthly returns, hold cash.",
+    "Regress XLU's monthly returns on PBP's and TIP's with an intercept, the two slopes being dollar weights that sum to 1 and are each between 0 and 1 (our choice of regression form). With d = PBP return minus TIP return and z = XLU return minus TIP return, the PBP weight is cov(z, d) / var(d), clipped to the range 0 to 1, and the TIP weight is 1 minus the PBP weight.",
+    "Hold PBP and TIP at these weights (long only, fully invested, XLU at zero) for the following month, then re-estimate and reset the weights at the next month-end."
   ],
   "paper": {
     "title": "Infrastructure: Real Assets and Real Returns",
@@ -42,7 +42,7 @@
     "url": "https://doi.org/10.1111/j.1468-036x.2012.00650.x",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2011-09",
+    "first_public": null,
     "sample_start": 1995,
     "sample_end": 2009,
     "reported": {
@@ -56,29 +56,30 @@
       "sharpe": null,
       "annual_return": 0.066,
       "annual_vol": 0.067,
-      "source_note": "Table 7, US 'Replicator' column (out of sample, January 1998 to December 2009, monthly data). The paper gives a reward-to-risk ratio of 1.0, which is return divided by risk without subtracting the risk-free rate, so it is not entered as a Sharpe ratio."
+      "source_note": "Table 7, US 'Replicator' column, out of sample January 1998 to December 2009. The paper gives no Sharpe ratio; its 'reward to risk' of 1.0 is return divided by risk, with no risk-free rate subtracted."
     }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "Only the US version is tested. The Australian version (ASX buy-write index and UBS Australian inflation-linked bond index) has no data we can use.",
-      "PBP replaces the CBOE BXM index and TIP replaces the Barclays US TIPS index; both ETFs carry fund fees.",
-      "XLU (utilities only) replaces the UBS US infrastructure and utilities index, which is about 94% utilities.",
-      "The paper does not state the regression's form. We use no intercept, weights summing to 1 and each between 0 and 1.",
-      "The paper's estimation window keeps growing from 1995. Ours starts in 2015 and is capped at about 700 sessions (about 33 months), so it becomes a rolling window.",
-      "The paper is a long-only replication with no market hedge or timing signal, so its returns are likely to move with equity and inflation-linked bond markets."
+      "Only the US version is built. The paper also builds the mix for Australia (ASX buy-write index, Australian inflation-linked bond index and UBS Australian infrastructure and utilities index), which our data does not cover.",
+      "XLU (S&P 500 utilities) stands in for the UBS US Infrastructure and Utilities index, which the paper says is 94% utilities.",
+      "PBP, an ETF tracking the CBOE S&P 500 BuyWrite index (BXM), is traded instead of the index itself, so fund fees are included.",
+      "TIP is traded instead of the Barclays US TIPS index.",
+      "The paper does not state the regression's form. We include an intercept and force the two weights to be non-negative and sum to 1, in line with its description of a dollar allocation that settles near half in each.",
+      "The paper sets its initial weights on January 1995 to December 1997 and trades out of sample from January 1998. Our data start in 2015, so the initial window is January 2015 to December 2017 (35 monthly returns, which meets the paper's minimum of 30) and trading starts in January 2018. The weights can therefore differ from the paper's roughly equal split."
     ],
     "data_needed": [
-      "Daily adjusted closes for PBP, TIP and XLU"
+      "Daily adjusted closes for PBP, TIP, XLU"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
     "infrastructure",
+    "utilities",
     "covered call",
     "buy-write",
     "TIPS",

@@ -1,0 +1,83 @@
+{
+  "id": "accruals-decile-chu-2020",
+  "name": "Low-minus-High Operating Accruals Decile Spread on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their annual accounts as filed with the SEC: long the lowest-accrual tenth, short the highest-accrual tenth.",
+  "rebalance": "M",
+  "summary": "Each month, buy the tenth of S&P 500 stocks with the lowest operating accruals relative to prior assets and short the tenth with the highest, weighting stocks by their latest monthly gross return.",
+  "rationale": "Earnings that come from accounting accruals tend to persist less than earnings backed by cash. Investors who pay limited attention may focus on the headline profit and miss this difference, so they overprice firms with high accruals and underprice firms with low accruals, and prices correct later.\n\nThe paper argues that short-selling limits help such mispricing survive, mainly on the overpriced side. When a regulatory experiment made shorting easier for a set of stocks, the return spread built from those stocks weakened, which points to mispricing rather than pay for risk.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members as of that date and form a new portfolio from them.",
+    "Use annual accounts with the Fama-French timing: fiscal years ending in calendar year t-1 serve the holding months from July of year t to June of year t+1. So at a month-end from June to December of year Y use the fiscal year ending in Y-1, and at a month-end from January to May of year Y use the fiscal year ending in Y-2. Only filings made before the decision date are used.",
+    "For each stock compute accruals = [(change in current_assets - change in cash and short-term investments) - (change in current_liabilities - change in debt_current - change in tax_payable) - depreciation] / assets of the prior fiscal year. Changes are that fiscal year minus the one before it, depreciation is that of the later year, and cash and short-term investments = cash + short_investments.",
+    "A stock is left out if either fiscal year is not available, if current_assets, current_liabilities or cash is missing in either year, if depreciation is missing, or if prior-year assets are missing or not positive. A missing short_investments, debt_current or tax_payable counts as zero. It is also left out if it lacks a month-end price for this month or the previous one (all our choice).",
+    "Rank the eligible stocks by accruals and cut them into deciles. The long leg is the decile with the lowest accruals and the short leg is the decile with the highest accruals. Each leg holds floor(N/10) stocks, where N is the number of eligible stocks (our choice of rounding).",
+    "Within each leg, weight each stock in proportion to its gross return over the month just ended (this month-end adjusted close divided by the previous month-end adjusted close). Scale the long weights to sum to +100% of NAV and the short weights to sum to -100% (our choice of leg size, matching a long-minus-short return).",
+    "Hold the portfolio for one month, until the next month-end rebalance. All other stocks have zero weight, and if fewer than 20 stocks are eligible the portfolio stays in cash (our choice). Orders fill at the next session's close."
+  ],
+  "paper": {
+    "title": "The Causal Effect of Limits to Arbitrage on Asset Pricing Anomalies",
+    "authors": [
+      "Yongqiang Chu",
+      "David A. Hirshleifer",
+      "Liang Ma"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12947",
+    "url": "https://doi.org/10.1111/jofi.12947",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-12",
+    "sample_start": 1980,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper sorts the NYSE/AMEX stocks of the Regulation SHO pilot sample (drawn from the Russell 3000). We sort the point-in-time S&P 500 members, which are mostly large firms and include Nasdaq listings.",
+      "The paper builds separate portfolios from pilot and non-pilot stocks to study the regulation. We build one portfolio from all eligible members, as in the paper's summary of anomaly returns.",
+      "Accounts come from SEC filings instead of Compustat: cash plus short_investments stands in for CHE and depreciation for DP.",
+      "The paper does not say how missing items are treated. We count missing short-term investments, short-term debt and taxes payable as zero and drop stocks missing the other inputs, so firms without a current/non-current balance sheet split (many banks and insurers) drop out.",
+      "The number of stocks per decile, the 100% size of each leg and the minimum of 20 eligible stocks are our choices.",
+      "Trades fill at the close of the session after the month-end decision, not at the month-end close.",
+      "Implemented from the NBER working paper version (revised October 2018); the journal version may differ in details."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Annual SEC-filed accounts: assets, current_assets, cash, short_investments, current_liabilities, debt_current, tax_payable, depreciation"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "accruals",
+    "earnings quality",
+    "long-short",
+    "anomaly",
+    "cross-sectional",
+    "limits to arbitrage"
+  ]
+}

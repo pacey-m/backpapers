@@ -4,33 +4,39 @@ Paper: Bird, R., Liem, H. and Thorp, S. (2012), "Infrastructure: Real Assets and
 Real Returns", European Financial Management. doi:10.1111/j.1468-036x.2012.00650.x
 
 Rules (meta.json "rules"):
-1. Trade two ETFs: PBP, standing for the covered-call (buy-write) index on the
-   S&P 500, and TIP, standing for the US inflation-linked bond index. XLU stands
-   for the US listed infrastructure and utilities index; it is used only in the
-   estimation and its weight is always 0.
-2. At the last session of each month, take the month-end adjusted closes of XLU,
-   PBP and TIP for every month-end in the available history, including the
-   current one, and compute monthly log returns. The estimation window lengthens
-   as months are added, up to the engine's limit of about 700 sessions.
-3. At least 30 monthly returns are needed to estimate the weights; with fewer,
-   hold nothing.
-4. Regress the XLU monthly returns on the PBP and TIP monthly returns, with no
-   intercept and the two weights summing to 1 (our choice). This gives
-   w = sum(x*y) / sum(x*x), where x = r_PBP - r_TIP and y = r_XLU - r_TIP.
-   Limit w to the range 0 to 1 (our choice).
-5. Hold weight w in PBP and 1 - w in TIP for the following month, then
-   re-estimate and reset the weights at the next month-end. The authors report
-   that the mix settles near half in each.
+1. Decide on the last session of each month. Use three series: XLU (the listed
+   infrastructure and utility returns to be replicated, never held), PBP (the
+   S&P 500 covered-call factor) and TIP (the inflation-linked bond factor).
+2. For each series take the adjusted close on the last session of every month,
+   including the decision month, and compute monthly log total returns.
+3. The initial estimation window is the first three calendar years of data,
+   January 2015 to December 2017 (35 monthly returns). The first weights are set
+   at the end of December 2017 and held in January 2018. Each later decision uses
+   all monthly returns from the start of the data up to and including the decision
+   month (an expanding window that grows by one month at each decision). With
+   fewer than 35 monthly returns, hold cash.
+4. Regress XLU's monthly returns on PBP's and TIP's with an intercept, the two
+   slopes being dollar weights that sum to 1 and are each between 0 and 1 (our
+   choice of regression form). With d = PBP return minus TIP return and z = XLU
+   return minus TIP return, the PBP weight is cov(z, d) / var(d), clipped to the
+   range 0 to 1, and the TIP weight is 1 minus the PBP weight.
+5. Hold PBP and TIP at these weights (long only, fully invested, XLU at zero) for
+   the following month, then re-estimate and reset the weights at the next
+   month-end.
 
 Implementation notes
-* A month-end close is the close on the last session of each calendar month in
-  the window. The first month may be partial, but its month-end close is valid.
-  Months where any of the three prices is missing are dropped.
-* The decision date's close is the current month-end. (The engine's one forced
-  initial decision is not a month-end; there the latest close stands in for it.)
-* lookback = 700 sessions: the window is all the history passed in, so it grows
-  until it reaches this length and then rolls.
-* If sum(x*x) is zero, w = 0.5.
+* expanding = True: ``prices`` holds every session since the data begin, so the
+  estimation window grows by one month at each decision.
+* A month-end close is the last available close of each calendar month. Only
+  returns for which all three series have a value are used.
+* The engine's one forced initial decision, two sessions before 2018-01-01, is
+  not a month-end; there the latest close stands in for December 2017's.
+* cov and var both use ddof = 1.
+* If there are fewer than 35 returns or var(d) is zero, all weights are zero.
+* The target weights are returned at every month-end, so the holdings are reset
+  even when the estimate has barely changed.
+* lookback = 740 sessions is what the first decision needs (36 month-ends from
+  January 2015 to December 2017).
 """
 from __future__ import annotations
 
@@ -39,30 +45,34 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-CALL_FUND = "PBP"
-BOND_FUND = "TIP"
 TARGET = "XLU"
-MIN_RETURNS = 30
-DEFAULT_WEIGHT = 0.5
+CALL_FACTOR = "PBP"
+BOND_FACTOR = "TIP"
+MIN_RETURNS = 35
 
 
 class Strategy(BaseStrategy):
     universe = ["PBP", "TIP", "XLU"]
     rebalance = "M"
-    lookback = 700
+    lookback = 740
+    expanding = True
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        is_last_of_month = ~prices.index.to_period("M").duplicated(keep="last")
-        month_end = prices.loc[is_last_of_month, self.universe].dropna()
-        returns = np.log(month_end).diff().iloc[1:]
-        if len(returns) < MIN_RETURNS:
-            return {CALL_FUND: 0.0, BOND_FUND: 0.0, TARGET: 0.0}
+        cash = {CALL_FACTOR: 0.0, BOND_FACTOR: 0.0, TARGET: 0.0}
 
-        x = returns[CALL_FUND] - returns[BOND_FUND]
-        y = returns[TARGET] - returns[BOND_FUND]
-        sum_xx = float((x * x).sum())
-        if sum_xx > 0.0:
-            w = min(max(float((x * y).sum()) / sum_xx, 0.0), 1.0)
-        else:
-            w = DEFAULT_WEIGHT
-        return {CALL_FUND: w, BOND_FUND: 1.0 - w, TARGET: 0.0}
+        month_end = prices.groupby(prices.index.to_period("M")).last()
+        returns = np.log(month_end).diff().dropna()
+        if len(returns) < MIN_RETURNS:
+            return cash
+
+        bond = returns[BOND_FACTOR].to_numpy()
+        d = returns[CALL_FACTOR].to_numpy() - bond
+        z = returns[TARGET].to_numpy() - bond
+
+        cov = np.cov(z, d, ddof=1)
+        var_d = float(cov[1, 1])
+        if not var_d > 0.0:
+            return cash
+
+        weight = min(max(float(cov[0, 1]) / var_d, 0.0), 1.0)
+        return {CALL_FACTOR: weight, BOND_FACTOR: 1.0 - weight, TARGET: 0.0}
