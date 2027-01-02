@@ -1,0 +1,87 @@
+{
+  "id": "logit-momentum-eth-gundogan-2026",
+  "name": "Walk-Forward Logistic-Regression Momentum on Ether",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "ETH-USD"
+  ],
+  "instrument_description": "Ether against the US dollar, held long or not at all.",
+  "rebalance": "D",
+  "summary": "Hold ether only when a logistic regression on its recent daily returns and volatility gives a high enough probability of a rise, with the model settings re-fitted every two months on all earlier history.",
+  "rationale": "If ether's returns carry some short-term dependence that varies with how volatile the market is, a simple classifier on lagged returns and volatility could pick out days with better than usual odds of a gain and sit in cash otherwise.\n\nThe author includes it as a deliberately naive machine-learning representative and is sceptical of it: on simulated data it was rejected by the overfitting test, which suggests its apparent skill comes largely from choosing among many settings.",
+  "rules": [
+    "Trade only ETH-USD, on daily UTC closes. The target weight is either 100% long or 0% (cash), with no short positions and no leverage.",
+    "Features on day t for a candidate with L return lags and volatility window W: the L daily simple returns r(t), r(t-1), ..., r(t-L+1), plus the sample standard deviation of the last W daily returns ending on day t (the volatility definition is our choice). L is between 3 and 10 and W between 10 and 60 days.",
+    "The target for day t is 1 if the next day's return r(t+1) is positive and 0 otherwise (our choice). Every candidate trains on the same days, starting with the first day that has 60 daily returns behind it and ending with the last day whose next-day return is already known (our choice).",
+    "The model is an L2-regularised logistic regression with an unpenalised intercept that minimises 0.5 times the sum of squared slopes plus C times the summed log-loss, with C the inverse regularisation strength between 0.0001 and 10. Each feature is standardised with its mean and standard deviation over the training days (loss form and standardisation are our choice).",
+    "Walk-forward is anchored: refit on the last calendar day of February, April, June, August, October and December, using all ETH-USD history from the first available close up to that day (the calendar of refit dates is our choice). The first refit is on 2018-06-30, giving about six months of training days; hold cash before it. Settings and coefficients stay fixed until the next refit.",
+    "At each refit, evaluate 50 candidate settings (L, W, C, threshold). L and W are uniform integers on [3, 10] and [10, 60], C is log-uniform on [0.0001, 10] and the threshold is uniform on [0.50, 0.65]. The candidates are drawn once by seeded random search and reused at every refit (our choice, in place of the paper's adaptive sampler).",
+    "For each candidate, fit the model on the training days and apply it to those same days: the position is 1 if the predicted probability exceeds the threshold, else 0, and earns the next day's return less 0.10% per unit of position change. Choose the candidate with the highest annualised Sharpe ratio (mean over standard deviation times the square root of 365) of these net daily returns; a candidate that is never long scores 0 (our choice).",
+    "Each day, compute the chosen model's probability from the features at that day's close. Hold 100% ETH-USD if it is above the chosen threshold, otherwise cash. We expect, without a figure from the paper, that the strategy is in cash for a large part of the time, roughly a third or more."
+  ],
+  "paper": {
+    "title": "Surviving the Fee Wall: A Deflated-Sharpe, Overfitting-Aware Benchmark of Retail Algorithmic Trading Strategies for Sub-$5,000 Accounts",
+    "authors": [
+      "Dogukan Ali Gundogan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.21187189",
+    "url": "https://doi.org/10.5281/zenodo.21187189",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.073,
+      "annual_vol": null,
+      "source_note": "Table 2, row 'Logistic momentum ETH', out-of-sample net CAGR under the 10 bps retail preset, on synthetic data (max drawdown -38.7%, DSR p 0.27, PBO 0.72). No Sharpe ratio or volatility is reported for this cell."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's results come from seeded synthetic regime-switching data, although its design targets real ETH/USDT. We use real ETH-USD daily closes.",
+      "The paper does not state the bar frequency for this model, the prediction target, the volatility feature, the feature scaling, the loss form or whether coefficients are re-estimated between folds. We use daily bars, the sign of the next day's return, a rolling standard deviation, standardised features, a standard L2 logistic loss and coefficients frozen between refits.",
+      "The paper searches 50 trials per fold with Optuna's TPE sampler. We use one fixed set of 50 seeded random candidates over the same ranges.",
+      "The paper describes anchored folds of 6 months in sample and 2 months out of sample. We read this as an expanding window refitted every two calendar months, with our own refit dates.",
+      "Yahoo's ETH-USD history starts on 2017-11-09, so the first model is fitted on 2018-06-30 and the strategy holds cash before then.",
+      "The paper applies each weight to the very next bar's return. Our trades execute at the following day's close, one day later than the model's target assumes.",
+      "The 2% per-trade risk cap and 10% drawdown kill switch belong to the paper's execution prototype, not its reported benchmark, and are not applied.",
+      "The paper's overfitting and significance gates (which this model fails on ETH) are evaluation steps and do not change the positions."
+    ],
+    "data_needed": [
+      "Daily closes for ETH-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "logistic regression",
+    "machine learning",
+    "momentum",
+    "walk-forward",
+    "ether"
+  ]
+}

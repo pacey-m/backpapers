@@ -1,0 +1,88 @@
+{
+  "id": "techcrypto-bouri-2025",
+  "name": "Stock-to-Bitcoin Cross-Quantilogram Signal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "GBTC",
+    "^GSPC"
+  ],
+  "instrument_description": "GBTC (Grayscale Bitcoin Trust) stands in for Bitcoin and is the only instrument traded; the S&P 500 index is used only as the predicting series.",
+  "rebalance": "D",
+  "summary": "Go long or short Bitcoin after a moderate up or down day in the S&P 500, but only when the past year shows significant positive quantile predictability from stocks to Bitcoin, with daily exits, a 2% stop and a 5% profit target.",
+  "rationale": "The authors argue that US stocks, especially technology, and large cryptocurrencies share investors, themes and liquidity conditions, and that Bitcoin has become more tightly linked to mainstream markets. If information is absorbed with a delay, a move in the stock market could help forecast Bitcoin's direction over the following days.\n\nThe dependence may differ between calm and extreme return states and change over time, so the rule only acts when a rolling quantile-based test currently finds the link.",
+  "rules": [
+    "The portfolio is either 100% long GBTC (standing in for Bitcoin), 100% short GBTC, or in cash. The S&P 500 index (^GSPC) is a signal only and always has weight 0. Decisions are made at the close of every NYSE session.",
+    "On each decision date t, use the latest 252 daily simple returns (one year, our choice) of GBTC and of ^GSPC. From each series' own 252 returns compute the 1/3 and 2/3 quantiles: 'middle' means between them inclusive, and 'lower or middle' means at or below the 2/3 quantile (tercile bands are our choice).",
+    "Predictability test: on the 251 pairs (GBTC return on day s+1, ^GSPC return on day s) in the window, compute the lag-1 cross-quantilogram: the correlation of the quantile hits 1[return < its alpha-quantile] minus alpha, with alpha = 0.5 for the stock and alpha = 0.5 or 0.1 for GBTC. Predictability is significant and positive if, for either GBTC alpha, the value is above 0 and above the 95th percentile of (bootstrap value minus sample value), i.e. outside a 90% band, from 1,000 stationary-bootstrap replicates of the pairs (quantile pairs, lag 1 and a mean block length of 6 are our choice).",
+    "Expected-return filter: the expected return is the average GBTC return on day s+1 over the window's pairs whose day s had a middle-band ^GSPC return of the same sign as today's and a GBTC return at or below its 2/3 quantile (this estimator is our choice). A long needs it above +0.2%, a short needs it below -0.2%.",
+    "Buy (target +100% GBTC) when predictability is significant and positive, today's ^GSPC return is above 0 and in its middle band, today's GBTC return is in its lower or middle band, and the expected-return filter passes.",
+    "Sell short (target -100% GBTC) when predictability is significant and positive, today's ^GSPC return is below 0 and in its middle band, today's GBTC return is in its lower or middle band, and the expected-return filter passes.",
+    "Exit a long at the first session after the entry signal on which ^GSPC has a negative return, and a short at the first such session with a positive return (holding until then is our reading). If the opposite entry signal holds on the exit day, reverse the position; otherwise go to cash. While no exit or reversal applies, make no change.",
+    "Stop-loss and take-profit, checked on daily closes against the entry price (close-based checking is our choice): close a long if GBTC is 2% or more below entry or 5% or more above it, and a short if GBTC is 2% or more above entry or 5% or more below it. Do not re-enter on that same day. The strategy is expected to be in cash well over a third of the time."
+  ],
+  "paper": {
+    "title": "Tech titans and crypto giants: Mutual returns predictability and trading strategy implications",
+    "authors": [
+      "Elie I. Bouri",
+      "Amin Sokhanvar",
+      "Harald Kinateder",
+      "Serhan Çiftçioğlu"
+    ],
+    "year": 2025,
+    "journal": "Journal of International Financial Markets, Institutions and Money",
+    "volume": "99",
+    "pages": "102109",
+    "doi": "10.1016/j.intfin.2024.102109",
+    "url": "https://doi.org/10.1016/j.intfin.2024.102109",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-12",
+    "sample_start": 2015,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades Bitcoin itself. We trade GBTC because stock and crypto series cannot be mixed in one universe. GBTC carried a fund fee and, before its January 2024 ETF conversion, could trade at a large premium or discount to its Bitcoin holdings.",
+      "GBTC returns over NYSE sessions replace the paper's daily Bitcoin returns, both in the signal and in the trading.",
+      "Orders fill at the close of the session after the signal, so the position starts one day later than a next-day forecast would require. This removes the lag-1 return that the test measures.",
+      "The paper does not define the lower and middle quantile states used for entries. We use terciles of the rolling window.",
+      "The paper does not say which quantile pair or lag detects predictability. We use lag 1, stock quantile 0.5 and Bitcoin quantile 0.5 or 0.1, with the 90% bootstrap band shown in the paper's rolling figures.",
+      "The bootstrap block length is not stated. We use a mean of 6 sessions and a fixed random seed.",
+      "The paper does not say how the expected return compared with its 0.2% threshold is estimated. We use the conditional average of next-day GBTC returns in the same state.",
+      "The one-year window is taken as 252 sessions.",
+      "The exit wording is read as holding until the first session with an opposite-sign stock return. Reversal on the same day and no same-day re-entry after a stop or target are our choice.",
+      "Stop-loss and take-profit are checked on daily closes only.",
+      "Only the Bitcoin portfolio is built. The paper also runs separate Ethereum and Dogecoin portfolios with the same signal."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for GBTC and ^GSPC"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cross-quantilogram",
+    "lead-lag",
+    "return predictability",
+    "bitcoin",
+    "cross-market"
+  ]
+}

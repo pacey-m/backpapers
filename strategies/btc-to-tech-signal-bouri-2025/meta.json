@@ -1,0 +1,89 @@
+{
+  "id": "btc-to-tech-signal-bouri-2025",
+  "name": "Bitcoin-to-Tech-Sector Cross-Quantilogram Signal",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "XLK",
+    "GBTC"
+  ],
+  "instrument_description": "XLK (US technology sector ETF) is traded long or short. GBTC (Grayscale Bitcoin Trust) is only read as the Bitcoin signal and is never held.",
+  "rebalance": "D",
+  "summary": "Go long or short the US technology sector after a moderate up or down day in Bitcoin, but only when the past year shows significant positive quantile predictability from Bitcoin to the sector, with daily exits, a 2% stop and a 5% profit target.",
+  "rationale": "The authors argue that technology stocks and large cryptocurrencies are tied together by shared technology, an overlapping and optimistic investor base, and the demand of mining for semiconductors. If sentiment or information appears in Bitcoin first and reaches technology shares with a delay, a Bitcoin move would help forecast the sector's next move.\n\nSuch a link is likely to vary over time, so the rule only trades while a rolling one-year test still detects it.",
+  "rules": [
+    "Decide once a day at the close. The predictor is Bitcoin, measured by GBTC's simple daily close-to-close return (signal only, weight always 0). The traded asset is XLK, standing for the S&P 500 Information Technology sector.",
+    "Each day take the latest 252 sessions (one year, our choice of count). Lower state: a return at or below that series' rolling 10% quantile. Middle state: above the 10% and at or below the 90% quantile. Upper state: above the 90% quantile (cut-offs are our choice). Each series uses its own quantiles.",
+    "Compute the lag-1 cross-quantilogram over the latest 252 pairs (XLK return on day s, GBTC return on day s-1). Each return is turned into a quantile hit, 1 if below its sample quantile else 0, minus the quantile level. The statistic is the sum of the products of the two hit series divided by the square root of the product of their sums of squares. Use GBTC level 0.5 with XLK level 0.1, and GBTC level 0.5 with XLK level 0.5 (pairs are our choice).",
+    "Significant positive predictability exists if, for at least one of the two pairs, the statistic is above zero and above the 95th percentile of (bootstrap statistic minus sample statistic). This is a 90% interval from 1,000 stationary-bootstrap replicates of the paired observations, with mean block length 10 sessions (block length and fixed random seed are our choice).",
+    "Cost filter: the expected return is the mean XLK return on the following day over those of the 252 pairs whose earlier day had a GBTC return of the same sign as today's, GBTC in the middle state and XLK at or below its 90% quantile (this definition is our choice). A buy needs this mean above +0.2%; a sell needs it below -0.2%.",
+    "Buy signal: predictability is significant, GBTC rose today, today's GBTC return is in the middle state, today's XLK return is in the lower or middle state, and the cost filter passes. Target XLK weight +1.0.",
+    "Sell signal: predictability is significant, GBTC fell today, today's GBTC return is in the middle state, today's XLK return is in the lower or middle state, and the cost filter passes. Target XLK weight -1.0.",
+    "Predictor exit: close a long on the first day after the signal day on which GBTC's daily return is negative. Close a short on the first such day on which it is positive (checking every later day is our choice). If the opposite entry signal holds on that day, reverse the position instead of going to cash.",
+    "Stop-loss and take-profit, checked on daily closes (our choice): close a long if XLK is 2% or more below its entry price or 5% or more above it. Close a short if XLK is 2% or more above its entry price or 5% or more below it.",
+    "The whole portfolio is in XLK when a position is open (100% long or 100% short). With no position and no signal it stays in cash. With a position and no exit or opposite signal, make no change. The rule is expected to be in cash most of the time."
+  ],
+  "paper": {
+    "title": "Tech titans and crypto giants: Mutual returns predictability and trading strategy implications",
+    "authors": [
+      "Elie I. Bouri",
+      "Amin Sokhanvar",
+      "Harald Kinateder",
+      "Serhan Çiftçioğlu"
+    ],
+    "year": 2025,
+    "journal": "Journal of International Financial Markets, Institutions and Money",
+    "volume": "99",
+    "pages": "102109",
+    "doi": "10.1016/j.intfin.2024.102109",
+    "url": "https://doi.org/10.1016/j.intfin.2024.102109",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2024-12",
+    "sample_start": 2015,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper predicts the next day's return. Our trades fill at the next session's close, so each position starts one day later than the forecast it is based on.",
+      "GBTC replaces the Bitcoin spot price as the signal, because crypto pairs cannot be mixed with ETFs. GBTC trades only in NYSE hours and its premium or discount to Bitcoin adds noise.",
+      "XLK replaces the S&P 500 Information Technology Sector index. Its capping and composition differ somewhat.",
+      "The paper does not define the lower and middle states as cut-offs. We use the rolling 10% and 90% quantiles.",
+      "The paper does not say which quantile pairs or lag must be significant for a trade. We use lag 1 from Bitcoin's median to the sector's 10% or 50% quantile.",
+      "The bootstrap block length and random seed are our choice.",
+      "The paper requires the expected return to exceed the 0.2% cost but does not define it. We use a rolling conditional mean, which may block many trades.",
+      "The paper does not say whether the stop-loss and take-profit act inside the day. We check daily closes and trade at the next close.",
+      "The paper's exit wording refers to the next day. We keep the position until the first later day on which the predictor's return turns against it.",
+      "The paper gives its rule with stocks as predictor of Bitcoin. We mirror it for the reverse direction, which the paper reports testing without spelling the rule out."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for XLK and GBTC"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cross-quantilogram",
+    "lead-lag",
+    "bitcoin",
+    "technology sector",
+    "return predictability"
+  ]
+}

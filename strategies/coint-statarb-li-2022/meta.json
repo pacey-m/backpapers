@@ -1,0 +1,95 @@
+{
+  "id": "coint-statarb-li-2022",
+  "name": "Eigenportfolio Statistical Arbitrage with Factor-Neutral Optimal Weights",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500",
+    "SPY"
+  ],
+  "instrument_description": "Up to 15 fast mean-reverting S&P 500 members, long and short, with zero loading on six statistical factors. SPY is used only as a signal and is never held.",
+  "rebalance": "D",
+  "summary": "Trade the 15 fastest mean-reverting S&P 500 stocks relative to six eigenportfolio factors, with factor-neutral long-short weights taken from a long-horizon optimal control solution.",
+  "rationale": "The part of a stock's return that common factors do not explain often drifts away from its recent average and then comes back, plausibly because of temporary order flow or overreaction to firm-specific news. A trader who takes the other side is paid for providing liquidity. Removing factor exposure leaves mostly this idiosyncratic reversion in the portfolio.\n\nThe authors model these spreads as mean-reverting diffusions and size positions from the solution of an investor's utility maximisation problem. They find the strategy earns most when market volatility is high, and that the results depend strongly on the estimated parameters and window lengths.",
+  "rules": [
+    "Every 15 NYSE sessions is an estimation date, counted from the first session of the price history (our choice of anchor). Parameters are estimated from the 220 daily returns ending on that date, using the S&P 500 members with a complete set of closes in the window. They are held unchanged for that date and the following 14 sessions. Weights are recomputed every day and traded at the next close.",
+    "Factors: take the correlation matrix of the members' daily returns in the window and its six leading eigenvectors. Each eigenportfolio weights stock i by its eigenvector entry divided by the stock's return standard deviation. The first eigenportfolio's weights are rescaled to sum to 1 (our choice of scaling). Each factor's daily return is the weighted sum of the stock returns.",
+    "Survivorship adjustment: regress the first factor's daily return on SPY's daily return with an intercept. Subtract that intercept from every stock's daily return in the window, and so also from the first factor (regression form is our choice).",
+    "For each stock, regress its adjusted daily returns on the six factor returns by ordinary least squares with an intercept. Keep the loadings beta, and set c = 252 times the intercept. The spread Z is the cumulative sum of the daily residuals from the start of the window (our reading of the spread definition).",
+    "Co-integration test: run an augmented Dickey-Fuller test on each Z with a constant, no trend and one lagged difference (our choice of specification). A stock passes if the t-statistic is below -3.46, the 1% level.",
+    "Mean-reversion speed of a passing stock: delta = -252 * ln(rho), where rho is the lag-1 autocorrelation of Z; require 0 < rho < 1. Select the 15 stocks with the largest delta, or all passing stocks if fewer than 15. With six or fewer stocks no non-zero portfolio can be neutral to all six factors, so hold only cash until the next estimation date.",
+    "Parameters of the selected stocks: theta is the average of Z over the window. Sigma is the Ledoit-Wolf shrinkage covariance (scaled-identity target, our choice) of their regression residuals, times 252. The first factor's drift is 252 times SPY's mean daily return in the window, and the other five factor drifts are zero (our choice). Each stock's drift is mu = c + beta_1 * (first factor drift) + delta * theta. Set m = mu - 0.01, the interest rate.",
+    "Factor neutrality: with B the (stocks x 6) matrix of loadings, form A = inv(Sigma) - inv(Sigma) B inv(B' inv(Sigma) B) B' inv(Sigma). Any weight vector of the form A times a vector has zero loading on all six factors.",
+    "Steady-state Riccati equation: risk aversion gamma = -20 in power utility w^gamma/gamma (our choice), kappa = gamma/(1-gamma), D = diag(delta), Q = Sigma + kappa * Sigma A Sigma, M = D + kappa * Sigma A D. Solve C Q C - C M - M' C + kappa * D A D = 0 for the symmetric, negative semi-definite, stabilising solution C.",
+    "Steady-state linear term: solve (M' - C Q) b = C D theta + kappa * (C Sigma - D) A m for the vector b.",
+    "Daily signal: z is each selected stock's spread today. It is the value of Z at the estimation date plus the sum of later daily residuals (adjusted return minus intercept minus beta times factor returns), using the frozen eigenportfolio weights, betas and adjustment. Target weights are pi = A [m - D z + Sigma (b + C z)] / (1 - gamma). As in the paper, pi is the position itself: it is not normalised or rescaled to a fixed exposure.",
+    "Whenever the sum of absolute values of pi is 2 or less, hold pi unchanged. Only when it exceeds 2, the most the backtest engine allows, multiply all weights by 2 divided by that sum (the authors set no such cap). All other stocks and SPY get zero weight, and a selected stock that no longer has a price or has left the index gets zero. Uninvested cash earns nothing."
+  ],
+  "paper": {
+    "title": "Statistical Arbitrage for Multiple Co-Integrated Stocks",
+    "authors": [
+      "T. N. Li",
+      "A. Papanicolaou"
+    ],
+    "year": 2022,
+    "journal": "Applied Mathematics & Optimization",
+    "volume": "86(1)",
+    "pages": "12",
+    "doi": "10.1007/s00245-022-09838-3",
+    "url": "https://arxiv.org/abs/1908.02164",
+    "ssrn_id": null,
+    "arxiv_id": "1908.02164",
+    "first_public": "2019-08",
+    "sample_start": 2000,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.917,
+      "annual_return": null,
+      "annual_vol": 0.226,
+      "source_note": "Figure 6 caption: optimal (non-myopic) market-neutral constrained portfolio, 220-day training and 15-day testing windows, out of sample 2000-11-14 to 2021-05-06, before transaction costs."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The equations and several symbols are missing from our copy of the paper. The spread construction, Riccati equation, linear term and optimal weights were rebuilt from the model described in the text.",
+      "The risk aversion coefficient is not legible in our copy. We use gamma = -20, which is our choice.",
+      "The authors hold the steady-state optimal weights with no leverage limit. The engine allows gross exposure of at most 2, so on days when the weights exceed it they are all scaled down in proportion. Relative sizes are kept, but on those days total exposure no longer rises with signal strength.",
+      "The drifts of factors 2 to 6 are set to zero, which is our reading of a passage with missing symbols.",
+      "We use the point-in-time S&P 500 members. The paper uses 375 stocks from a 2021 constituent list with full history since 2000.",
+      "The survivorship adjustment is kept, but it is estimated within each training window rather than on data the trader could not yet have had.",
+      "The augmented Dickey-Fuller lag order and constant, the Ledoit-Wolf shrinkage target, the eigenportfolio scaling and the anchor of the 15-session cycle are our choices.",
+      "The history starts in 2016 instead of 2000."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "statistical arbitrage",
+    "mean reversion",
+    "cointegration",
+    "eigenportfolios",
+    "market neutral",
+    "stochastic control"
+  ]
+}

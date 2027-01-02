@@ -1,0 +1,89 @@
+{
+  "id": "ewma-invvar-sleeves-ramanathan-2026",
+  "name": "Daily Inverse-Variance Weighting Across Five Asset Sleeves",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "SPY",
+    "GLD",
+    "TLT",
+    "GBTC",
+    "UUP"
+  ],
+  "instrument_description": "One fund per asset class: US equities (SPY), gold (GLD), long-term US Treasuries (TLT), bitcoin (GBTC) and the US dollar index (UUP).",
+  "rebalance": "D",
+  "summary": "Hold five asset classes with weights set each day by the inverse of each one's exponentially weighted recent variance, so that capital moves toward whatever has been calmest.",
+  "rationale": "Volatility tends to cluster, so an asset that has been turbulent lately is likely to stay so for a while. Cutting its weight and adding to calmer assets aims to steady the portfolio's risk.\n\nUsing variance instead of volatility makes the response strong. The author finds that this concentrates much of the book in the dollar fund, which gave a smoother path and a higher Sharpe ratio in 2025 but a much lower total return than fixed weights.",
+  "rules": [
+    "The portfolio has five sleeves: SPY (equities), GLD (gold), TLT (bonds), GBTC (crypto) and UUP (FX). It is long only, and no signal tilt is applied.",
+    "Each session, compute every fund's daily return from adjusted closes (close_t / close_t-1 - 1; using simple returns is our choice).",
+    "Each fund's variance is an exponentially weighted average of squared daily returns with decay 0.94 and zero mean: variance_t = 0.94 x variance_t-1 + 0.06 x return_t squared. The recursion runs over all history available up to and including the decision date, starting from the first squared return (the starting value is our choice).",
+    "Each fund's raw weight is 1 / variance, and the five raw weights are rescaled to sum to 100%.",
+    "Each rescaled weight is then limited to the range 0% to 50%, and the five are rescaled once more to sum to 100%. The second rescaling can leave a weight above 50%, and no further limit is applied.",
+    "Weights are recomputed and rebalanced every session, using only returns up to the decision date, and traded after it."
+  ],
+  "paper": {
+    "title": "From Descriptive Atlas to Tradeable Signal: An Out-of-Sample Test of the Multi-Asset Conditional Exceedance Framework as a Portfolio Tilt Strategy",
+    "authors": [
+      "Arun Ramanathan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.20807268",
+    "url": "https://doi.org/10.5281/zenodo.20807268",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-06",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.649,
+      "annual_return": 0.0282,
+      "annual_vol": 0.0447,
+      "source_note": "Table 5, Section 6.1, row (b): dynamic EWMA inverse-variance weights without tilt, calendar year 2025 only (250 trading days; the return is the year's total return), before transaction costs."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "This is the paper's position-sizing follow-up (Section 6, portfolio b: dynamic weights without tilt), not its main conditional exceedance tilt. The version with the tilt added (portfolio c) needs the full instrument screen and is not built here.",
+      "GLD replaces gold futures (GC=F), because futures and funds cannot be mixed in one universe.",
+      "GBTC replaces spot bitcoin, because crypto pairs and funds cannot be mixed. Before 2024 GBTC traded at a large and changing premium or discount to its bitcoin.",
+      "The paper applies each day's weights to the next day's return. Our orders fill at the next session's close, so the weights take effect one session later.",
+      "The paper does not say whether the returns in the variance are simple or logarithmic, or how the recursion starts. We use simple returns and start from the first squared return.",
+      "The paper says clipping is unchanged from its main strategy but does not spell out how it applies to the dynamic weights. We clip to 0-50% and rescale once.",
+      "The variance is seeded with data from 2015, while the paper uses each sleeve's longer history. With a decay of 0.94 this has no visible effect by 2018.",
+      "The paper's reported figures cover only the calendar year 2025."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY, GLD, TLT, GBTC, UUP"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "inverse variance",
+    "risk-based allocation",
+    "EWMA",
+    "multi-asset",
+    "volatility scaling"
+  ]
+}
