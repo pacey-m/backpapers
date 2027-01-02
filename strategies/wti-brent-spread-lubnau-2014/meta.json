@@ -1,0 +1,94 @@
+{
+  "id": "wti-brent-spread-lubnau-2014",
+  "name": "WTI-Brent Spread Bollinger Bands with a Kalman-Filter Hedge Ratio",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F"
+  ],
+  "instrument_description": "WTI crude oil futures against Brent crude oil futures, traded as a two-leg spread.",
+  "rebalance": "D",
+  "summary": "Buy or sell the WTI-Brent futures spread when it moves two standard deviations from its 20-day average, with a hedge ratio updated daily by a Kalman filter, and close when it returns to the average.",
+  "rationale": "WTI and Brent are close substitutes, so transport and trade between markets tie their prices together over time. Local events such as inventory changes, pipeline limits or supply disruptions can push one benchmark away from the other for a few days, and a rule that bets against large moves in the spread earns from the correction while carrying little exposure to the overall oil price.\n\nThe link can also shift for long periods, as it did after 2010. A rolling average and a hedge ratio that is re-estimated every day are meant to let the rule adapt to such shifts.",
+  "rules": [
+    "Each NYSE session t, use the daily settlement-based closes of WTI (CL=F) and Brent (BZ=F) futures, all history available up to and including t, keeping only dates where both prices exist (expanding window, our choice).",
+    "Model the hedge relation as a dynamic linear regression: WTI_s = b1_s + b2_s * Brent_s + noise, with noise variance fixed at 0.0025. The intercept b1 and slope b2 follow independent random walks (identity evolution matrix, diagonal state covariance W). The Kalman filter starts from prior mean 1.0 for both coefficients and prior covariance 1e7 times the identity.",
+    "On each day t, estimate the two diagonal variances of W by maximum likelihood, using the Gaussian log-likelihood of the one-step-ahead WTI forecast errors on data through t only. Then run the Kalman filter over that data with the estimates.",
+    "From that run, form the spread value for each date s as p_s = WTI_s - b2_s * Brent_s, where b2_s is the filtered slope after the observation of date s (our choice of filtered rather than predicted estimate). The intercept is not subtracted.",
+    "Compute z_t = (p_t - mean of the last 20 values of p) / (standard deviation of the last 20 values of p). Both windows include day t and the standard deviation is the sample one (our choice).",
+    "When flat: if z_t <= -2, buy the spread (long WTI, short Brent). If z_t >= 2, sell the spread (short WTI, long Brent).",
+    "Close a long spread when z_t >= 0 and a short spread when z_t <= 0. If on the same day z_t also reaches the opposite entry threshold, reverse straight into the opposite position (our choice). There is no stop-loss or time limit.",
+    "A position is one unit of WTI against b2_t units of Brent, and the hedge ratio of an open trade follows the daily estimate. On the entry day and on every later day the trade is held, set the WTI leg to 100% of NAV and the Brent leg to b2_t * Brent_t / WTI_t of NAV with the opposite sign. If the sum of absolute weights exceeds 2, scale both legs down proportionally. Daily resetting of both legs and the 100% size of the WTI leg are our choices.",
+    "When there is no open position, hold cash, which earns nothing."
+  ],
+  "paper": {
+    "title": "Spread trading strategies in the crude oil futures market",
+    "authors": [
+      "Thorben Manfred Lubnau"
+    ],
+    "year": 2014,
+    "journal": "European University Viadrina Frankfurt (Oder), Department of Business Administration and Economics, Discussion Paper No. 353",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://www.econstor.eu/bitstream/10419/96520/1/783913591.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-04",
+    "sample_start": 1992,
+    "sample_end": 2013,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.899,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 5, MLE State Space Model, moving average 20, exit 0.0: mean Sharpe ratio over the 18 rolling five-year periods (starting 1992 to 2009), with the paper's 0.1% transaction fees."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses nearest-month settlement prices from Datastream. We use CME settlements of the contract with the most open interest, back-adjusted for rolls, so the regression runs on adjusted price levels and the fixed noise variance of 0.0025 applies to those levels.",
+      "Brent is traded through the CME Brent future (BZ) instead of the ICE Brent future.",
+      "Trades are executed at the close of the session after the signal. The paper's back-test appears to use closing prices without this delay, which can matter for trades lasting only a few days.",
+      "The filter and likelihood use the futures history available to the engine (from 2012 at the earliest) instead of data from 1992.",
+      "The paper does not say whether the spread uses the filtered or the predicted slope, or how long the estimation window is. We use the filtered slope from a run on all data through the decision date, with the likelihood maximised afresh each day.",
+      "The likelihood is maximised by a deterministic numerical search in numpy, not the R routine used in the paper.",
+      "The paper updates the hedge ratio constantly and mentions that positions may need adjusting when it changes, but does not say how its back-test traded those adjustments. We reset both legs every day an open trade is held.",
+      "The paper holds one unit of the spread on 100 dollars of starting equity. We set the WTI leg to 100% of NAV and cap gross exposure at 2.",
+      "The paper also tests an exit at 0.2 standard deviations beyond the average. We use the exit at the average, which it defines first.",
+      "Inclusive entry and exit thresholds, the sample standard deviation and same-day reversal are our choices.",
+      "The engine's trading costs, charged on entries, exits and daily adjustments, replace the paper's flat fee of 0.1% of the futures price per trade, which it set high partly to cover rolls and hedge adjustments.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily futures settlement prices for CL=F and BZ=F"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "spread trading",
+    "Bollinger Bands",
+    "Kalman filter",
+    "crude oil",
+    "mean reversion"
+  ]
+}
