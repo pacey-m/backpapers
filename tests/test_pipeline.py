@@ -865,8 +865,8 @@ def test_a_failed_rewrite_leaves_the_entry_and_is_tried_once_more(paths, market)
 LOOSE = {"confidence": "low", "deviations": ["The paper has no trading rule"], "data_needed": [], "free_data": True}
 
 
-@pytest.mark.parametrize("answer", [envelope("reject"), envelope("not_replicable"), envelope(replication=LOOSE)])
-def test_an_entry_the_paper_allows_no_faithful_copy_of_is_kept_as_a_loose_one(paths, market, answer):
+@pytest.mark.parametrize("answer", [envelope("reject"), envelope("not_replicable")])
+def test_an_entry_the_paper_allows_no_copy_of_is_kept_as_a_loose_one(paths, market, answer):
     sid = from_abstract(paths, market)
     append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
     recs = run_batch(paths, market, FakeLLM([answer]))
@@ -878,11 +878,16 @@ def test_an_entry_the_paper_allows_no_faithful_copy_of_is_kept_as_a_loose_one(pa
     assert (paths.strategies / sid / "strategy.py").exists() and process.pending(paths) == []
 
 
-def test_a_new_paper_without_a_faithful_copy_adds_nothing(paths, market):
-    append_jsonl(paths.candidates, [cand()])
-    recs = run_batch(paths, market, FakeLLM([envelope(replication=LOOSE)]))         # no code is written
-    assert recs[0]["outcome"] == "rejected" and "no trading rule" in recs[0]["reason"]
-    assert not any(paths.strategies.iterdir()) and process.pending(paths) == []
+@pytest.mark.parametrize("answer", [envelope(replication=LOOSE),
+                                    envelope().replace(QUOTE, "words that are nowhere in this paper")])
+@pytest.mark.parametrize("rewrite", [False, True])
+def test_a_loose_copy_is_built_and_listed_as_loose(paths, market, answer, rewrite):
+    sid = from_abstract(paths, market) if rewrite else None
+    append_jsonl(*((paths.texts, [dict(FOUND, key=cand()["key"])]) if rewrite else (paths.candidates, [cand()])))
+    recs = run_batch(paths, market, FakeLLM([answer, answer], [py(GOOD_CODE)]))
+    assert recs[0]["outcome"] == "published" and recs[0]["id"] == (sid or recs[0]["id"])
+    rep = json.loads((paths.strategies / recs[0]["id"] / "meta.json").read_text(encoding="utf-8"))["replication"]
+    assert rep["confidence"] == "low" and rep["compared"] == TODAY.isoformat() and process.pending(paths) == []
 
 
 def test_a_pattern_the_paper_only_measures_is_built_and_says_so(paths, market):
@@ -894,20 +899,6 @@ def test_a_pattern_the_paper_only_measures_is_built_and_says_so(paths, market):
     rep = meta["replication"]
     assert rep["confidence"] == "low" and rep["from_pattern"] and rep["deviations"][0] == extract.OUR_RULE
     assert extract.schema_problems(meta) == [] and process.pending(paths) == []
-
-
-def test_an_untraced_pattern_is_not_built(paths, market):
-    append_jsonl(paths.candidates, [cand()])
-    answer = envelope(replication=dict(LOOSE, from_pattern=True)).replace(QUOTE, "words that are nowhere in this paper")
-    assert run_batch(paths, market, FakeLLM([answer, answer]))[0]["outcome"] == "failed"
-
-
-def test_a_draft_only_the_program_doubts_is_tried_once_more(paths, market):
-    append_jsonl(paths.candidates, [cand()])
-    answer = envelope().replace(QUOTE, "words that are nowhere in this paper")
-    recs = run_batch(paths, market, FakeLLM([answer, answer]))
-    assert recs[0]["outcome"] == "failed" and process.pending(paths, today=TODAY) == []
-    assert process.pending(paths, today=TODAY + timedelta(days=settings.FAILED_RETRY_DAYS))
 
 
 @pytest.mark.parametrize("grade, outcome, confidence", [("exact", "published", "high"), ("close", "published", "medium"),

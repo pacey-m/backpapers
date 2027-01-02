@@ -470,7 +470,7 @@ def run(cand: dict, llm: LLM, text: str | None, text_source: str, today: date, t
 
     A valid draft is compared with the paper by a second reader (``check_llm``); what they find goes back with
     the paper for a correction. They then grade the corrected rules, and that grade counts, not the writer's
-    own. Rules that could still be a better copy are corrected once more; one that fails again is not built."""
+    own. Rules that could still be a better copy are corrected once more; one that fails again is graded low."""
     system = system_prompt(today)
     prompt = user_prompt(cand, text, text_source, siblings, current)
     text = text[:settings.MAX_PAPER_CHARS] if text else None

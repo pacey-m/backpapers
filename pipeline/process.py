@@ -463,8 +463,8 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
 
     With ``cand["entry"]`` (:func:`pending`) the paper is read again to rewrite that library entry,
     which stays untouched until the new version has passed the gate. With ``cand["audit"]`` the entry is
-    graded first and stays as it is if it is a faithful copy. If the paper allows no faithful copy the entry
-    stays too, graded low: the website lists it with the loose copies. A new paper without one adds nothing.
+    graded first and stays as it is if it is a faithful copy. If the paper allows no copy at all the entry
+    stays too, graded low. A loose copy is built like any other and listed as loose (owner, 2027-01-02).
     """
     fetch = fetch or (lambda c: texts.read(c, paths, today))
     entry = cand.get("entry")
@@ -510,24 +510,9 @@ def process_one(cand: dict, llm: LLM, paths: Paths, today: date, *, model: str |
     if ex.decision is None:
         rec.update(outcome="failed", reason=f"{ex.reason}: " + " | ".join(ex.problems)[:800])
         return rec
-    rep = (ex.meta or {}).get("replication") or {}
-    loose = (ex.decision == "replicate" and rep.get("confidence") not in ("high", "medium")
-             and not str(rec["text_source"] or "").startswith("abstract"))
-    if loose:
-        doubt = (rep.get("deviations") or [ex.reason])[-1]
-        # a plain trade on a pattern the authors measured is built too, as a loose copy (owner, 2027-01-02)
-        loose = not rep.get("from_pattern") or doubt in (extract.UNTRACED, extract.UNCORRECTED)
-    if loose:
-        ex.reason = doubt
-        if ex.reason in (extract.UNTRACED, extract.UNCORRECTED):     # the paper may still hold it: tried once more
-            rec.update(outcome="failed", reason=ex.reason)
-            return rec
-    if old.get("status") == "active" and (loose or ex.decision != "replicate"):
+    if old.get("status") == "active" and ex.decision != "replicate":
         grade_entry(paths, entry, "low", today, ex.reason)
         rec.update(outcome="loose", stage="done", id=entry, reason=ex.reason)
-        return rec
-    if loose:
-        rec.update(outcome="rejected", reason=f"No faithful copy is possible: {ex.reason}")
         return rec
     if ex.decision == "reject":
         rec.update(outcome="rejected", reason=ex.reason)
