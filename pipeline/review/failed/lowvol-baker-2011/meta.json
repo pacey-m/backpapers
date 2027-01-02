@@ -1,0 +1,87 @@
+{
+  "id": "lowvol-baker-2011",
+  "name": "Low-Volatility Quintile of Large US Stocks, Cap-Weighted",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: 24 monthly returns need 25 month-end prices, which usually takes 502–506 daily rows, but this universe allows at most 502, so most month-ends would have only 23 returns and hold nothing; changing `meta.rules` to require at most 23 returns (and noting that only about 23 are available) would make it implementable with `lookback = 502`.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their market values; only the fifth with the lowest trailing volatility is held.",
+  "rebalance": "M",
+  "summary": "Each month, hold the fifth of large US stocks with the lowest trailing volatility of monthly returns, weighted by market value.",
+  "rationale": "Some investors overpay for volatile stocks because they like lottery-like payoffs, extrapolate from famous winners and are overconfident in their own valuations. Institutions that are judged against a capitalization-weighted benchmark and cannot borrow have little reason to correct this, because buying low-risk stocks adds tracking error without much expected return above the benchmark.\n\nLow-volatility stocks have therefore earned returns that are high relative to their risk. The authors expect this to last as long as benchmark-based mandates stay common.",
+  "rules": [
+    "Universe: on each decision date, the members of the S&P 500 on that date. This stands in for the paper's universe of the 1,000 largest US stocks by market value.",
+    "Signal: for each stock, take the adjusted close on the last session of each calendar month and compute simple monthly returns. Volatility is the sample standard deviation (our choice) of the most recent monthly total returns (our choice: not in excess of a risk-free rate), up to 60 of them. The available price window limits this to about 33 or fewer.",
+    "Eligibility: a stock needs at least 24 monthly returns, a price on the decision date and a positive market value. Other stocks are left out. If no stock is eligible, hold nothing.",
+    "Sort the eligible stocks by volatility into five groups with equal numbers of stocks, and select the lowest-volatility group (the number of eligible stocks divided by five, rounded to the nearest integer).",
+    "Weight the selected stocks in proportion to their market value (shares outstanding times price) on the decision date. The weights are positive and sum to 100% of NAV. There are no short positions, leverage or weight caps.",
+    "Rebalance on the last session of every month: recompute the sort and the weights, and sell stocks that are no longer in the lowest group."
+  ],
+  "paper": {
+    "title": "Benchmarks as Limits to Arbitrage: Understanding the Low-Volatility Anomaly",
+    "authors": [
+      "Malcolm P. Baker",
+      "Brendan O. Bradley",
+      "Jeffrey A. Wurgler"
+    ],
+    "year": 2011,
+    "journal": "Financial Analysts Journal",
+    "volume": "67(1)",
+    "pages": null,
+    "doi": "10.2469/faj.v67.n1.4",
+    "url": "https://doi.org/10.2469/faj.v67.n1.4",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1968,
+    "sample_end": 2008,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.38,
+      "annual_return": null,
+      "annual_vol": 0.1274,
+      "source_note": "Table 1, Panel A (volatility sorts), Top 1,000 Stocks, Low quintile, p. 9: January 1968-December 2008, no transaction costs. The paper gives only returns in excess of the risk-free rate (average 4.86%, geometric 4.12%), so no total annual return is entered."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of the 1,000 largest CRSP stocks by market value.",
+      "The paper estimates volatility from up to 60 months of returns (at least 24). Our price history starts in 2016 and the code sees about 700 sessions, so we use between 24 and about 33 months.",
+      "Because 24 monthly returns are required and prices start in 2016, the first holdings are formed around the start of 2018.",
+      "The paper does not say whether volatility uses total or excess returns, or which standard deviation estimator; we use total returns and the sample standard deviation.",
+      "The paper also sorts all stocks, including small ones, and sorts by beta; we implement only the large-cap volatility sort.",
+      "The paper reports no netted low-minus-high portfolio, so we hold only the lowest-volatility quintile. Its returns will move largely with the stock market.",
+      "Market values come from shares outstanding in SEC filings times price, not from CRSP."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Shares outstanding from SEC filings, for market values"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "low volatility",
+    "low-risk anomaly",
+    "cross-sectional",
+    "quintile sort",
+    "cap-weighted"
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "id": "anomaly-combo-chu-2020",
+  "name": "Combined Anomaly Long-Short (Ten of Eleven Anomalies) on S&P 500 Stocks",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1:  bad = [t for t in fixed if window[t].isna().any()]\n                    raise StrategyError(f\"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session \"\n                                        f\"lookback window (a gap in the data, or before the ticker's first price)\")\n                held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]\n                ctx = dataclasses.replace(\n                    context_for(market, index[i], tickers),\n                    holdings={t: float(h[k]) for t, k in held},\n                    entry_date={t: index[entry[k]] for t, k in held},\n                    entry_price={t: float(arr[entry[k], k]) for t, k in held})\n                try:\n                    w = strategy.weights(window, ctx)\n                except Exception as exc:\n                    tb = traceback.format_exception_only(type(exc), exc)[-1].strip()\n>                   raise StrategyError(f\"{index[i]:%Y-%m-%d}: weights() r",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "^GSPC"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their filed accounts. The S&P 500 index is used only as a signal, for the excess returns in the failure-probability score.",
+  "rebalance": "M",
+  "summary": "Each month, form a decile long-short portfolio of S&P 500 stocks for each of ten well-known anomalies and hold the equal-weighted average of the ten.",
+  "rationale": "Each characteristic has been found to predict which stocks will do better or worse, which the authors attribute largely to mispricing that persists because arbitrage, above all short selling, is costly or restricted. Their natural experiment found that the spreads shrank when short-sale rules were relaxed for some stocks, mainly because the overpriced short side corrected.\n\nCombining many signals averages out the noise of any single one. Large S&P 500 stocks are relatively easy to short, so the authors' reasoning suggests the effect should be weaker there than among small stocks.",
+  "rules": [
+    "On the last session of each month, take the S&P 500 members of that date. For each of the ten characteristics below, build a separate long-short portfolio from the members for which the characteristic can be computed. Skip a characteristic for that month if fewer than 50 members have a value (our choice).",
+    "Annual-data characteristics (gross profitability, asset growth, investment to assets, net operating assets, accruals, net stock issues): for a holding month from July of year Y to June of year Y+1, use the fiscal year that ended in calendar year Y-1. 'Previous year' means the fiscal year before that one. The decision at the end of June of year Y is therefore the first to use fiscal years ending in Y-1.",
+    "Quarterly-data characteristics (return on assets, O-score, failure probability): use the latest filed fiscal quarter whose period ended at least 3 months before the decision date (our reading of a one-quarter lag). Earlier quarters are counted back from that one. Market value and prices are those of the decision date.",
+    "Momentum (long high): month-end adjusted close of the month before the current one, divided by the month-end close 12 months before the current one, minus 1. This is an 11-month return that skips the month just ended.",
+    "Gross profitability (long high): (revenue - cogs) / assets, all from the same fiscal year. If cogs is missing use gross_profit / assets, and if both are missing leave the stock out (our choice).",
+    "Asset growth (long low): (assets - previous-year assets) / previous-year assets.",
+    "Investment to assets (long low): (change in ppe_gross + change in inventory from the previous year) / previous-year assets. Missing inventory counts as 0; missing ppe_gross leaves the stock out (our choice).",
+    "Return on assets (long high): quarterly income_before_extraordinary / assets of the same quarter. If income_before_extraordinary is missing use net_income (our choice).",
+    "Net operating assets (long low): (operating assets - operating liabilities) / previous-year assets. Operating assets = assets - cash - short_investments. Operating liabilities = assets - debt_current - debt_long - minority_interest - equity (equity taken to include preferred stock). Missing short_investments, debt or minority interest count as 0; missing assets, cash or equity leave the stock out (our choice).",
+    "Accruals (long low): [(change in current_assets - change in (cash + short_investments)) - (change in current_liabilities - change in debt_current - change in tax_payable) - depreciation] / previous-year assets. Changes are from the previous year. Missing short_investments, debt_current or tax_payable count as 0; missing current_assets, cash, current_liabilities or depreciation leave the stock out (our choice).",
+    "Net stock issues (long low): ln(split-adjusted shares of the fiscal year) - ln(split-adjusted shares of the previous year), using the shares item. Split adjustment (our choice): let q be the ratio of the two raw share counts. If q is at least 1.4 or at most 0.7 and lies within 5% of a split factor f in {1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 50} or 1/f, divide q by that factor; the signal is ln of the adjusted q.",
+    "O-score (long low): -1.32 - 0.407 ln(ADJ) + 6.03 TLTA - 1.43 WCTA + 0.076 CLCA - 1.72 OENEG - 2.37 NITA - 1.83 FUTL + 0.285 INTWO - 0.521 CHIN. ADJ = assets + 0.1 (market value - equity). TLTA = (debt_current + debt_long)/ADJ. WCTA = (current_assets - current_liabilities)/ADJ. CLCA = current_liabilities/current_assets. OENEG = 1 if liabilities > assets, else 0. NITA = quarterly net_income/ADJ. FUTL = quarterly pretax_income/liabilities. INTWO = 1 if net_income was negative in both of the last two quarters, else 0. CHIN = (NI - NI of the prior quarter)/(|NI| + |NI of the prior quarter|).",
+    "Failure probability (long low): FP = -9.16 - 20.26 NIMTAAVG + 1.42 TLMTA - 7.13 EXRETAVG + 1.41 SIGMA - 0.045 RSIZE - 2.13 CASHMTA + 0.075 MB - 0.058 PRICE. Variable definitions follow Campbell, Hilscher and Szilagyi, to whom the paper refers (our reconstruction). Let phi = 2^(-1/3) and ME = market value. NIMTA = quarterly net_income/(ME at that quarter end + liabilities of that quarter). NIMTAAVG = (1-phi^3)/(1-phi^12) x (NIMTA1 + phi^3 NIMTA2 + phi^6 NIMTA3 + phi^9 NIMTA4), NIMTA1 being the most recent quarter. EXRET = monthly ln(1+stock return) - ln(1+S&P 500 index return). EXRETAVG = (1-phi)/(1-phi^12) x sum over k = 0..11 of phi^k EXRET, k = 0 being the month just ended. TLMTA = liabilities/(ME + liabilities). CASHMTA = (cash + short_investments)/(ME + liabilities). SIGMA = sqrt(252 x sum of squared daily returns / (N-1)) over the last 63 sessions. RSIZE = ln(ME / summed market value of all S&P 500 members). MB = ME / (equity + 0.1 (ME - equity)), with a non-positive denominator replaced by 1 dollar. PRICE = ln(min(share price, 15)). Before combining, each of the eight variables is clipped to its 5th and 95th percentiles across members that month.",
+    "For each characteristic, sort the members with a value into deciles. Buy the decile expected to earn more and short the opposite decile, in the directions given above (k = floor(n/10) stocks in each; ties broken by ticker).",
+    "Within each leg, weight every stock in proportion to its gross return over the month just ended (1 + that month's return). The long leg sums to +1 and the short leg to -1.",
+    "The final portfolio is the equal-weighted average of the K long-short portfolios available that month (K is normally 10): add each stock's weights across them and divide by K. Long and short positions in the same stock net out, so gross exposure is at most 2. Hold until the next month-end."
+  ],
+  "paper": {
+    "title": "The Causal Effect of Limits to Arbitrage on Asset Pricing Anomalies",
+    "authors": [
+      "Yongqiang Chu",
+      "David A. Hirshleifer",
+      "Liang Ma"
+    ],
+    "year": 2020,
+    "journal": "The Journal of Finance",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/jofi.12947",
+    "url": "https://doi.org/10.1111/jofi.12947",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-12",
+    "sample_start": 1980,
+    "sample_end": 2007,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The rules are taken from the NBER working paper version (w24144, revised October 2018), not the typeset journal article.",
+      "Composite equity issuance, one of the 11 anomalies, is left out: it needs five years of returns and past market values, which the price history and window cannot supply. The combination averages the other ten.",
+      "The universe is the point-in-time S&P 500 (including Nasdaq-listed members) instead of the paper's NYSE/AMEX stocks from the Regulation SHO Russell 3000 sample, which includes many small caps.",
+      "The paper's split into pilot and non-pilot stocks is a historical experiment and is not applied; all members are sorted together.",
+      "Compustat items are replaced by figures from SEC filings, with the missing-value treatments stated in the rules.",
+      "No split adjustment factor is available for past share counts, so splits in net stock issues are detected from the size of the jump in shares. A large genuine issuance close to a split ratio could be misread.",
+      "The failure-probability variable definitions are not given in the paper and are rebuilt from the study it cites. Past market values are approximated from today's market value scaled by the adjusted price.",
+      "The one-quarter lag for quarterly data is read as a period end at least 3 months before the decision date, and data must also have been filed by then.",
+      "Trades execute at the close of the session after the month-end decision."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "SEC-filed annual and quarterly accounts and market values of the members",
+      "Daily closes of the S&P 500 index (^GSPC)"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "anomalies",
+    "long-short",
+    "cross-sectional",
+    "limits to arbitrage",
+    "composite signal"
+  ]
+}
