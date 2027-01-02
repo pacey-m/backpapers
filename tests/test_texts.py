@@ -185,6 +185,29 @@ def test_a_site_that_keeps_refusing_is_left_alone():
     assert len(web.asked) == texts.HOST_REFUSALS
 
 
+def test_a_refusal_behind_a_doi_link_is_not_held_against_the_other_papers():
+    web = Web({"https://doi.org": 403})
+    get = texts.Downloader(web)
+    for i in range(20):
+        texts.try_links(CAND, [f"http://dx.doi.org/10.1/{i}", f"https://doi.org/10.1/{i}"], get, {})
+    assert web.asked == [f"https://doi.org/10.1/{i}" for i in range(20)]
+
+
+def test_a_pdf_saved_with_restrictions_is_read():
+    import io
+
+    from pypdf import PdfWriter
+
+    from pipeline import fulltext
+
+    w = PdfWriter()
+    w.add_blank_page(100, 100)
+    w.encrypt("", "owner", algorithm="AES-256")
+    w.write(out := io.BytesIO())
+    from pypdf import PdfReader
+    assert fulltext.pdf_to_text(out.getvalue()) is None and len(PdfReader(out).pages) == 1     # blank, but it opens
+
+
 def test_a_quote_is_found_across_line_breaks_and_hyphens():
     assert texts.contains("we rank stocks on their pre-\nvious month's ﬁrst return", "on their previous month's first return")
     assert not texts.contains("we rank stocks", "we rank bonds") and not texts.contains("abc", " .. ")
@@ -244,6 +267,15 @@ def test_a_paper_no_catalogue_knows_is_found_on_its_authors_page(paths):
     rec = texts.known(paths)[CAND["key"]]
     assert rec["url"] == "https://uni.edu/lovelace.pdf" and "tried" not in rec and BODY[:30] not in json.dumps(rec)
     assert texts.look_web(paths, [CAND], llm, TODAY, fetch=web, log=lambda m: None) == 0 and len(llm.asked) == 1
+
+
+def test_the_first_papers_are_searched_for_first(paths):
+    """The library's own papers stand first in the list and again at its end: the first place counts."""
+    a, b, c = ({"key": f"title:{x}", "title": f"{TITLE} {x}", "authors": ["Ada Lovelace"]} for x in "abc")
+    texts.look(paths, [a, b, c], TODAY, fetch=Web({}), log=lambda m: None)
+    llm = searcher()
+    texts.look_web(paths, [a, b, c, a], llm, TODAY, limit=1, fetch=Web({}), log=lambda m: None)
+    assert f"{TITLE} a" in llm.asked[0]
 
 
 def test_a_web_search_without_result_is_not_repeated_for_half_a_year(paths):

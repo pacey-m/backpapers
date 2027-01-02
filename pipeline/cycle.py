@@ -45,7 +45,7 @@ Git = Callable[..., subprocess.CompletedProcess]
 Batch = Callable[..., list[dict]]
 
 DISCOVER_EVERY_HOURS = 3      # a long backlog run looks for new papers this often
-WEB_MINUTES = 20
+WEB_MINUTES = 45
 TEXTS_MINUTES = 60            # looking for free full texts, per look
 TRACK_EVERY_MINUTES = 90      # a long run puts its new strategies on the website this often
 PUSH_TRIES = 3
