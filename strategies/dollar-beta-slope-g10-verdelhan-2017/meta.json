@@ -1,6 +1,6 @@
 {
   "id": "dollar-beta-slope-g10-verdelhan-2017",
-  "name": "Dollar Beta Slope Factor in G10 Currencies",
+  "name": "High Dollar Beta Currencies Timed by the Average Forward Discount",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,65 +21,76 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies against the US dollar. Each is traded through its USD pair.",
+  "instrument_description": "Nine G10 currencies, each measured and traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month, rank G10 currencies by their past sensitivity (beta) to a broad dollar factor, then go long the high-beta currencies and short the low-beta ones against the dollar.",
-  "rationale": "Currencies differ in how much they move with the dollar's global factor. High-beta currencies carry more exposure to that common shock and may earn a risk premium, while low-beta ones act as hedges. The paper finds that a high-minus-low portfolio sorted by dollar beta earns returns that the interest-rate carry factor does not explain.",
+  "summary": "Each month, buy the currencies most sensitive to the broad dollar factor against the US dollar when foreign interest rates are on average above the US rate, and sell them against the dollar otherwise.",
+  "rationale": "Currencies differ in how strongly they move with the dollar against everything else. The paper argues that part of this common movement is global risk, so holding currencies with a high dollar beta exposes an investor to more of it and should pay a larger premium.\n\nThe sign of that premium changes over time. When US short rates are below those abroad, typically in weak US conditions, holding foreign currencies against the dollar has been rewarded; when US rates are above, the reward has come from the opposite position. This predictability is strongest for the currencies that load most on the dollar factor.",
   "rules": [
-    "Express each of the 9 pairs as the return of the foreign currency against USD: for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK, use the negative of the pair's return; for EUR_USD, GBP_USD, AUD_USD and NZD_USD, use the pair's return as is.",
-    "At each month-end, use the last 36 months of data (about 780 weekdays; if less history is available, use at least 500 weekdays). Compute each currency's daily USD-denominated return and the dollar factor as the equal-weighted average of the 9 currency returns against USD.",
-    "For each currency, regress its daily return on the dollar factor over the window, and take the slope as its dollar beta. The code should compute rolling betas on monthly aggregated returns if daily history is limited.",
-    "Rank the 9 currencies by beta. Go long the 3 highest-beta currencies and short the 3 lowest-beta currencies, each at +1/3 and -1/3 of the leg's gross exposure of 1.0 (total gross 2.0 would exceed the cap, so use 0.5 per leg: +1/6 and -1/6 per currency, gross 1.0).",
-    "Map each position to the pair: a long position in a foreign currency is a long position in EUR_USD, GBP_USD, AUD_USD or NZD_USD, or a short position in USD_JPY, USD_CHF, USD_CAD, USD_NOK or USD_SEK; a short position reverses it. The middle 3 currencies get 0.",
-    "Hold until the next month-end, then re-rank."
+    "Universe: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK against the US dollar. For each currency c, s_c is the log of units of c per dollar (minus the log price for XXX_USD pairs, the log price for USD_XXX pairs), and d_c is the interest rate of c minus the US dollar rate.",
+    "Decide at the last session of each month. Use month-end closes: the monthly change of currency c is the change in s_c from one month-end to the next, so a positive value means c fell against the dollar.",
+    "Build two factors separately for each currency i, always leaving i out. The dollar factor of a month is the equal-weighted average change of the other eight currencies. The carry factor is the average change of the two of those eight with the highest d at the previous month-end minus the average change of the two with the lowest d (two per side is our choice).",
+    "For each currency i, run an OLS regression over the last 60 monthly changes, ending with the month just completed. The dependent variable is the change of i. The regressors are a constant, d_i at the previous month-end, that d_i times the carry factor, the carry factor and the dollar factor. The coefficient on the dollar factor is the currency's dollar beta.",
+    "Rank the nine currencies by dollar beta. The high-beta portfolio is the two currencies with the largest betas, standing for the top one of the paper's six portfolios (two currencies is our choice). The other seven currencies are not held.",
+    "Compute the average forward discount as the equal-weighted mean of d_c over all nine currencies on the decision date. The direction is +1 (long foreign currencies, short the dollar) if it is positive and -1 (short foreign currencies, long the dollar) otherwise.",
+    "Until the next month-end, give each of the two high-beta currencies an exposure against the dollar of direction times 0.5 (equal weights; total gross exposure of 100% is our choice of scale). A long currency exposure is a positive weight on XXX_USD and a negative weight on USD_XXX. All other pairs have zero weight."
   ],
   "paper": {
     "title": "The Share of Systematic Variation in Bilateral Exchange Rates",
     "authors": [
       "Adrien Verdelhan"
     ],
-    "year": 2017,
+    "year": 2018,
     "journal": "The Journal of Finance",
-    "volume": null,
-    "pages": null,
+    "volume": "73(1)",
+    "pages": "375-418",
     "doi": "10.1111/jofi.12587",
     "url": "https://doi.org/10.1111/jofi.12587",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2017-11",
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": null,
+    "sample_start": 1983,
+    "sample_end": 2010,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.67,
+      "annual_return": 0.0714,
+      "annual_vol": 0.1064,
+      "source_note": "Table 4, Panel I, portfolio 6 (highest dollar beta, direction set by the average forward discount), log excess returns before bid-ask spreads, 12/1988-12/2010, developed and emerging currencies. With bid-ask spreads the table gives a mean of 5.84% and no Sharpe ratio; the introduction cites 6.3% and a Sharpe ratio of almost 0.6 after costs."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "Betas are estimated from a 36-month rolling window, with an equal-weighted G10 dollar factor, and three portfolios instead of the paper's larger cross-section of countries.",
-      "G10 only: no emerging-market currencies.",
-      "Portfolios are three currencies long and three short rather than the paper's quantile portfolios.",
-      "Gross exposure is 1.0 rather than the paper's unlevered portfolio return definition.",
-      "Not a faithful copy of the paper: The authors' strategy ranks currencies on betas from a 60-month rolling regression (about 1,300 weekdays), but the engine shows a strategy only about 700 sessions. Cutting the window roughly in half would change the signal, so it would no longer be their rule."
+      "The paper sorts a large set of developed and emerging currencies; we use only the nine non-dollar G10 currencies. Emerging-market currencies, the Danish krone and the former euro-area currencies are missing.",
+      "The paper forms six portfolios and the highest-beta one is traded. With nine currencies we take the two highest betas.",
+      "The carry factor in the beta regression is the two highest-rate minus the two lowest-rate currencies among the other eight, instead of the outer two of six portfolios from the full sample.",
+      "The average forward discount is taken over the nine G10 currencies; the paper uses all developed countries in its sample.",
+      "The paper says the betas come from a regression on a constant and the dollar and carry factors as in its earlier section. We read this as the full earlier specification, including the rate difference and its product with the carry factor.",
+      "The 60-month window is taken to end with the month just completed at the decision date.",
+      "Interest rate differences come from central bank and money market rates instead of one-month forward discounts.",
+      "ECB daily reference rates replace the Barclays and Reuters quotes, and trades are made at the close of the session after the month-end signal.",
+      "The rules were taken from the November 2012 working paper. The published abstract stresses a high-minus-low beta slope factor, and the published version may differ in details."
     ],
     "data_needed": [
-      "Daily G10 FX reference rates and interest rates"
+      "Daily rates for nine G10 currency pairs against the US dollar",
+      "Interest rate differences for the same pairs"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
-    "currency",
+    "currencies",
     "dollar beta",
-    "slope factor",
-    "G10",
-    "long-short"
+    "forward discount",
+    "dollar timing",
+    "G10"
   ]
 }

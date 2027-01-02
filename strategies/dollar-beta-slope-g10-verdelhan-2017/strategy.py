@@ -1,86 +1,112 @@
-"""Dollar beta slope factor in G10 currencies.
+"""High dollar beta currencies timed by the average forward discount.
 
-Paper: Verdelhan, A. (2017), "The Share of Systematic Variation in Bilateral
-Exchange Rates", Journal of Finance. doi:10.1111/jofi.12587
+Paper: Verdelhan, A. (2018), "The Share of Systematic Variation in Bilateral
+Exchange Rates", The Journal of Finance 73(1), 375-418. doi:10.1111/jofi.12587
 
 Rules (meta.json "rules"):
-1. Express each of the 9 pairs as the return of the foreign currency against
-   USD: for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK, use the negative of
-   the pair's return; for EUR_USD, GBP_USD, AUD_USD and NZD_USD, use the pair's
-   return as is.
-2. At each month-end, use the last 36 months of data (about 780 weekdays; if
-   less history is available, use at least 500 weekdays). Compute each
-   currency's daily USD-denominated return and the dollar factor as the
-   equal-weighted average of the 9 currency returns against USD.
-3. For each currency, regress its daily return on the dollar factor over the
-   window, and take the slope as its dollar beta. The code should compute
-   rolling betas on monthly aggregated returns if daily history is limited.
-4. Rank the 9 currencies by beta. Go long the 3 highest-beta currencies and
-   short the 3 lowest-beta currencies, at 0.5 gross per leg: +1/6 and -1/6 per
-   currency, gross 1.0.
-5. Map each position to the pair: a long position in a foreign currency is a
-   long position in EUR_USD, GBP_USD, AUD_USD or NZD_USD, or a short position
-   in USD_JPY, USD_CHF, USD_CAD, USD_NOK or USD_SEK; a short position reverses
-   it. The middle 3 currencies get 0.
-6. Hold until the next month-end, then re-rank.
+1. Universe: EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK and SEK against the US
+   dollar. For each currency c, s_c is the log of units of c per dollar (minus
+   the log price for XXX_USD pairs, the log price for USD_XXX pairs), and d_c is
+   the interest rate of c minus the US dollar rate.
+2. Decide at the last session of each month. Use month-end closes: the monthly
+   change of currency c is the change in s_c from one month-end to the next, so a
+   positive value means c fell against the dollar.
+3. Build two factors separately for each currency i, always leaving i out. The
+   dollar factor of a month is the equal-weighted average change of the other
+   eight currencies. The carry factor is the average change of the two of those
+   eight with the highest d at the previous month-end minus the average change of
+   the two with the lowest d (two per side is our choice).
+4. For each currency i, run an OLS regression over the last 60 monthly changes,
+   ending with the month just completed. The dependent variable is the change of
+   i. The regressors are a constant, d_i at the previous month-end, that d_i
+   times the carry factor, the carry factor and the dollar factor. The
+   coefficient on the dollar factor is the currency's dollar beta.
+5. Rank the nine currencies by dollar beta. The high-beta portfolio is the two
+   currencies with the largest betas, standing for the top one of the paper's six
+   portfolios (two currencies is our choice). The other seven currencies are not
+   held.
+6. Compute the average forward discount as the equal-weighted mean of d_c over
+   all nine currencies on the decision date. The direction is +1 (long foreign
+   currencies, short the dollar) if it is positive and -1 (short foreign
+   currencies, long the dollar) otherwise.
+7. Until the next month-end, give each of the two high-beta currencies an
+   exposure against the dollar of direction times 0.5 (equal weights; total gross
+   exposure of 100% is our choice of scale). A long currency exposure is a
+   positive weight on XXX_USD and a negative weight on USD_XXX. All other pairs
+   have zero weight.
 
 Implementation notes
-* The engine passes at most about 700 weekdays of history, so the beta window
-  is the last 700 weekdays (699 daily returns) rather than the full ~780
-  (36 months). This is "less history available", which rule 2 allows as long
-  as at least 500 weekdays are used.
-* If fewer than 500 daily returns are available, the strategy does not
-  rebalance (returns None). Since the window always holds at least 500 days
-  of daily data in this engine, the monthly-aggregation fallback in rule 3 is
-  never needed and is not implemented; daily betas are always used.
-* Beta is the OLS slope cov(r_i, f) / var(f) with an intercept, computed on
-  rows where all 9 currency returns are available.
-* Returns are spot returns (prices only), as the rules specify; carry is not
-  added to the signal. The engine charges/credits the rollover on positions.
-* Ties in beta are broken deterministically by ticker name.
-* The forced first decision is not a month-end; it is treated like any other
-  rebalance using the window ending on that date.
+* ctx.carry is r(base) - r(quote), so d_c is the carry for XXX_USD pairs and
+  minus the carry for USD_XXX pairs.
+* Month-end closes and rate differences are the last available values of each
+  calendar month in the window. The decision date is the latest "month-end"
+  (the engine's forced first decision is not one; the latest close stands in).
+* Ties in rate or beta rankings are broken by the order of the universe.
+* All pairs are set to zero if fewer than 61 month-ends are available or a price
+  or rate that the rules need is missing.
+* lookback = 1340 weekdays always covers 61 month-ends (60 monthly changes).
 """
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-USD_QUOTE = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD"]   # foreign currency is base
-USD_BASE = ["USD_JPY", "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]  # foreign currency is quote
-MIN_DAYS = 500
-N_LEG = 3
-LEG_WEIGHT = 1.0 / 6.0
+REGRESSION_MONTHS = 60
+CARRY_SIDE = 2
+HELD = 2
+EXPOSURE = 0.5
 
 
 class Strategy(BaseStrategy):
-    universe = USD_QUOTE + USD_BASE
+    universe = ["EUR_USD", "GBP_USD", "AUD_USD", "NZD_USD", "USD_JPY",
+                "USD_CHF", "USD_CAD", "USD_NOK", "USD_SEK"]
     rebalance = "M"
-    lookback = 700
+    lookback = 1340
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        pair_ret = prices[self.universe].pct_change()
-        sign = pd.Series({t: (1.0 if t in USD_QUOTE else -1.0) for t in self.universe})
-        fx_ret = (pair_ret * sign).dropna(how="any")
-        if len(fx_ret) < MIN_DAYS:
-            return None
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        flat = {pair: 0.0 for pair in self.universe}
+        if ctx.carry_history is None or any(pair not in ctx.carry for pair in self.universe):
+            return flat
 
-        factor = fx_ret.mean(axis=1)
-        f_dev = factor - factor.mean()
-        var_f = float((f_dev ** 2).sum())
-        if var_f <= 0.0:
-            return None
-        r_dev = fx_ret - fx_ret.mean()
-        betas = r_dev.mul(f_dev, axis=0).sum() / var_f
+        # +1 where the foreign currency is the base (XXX_USD), -1 where it is the quote.
+        sign = np.array([1.0 if pair.endswith("_USD") else -1.0 for pair in self.universe])
 
-        ranked = sorted(self.universe, key=lambda t: (float(betas[t]), t))
-        shorts = ranked[:N_LEG]
-        longs = ranked[-N_LEG:]
+        months = prices.index.to_period("M")
+        month_close = prices[self.universe].groupby(months).last()
+        rates = ctx.carry_history.reindex(index=prices.index, columns=self.universe)
+        month_rate = rates.groupby(months).last()
+        if len(month_close) < REGRESSION_MONTHS + 1:
+            return flat
 
-        out: dict[str, float] = {t: 0.0 for t in self.universe}
-        for t in longs:
-            out[t] = float(LEG_WEIGHT * sign[t])
-        for t in shorts:
-            out[t] = float(-LEG_WEIGHT * sign[t])
-        return out
+        close = month_close.iloc[-(REGRESSION_MONTHS + 1):].to_numpy(dtype=float)
+        diff = month_rate.iloc[-(REGRESSION_MONTHS + 1):].to_numpy(dtype=float) * sign
+        today = np.array([ctx.carry[pair] for pair in self.universe], dtype=float) * sign
+        # diff[:-1] holds the rate differences at the month-end before each change.
+        previous = diff[:-1]
+        if not (np.isfinite(close).all() and np.isfinite(previous).all() and np.isfinite(today).all()):
+            return flat
+
+        change = np.diff(-sign * np.log(close), axis=0)
+        betas = np.array([self._dollar_beta(i, change, previous) for i in range(len(self.universe))])
+
+        direction = 1.0 if float(today.mean()) > 0.0 else -1.0
+        high_beta = np.argsort(-betas, kind="stable")[:HELD]
+        for i in high_beta:
+            flat[self.universe[i]] = float(direction * EXPOSURE * sign[i])
+        return flat
+
+    def _dollar_beta(self, i: int, change: np.ndarray, previous: np.ndarray) -> float:
+        others = np.delete(np.arange(change.shape[1]), i)
+        other_change = change[:, others]
+        dollar = other_change.mean(axis=1)
+
+        order = np.argsort(previous[:, others], axis=1, kind="stable")
+        ranked = np.take_along_axis(other_change, order, axis=1)
+        carry = ranked[:, -CARRY_SIDE:].mean(axis=1) - ranked[:, :CARRY_SIDE].mean(axis=1)
+
+        own_rate = previous[:, i]
+        design = np.column_stack([np.ones(len(dollar)), own_rate, own_rate * carry, carry, dollar])
+        coefficients = np.linalg.lstsq(design, change[:, i], rcond=None)[0]
+        return float(coefficients[-1])

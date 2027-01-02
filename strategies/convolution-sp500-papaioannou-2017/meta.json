@@ -1,0 +1,106 @@
+{
+  "id": "convolution-sp500-papaioannou-2017",
+  "name": "S&P 500 Futures Timing from Cross-Asset Return Signals",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "ES=F",
+    "NQ=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "CL=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "ZC=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6N=F",
+    "6M=F",
+    "6S=F"
+  ],
+  "instrument_description": "Only the E-mini S&P 500 future is traded. Equity-index, Treasury, commodity and currency futures (and currency crosses built from them) serve as forecasting signals.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short E-mini S&P 500 futures on an equal-weighted vote of the short-term return directions of 21 futures and currency series, each taken as is or reversed according to how it has predicted the index so far, scaled to 1% annual volatility.",
+  "rationale": "The authors argue that large investors shift money between asset classes only gradually, because of allocation limits, regulation, risk management and the way exchanges and liquidity providers handle orders. Recent moves in other markets should therefore carry information about where the S&P 500 goes next.\n\nA market whose direction has tended to be followed by the same move in the index is used as a trend signal, and one that has tended to be followed by the opposite move is used in reverse. Because each direction is set from past performance, part of any historical edge may be hindsight fitting.",
+  "rules": [
+    "Trade only the E-mini S&P 500 future (ES=F). All other instruments are signal-only and always have weight 0. Decide every session (D).",
+    "Forecasting series (21), each as a daily log return: ES=F, NQ=F, ZT=F, ZF=F, ZN=F, NG=F, GC=F, SI=F, CL=F, ZC=F; EURUSD = r(6E); USDJPY = -r(6J); EURJPY = r(6E) - r(6J); EURCHF = r(6E) - r(6S); GBPUSD = r(6B); EURGBP = r(6E) - r(6B); AUDUSD = r(6A); AUDJPY = r(6A) - r(6J); NZDUSD = r(6N); EURAUD = r(6E) - r(6A); USDMXN = -r(6M), where r(X) is the daily log return of future X.",
+    "For each series i, take the exponential moving average of its daily log returns with a lag of 3 sessions (span 3, smoothing factor 0.5, recursive form; our choice of the EMA convention). The signal s_i(t) is the sign of that average: +1, -1 or 0.",
+    "For each series, build the daily track record x_i(t) = s_i(t-1) * r_ES(t), that is, its signal applied to the next session's ES log return, without costs.",
+    "On date t, compute for each series the annualised Sharpe ratio of x_i (mean divided by standard deviation, times sqrt(252)) over all history up to and including t, requiring at least 252 observations (our choice). The series gets orientation o_i = +1 if its Sharpe ratio is positive and -1 if it is negative (the paper speaks of largely negative ratios without giving a threshold; we reverse any negative one, our choice).",
+    "All series are used as forecasters, with no selection of a subset. The combined signal c(t) is the equal-weighted average of o_i * s_i(t) over all series that have an orientation on date t, a number between -1 and +1.",
+    "Volatility calibration: form the unscaled strategy returns y(u) = c(u-1) * r_ES(u), where each c(u-1) uses only the orientations known on date u-1. Take the standard deviation of y over the last 60 sessions up to t (window is our choice), times sqrt(252). The ES=F weight is c(t) * 0.01 / that volatility, targeting 1% a year, clipped to the range -2 to +2 (the engine's limit). The weight is 0 if the volatility is zero or not yet available."
+  ],
+  "paper": {
+    "title": "S&P500 Forecasting and Trading using Convolution Analysis of Major Asset Classes",
+    "authors": [
+      "Panagiotis Papaioannou",
+      "Thomas Dionysopoulos",
+      "Dietmar Janetzko",
+      "Constantinos Siettos"
+    ],
+    "year": 2017,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1612.04370",
+    "ssrn_id": null,
+    "arxiv_id": "1612.04370",
+    "first_public": "2016-12",
+    "sample_start": 2000,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.67,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, row 42 forecasters, column EMA(3); sample January 2000 to December 2014; trading costs are not mentioned."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only 21 of the paper's forecasting series are available (its list names 44, although the text says 42). Missing equity index futures: Euro Stoxx 50, CAC 40, DAX, FTSE 100, Ibovespa, Swiss Market, Mexican index, Australian index, Nikkei, Topix and Hang Seng.",
+      "Missing bond futures: Canadian 10-year, French government bond, Bund, Schatz, Bobl, Gilt, Japanese 10-year and Australian 3- and 10-year. Missing currencies: USDRUB, USDCNH and USDINR.",
+      "Currencies come from CME currency futures instead of spot rates, and the crosses are built from the differences of two futures returns.",
+      "The paper shows twelve versions (10, 20, 30 or all forecasters; lags of 3, 25 or 500 days) without naming a main one. We use all forecasters, as the paper's signal formula and abstract describe the approach, with the 3-day lag, the first it lists. Neither was chosen for its reported result.",
+      "The paper applies the signal from one day to the next day's return; our orders fill at the next session's close, so the position earns returns one session later than the paper's. This can matter a lot for a 3-day signal.",
+      "The paper does not give the EMA smoothing convention, the volatility window, a minimum history for the Sharpe ratio or how negative a Sharpe ratio must be to reverse a signal; we use span 3, 60 sessions, 252 observations and any negative value.",
+      "The Sharpe ratios that set each signal's direction run over all history available to us, not from January 2000.",
+      "Futures contracts are large, so a small account cannot hold the exact weights.",
+      "The authors' rule is largely followed, but only 21 of 44 listed inputs are used. Nearly all foreign stock and bond futures are missing, which materially changes this global signal, and the data cannot restore them. Trades also lag an extra day, important for a 3-day signal."
+    ],
+    "data_needed": [
+      "Daily settlement prices of ES, NQ, ZT, ZF, ZN, CL, NG, GC, SI, ZC, 6E, 6J, 6B, 6A, 6N, 6M and 6S futures"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cross-asset",
+    "market timing",
+    "futures",
+    "exponential moving average",
+    "volatility targeting"
+  ]
+}
