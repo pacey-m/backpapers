@@ -1,8 +1,8 @@
 {
   "id": "fx-technical-konovalova-2026",
-  "name": "Weekly MACD Crossover on Seven Major Currency Pairs",
-  "status": "active",
-  "status_reason": null,
+  "name": "Moving-Average Crossover on Major Currency Pairs",
+  "status": "retired",
+  "status_reason": "Replaced by ema-crossover-konovalova-2026, written from the whole paper, which trades another market.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -14,21 +14,21 @@
     "EUR_USD",
     "GBP_USD",
     "USD_JPY",
-    "USD_CAD",
-    "AUD_USD",
     "USD_CHF",
+    "AUD_USD",
+    "USD_CAD",
     "NZD_USD"
   ],
-  "instrument_description": "Seven major currency pairs against the US dollar, each traded long or short.",
-  "rebalance": "W",
-  "summary": "Each week, go long or short each of seven major currency pairs according to whether its weekly MACD line is above or below its signal line.",
-  "rationale": "MACD compares a fast and a slow average of price to detect a change in the direction or strength of a trend. If exchange rates drift in persistent swings, for instance because of gradual policy changes or slow reaction to news, following the crossover should capture part of those swings.\n\nThe paper's own evidence is weak: results differ widely across pairs and timeframes, the trade counts on long timeframes are small, and the authors conclude that indicator rules alone are not reliably profitable.",
+  "instrument_description": "The seven major currency pairs against the US dollar, each traded long or short.",
+  "rebalance": "D",
+  "summary": "Trade each major currency pair long when its 20-day average is above its 50-day average and short when it is below.",
+  "rationale": "Technical trend rules assume that exchange rates move in persistent swings, for example because interest-rate policy shifts are absorbed gradually, central banks lean against fast moves and traders follow recent price action.\n\nThe evidence that such rules still earn money in liquid currencies after costs is weak, especially for retail traders. That makes an out-of-sample test with realistic costs and rollover informative.",
   "rules": [
-    "Trade seven currency pairs: EUR_USD, GBP_USD, USD_JPY, USD_CAD, AUD_USD, USD_CHF and NZD_USD. Gold is not traded.",
-    "Decide at the last session of each week. Build a weekly close series for each pair from the last daily close of each week in the available history, including the current week.",
-    "On the weekly closes, compute the MACD line as the 12-week exponential moving average minus the 26-week exponential moving average (smoothing 2/(n+1)). Compute the signal line as the 9-week simple moving average of the MACD line, as in MetaTrader 5's built-in indicator (the 12/26/9 settings and the signal-line type are our choice for MACD).",
-    "For each pair, be long the pair if the MACD line is above the signal line and short if it is below; if they are exactly equal, hold no position in that pair. There are no stops, profit targets or filters (our choice).",
-    "Give each pair an absolute weight of 1/7 of NAV (+1/7 long, -1/7 short), so gross exposure is at most 1, and reset to these weights at each weekly rebalance (our choice)."
+    "Universe: EUR_USD, GBP_USD, USD_JPY, USD_CHF, AUD_USD, USD_CAD and NZD_USD, using daily closing rates. Decisions are made at every daily close (each weekday session).",
+    "For each pair, compute the simple moving average of the last 20 daily closes (SMA20) and of the last 50 daily closes (SMA50), both including the decision day's close.",
+    "The pair's direction is +1 (long the base currency) if SMA20 is above SMA50, -1 (short) if SMA20 is below SMA50, and 0 if they are equal or the pair has fewer than 50 closes.",
+    "Each pair's target weight is its direction times 1/7 of NAV, so gross exposure is at most 1 (no added leverage).",
+    "There are no stop-losses, profit targets or other filters: a position is held until the two averages cross the other way, when it is reversed."
   ],
   "paper": {
     "title": "EVALUATING THE EFFECTIVENESS OF SPECULATIVE STRATEGIES USED BY RETAIL INVESTORS IN THE FOREX MARKET",
@@ -41,13 +41,13 @@
     ],
     "year": 2026,
     "journal": "Economics and Innovation Management",
-    "volume": "4 (39)",
+    "volume": null,
     "pages": "66-75",
     "doi": "10.26730/2587-5574-2026-4-66-75",
     "url": "https://doi.org/10.26730/2587-5574-2026-4-66-75",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2026",
+    "first_public": "2026-12",
     "sample_start": null,
     "sample_end": null,
     "reported": {
@@ -59,27 +59,27 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "low",
     "deviations": [
-      "The paper does not state the MACD settings or the signal-line type for its MACD test. We use 12/26/9 with a simple-average signal line, the MetaTrader 5 default.",
-      "The paper does not state entry, exit, stop or position-sizing rules for MACD. We are long when the MACD line is above its signal line and short when it is below, with no stops or filters, and give the pairs equal weights.",
-      "The paper runs the strategy on several timeframes and names no single main one. We use weekly, the first MACD version it reports in a full table. It reports that the daily version lost on every pair, and it judges the weekly and monthly versions more favourably.",
-      "The paper tests each pair separately in MetaTrader 5 and reports money profits per pair. We combine the seven pairs into one equal-weighted portfolio.",
-      "Gold is in the paper's instrument list but its MACD tables show only zeros for it, so it is left out.",
-      "ECB daily reference rates replace the dealer's MetaTrader price bars, and weekly closes are taken from them."
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract does not name the technical indicators tested; a 20/50-day simple moving-average crossover is our choice of a standard one.",
+      "The currency pairs (seven G10 majors), daily timeframe, always-in-the-market long/short positions and equal weights are assumed.",
+      "Retail strategies often trade intraday with high leverage; we use daily ECB reference rates and gross exposure of at most 1.",
+      "No stop-loss, take-profit or money-management rules are applied.",
+      "The paper's extra risk metrics (GHPR, Z-score, LR correlation, recovery factor) are evaluation tools and are not part of the trading rule."
     ],
     "data_needed": [
-      "Daily exchange rates and interest rates for EUR_USD, GBP_USD, USD_JPY, USD_CAD, AUD_USD, USD_CHF, NZD_USD"
+      "Daily exchange rates and interest rates for the seven major currency pairs"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-27",
   "tags": [
-    "MACD",
-    "trend following",
     "forex",
-    "technical analysis"
+    "technical analysis",
+    "moving average crossover",
+    "trend following",
+    "retail trading"
   ]
 }

@@ -1,31 +1,37 @@
-"""7-day momentum long/short on US, UK, German and Italian equities.
+"""7-day momentum long/short on UK, Italian, German and US equity indexes.
 
-Paper: Biondo, A. E., Pluchino, A., Rapisarda, A. and Helbing, D. (2013), "Are
-Random Trading Strategies More Successful than Technical Ones?", PLoS ONE.
-doi:10.1371/journal.pone.0068344 (arXiv:1303.4351)
+Paper: Biondo, A. E., Pluchino, A., Rapisarda, A. and Helbing, D. (2013),
+"Are Random Trading Strategies More Successful than Technical Ones?",
+PLoS ONE. doi:10.1371/journal.pone.0068344
 
 Rules (meta.json "rules"):
-1. Trade four equity markets separately, using the adjusted daily closes of SPY
-   (US), EWU (UK), EWG (Germany) and EWI (Italy) as both signal and traded
-   instrument.
-2. At each daily close t, compute for each ETF the momentum
-   M(t) = close(t) - close(t-7), where t-7 is the close seven sessions earlier.
-3. If M(t) > 0, predict a rise and hold that market long; if M(t) < 0, predict a
-   fall and hold it short; if M(t) is exactly zero, hold nothing in it (our
-   choice for the zero case).
-4. Give each market an absolute weight of 0.25 (+0.25 long, -0.25 short), so
-   gross exposure is at most 1 (our choice).
-5. Recompute the signals and set the target weights every session; no filter,
-   stop or volatility scaling is applied. The strategy is essentially always in
-   the market, long or short.
+1. There are four markets, each with a signal index and a traded ETF: S&P 500
+   (^GSPC, trade SPY), FTSE All-Share (^FTAS, trade EWU), FTSE MIB
+   (FTSEMIB.MI, trade EWI) and DAX (^GDAXI, trade EWG). The indexes always have
+   weight 0.
+2. At each daily close, compute for each index its momentum: the latest
+   available index close minus the close seven trading observations earlier
+   (lookback of 7 days, no skipped day, no smoothing).
+3. If an index's momentum is positive, predict a rise and hold its ETF long. If
+   it is negative, predict a fall and hold the ETF short. If it is exactly zero,
+   hold nothing in that market (our choice).
+4. Re-evaluate every market every trading day and set the new positions
+   accordingly, with no holding period, threshold, filter or stop. Orders
+   execute at the next session's close (engine timing).
+5. Each market gets a fixed 25% of NAV in absolute value (weight +0.25, -0.25 or
+   0), so gross exposure is at most 100%. There is no volatility scaling, and
+   unused capital stays in cash (our choice).
 
 Implementation notes
-* close(t) is the last row of the window and close(t-7) is the eighth row from
-  the end, so lookback = 8.
-* An ETF without 8 valid closes gets weight 0. The weight of a market with no
-  position is not redistributed to the others.
-* Target weights are returned on every call, so positions that drifted are reset
-  to +/-0.25 each session.
+* Each signal uses that index's own non-missing closes up to the decision date:
+  NaNs are dropped (no forward-fill here), then the latest close is compared
+  with the one seven observations before it. Values already forward-filled by
+  the engine are left as they are.
+* A market has weight 0 if its index has fewer than 8 observations in the window
+  or its ETF has no price on the decision date.
+* The full target weights are returned every day, so positions are reset to
+  25% of NAV daily.
+* lookback = 30 sessions leaves ample room for the 8 observations needed.
 """
 from __future__ import annotations
 
@@ -33,27 +39,30 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-MOMENTUM_SESSIONS = 7
+MOMENTUM_LAG = 7
 SLICE = 0.25
+MARKETS = (
+    ("^GSPC", "SPY"),
+    ("^FTAS", "EWU"),
+    ("FTSEMIB.MI", "EWI"),
+    ("^GDAXI", "EWG"),
+)
 
 
 class Strategy(BaseStrategy):
-    universe = ["SPY", "EWU", "EWG", "EWI"]
+    universe = ["SPY", "EWU", "EWI", "EWG", "^GSPC", "^FTAS", "FTSEMIB.MI", "^GDAXI"]
     rebalance = "D"
-    lookback = MOMENTUM_SESSIONS + 1
+    lookback = 30
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        target: dict[str, float] = {}
-        for ticker in self.universe:
-            closes = prices[ticker].iloc[-(MOMENTUM_SESSIONS + 1):]
-            if len(closes) < MOMENTUM_SESSIONS + 1 or closes.isna().any():
-                target[ticker] = 0.0
+        target = {ticker: 0.0 for ticker in self.universe}
+        for index, etf in MARKETS:
+            closes = prices[index].dropna()
+            if len(closes) <= MOMENTUM_LAG or pd.isna(prices[etf].iloc[-1]):
                 continue
-            momentum = float(closes.iloc[-1] - closes.iloc[0])
+            momentum = float(closes.iloc[-1] - closes.iloc[-1 - MOMENTUM_LAG])
             if momentum > 0.0:
-                target[ticker] = SLICE
+                target[etf] = SLICE
             elif momentum < 0.0:
-                target[ticker] = -SLICE
-            else:
-                target[ticker] = 0.0
+                target[etf] = -SLICE
         return target

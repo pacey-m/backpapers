@@ -1,12 +1,12 @@
 {
   "id": "rsi-mena-etf-hemdan-2026",
-  "name": "Random Forest Direction Forecast on MENA Equity Markets",
+  "name": "Monthly RSI Oversold/Overbought Rule on MENA Country ETFs",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "other",
+  "category": "reversal",
   "asset_class": [
     "equity"
   ],
@@ -17,17 +17,17 @@
     "QAT",
     "UAE"
   ],
-  "instrument_description": "Country equity ETFs for Israel, Saudi Arabia, Kuwait, Qatar and the United Arab Emirates, five of the paper's eleven markets.",
+  "instrument_description": "US-listed country ETFs for Israel, Saudi Arabia, Kuwait, Qatar and the United Arab Emirates, one fifth of the portfolio each.",
   "rebalance": "M",
-  "summary": "Each month a random forest, fitted separately to each MENA market on its recent monthly returns, forecasts whether next month will be up, and the market's slice is held only when it says so.",
-  "rationale": "The paper argues that several Middle Eastern and North African stock markets are not fully weak-form efficient, possibly because of thin liquidity, herding and other frictions. If so, past returns could carry information about the next month's direction.\n\nThat information may be nonlinear, for instance momentum in some conditions and reversal in others, which a tree ensemble can pick up and linear autocorrelation tests can miss. The paper's evidence rests on small test samples, and its author treats it as indicative only.",
+  "summary": "In each of five MENA country ETFs, buy when the 14-month RSI drops below 30, hold until it rises above 70, and stay in cash otherwise.",
+  "rationale": "A very low RSI marks a market after a long run of mostly falling months, when selling may have gone too far and a recovery may follow. A very high RSI marks the opposite state. Thin liquidity, concentrated ownership and behavioural biases in Middle Eastern markets could make such swings more persistent or more exaggerated than in developed markets.\n\nThe paper itself finds that the rule does not earn abnormal returns and often lags the index, so there is little reason in the original evidence to expect an edge.",
   "rules": [
-    "Use month-end closing prices of each of the five ETFs and compute simple monthly returns r(t) = P(t)/P(t-1) - 1. Each ETF is modelled on its own, with no pooling across markets.",
-    "For each month-end t, build three features from data known at t: Lag1 = r(t), Lag2 = r(t-1), and MA5 = the simple average of the five returns r(t-4) to r(t) (applying the average to returns rather than prices is our choice).",
-    "The target for month-end t is the direction of the following month: class 1 if r(t+1) > 0, otherwise class 0.",
-    "At each month-end T, fit a new random forest classifier for each ETF on all samples in the available history whose next-month return is already known (t up to T-1). This rolling monthly refit replaces the paper's single 80/20 train/test split (our choice). Require at least 18 training samples (our choice).",
-    "Forest settings (our choice, the common library defaults): 100 trees, each grown on a bootstrap sample of the training set; Gini splits; one randomly drawn feature considered at each split; trees grown until leaves are pure or cannot be split; fixed random seed 42. The forest's probability of class 1 is the average across trees of the class-1 share in the leaf reached.",
-    "Predict from the features at month-end T. If the probability of an up month is above 0.5, give that ETF a weight of +20% until the next month-end. Otherwise, or if the ETF has too few samples, leave its 20% slice in cash, with no short positions (our choice). Each slice is expected to be out of the market roughly a third to a half of the time."
+    "Trade five ETFs (EIS, KSA, KWT, QAT, UAE), each treated as a separate market with its own signal and a fixed slice of 20% of NAV (equal slices are our choice). Decide on the last session of each month.",
+    "For each ETF, use monthly data: the adjusted close on the last session of each calendar month, including the decision date, and the changes from one month-end close to the next.",
+    "Compute Wilder's 14-period RSI on those monthly changes. Seed the average gain and average loss with the simple means of the first 14 monthly gains and losses in the available history, then update each as (13 × previous average + current value) / 14. RSI = 100 − 100 / (1 + average gain / average loss); it is 100 if the average loss is zero (our choice of seeding and edge case). An ETF with fewer than 15 month-end closes has no signal and its slice stays in cash.",
+    "Buy signal: a month-end RSI below 30 puts that ETF's slice long at 20% of NAV.",
+    "Exit signal: a month-end RSI above 70 sells the slice to cash. No short position is taken.",
+    "When the latest RSI is between 30 and 70, keep the state set by the most recent earlier signal: replay the month-end RSI values in the available history and hold the slice if the last value outside the 30-70 band was below 30, or keep it in cash if it was above 70. If the history holds no such value, keep the current holding (cash if none). No stops or other filters. Because monthly RSI rarely falls below 30, each slice is expected to be in cash well over a third of the time."
   ],
   "paper": {
     "title": "Testing Weak-Form Market Efficiency in MENA Equity Markets: Evidence from Traditional Econometrics and Machine Learning Approaches",
@@ -54,31 +54,28 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "US-listed country ETFs (in US dollars, with US trading hours) replace the local-currency national indices.",
-      "Only Israel, Saudi Arabia, Kuwait, Qatar and the UAE are traded. Egypt, Bahrain, Oman, Lebanon, Tunisia and Morocco have no suitable continuously traded ETF.",
-      "Kuwait's ETF (KWT) only started in 2020. It is included because the paper tests Kuwait, but it delays the start of the whole backtest to about the second half of 2022.",
-      "The paper trains on about 80% of roughly 123 months. Our engine shows at most about 700 sessions, so each forest learns from only about 18 to 30 monthly samples.",
-      "The paper's single 80/20 split is replaced by refitting every month on the available history.",
-      "The paper does not say what the 5-month moving average is taken over; we average the last five monthly returns.",
-      "The paper gives no forest settings or random seed; we use common library defaults and a fixed seed, with our own numpy implementation.",
-      "The paper mentions simulated trading with transaction costs but gives no position rule or results; holding when the forecast is up and cash otherwise, in equal slices, is our choice.",
-      "Not a faithful copy of the paper: The paper's random forest is only a classification exercise: Table A.7 reports precision, recall, F1 and accuracy, with no statement of what is bought or sold and no return, Sharpe ratio or other trading result. Section 3.2.6 mentions simulated trading with transaction costs, but no such rule or result appears, so there is no authors' strategy to copy."
+      "US-dollar country ETFs (EIS, KSA, KWT, QAT, UAE) replace the paper's local index price series (TA-125, Tadawul All Share, Kuwait index, Qatar index, Abu Dhabi General), so index composition, currency and dividends differ.",
+      "Only five of the eleven markets are traded. Bahrain, Oman, Lebanon, Tunisia and Morocco have no usable ETF, and Egypt's ETF (EGPT) has been liquidated.",
+      "Kuwait's ETF (KWT) only began trading in 2020. It is included because the paper tests Kuwait, but it makes the backtest of the whole portfolio start later.",
+      "The paper tests each market separately; we combine them in one portfolio with fixed 20% slices, with unused slices in cash earning nothing.",
+      "The paper does not say how the RSI is seeded or how a position is carried between signals. We hold from a reading below 30 until a reading above 70.",
+      "The engine provides about 700 sessions of history (about 33 months), so the Wilder smoothing is restarted within that window and a signal older than the window is carried only through the current holding.",
+      "The paper's text calls the upper signal a sell or exit, which we read as going to cash. Its reported strategy returns are hard to reconcile with a long-or-cash rule in rising markets, so the authors' own calculation may have differed."
     ],
     "data_needed": [
       "Daily adjusted closes for EIS, KSA, KWT, QAT, UAE"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-08",
   "tags": [
-    "machine learning",
-    "random forest",
+    "RSI",
+    "mean reversion",
     "MENA",
-    "return predictability",
+    "technical analysis",
     "market efficiency"
   ]
 }

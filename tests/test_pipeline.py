@@ -878,6 +878,29 @@ def test_a_strategy_from_an_abstract_is_rewritten_once_its_text_is_found(paths, 
     assert [c["key"] for c in process.pending(paths)] == ["arxiv:9"]            # done, once
 
 
+def test_a_papers_other_strategy_never_takes_over_the_main_ones_entry(paths, market):
+    """Strategies found while an entry was rewritten inherited it, and 65 entries were overwritten (2027-01-02)."""
+    sid = from_abstract(paths, market, name="Guessed From Abstract")
+    append_jsonl(paths.texts, [dict(FOUND, key=cand()["key"])])
+    others = [{"name": "Sell in May", "description": "Hold SPY from November to April."}]
+    run_batch(paths, market, FakeLLM([envelope(name="Main", other=others)], [py(GOOD_CODE)]), limit=1)
+    side = [c for c in read_jsonl(paths.candidates) if c.get("variant")]
+    assert len(side) == 1 and "entry" not in side[0]
+    # one queued before the repair still carries the entry, also in its runs: it is built on its own all the same
+    append_jsonl(paths.candidates, [dict(side[0], key=f"{cand()['key']}#old", entry=sid)])
+    append_jsonl(paths.runs, [{"key": f"{cand()['key']}#old", "date": "2026-11-01", "id": sid, "entry": sid,
+                               "outcome": "loose", "text_source": "full text"}])
+    append_jsonl(paths.reopen, [{"key": f"{cand()['key']}#old", "date": "2026-12-01", "why": "x"}])
+    queue = process.pending(paths)
+    assert {c["key"].split("#")[1] for c in queue} == {"sell-in-may", "old"} and not any(c.get("entry") for c in queue)
+    recs = run_batch(paths, market, FakeLLM([envelope(name="Side")] * 2, [py(GOOD_CODE)] * 2))
+    assert {r["outcome"] for r in recs} == {"published"} and sid not in {r["id"] for r in recs}
+    assert json.loads((paths.strategies / sid / "meta.json").read_text(encoding="utf-8"))["name"] == "Main"
+    # an entry of its own it may rewrite
+    made = process.makers(read_jsonl(paths.runs))
+    assert process.may_rewrite(recs[0]["key"], recs[0]["id"], made) and not process.may_rewrite(recs[0]["key"], sid, made)
+
+
 def test_side_strategies_never_shrink_the_main_one():
     """"Value and Momentum Everywhere" came back as commodities only: stocks and currencies had entries (2026-12-29)."""
     main = extract.user_prompt(cand(), "text", "a copy", ["FX blend: x"], "Everywhere: y")

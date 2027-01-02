@@ -77,6 +77,9 @@ def test_an_extended_backtest_is_exactly_the_full_backtest(library, ends):
         extended = bt.extend_backtest(cls(), long, old, 10.0)
         assert extended is not None, e.id
         assert_same(extended, bt.run_backtest(cls(), long, cost_bps=10.0))
+        cls.expanding = True                       # the same when it sees all past data
+        old = bt.run_backtest(cls(), short, cost_bps=10.0)
+        assert_same(bt.extend_backtest(cls(), long, old, 10.0), bt.run_backtest(cls(), long, cost_bps=10.0))
 
 
 @pytest.mark.parametrize("ticker", ["BTC-USD", "EUR_USD"])

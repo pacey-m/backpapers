@@ -1,6 +1,6 @@
 {
   "id": "vrp-level-slope-timing-li-2017",
-  "name": "Variance Risk Premium Forecasts for Gold and Crude Oil",
+  "name": "Variance Risk Premium Level and Slope Forecast of the S&P 500",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,26 +8,25 @@
   "is_benchmark": false,
   "category": "volatility",
   "asset_class": [
-    "commodities"
+    "equity"
   ],
   "instruments": [
-    "GLD",
-    "USO",
-    "^GVZ",
-    "^OVX",
-    "^IRX"
+    "SPY",
+    "BIL",
+    "^VIX",
+    "^VIX6M"
   ],
-  "instrument_description": "Trades the gold ETF GLD and the crude oil ETF USO, long or short. The gold and oil volatility indices and the 3-month T-bill yield are used only as signals.",
+  "instrument_description": "SPY is traded long or short. BIL (short-term T-bills) and the 1-month and 6-month VIX indices are used only as signals.",
   "rebalance": "M",
-  "summary": "Each month, go long or short gold and crude oil according to the sign of a return forecast made from each market's own variance risk premium.",
-  "rationale": "The gap between the variance that has been realised and the variance priced into options reflects how much investors are paying to be protected against turbulence. If that price of risk varies over time, it may also carry information about the return investors require for holding the underlying asset in the following weeks.\n\nThe authors study this for US equities, where they find the short-run predictive content mainly in model-based measures and much less in the simple model-free one. Using the simple measure on gold and oil is a test of whether the idea carries over to other markets.",
+  "summary": "Each month, forecast the next month's S&P 500 excess return from the level and term slope of the variance risk premium, then go long SPY if the forecast is positive and short if it is not.",
+  "rationale": "Investors pay to be protected against swings in volatility and against crashes, so variance swaps usually price more variance than later occurs. The size of this premium, and how it differs between short and long horizons, reflects how much compensation investors currently demand for risk, which may carry over into expected stock returns over the following months.\n\nThe authors find that short-dated jump-related premia react sharply and persistently to extreme events, like a gauge of crash fear, and that using both the level and the term structure of the premium improves short-horizon forecasts of equity excess returns.",
   "rules": [
-    "Trade two assets separately, GLD with the volatility index ^GVZ and USO with ^OVX. ^GVZ, ^OVX and ^IRX are signals only and always have zero weight.",
-    "At each month-end, compute each asset's model-free variance risk premium as realised variance minus implied variance. Realised variance is 252/21 times the sum of the squared daily log returns of the ETF over the last 21 sessions. Implied variance is the month-end close of its volatility index divided by 100, then squared (our choice of construction).",
-    "The variable to forecast is the ETF's excess return over the following month: the month-end to month-end simple return minus the T-bill return, taken as the ^IRX close at the start of that month divided by 1200 (our choice of risk-free series).",
-    "For each asset, run an ordinary least squares regression with a constant of next-month excess return on the month-end variance risk premium. Use all pairs of consecutive month-ends available in the history window whose return is already known at the decision date, and require at least 24 pairs (rolling estimation window and minimum are our choice).",
-    "Forecast next month's excess return as the fitted constant plus the slope times the current month-end variance risk premium.",
-    "Give each asset a weight of +50% of NAV if its forecast is positive, -50% if negative, and 0 if the forecast is zero or cannot be computed (position sizing is our choice). Hold until the next month-end."
+    "Decide on the last session of each month and hold the position until the next month-end. The forecast horizon is one month, using non-overlapping monthly observations.",
+    "The quantity forecast is the S&P 500's monthly excess return: SPY's month-end to month-end return minus BIL's return over the same month (BIL as the risk-free proxy is our choice).",
+    "1-month variance risk premium at a month-end: annualised realised variance of SPY over the last 21 sessions (252/21 times the sum of squared daily log returns) minus (^VIX close / 100) squared. It is usually negative. Using trailing realised variance as the expected variance, and VIX as the variance swap rate, is our choice.",
+    "The forecast uses both the level and the term slope of the premium. The 6-month premium is 252/126 times the sum of SPY's squared daily log returns over the last 126 sessions, minus (^VIX6M close / 100) squared. The level predictor is the 1-month premium and the slope predictor is the 6-month premium minus the 1-month premium (these exact definitions are our choice).",
+    "At each decision, run an ordinary least squares regression with an intercept of month s+1's excess return on the level and slope at month-end s (putting both in one regression is our choice). Use every completed pair in the available price history (about 700 sessions, at least 24 pairs required), with both predictors demeaned and standardised over that estimation sample. The rolling window and minimum count are our choice.",
+    "Apply the fitted coefficients to the current level and slope, standardised with the same means and standard deviations. If the forecast excess return is above zero, hold SPY at +100% of NAV; otherwise hold it at -100%. With fewer than 24 pairs, hold nothing. BIL, ^VIX and ^VIX6M always have zero weight (the trading rule is our choice)."
   ],
   "paper": {
     "title": "The Variance Risk Premium: Components, Term Structures, and Stock Return Predictability",
@@ -57,18 +56,18 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper forecasts S&P 500 excess returns; we apply its regression to gold (GLD) and crude oil (USO), which the paper does not study.",
-      "We use only the model-free variance risk premium level, which is a secondary specification in the paper. The model-implied premia, their diffusion and jump components and the term-structure slope need an estimated jump-diffusion model on variance swap rates and are left out.",
-      "The construction of the model-free premium (21-session realised variance minus the squared CBOE volatility index) is our choice, as the text available to us (the internet appendix and the abstract) does not define it.",
-      "The paper estimates its regressions in sample over its whole period; we re-estimate each month on a rolling window of past data only (at most about 700 sessions, at least 24 monthly observations).",
-      "Only the one-month horizon is used.",
-      "The paper reports forecasting regressions, not a trading rule. Going long or short by the sign of the forecast with 50% per asset is our choice.",
-      "USO holds rolled futures and changed its roll method in 2020, so its returns differ from spot crude oil.",
-      "The T-bill yield from ^IRX stands in for the risk-free rate."
+      "Only the abstract and the Internet Appendix were available, not the main text, so the exact main forecasting specification is our assumption.",
+      "The use of both the level and the slope of the premium follows the abstract. The Internet Appendix only shows regressions on total VRP, or on its diffusion and jump components, at single maturities. The joint level-and-slope regression is our construction.",
+      "The paper estimates the premium with a three-factor model with co-jumps and self-exciting jump intensity, fitted to variance swap rates. We use a model-free proxy: trailing realised variance minus squared VIX indices.",
+      "The paper's split of the premium into diffusive and jump components cannot be computed from our data and is left out.",
+      "VIX and VIX6M index levels stand in for over-the-counter variance swap rates. The long end of the slope is 6 months, although the paper also uses 1-year and 2-year maturities.",
+      "The definitions of the level and slope predictors are our choice, as the available text does not state them.",
+      "The paper reports in-sample predictive regressions and no trading rule. We re-estimate the regression on a rolling window of roughly 27 to 30 monthly observations and trade the sign of the forecast, long or short.",
+      "SPY stands in for the S&P 500 index and BIL's return for the risk-free rate."
     ],
     "data_needed": [
-      "Daily adjusted closes for GLD and USO",
-      "Daily closes of ^GVZ, ^OVX and ^IRX"
+      "Daily adjusted closes for SPY and BIL",
+      "Daily closes of ^VIX and ^VIX6M"
     ],
     "free_data": true
   },
@@ -76,8 +75,8 @@
   "added": "2026-12-22",
   "tags": [
     "variance risk premium",
+    "VIX term structure",
     "return predictability",
-    "gold",
-    "crude oil"
+    "market timing"
   ]
 }

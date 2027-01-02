@@ -1,41 +1,32 @@
-"""Delta-neutral 2x ETF pairs on Treasuries and precious metals.
+"""Delta-neutral pair: long ETF, short 2x leveraged ETF, rebalanced weekly.
 
 Paper: Avellaneda, M. and Zhang, S. (2010), "Path-Dependence of Leveraged ETF
 Returns", SIAM Journal on Financial Mathematics 1, 586-603.
 doi:10.1137/090760805
 
 Rules (meta.json "rules"):
-1. Trade four pairs (TLT/UBT, IEF/UST, GLD/UGL, SLV/AGQ), each made of a long
-   position in the unleveraged ETF and a short position in its 2x fund. Each
-   pair gets an equal share (our choice): at a reset its long leg is +25% of NAV.
-2. At a reset, the short position in the 2x fund has a dollar value equal to the
-   long leg divided by the leverage of 2, that is -12.5% of NAV, so the pair has
-   no net exposure to the underlying. Total gross exposure when all pairs are
-   freshly reset is 150% of NAV. All pairs are opened this way on the first
-   decision date.
-3. At each daily close, measure each pair's net exposure as the value of the
-   long leg minus 2 times the absolute value of the short leg, divided by the
-   value of the long leg (notional defined this way is our choice). In price
-   terms since the pair's last reset, its absolute value is
-   |(L_t/L_0)/(S_t/S_0) - 1|, where S is the ETF, L is the 2x fund and date 0 is
-   the close at which the reset traded.
-4. If a pair's absolute net exposure is above 5% of notional, reset that pair to
-   +25% and -12.5% of NAV. Otherwise leave its holdings as they are, with no
-   trade. Each pair is checked on its own, and if no pair breaches the band the
-   function returns no change.
+1. Trade 16 pairs (underlying ETF / 2x long fund): QQQ/QLD, DIA/DDM, SPY/SSO,
+   IJH/MVV, IJR/SAA, IWM/UWM, IYM/UYM, IYK/UGE, IYC/UCC, IYF/UYG, IYH/RXL,
+   IYJ/UXI, IYE/DIG, IYR/URE, IYW/ROM, IDU/UPW.
+2. In every pair, be long the underlying ETF and short the 2x fund, with the
+   dollar value of the short equal to the dollar value of the long divided by
+   the leverage ratio of 2. This makes the pair neutral to the underlying when
+   it is set.
+3. Reset all positions to these targets on the last session of each week (fixed
+   weekly rebalancing, the paper's headline frequency of about one week).
+   Between rebalancings the positions drift; there is no band trigger.
+4. Give each pair an equal share (our choice): with N pairs that have a price on
+   the decision date (normally 16), the weight of each underlying ETF is +1/N
+   and of each 2x fund is -1/(2N). Total long is 100% of NAV, total short 50%.
+   The position is always on, with no entry signal, filter or stop (our choice
+   of sizing).
 
 Implementation notes
-* Net exposure is computed from ctx.holdings as
-  1 - 2 * |fund weight| / ETF weight. Both weights drift with prices from the
-  close at which the reset traded and share the same NAV, so this equals the
-  price-ratio form in rule 3 without storing a reset date.
-* Orders fill at the next session's close, so they are already in ctx.holdings
-  at the following decision and a pending reset cannot be triggered twice.
-* A pair that does not have a long ETF leg and a short fund leg is (re)opened;
-  this covers the first decision date.
-* A pair that is not reset is returned as None for both legs, so it is not
-  traded. A pair with a missing latest price is also left unchanged.
-* Only the latest close is needed, so lookback is short.
+* A pair counts towards N only if both of its tickers have a price on the
+  decision date (the last row of ``prices``). Otherwise both get weight 0.
+* The full target weights are returned on every call, so positions are reset
+  each week. The engine's forced initial decision is treated the same way.
+* Only the latest close is needed, so lookback = 1.
 """
 from __future__ import annotations
 
@@ -43,33 +34,45 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-# (unleveraged ETF, 2x daily fund)
-PAIRS = (("TLT", "UBT"), ("IEF", "UST"), ("GLD", "UGL"), ("SLV", "AGQ"))
-LEVERAGE = 2.0
-LONG_WEIGHT = 0.25
-SHORT_WEIGHT = -LONG_WEIGHT / LEVERAGE
-BAND = 0.05
+# (underlying ETF, 2x long fund)
+PAIRS = [
+    ("QQQ", "QLD"),
+    ("DIA", "DDM"),
+    ("SPY", "SSO"),
+    ("IJH", "MVV"),
+    ("IJR", "SAA"),
+    ("IWM", "UWM"),
+    ("IYM", "UYM"),
+    ("IYK", "UGE"),
+    ("IYC", "UCC"),
+    ("IYF", "UYG"),
+    ("IYH", "RXL"),
+    ("IYJ", "UXI"),
+    ("IYE", "DIG"),
+    ("IYR", "URE"),
+    ("IYW", "ROM"),
+    ("IDU", "UPW"),
+]
+LEVERAGE_RATIO = 2.0
 
 
 class Strategy(BaseStrategy):
-    universe = ["TLT", "UBT", "IEF", "UST", "GLD", "UGL", "SLV", "AGQ"]
-    rebalance = "D"
-    lookback = 5
+    universe = [ticker for pair in PAIRS for ticker in pair]
+    rebalance = "W"
+    lookback = 1
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        latest = prices.iloc[-1]
-        target: dict[str, float | None] = {ticker: None for ticker in self.universe}
-        reset_any = False
-        for etf, fund in PAIRS:
-            if pd.isna(latest[etf]) or pd.isna(latest[fund]):
-                continue
-            long_weight = ctx.holdings.get(etf, 0.0)
-            short_weight = ctx.holdings.get(fund, 0.0)
-            if long_weight > 0.0 and short_weight < 0.0:
-                net_exposure = 1.0 - LEVERAGE * abs(short_weight) / long_weight
-                if abs(net_exposure) <= BAND:
-                    continue
-            target[etf] = LONG_WEIGHT
-            target[fund] = SHORT_WEIGHT
-            reset_any = True
-        return target if reset_any else None
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
+        close = prices.iloc[-1]
+        live = [
+            (underlying, fund)
+            for underlying, fund in PAIRS
+            if pd.notna(close[underlying]) and pd.notna(close[fund])
+        ]
+        target = {ticker: 0.0 for ticker in self.universe}
+        if not live:
+            return target
+        long_weight = 1.0 / len(live)
+        for underlying, fund in live:
+            target[underlying] = long_weight
+            target[fund] = -long_weight / LEVERAGE_RATIO
+        return target

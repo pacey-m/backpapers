@@ -190,9 +190,30 @@ def to_audit(runs: list[dict], strategies: Path) -> dict[str, str]:
     return out
 
 
+def makers(runs: list[dict]) -> dict[str, str]:
+    """{library entry: the candidate whose strategy it was first made for}."""
+    out: dict[str, str] = {}
+    for r in runs:
+        if r.get("id") and not r.get("entry") and r.get("outcome") in ("published", "loose", "not_replicable"):
+            out.setdefault(r["id"], r["key"])
+    return out
+
+
+def may_rewrite(key: str, entry: str | None, made_by: dict[str, str]) -> bool:
+    """A paper's other strategy (its key has a "#") rewrites and grades only the entry made for it, never the
+    main strategy's: it is built as an entry of its own instead."""
+    return not entry or "#" not in key or made_by.get(entry, key) == key
+
+
+def _own(cand: dict) -> dict:
+    """The candidate without a library entry it may carry: whose entry it rewrites is read from the runs, never from
+    the candidate. Until 2027-01-02 a paper's other strategies inherited the main one's and overwrote it."""
+    return {k: v for k, v in cand.items() if k not in ("entry", "audit")}
+
+
 def _with_entry(cand: dict, again: dict[str, str | None], grade: dict[str, str]) -> dict:
     """The candidate, with the library entry it is to rewrite (``entry``) or to grade first (``audit``)."""
-    k = cand["key"]
+    k, cand = cand["key"], _own(cand)
     if k in grade:
         return dict(cand, entry=grade[k], audit=True)
     return dict(cand, entry=again[k]) if again.get(k) else cand
@@ -219,7 +240,10 @@ def pending(paths: Paths, keys: list[str] | None = None, backlog: bool = True,
     today = today or date.today()
     known = texts.known(paths)
     grade = to_audit(runs, paths.strategies)
-    again = reopened(paths, runs) | to_reread(runs, known, today) | grade
+    again = reopened(paths, runs) | to_reread(runs, known, today)
+    made_by = makers(runs)
+    grade = {k: e for k, e in grade.items() if may_rewrite(k, e, made_by)}
+    again = {k: e if may_rewrite(k, e, made_by) else None for k, e in again.items()} | grade
     done = finished_keys(runs, today) - set(again)
     # Papers waiting for data: minute history the vault is to collect, or the Alpaca keys.
     for k, r in waiting(runs).items():
@@ -303,7 +327,7 @@ def queue_variants(paths: Paths, cand: dict, variants: list[dict], today: date) 
         if key in known:
             continue
         known.add(key)
-        new.append(dict(cand, key=key, parent_key=cand["key"], discovered=today.isoformat(),
+        new.append(dict(_own(cand), key=key, parent_key=cand["key"], discovered=today.isoformat(),
                         variant=f"{v['name']}: {v['description']}"))
     append_jsonl(paths.candidates, new)
     return len(new)

@@ -1,40 +1,41 @@
 {
   "id": "usd-trend-hedge-sp500-soberon-2026",
-  "name": "Commodity Futures Volatility Target with a 210-Day Trend Floor",
-  "status": "retired",
-  "status_reason": "Replaced by vol-trend-refuge-soberon-2026, written from the whole paper, which trades another market.",
+  "name": "S&P 500 Protection in the Spending Currency: Volatility Target and Trend Filter with a Local-Rate Refuge",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
   "category": "trend",
   "asset_class": [
-    "commodities"
+    "equity",
+    "currencies"
   ],
   "instruments": [
-    "CL=F",
-    "NG=F",
-    "GC=F",
-    "SI=F",
-    "HG=F",
-    "ZC=F",
-    "ZS=F",
-    "ZW=F",
-    "LE=F"
+    "ES=F",
+    "6M=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6S=F",
+    "6C=F",
+    "6A=F",
+    "6N=F"
   ],
-  "instrument_description": "Nine commodity futures in equal slices: WTI crude, natural gas, gold, silver, copper, corn, soybeans, wheat and live cattle. The paper does not test these markets.",
+  "instrument_description": "E-mini S&P 500 futures, each slice paired with a short future in the investor's home currency (Mexican peso, euro, yen, pound, Swiss franc, Canadian, Australian and New Zealand dollar).",
   "rebalance": "D",
-  "summary": "An extension of an equity-index rule to commodities: once a month, size each commodity future by a GARCH volatility forecast (15% target, 30% to 100% of its slice) and cut it to the 30% floor when it trades below its 210-day average.",
-  "rationale": "Volatility tends to cluster, so holding less after it rises can reduce the damage from turbulent stretches. Long declines usually unfold over months, so a slow trend filter checked monthly can cut exposure during them without the repeated exits and re-entries of a daily signal.\n\nThe author developed and tested the rule only on equity indices and equity ETFs, mainly to reduce drawdowns. Applying it to commodity futures is our check of whether the same protection carries over to a market with different drivers; the paper reports no result for it. The position is never fully closed or reversed, so returns will still depend heavily on the direction of commodity prices.",
+  "summary": "For investors in eight different home currencies, hold the S&P 500 at 30% to 100% according to the forecast volatility and 210-day trend of the index measured in that currency, keeping the rest in local cash.",
+  "rationale": "For someone who spends outside the United States, a US equity holding carries two risks together: the stock market and the exchange rate. Measuring volatility and trend on the index after conversion into the home currency lets one rule react to either of them, and moving the defensive money into local cash removes the dollar exposure at the same time.\n\nThe author finds this helps where the home currency tends to fall along with equities, such as the Mexican peso, and matters little elsewhere. A blind test on further currencies did not confirm it as a general rule. The case for cutting exposure rests on volatility clustering and on large declines that build over months.",
   "rules": [
-    "Trade nine commodity futures (CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F). Each has its own slice of 1/9 of NAV, and the authors' equity rule below runs unchanged and separately on each (our choice of markets and equal slices; the paper tests no commodity market).",
-    "The review happens on the first trading session of each calendar month, using closes up to and including that day. The function runs daily and returns 'no change' on every other day. Orders execute at the next session's close.",
-    "At each review, for each future, fit a GARCH(1,1) with a constant mean and normal innovations by maximum likelihood to its most recent daily simple returns in percent: up to 1,000 returns, or as many as the history window holds (at least 250, our choice).",
-    "Sum the GARCH forecast variances for the next 21 sessions. The annualised volatility forecast is sqrt(sum) / 100 * sqrt(252 / 21). If the fit fails or does not converge, use instead the sample standard deviation of the same returns (as fractions) times sqrt(252).",
-    "The new target exposure of a future is 0.15 divided by its volatility forecast, clipped to the range 0.30 to 1.00.",
-    "If the future's close on the review day is below the simple average of its last 210 daily closes (review day included), the new target is 0.30 whatever the volatility forecast says.",
-    "A future's exposure changes to the new target only if the two differ by at least 0.20 in absolute terms; otherwise the previous target exposure is kept until the next review. Before the first review the exposure of every future is 1.00. The comparison is with the previous target, not with the drifted weight.",
-    "The weight of each future is its exposure times 1/9, always long, so each is between 3.3% and 11.1% of NAV in notional terms. There is no Treasury refuge: the rest is left uninvested. The rule is never fully out of the market.",
-    "Trade only on a review where at least one future's exposure changes (or at the very first review); then set all nine weights to their current exposure times 1/9. Otherwise return 'no change' and let the weights drift."
+    "Run one independent slice of 1/8 of NAV for each home currency: MXN (6M=F), EUR (6E=F), JPY (6J=F), GBP (6B=F), CHF (6S=F), CAD (6C=F), AUD (6A=F) and NZD (6N=F). The equal split across home currencies is our choice.",
+    "For each home currency, build the daily return of the S&P 500 in that currency as (1 + ES=F return) / (1 + currency future return - y/252) - 1. Here y is that currency future's annualised roll yield on the decision date, applied to the whole window, so that the bracket approximates the spot exchange-rate move (our choice of proxy). Compound these returns into an index.",
+    "Act only on the first trading session of each month (on all other days return no change). For each slice, fit a GARCH(1,1) with constant mean and normal errors by maximum likelihood to the last 1,000 daily returns of its local-currency index, or to all available if fewer (at most about 700 here). Sum the 21 daily variance forecasts and annualise: sigma = sqrt(sum x 252/21). If the fit fails, use the sample standard deviation of the same returns times sqrt(252).",
+    "The slice's target equity exposure is 0.15 / sigma, limited to the range 0.30 to 1.00.",
+    "If the slice's local-currency index on the review day is below its 210-session simple moving average (the review day included), set the target to 0.30 regardless of volatility.",
+    "Change the slice's exposure only if the new target differs from its current target exposure by at least 0.20; otherwise keep the current one. The band is measured against the previous target, not against the drifted weight.",
+    "Before the first review every slice's exposure is taken to be 1.00, and the band is applied against that value.",
+    "With exposure e_c in slice c, hold ES=F at the sum of e_c / 8 over the eight slices and each currency future c at -e_c / 8. This is the S&P 500 held by an investor in currency c, measured against local cash. The rest of the slice sits in local cash, which needs no position. Exposure is never below 30%, so the rule is never fully out of the market.",
+    "Trade only when at least one slice's target exposure changes (and at the first review); between those dates leave the positions to drift by returning no change."
   ],
   "paper": {
     "title": "Protecting an S&P 500 Investment in the Currency You Spend: Out-of-Sample Tests of Volatility, Trend and Local-Rate Rules across 31 Currencies",
@@ -50,7 +51,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-12",
-    "sample_start": 1962,
+    "sample_start": 2007,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -58,33 +59,38 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.05,
+      "annual_return": 0.132,
+      "annual_vol": null,
+      "source_note": "Section 6 table 'Strategy, measured in pesos', row B (signals on SPY in pesos, CETES refuge), Nov 2007 to Dec 2026, p. 25 area. This is a raw Sharpe ratio and CAGR on total peso returns including CETES interest, for the peso only, so it is not comparable with our excess-return average over eight currencies."
+    }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper never tests commodities: its rules run on equity indices and equity ETFs only. Applying the rule to nine commodity futures is our extension, the choice of markets is ours, and none of the paper's results apply to this portfolio.",
-      "The paper runs the rule on one market at a time; we combine nine markets in equal slices of 1/9 (our choice).",
-      "We use the paper's trend-filter variant without the Treasury refuge of its full protection rule (v7us and v7m).",
-      "Uninvested capital earns nothing, whereas the paper earns the T-bill rate on it.",
-      "The GARCH model is fitted to the history the engine supplies (about 700 sessions at most) instead of 1,000 returns, with our own numerical optimiser instead of the arch package.",
-      "Trades execute at the next session's close; the paper fills ETF trades at the next open.",
-      "When any one market's target changes, all nine positions are reset to their targets; in the paper each market is a separate account that trades only on its own changes.",
-      "Signals use back-adjusted futures prices instead of dividend-adjusted ETF closes.",
-      "Futures contracts are large, so a small account cannot hold these exact weights."
+      "E-mini S&P 500 futures instead of SPY. A long ES position with a short home-currency future reproduces the local investor's return in excess of the local short rate. The library therefore measures excess returns, while the paper's headline figures are total returns that include local interest.",
+      "The paper tests each currency separately (31 in all). We average eight of them in equal slices, so the result is not any single investor's portfolio.",
+      "Only home currencies with a CME future are used. The other currencies in the paper are left out, including the Brazilian real, Malaysian ringgit, Norwegian krone and Swedish krona.",
+      "The signal index is built from futures returns, with the spot exchange move approximated from the currency future's roll yield on the decision date. The paper uses SPY total returns and daily spot rates. Our series also lacks the US cash rate that SPY's total return contains.",
+      "The GARCH model is fitted on at most about 700 sessions instead of 1,000, with our own numerical optimiser.",
+      "Trades execute at the next session's close instead of the next open.",
+      "The crash detectors, which the paper treats as optional experiments, are not included.",
+      "A small account cannot hold these exact futures weights because contracts are large."
     ],
     "data_needed": [
-      "Daily settlement prices for CL=F, NG=F, GC=F, SI=F, HG=F, ZC=F, ZS=F, ZW=F, LE=F"
+      "Daily futures settlement prices and roll yields for ES, 6M, 6E, 6J, 6B, 6S, 6C, 6A, 6N"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
-    "volatility targeting",
     "trend following",
-    "GARCH",
-    "commodity futures",
+    "volatility targeting",
+    "210-day moving average",
+    "currency risk",
     "drawdown control"
   ]
 }

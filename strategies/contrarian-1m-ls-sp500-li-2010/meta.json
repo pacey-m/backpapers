@@ -1,28 +1,31 @@
 {
   "id": "contrarian-1m-ls-sp500-li-2010",
-  "name": "Same-Calendar-Month Seasonality (Annual-Lag Winners minus Losers)",
-  "status": "retired",
-  "status_reason": "Replaced by reversal-futures-li-2010, written from the whole paper, which trades another market.",
+  "name": "Beta-Adjusted One-Month Contrarian Spread (China A-share Study, on S&P 500 Stocks)",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "seasonality",
+  "category": "reversal",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "SP500"
+    "SP500",
+    "SPY"
   ],
-  "instrument_description": "Point-in-time members of the S&P 500, long the top decile and short the bottom decile.",
+  "instrument_description": "Point-in-time members of the S&P 500, long the decile with the weakest market-adjusted return last month and short the strongest decile, with SPY as the market measure and beta hedge. The paper uses all Shanghai and Shenzhen A shares.",
   "rebalance": "M",
-  "summary": "Each month, buy the stocks that did best in the same calendar month a year earlier and short those that did worst, holding for one month.",
-  "rationale": "Some stocks may tend to do well or badly in particular calendar months, for example because of recurring company events, predictable investor flows or yearly trading habits. If so, the return in the same month last year helps to rank stocks for the coming month, as earlier US research by Heston and Sadka reported.\n\nThe authors tested this on Chinese A-shares and found no reliable seasonal effect: the raw winner-minus-loser return for the annual lag was essentially zero. The strategy is therefore a test of the idea, not one the paper recommends.",
+  "summary": "Each month, buy the tenth of stocks that did worst last month after removing their market-beta component, short the tenth that did best, and hedge the remaining beta for one month.",
+  "rationale": "Investors may overreact to company-specific news, pushing prices too far so that part of the move is undone soon afterwards. Removing the market-driven part of each stock's return helps isolate that company-specific move.\n\nThe authors studied China's A-share market and found no momentum there. Short-horizon reversal appeared, statistically clear mainly in returns adjusted for market risk rather than in raw returns. They leave the cause open.",
   "rules": [
-    "Universe: at the last session of each month, take the S&P 500 members on that date. A stock is eligible if it has a current price and month-end adjusted closes at both 12 and 11 month-ends before the decision month-end.",
-    "Signal: for each eligible stock, compute the single-month return of the calendar month 12 months before the coming month, that is close(month-end 11 months ago) / close(month-end 12 months ago) - 1, where the decision month-end is 0 months ago. No other months enter the signal.",
-    "Rank the eligible stocks on this return in ascending order and split them into ten groups with equal numbers of stocks (group size is the number of eligible stocks divided by ten, rounded down (our choice)).",
-    "Buy the highest decile and short the lowest decile, equal-weighted within each: the long weights sum to +100% of NAV and the short weights to -100% of NAV (one unit on each side, matching the paper's return difference).",
-    "Hold for one month with no overlapping portfolios, and rebalance to the new deciles and equal weights at the next month-end."
+    "Universe and data: on the last session of each month, take the S&P 500 members of that date. Build month-end adjusted closes (last session of each calendar month) and simple monthly returns for each member and for SPY, which stands for the market. A member is eligible if it has a return for the month just ended and at least 22 monthly returns in the estimation window of rule 2 (our choice of minimum).",
+    "Beta: for each eligible stock, regress its monthly returns on SPY's monthly returns with an intercept (ordinary least squares), over the most recent 48 monthly returns ending with the month just ended, or as many as the supplied history holds (about 23 to 32), using the months where both returns exist.",
+    "Signal (formation period of 1 month): the risk-adjusted return is the stock's return in the month just ended minus its beta times SPY's return in that month. The regression intercept is not subtracted. No day or month is skipped.",
+    "Rank eligible stocks by the risk-adjusted return in ascending order. With N eligible stocks and n = floor(N/10) (rounding is our choice), the loser decile is the n lowest and the winner decile the n highest.",
+    "Buy the losers and short the winners, equal-weighted: before scaling, each loser has weight +1/n and each winner -1/n. All other stocks have zero.",
+    "Market hedge, so that the position earns the risk-adjusted spread: compute h = minus the sum over held stocks of weight times beta, and the scale k = 2 / (2 + |h|) (scaling is our choice, to respect the gross limit of 2). Each loser gets +k/n, each winner -k/n, and SPY gets k times h.",
+    "Holding period of 1 month: rebalance fully at every month-end, replacing all previous positions, with no overlapping portfolios."
   ],
   "paper": {
     "title": "Momentum and seasonality in Chinese stock markets",
@@ -48,27 +51,40 @@
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.12,
+      "annual_vol": null,
+      "source_note": "Abstract and Section 4.1: contrarian strategies earn about 12% a year, the figure quoted for the 1-1 raw-return spread (Table 1, Panel A, K=1). The specification closest to our rules is Table 2, Panel A, K=1 (risk-adjusted), which reports a spread of 1.15% a month, not annualised in the paper. Gross of costs, Chinese A shares 1994-2007. No Sharpe ratio is reported."
+    }
   },
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper uses all A-shares listed in Shanghai and Shenzhen; we use point-in-time S&P 500 members, a different and large-cap US market.",
-      "We use the raw-return version (Table 4, Panel A). The paper also reports a market-risk-adjusted version (Panel B), which we do not implement.",
-      "Decile size is rounded down when the number of eligible stocks is not a multiple of ten (our choice; the paper only says the groups are equal in number).",
-      "The paper does not discuss trading costs or short-selling limits; our results are net of costs and assume the short side can be traded."
+      "Market: the paper uses all A shares listed in Shanghai and Shenzhen; we use point-in-time S&P 500 members, which are large US companies. Chinese A shares are not in our data.",
+      "Market index: the paper builds its market return from the Shanghai and Shenzhen composite indices (equal-weighted before February 1997, value-weighted after); we use SPY.",
+      "Beta window: the paper uses the past 48 monthly returns with at least 36 observations. Our history holds only about 23 to 32 monthly returns, so we use what is available, with at least 22. This also replaces the paper's requirement of about four years of listing.",
+      "Version: the paper tests 25 formation and holding combinations, on raw and on risk-adjusted returns. We use formation 1 month and holding 1 month on risk-adjusted returns, where the authors report significance. The raw-return spread is not significant in the paper, and its step-by-step example uses a 3-month formation.",
+      "Hedge: the paper's risk-adjusted tables subtract beta times the market return from stock returns. We trade this with an SPY position offsetting the net beta of the two deciles, and scale all weights down so gross exposure stays at 2.",
+      "Trades execute at the close of the session after the month-end signal; the paper measures returns from the start of the month.",
+      "Decile sizes are rounded down when the number of stocks is not a multiple of 10 (our choice).",
+      "The paper does not discuss trading costs or short-selling limits; our results are net of costs and assume the winner decile can be shorted."
     ],
     "data_needed": [
-      "Daily adjusted closes for point-in-time S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-20",
   "tags": [
-    "seasonality",
-    "same-month effect",
+    "short-term reversal",
+    "contrarian",
     "cross-sectional",
-    "long-short"
+    "long-short",
+    "beta-adjusted",
+    "China"
   ]
 }

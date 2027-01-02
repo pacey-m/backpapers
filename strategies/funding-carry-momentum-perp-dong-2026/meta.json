@@ -1,52 +1,28 @@
 {
   "id": "funding-carry-momentum-perp-dong-2026",
-  "name": "Crypto Cross-Sectional Momentum (7/14/28-Day Ranks)",
-  "status": "active",
-  "status_reason": null,
+  "name": "Crypto Perpetual Futures: Netted 50/50 Momentum and Funding Carry",
+  "status": "not_replicable",
+  "status_reason": "The carry half of the signal ranks contracts by their realised Binance funding rates, which our data does not hold. The paper also uses Binance perpetual prices and trading volume, including delisted contracts, to pick its daily universe.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "carry",
   "asset_class": [
     "crypto"
   ],
-  "instruments": [
-    "BTC-USD",
-    "ETH-USD",
-    "XRP-USD",
-    "BCH-USD",
-    "LTC-USD",
-    "ADA-USD",
-    "XLM-USD",
-    "EOS-USD",
-    "TRX-USD",
-    "XMR-USD",
-    "DASH-USD",
-    "ETC-USD",
-    "NEO-USD",
-    "ZEC-USD",
-    "DOGE-USD",
-    "BNB-USD",
-    "LINK-USD",
-    "XTZ-USD",
-    "QTUM-USD",
-    "BAT-USD",
-    "ZRX-USD",
-    "OMG-USD",
-    "WAVES-USD",
-    "XEM-USD"
-  ],
-  "instrument_description": "A fixed list of 24 older cryptocurrencies against the US dollar, traded long and short, in place of the paper's 30 most traded Binance perpetual futures.",
+  "instruments": [],
+  "instrument_description": "Binance USDT-margined perpetual futures: the 30 most traded contracts at each date, drawn from a panel of 63 that includes 10 delisted or settled ones.",
   "rebalance": "D",
-  "summary": "Each day, go long the quarter of coins with the strongest 1-, 2- and 4-week returns and short the weakest quarter, in equal dollar amounts, spread over seven overlapping daily portfolios.",
-  "rationale": "Coins that have recently outperformed others may keep doing so because investors react gradually to news and chase recent winners. Being long some coins and short others removes most of the common crypto market move, so what remains is the spread between relative winners and losers.\n\nThe paper reports that this effect weakened considerably from 2024 onward, so it should not be expected to be stable.",
+  "summary": "A dollar-neutral portfolio of liquid crypto perpetual futures that nets together an equal mix of a short-term momentum sort and a sort that buys low-funding and sells high-funding contracts.",
+  "rationale": "Funding payments pass from the crowded side of a perpetual contract to the other side, so a very high funding rate signals heavily leveraged longs that may later unwind. Buying low-funding contracts and shorting high-funding ones collects those payments and bets against the crowding. Momentum instead follows recent relative winners, which may reflect slow adjustment of investor positions.\n\nIn the paper the two sorts have almost uncorrelated returns, so combining them lowers risk. The author also notes a weakness of the carry side: a collapsing token can show very negative funding, which pulls the strategy into buying it.",
   "rules": [
-    "Every day (UTC close of day d), a coin is eligible if it has a close on day d, has at least 20 days with a close among the 30 calendar days d-29 to d, and has a close 7, 14 and 28 days before d. All eligible coins in the fixed list form the universe (our choice: no volume ranking).",
-    "For each eligible coin compute three cumulative returns: close(d)/close(d-k) - 1 for k = 7, 14 and 28 days.",
-    "For each of the three horizons, rank the eligible coins cross-sectionally with tied values given their average rank, and map the ranks linearly to [-1, +1], the highest return being +1. The momentum score is the simple average of the three scaled ranks, rounded to 12 decimals.",
-    "The long leg is the top 25% of eligible coins by score and the short leg the bottom 25%, equal-weighted within each leg: +50% of NAV in total long and -50% in total short. With N eligible coins each leg has 0.25*N slots (a fractional last slot gets a fractional weight, our choice); coins tied in score at the cutoff share the remaining slots equally.",
-    "Use seven overlapping tranches held 7 days each: today's target is the simple average of the seven quartile portfolios formed from the signals of days d, d-1, ..., d-6, each computed with its own day's eligible universe. Opposite positions in the same coin net out.",
-    "Rescale the averaged weights each day so that the long positions sum to exactly +50% and the short positions to exactly -50% of NAV (100% gross, dollar neutral), and rebalance daily to these targets."
+    "Each day, use only data up to the previous daily close (24:00 UTC). A Binance USDT-margined perpetual is eligible if it traded on that day and had positive volume on at least 20 of the last 30 days. Keep the 30 eligible contracts with the highest 30-day average USD volume.",
+    "Momentum score: compute each contract's price return over the last 7, 14 and 28 days. For each horizon, rank the contracts cross-sectionally with tied values sharing their average rank, and scale the ranks to between -1 and +1. The score is the average of the three scaled ranks.",
+    "Carry score: compute each contract's mean daily realised funding rate over the last 3, 7 and 14 days. Rank the negative of each mean in the same way and average the three scaled ranks, so the lowest funding scores highest.",
+    "For each score separately, go long the top quarter and short the bottom quarter of the 30 contracts, equally weighted, with +50% in the long leg and -50% in the short leg. Contracts tied at a quarter boundary share the remaining places fractionally.",
+    "Average the momentum and carry weights contract by contract, so opposite positions cancel. This forms the new daily tranche.",
+    "Hold seven overlapping tranches, one formed on each of the last seven days. Average them and rescale the result to 100% gross exposure (50% long, 50% short).",
+    "Trade to the target shortly after midnight UTC every day, starting from the price-drifted holdings. A contract that halts or is delisted is closed to cash, without reallocating its weight that day. Positions earn or pay the actual funding settlements."
   ],
   "paper": {
     "title": "Carry and Momentum in Cryptocurrency Perpetual Futures: Funding Crowding, Structural Regimes, and Multi-Factor Portfolio Construction (2020–2026)",
@@ -54,7 +30,7 @@
       "Xia Dong"
     ],
     "year": 2026,
-    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "journal": null,
     "volume": null,
     "pages": null,
     "doi": "10.5281/zenodo.25529039",
@@ -72,34 +48,29 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 1.24,
-      "annual_return": 0.3474,
-      "annual_vol": 0.27,
-      "source_note": "Table 2, Panel B, 'Standalone Momentum (MOM)', p. 7: Top-30 point-in-time quartile, Feb 2020 to Nov 2026, net of 5 bps one-way costs and funding. The annual return is the CAGR."
+      "sharpe": 1.57,
+      "annual_return": 0.4052,
+      "annual_vol": 0.235,
+      "source_note": "Table 2, Panel B, p. 7: Top-30 Netted 50/50 Mix (MOM + CARRY), February 2020 to November 2026, net of 5 bps one-way costs, funding included; annual return is the CAGR."
     }
   },
   "replication": {
-    "confidence": "medium",
-    "deviations": [
-      "Yahoo spot -USD pairs instead of Binance USDT-margined perpetual futures, so the funding payments that are part of the paper's returns (a small share for momentum) are not included.",
-      "A fixed list of 24 older coins replaces the point-in-time top 30 contracts by trailing 30-day dollar volume, because volume is not available. The list was chosen today, so it carries survivorship and selection bias.",
-      "Several contracts in the paper's panel, including collapsed ones such as LUNA and FTT, are not in our list.",
-      "A day counts as active when it has a closing price; the paper also requires positive trading volume.",
-      "Trades execute at the next day's close, whereas the paper's baseline trades just after the signal day's close (its 24-hour delay stress test is closer to ours).",
-      "When a quarter of the universe is not a whole number of coins, the last slot is given a fractional weight (our choice)."
-    ],
+    "confidence": "none",
+    "deviations": [],
     "data_needed": [
-      "Daily closes for the 24 listed Yahoo crypto pairs"
+      "Timestamped Binance USDT-margined perpetual funding rate history",
+      "Daily Binance perpetual closing prices and USD quote volume, including delisted and settled contracts"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
     "cryptocurrency",
-    "cross-sectional momentum",
-    "long-short",
-    "overlapping portfolios"
+    "perpetual futures",
+    "funding rate",
+    "carry",
+    "momentum",
+    "market neutral"
   ]
 }

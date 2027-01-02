@@ -1,8 +1,8 @@
 {
   "id": "imom-residual-eom-2026",
-  "name": "Intermediate-Horizon Momentum, Months 12 to 7 (S&P 500 Long-Short)",
-  "status": "retired",
-  "status_reason": "Replaced by intermediate-momentum-futures-eom-2026, written from the whole paper, which trades another market.",
+  "name": "Prior-Month Idiosyncratic Momentum (Three-Factor Residuals), S&P 500 Long-Short",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -11,19 +11,24 @@
     "equity"
   ],
   "instruments": [
-    "SP500"
+    "SP500",
+    "SPY",
+    "IWM",
+    "IWD",
+    "IWF"
   ],
-  "instrument_description": "Point-in-time S&P 500 members, excluding the most volatile 5% each month; long the top momentum tenth and short the bottom tenth.",
+  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY, IWM, IWD and IWF are used only to build the market, size and value factor proxies.",
   "rebalance": "M",
-  "summary": "Each month, buy the tenth of stocks with the highest total return from twelve to seven months ago and short the tenth with the lowest, equally weighted and held for one month.",
-  "rationale": "Momentum may depend more on how a stock performed in the more distant half of the past year than on its recent months, possibly because investors, including institutions chasing past total returns, take a long time to price that information fully.\n\nIn the paper's Korean sample, the total-return winners-minus-losers spread built from months 12 to 7 earned significant returns, while the spread built from months 6 to 2 did not. The author also finds that institutional and foreign investors traded in line with this signal.",
+  "summary": "Each month, buy the tenth of S&P 500 stocks with the highest compounded three-factor residual return over the month just ended and short the tenth with the lowest, equally weighted.",
+  "rationale": "The author argues that the part of a stock's return not explained by common factors carries firm-specific information that investors, institutions in particular, absorb slowly, so stocks ranked on it should keep drifting. In the paper this effect is strongest when only the latest month is used, where ordinary total-return momentum instead reverses.\n\nAs the paper builds the score, the regression is fitted on the same days whose residuals are then compounded. The residuals therefore sum to zero, and the compounded value is close to minus half the sum of their squares. In practice the sort is likely to behave like buying stocks with low recent firm-specific volatility and shorting those with high volatility, rather than like classic momentum.",
   "rules": [
-    "On the last session of each month (the end of month t-1, where t is the coming holding month), take the S&P 500 members on that date. Keep only stocks with prices for the whole window from the month-end of month t-13 to the decision date, and with a non-zero daily return on at least 50% of the sessions both over months t-12 to t-1 and within month t-1.",
-    "Compute each remaining stock's volatility as the standard deviation of its daily returns over months t-12 to t-1. Remove the most volatile 5% of stocks (the highest of twenty volatility groups).",
-    "The signal is the stock's compounded total return over months t-12 to t-7: the adjusted close at the end of month t-7 (six month-ends before the decision date) divided by the adjusted close at the end of month t-13 (twelve month-ends before the decision date), minus 1. Months t-6 to t-1 are not used in the signal.",
-    "Rank the remaining stocks on the signal and split them into ten groups of equal size. The winners are the top tenth and the losers are the bottom tenth.",
-    "Buy the winners with equal weights summing to +100% of NAV and short the losers with equal weights summing to -100% of NAV (gross exposure 200%, net zero).",
-    "Hold for one month, then rebuild both portfolios and reset the equal weights at the next month-end. Holding periods do not overlap."
+    "On the last session of each month, rank the S&P 500 members as of that date and hold the resulting portfolio for one month. The month just ended is t-1.",
+    "A stock is eligible only if at least 50% of the sessions in months t-12 to t-1 have a valid, non-zero daily return, and the same holds for month t-1 on its own.",
+    "Among eligible stocks, compute the standard deviation of daily returns over months t-12 to t-1 and remove the 5% with the highest values.",
+    "The formation window is every daily return of month t-1 alone, the month just ended (about 21 sessions). No month or day is skipped.",
+    "For each stock, run an OLS regression with intercept of its daily returns in the formation window on three daily factors over the same days: market = SPY return, size = IWM return minus SPY return, value = IWD return minus IWF return (ETF proxies are our choice). The residual is the actual return minus the fitted return, including the intercept.",
+    "The score is the geometric compounding of those daily residuals over the formation window: the product of (1 + residual) minus 1. The residuals are not divided by their standard deviation.",
+    "Sort the stocks by score into ten groups. Buy the highest tenth with equal weights summing to +100% of NAV and short the lowest tenth with equal weights summing to -100% of NAV. All other stocks and the four factor ETFs have zero weight. Positions stay until the next month-end."
   ],
   "paper": {
     "title": "Cross-Sectional Momentum and Idiosyncratic Momentum: Different Portfolios, Same Phenomenon",
@@ -52,25 +57,28 @@
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper studies all KOSPI and KOSDAQ stocks in Korea, including delisted ones; we apply the same rule to point-in-time S&P 500 members, which are large US stocks.",
-      "The paper removes the smallest 5% of stocks by market value. We have no market-value data, and S&P 500 members are all large, so this filter is not applied.",
-      "The paper excludes financial firms, keeps only December fiscal-year firms and requires non-negative size and book-to-market figures. These need company data that we do not have, so they are not applied.",
-      "The paper's data-validity screen requires non-zero daily returns and trading volumes on at least half the days; we apply it to returns only.",
-      "The paper reports both equal weighting and a weighting proportional to each stock's distance from the average signal (all stocks). We use the equal-weighted decile version, which is listed first.",
-      "Trades are executed at the close of the session after the month-end, not at the month-end close."
+      "S&P 500 members instead of all KOSPI and KOSDAQ stocks, including delisted ones.",
+      "The paper builds the Fama-French three factors from all Korean stocks. We use ETF return spreads (SPY, IWM minus SPY, IWD minus IWF), and the market factor is not taken in excess of a risk-free rate.",
+      "The paper drops financial firms and firms without a December fiscal year-end, and requires non-negative size and book-to-market. We have no data for these screens and do not apply them.",
+      "The paper also removes the smallest 5% of stocks by market value. We have no market capitalisation, so only the 5% volatility screen is applied.",
+      "The 50% data-validity screen uses returns only, because there is no volume data. The paper's requirement of complete data over the future holding month is not applied, as it would use future information.",
+      "The paper tests four formation windows. We use the prior month, the one the authors stress for idiosyncratic momentum. The other windows and the weighting by distance from the average score are not used here.",
+      "Because the regression window equals the compounding window, the score as defined mostly measures residual variance and behaves unlike the residual momentum of earlier studies. We follow the paper's definition.",
+      "Trades execute at the close of the session after the month-end."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members"
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Daily adjusted closes of SPY, IWM, IWD and IWF"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-09",
   "tags": [
-    "momentum",
-    "intermediate momentum",
-    "term structure",
+    "idiosyncratic momentum",
+    "residual momentum",
     "cross-sectional",
-    "long-short"
+    "long-short",
+    "Fama-French residuals"
   ]
 }

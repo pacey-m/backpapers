@@ -1,38 +1,46 @@
-"""Same-calendar-month seasonality (annual-lag winners minus losers).
+"""Beta-adjusted one-month contrarian spread on S&P 500 stocks.
 
 Paper: Li, B., Qiu, J. and Wu, Y. (2010), "Momentum and seasonality in Chinese
 stock markets", Journal of Money, Investment and Banking 17.
+The paper studies China A shares; here it is applied to S&P 500 members.
 
 Rules (meta.json "rules"):
-1. Universe: at the last session of each month, take the S&P 500 members on that
-   date. A stock is eligible if it has a current price and month-end adjusted
-   closes at both 12 and 11 month-ends before the decision month-end.
-2. Signal: for each eligible stock, compute the single-month return of the
-   calendar month 12 months before the coming month, that is
-   close(month-end 11 months ago) / close(month-end 12 months ago) - 1, where the
-   decision month-end is 0 months ago. No other months enter the signal.
-3. Rank the eligible stocks on this return in ascending order and split them into
-   ten groups with equal numbers of stocks (group size is the number of eligible
-   stocks divided by ten, rounded down).
-4. Buy the highest decile and short the lowest decile, equal-weighted within
-   each: the long weights sum to +100% of NAV and the short weights to -100%.
-5. Hold for one month with no overlapping portfolios, and rebalance to the new
-   deciles and equal weights at the next month-end.
+1. Universe and data: on the last session of each month, take the S&P 500
+   members of that date. Build month-end adjusted closes (last session of each
+   calendar month) and simple monthly returns for each member and for SPY, which
+   stands for the market. A member is eligible if it has a return for the month
+   just ended and at least 22 monthly returns in the estimation window of rule 2.
+2. Beta: for each eligible stock, regress its monthly returns on SPY's monthly
+   returns with an intercept (OLS), over the most recent 48 monthly returns
+   ending with the month just ended, or as many as the supplied history holds,
+   using the months where both returns exist.
+3. Signal: the stock's return in the month just ended minus its beta times SPY's
+   return in that month. The intercept is not subtracted. No day or month is
+   skipped.
+4. Rank eligible stocks by the risk-adjusted return in ascending order. With N
+   eligible stocks and n = floor(N/10), the loser decile is the n lowest and the
+   winner decile the n highest.
+5. Buy the losers and short the winners, equal-weighted: before scaling, each
+   loser has weight +1/n and each winner -1/n. All other stocks have zero.
+6. Market hedge: h = minus the sum over held stocks of weight times beta, and
+   k = 2 / (2 + |h|). Each loser gets +k/n, each winner -k/n, and SPY gets k*h.
+7. Holding period of 1 month: rebalance fully at every month-end, replacing all
+   previous positions, with no overlapping portfolios.
 
 Implementation notes
-* A month-end close is a stock's last available close within that calendar month.
-  Nothing is carried over from one month to another, so a stock with no price in
-  either signal month is dropped.
-* The current price is the close on the decision date itself.
-* At the engine's forced first decision (two sessions before the out-of-sample
-  start, not a month-end) the current month stands in for the decision month.
-* Ties are broken by ticker: in the ascending ranking, equal returns are ordered
-  alphabetically.
-* No positions are held until the window has 13 month-ends, or if fewer than ten
-  stocks are eligible.
-* lookback = 280 sessions always reaches the month-end 12 months back.
-* The folder id says "contrarian-1m", but the name and rules describe same-month
-  seasonality. This code follows the rules.
+* A month-end close is the value on the last row of each calendar month. Missing
+  prices are not filled, so a monthly return exists only if both month-end closes
+  exist.
+* lookback = 500 sessions, about the most an index universe supports with price
+  history from 2016. The window therefore holds about 23-24 monthly returns,
+  below the 48-month cap of rule 2.
+* The engine's forced initial decision is not a month-end; there the latest close
+  stands in for the current month-end close.
+* SPY is only the market measure and hedge; it is never ranked.
+* Stocks with an undefined beta are dropped. Ties are broken by ticker name.
+* With fewer than 20 eligible stocks, all weights are zero.
+* k is multiplied by 0.9999 so that floating-point rounding cannot push gross
+  exposure above 2.
 """
 from __future__ import annotations
 
@@ -41,34 +49,59 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-START_LAG = 12  # month-ends back: start of the signal month
-END_LAG = 11    # month-ends back: end of the signal month
-GROUPS = 10
+MARKET = "SPY"
+BETA_MONTHS = 48
+MIN_RETURNS = 22
+MIN_STOCKS = 20
+DECILES = 10
+MAX_GROSS = 2.0
+ROUNDING_BUFFER = 0.9999
 
 
 class Strategy(BaseStrategy):
-    universe = ["SP500"]
+    universe = ["SP500", "SPY"]
     rebalance = "M"
-    lookback = 280
+    lookback = 500
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        month_end = prices.groupby(prices.index.to_period("M")).last()
-        if len(month_end) < START_LAG + 1:
+        month = prices.index.to_period("M")
+        month_end = prices.loc[~month.duplicated(keep="last")]
+        returns = (month_end / month_end.shift(1) - 1.0).iloc[1:].iloc[-BETA_MONTHS:]
+        if len(returns) < MIN_RETURNS:
             return {}
 
-        start = month_end.iloc[-(START_LAG + 1)]
-        end = month_end.iloc[-(END_LAG + 1)]
-        signal = end / start - 1.0
+        stocks = returns.drop(columns=MARKET)
+        y = stocks.to_numpy(dtype=float)
+        x = returns[MARKET].to_numpy(dtype=float)[:, None]
 
-        has_current = prices.iloc[-1].notna()
-        signal = signal[has_current & np.isfinite(signal)]
+        # OLS slope with intercept, per stock, over months where both returns exist.
+        valid = np.isfinite(y) & np.isfinite(x)
+        count = valid.sum(axis=0)
+        divisor = np.maximum(count, 1)
+        x_mean = np.where(valid, x, 0.0).sum(axis=0) / divisor
+        y_mean = np.where(valid, y, 0.0).sum(axis=0) / divisor
+        dx = np.where(valid, x - x_mean, 0.0)
+        dy = np.where(valid, y - y_mean, 0.0)
+        var = (dx * dx).sum(axis=0)
+        cov = (dx * dy).sum(axis=0)
+        beta = np.divide(cov, var, out=np.full(var.shape, np.nan), where=var > 0.0)
 
-        size = len(signal) // GROUPS
-        if size == 0:
+        signal = y[-1] - beta * x[-1, 0]
+        eligible = valid[-1] & (count >= MIN_RETURNS) & np.isfinite(signal)
+        names = stocks.columns[eligible]
+        if len(names) < MIN_STOCKS:
             return {}
 
-        ranked = signal.sort_index().sort_values(kind="stable")
-        weight = 1.0 / size
-        target = {ticker: -weight for ticker in ranked.index[:size]}
-        target.update({ticker: weight for ticker in ranked.index[-size:]})
+        betas = pd.Series(beta[eligible], index=names)
+        ranked = pd.Series(signal[eligible], index=names).sort_index().sort_values(kind="stable")
+        n = len(ranked) // DECILES
+        losers = ranked.index[:n]
+        winners = ranked.index[-n:]
+
+        hedge = float(betas[winners].sum() - betas[losers].sum()) / n
+        scale = MAX_GROSS / (MAX_GROSS + abs(hedge)) * ROUNDING_BUFFER
+
+        target = {ticker: float(scale / n) for ticker in losers}
+        target.update({ticker: float(-scale / n) for ticker in winners})
+        target[MARKET] = float(scale * hedge)
         return target

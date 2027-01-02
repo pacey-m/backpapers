@@ -1,8 +1,8 @@
 {
   "id": "weekend-effect-africa-kuria-2013",
-  "name": "January Effect Applied to African Equities",
-  "status": "retired",
-  "status_reason": "Replaced by monday-thursday-futures-kuria-2013, written from the whole paper, which trades another market.",
+  "name": "Monday-to-Thursday Day-of-the-Week Trade on African Equities",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -13,14 +13,15 @@
   "instruments": [
     "AFK"
   ],
-  "instrument_description": "VanEck Africa Index ETF (AFK), a US-listed fund of African equities, standing in for the Nairobi Securities Exchange indices.",
+  "instrument_description": "VanEck Africa Index ETF, a broad African equity fund used as a stand-in for the Nairobi Securities Exchange indices.",
   "rebalance": "D",
-  "summary": "Hold African equities during January only and stay in cash for the other eleven months.",
-  "rationale": "The authors find that January is the strongest month on the Nairobi exchange. Their explanation is tax-loss selling: investors sell losing shares in December to lower their tax bills, which depresses prices, and buying returns in January.\n\nThe evidence is limited. It comes from one small market, and the paper's own test across all twelve months does not reject equal mean returns.",
+  "summary": "Buy African equities at Monday's close, sell them at Thursday's close and hold cash from then until the next Monday.",
+  "rationale": "The authors find that Nairobi index returns were negative on average on Mondays and clearly positive on Thursdays, so owning the market only between those two points should capture the stronger part of the week and skip the weak Monday. They suggest that bad news at the start of the week prompts selling, while good news released around the weekend feeds optimistic buying later in the week.\n\nSuch a pattern may persist in a thin, less efficient market, but it is a purely empirical calendar regularity with no clear risk-based explanation, and frequent trading costs can easily absorb it.",
   "rules": [
-    "Trade one instrument, AFK (our proxy), long only: its weight is 100% of NAV while the January position is on. The signal is the calendar month alone.",
-    "Hold AFK over the calendar month of January, from the close of the last session of December to the close of the last session of January (our choice of execution points). The function runs daily. For decision date d, let n be the next Monday-to-Friday date after d. Target weight is 1.0 if n is the last weekday of December, or if n falls in January and is not the last weekday of January. Orders fill at the next session's close.",
-    "On every other decision date the target weight is 0.0 and the capital stays in cash. The strategy is expected to be out of the market about 11 months of each year."
+    "Trade one instrument, AFK, long only: the target weight is either 100% of NAV (our choice of size) or 0%, with no short position and no other filter. The decision is made at every daily close and fills at the next session's close.",
+    "Entry, to buy at Monday's close: when the decision date is a Friday, set the AFK weight to 100%.",
+    "Holding period: when the decision date is a Monday or a Tuesday, keep the AFK weight at 100%, so the position earns the Tuesday, Wednesday and Thursday returns.",
+    "Exit, to sell at Thursday's close: when the decision date is a Wednesday or a Thursday, set the AFK weight to 0% and stay in cash until the next entry. The strategy is expected to be out of the market about 40% of the time (from Thursday's close to Monday's close)."
   ],
   "paper": {
     "title": "Stock Market Anomalies: A Study of Seasonal Effects on Average Returns of Nairobi Securities Exchange",
@@ -50,10 +51,11 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper studies Nairobi Securities Exchange indices, which are not in our data. We use AFK, a pan-African equity ETF in which Kenya is only a small part, so this is a loose proxy.",
-      "The paper reports a January effect and suggests timing on the seasonal results, but spells out no explicit January trading rule. Holding only in January, and staying in cash otherwise, is our reading.",
-      "Entry at the last December close and exit at the last January close is our choice, matching a calendar-month return.",
-      "The paper's monthly evidence is internally inconsistent: the text calls December returns low, while the regression table shows a positive December coefficient. The test across all months is also not significant. We follow the stated January finding."
+      "The paper studies Nairobi Securities Exchange indices (including the NSE 20). No Kenyan index or ETF is in our data, so we trade AFK, a pan-African fund in which Kenya is only a small part and other African markets dominate. This is a loose proxy.",
+      "AFK is listed in the US and priced at the New York close on NYSE sessions, not at the Nairobi close, so the weekday pattern may be blurred.",
+      "The paper does not say how much to invest; we put 100% of NAV into the position and hold cash otherwise.",
+      "The paper does not address holidays. The rule follows the weekday of the decision date, so a holiday can move the entry to Tuesday or the exit to Friday.",
+      "The paper's text reports negative returns on Sundays as well as Mondays; there are no Sunday sessions in our data, and the trade uses only the Monday purchase and Thursday sale the authors propose."
     ],
     "data_needed": [
       "Daily adjusted closes for AFK"
@@ -63,9 +65,10 @@
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "January effect",
+    "day-of-the-week effect",
+    "Monday effect",
     "calendar anomaly",
-    "Africa",
-    "tax-loss selling"
+    "frontier markets",
+    "Africa"
   ]
 }

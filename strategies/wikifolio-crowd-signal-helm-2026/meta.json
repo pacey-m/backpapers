@@ -1,29 +1,30 @@
 {
   "id": "wikifolio-crowd-signal-helm-2026",
-  "name": "Nearness to the 52-Week High: Near-High minus Deep-Below-High Stocks",
-  "status": "retired",
-  "status_reason": "Replaced by vix-stress-buy-helm-2026, written from the whole paper, which trades another market.",
+  "name": "Wikifolio Crowd Signal (Maximale Crowd)",
+  "status": "not_replicable",
+  "status_reason": "It needs the trade histories and holdings snapshots of individual social-trading portfolios on wikifolio.com, to qualify and weight traders and to count holders of each stock. Daily prices cannot stand in for these data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "other",
   "asset_class": [
     "equity"
   ],
-  "instruments": [
-    "SP500"
-  ],
-  "instrument_description": "Point-in-time S&P 500 members: long those within 3% of their 52-week high, short those more than 40% below it.",
-  "rebalance": "W",
-  "summary": "Each week, buy S&P 500 stocks trading within 3% of their 52-week high and short those more than 40% below it, holding each weekly group for about 60 sessions.",
-  "rationale": "Investors may treat the 52-week high as a reference point and be slow to push a price past it, even when the news justifies a higher value. Stocks near the high then tend to keep doing better, while stocks far below it tend to keep lagging.\n\nThe paper came across this while studying retail social-trading portfolios: much of the spread in returns after the traders' purchases also appeared on arbitrary days in the same stocks, sorted only by distance to the high. That evidence is gross of costs and uses popular stocks that are still listed.",
+  "instruments": [],
+  "instrument_description": "Exchange-listed stocks and other assets held by top-ranked wikifolio traders, traded long only in a euro paper portfolio.",
+  "rebalance": "D",
+  "summary": "A daily, long-only paper-trading system that buys assets held by unusually many positively weighted wikifolio traders and exits on crowd selling or ATR-based stops; the author claims no tradable edge.",
+  "rationale": "The idea is that some publicly visible private traders have skill, and that agreement among fairly independent ones carries more information than any single trade. Traders are weighted by how much each one improves the group's result, and a statistical threshold is meant to filter out overlap that could arise by chance.\n\nThe author's own evidence is weak. Traders overlap little, a few of them carry most of the weight, and public portfolios undermine independence. A look-ahead bug invalidated every backtest, which were not re-run. The separate event study finds only a modest, gross-of-cost edge for crowd buys after controlling for nearness to the 52-week high.",
   "rules": [
-    "Universe: the S&P 500 members on the decision date. Signals are formed once a week, on the last session of each week (the paper samples every fifth trading day of its own stocks).",
-    "For a formation date, measure each stock at the close of the session before it: distance = that close divided by the highest close of the 250 sessions ending there (that session included), minus 1. A stock needs at least 120 closes in this window, and a valid price on the measuring session, to be ranked.",
-    "Long group: distance greater than -3%. Short group: distance below -40%. All other stocks are not held by that cohort. These are the paper's top and bottom buckets, with fixed thresholds rather than ranks.",
-    "Each cohort is held for about 60 sessions: the portfolio is the average of the 12 most recent weekly cohorts (this week's and the 11 before it), each with 1/12 of capital (our choice of overlapping cohorts).",
-    "Within a cohort, the long group is equal-weighted to a total of +100% and the short group equal-weighted to a total of -100%. If either group is empty, that cohort holds nothing, and its 1/12 stays in cash (our choice).",
-    "Each stock's target weight is the sum of its weights over the 12 cohorts divided by 12, so opposite positions net out. Orders fill at the close of the session after the decision date."
+    "Each day after the close, using only data up to that date, keep the traders with at least 20 completed sells with a recorded return, a per-trade Sharpe ratio (mean over standard deviation of those returns) of at least zero and at least six months of history.",
+    "Weight the qualified traders by leave-one-out contribution. The holdings layer measures how the holder-weighted 90-day price return of assets held by at least two of them changes without each trader. The secondary trade layer does the same with sell returns. Merit is tanh(10 × return). Average the two layers per trader, set negative contributions to zero and normalise to one; use equal weights if none is positive.",
+    "Using each trader's latest holdings snapshot, count for every asset the holders with positive weight. The asset passes the consensus gate if this count reaches a threshold k: the smallest number of at least 7 whose binomial tail probability is below 5%, given the number of positive-weight traders, their average number of holdings and the number of distinct assets held.",
+    "Separately, record buys and sells of each asset over the last 30 days, counting a side only if at least two traders are on it.",
+    "Buy an asset not yet held if it passes the gate, unless the trade channel shows sells without buys. Sell a held asset if it passes the gate and the trade channel shows sells without buys. Otherwise keep open positions.",
+    "Execute sells before buys, at the next open, long only. Rank buys by the average weight of their positive-weight holders.",
+    "Size each position as the smallest of: 0.25 × κ, where κ is the summed holder weight divided by 0.20, limited to between 0.10 and 1; 10% of portfolio value; and 2% divided by the stop distance in percent. Positions are also limited to available cash, with a minimum of 100 EUR.",
+    "Set a stop 3 × ATR(14) below entry and a take-profit at twice the stop distance above it. When the close reaches a new high, raise the stop to that close minus 3 × ATR if higher; never lower it. Gaps through a level fill at the open, and the stop is checked before the target.",
+    "Also close a position when at least half of the traders who contributed to its original signal have sold the asset within seven days (used only in the live cycle, never backtested)."
   ],
   "paper": {
     "title": "How Wise Is the Crowd? Timing and Selection Skill of Retail Social-Trading Portfolios",
@@ -39,7 +40,7 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2026-10",
-    "sample_start": 2013,
+    "sample_start": 2012,
     "sample_end": 2026,
     "reported": {
       "sharpe": null,
@@ -50,27 +51,22 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "low",
-    "deviations": [
-      "The paper reports mean 60-day excess returns by distance bucket and does not build a portfolio. Going long the top bucket and short the bottom bucket, equal weight, 100% per side, is our choice.",
-      "The paper uses the 150 stocks most traded by the platform's traders (US and non-US, survivors only). We use the point-in-time S&P 500, because the paper's list was chosen with hindsight.",
-      "The paper samples every fifth trading day. We form cohorts on the last session of each week and hold 12 overlapping cohorts to approximate its 60-session horizon.",
-      "Past cohorts are restricted to stocks that are still index members on the current decision date; a stock that leaves the index is dropped from all cohorts.",
-      "The paper measures returns in excess of the S&P 500 or DAX. We hedge with the short group instead of a benchmark.",
-      "Leaving a cohort in cash when one side is empty is our choice.",
-      "The paper's figures are gross of costs; ours include trading and borrowing costs."
-    ],
+    "confidence": "none",
+    "deviations": [],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members"
+      "Full trade histories of the top-ranked wikifolio.com portfolios (side, asset, time, price, weight, sell return)",
+      "Dated holdings snapshots of those portfolios",
+      "Daily open, high, low and close prices of the assets they hold"
     ],
-    "free_data": true
+    "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
-    "52-week high",
-    "momentum",
-    "long-short",
-    "cross-sectional"
+    "social trading",
+    "wisdom of crowds",
+    "wikifolio",
+    "retail investors",
+    "consensus signal"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "vrp-timing-spy-bollerslev-2014",
-  "name": "Variance Risk Premium Timing of High-Yield Credit",
+  "name": "Global Equity Timing with the Variance Risk Premium",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -8,25 +8,31 @@
   "is_benchmark": false,
   "category": "volatility",
   "asset_class": [
-    "bonds"
+    "equity"
   ],
   "instruments": [
-    "HYG",
-    "IEF",
+    "SPY",
+    "EWQ",
+    "EWG",
+    "EWJ",
+    "EWL",
+    "EWU",
+    "EWN",
+    "EWK",
     "^VIX",
     "^GSPC"
   ],
-  "instrument_description": "Long high-yield corporate bonds (HYG) against a half-sized short in 7-10 year Treasuries (IEF). The VIX and the S&P 500 index are used only to compute the signal.",
+  "instrument_description": "Country equity ETFs for the US, France, Germany, Japan, Switzerland, the UK, the Netherlands and Belgium. The VIX and the S&P 500 index are used only to build the signal.",
   "rebalance": "M",
-  "summary": "Apply a stock-market variance risk premium signal to credit: hold a rate-hedged high-yield position after month-ends when the premium is high, spreading each signal over four months.",
-  "rationale": "The variance risk premium is the gap between the variance implied by index options and the variance the market has actually realised. A wide gap is read as a sign of high economic uncertainty or risk aversion, when investors demand more compensation for bearing risk, so later returns on risky assets tend to be higher.\n\nThe paper documents this for stock indexes only, with the strongest predictability a few months ahead. High-yield credit carries much of the same economic risk, so we carry the signal over to it. The paper itself does not test credit.",
+  "summary": "Raise exposure to eight national stock markets after months when the US variance risk premium, standing in for a global one, is high relative to its recent history, holding each month's signal for four months.",
+  "rationale": "The gap between option-implied and realized variance measures how much investors pay to be protected against volatility. It widens when economic uncertainty or risk aversion is high, and investors then also ask for a higher return to hold stocks.\n\nThe authors argue that this uncertainty is priced worldwide. A single value-weighted global premium, dominated by the US, forecasts returns in many countries, most strongly about four months ahead.",
   "rules": [
-    "Decide once a month, on the last NYSE session of each month.",
-    "Realised variance at a month-end is the sum of the squared daily log returns of ^GSPC, in percent, over the last 21 sessions up to and including that day.",
-    "Implied variance at the same month-end is the ^VIX close squared and divided by 12, which puts it in the same monthly percent-squared units. The variance risk premium (VRP) is implied variance minus realised variance.",
-    "The signal at a month-end is 1 if its VRP is strictly above the median of the 24 most recent month-end VRP values, including its own (our choice of threshold), and 0 otherwise. A high premium predicts higher returns.",
-    "Following the four-month horizon at which predictability peaks, the exposure E is the simple average of the signals of the current and the three previous month-ends, so each signal is held for four months with a quarter of the capital (our choice of overlapping construction). E can be 0, 0.25, 0.5, 0.75 or 1.",
-    "Trade the signal on high-yield credit instead of the paper's stock index (our choice): set the HYG weight to +E and the IEF weight to -0.5 times E, a fixed approximate duration hedge (our choice). ^VIX and ^GSPC always have zero weight. When E is 0 hold no position. E is expected to average about one half."
+    "Trade eight country equity ETFs: SPY, EWQ, EWG, EWJ, EWL, EWU, EWN and EWK. Decide at the last session of each month. ^VIX and ^GSPC are signals only and always have zero weight.",
+    "For each calendar month compute the variance risk premium in monthly percentage-squared units. It is the month-end ^VIX close squared divided by 12, minus 10,000 times the sum of squared daily log returns of ^GSPC over the sessions of that month (the first return of a month is measured from the previous month's last close).",
+    "Use this US premium as the common 'global' signal for all eight markets, in place of the paper's market-capitalisation-weighted average of national premia.",
+    "At each month-end m, set the signal s(m) to 1 if the premium of month m is strictly above the median of the 24 month-end premia ending with m (month m included), and to 0 otherwise (our choice).",
+    "Hold each month's signal for four months, the horizon at which predictability peaks. Total exposure E is the average of s(m), s(m-1), s(m-2) and s(m-3), so it is 0, 0.25, 0.5, 0.75 or 1 (the overlapping-holding form is our choice).",
+    "Give each of the eight ETFs a weight of E/8 and leave the rest in cash. Never short or lever (our choice). Exposure is expected to average about one half, so the strategy is out of the market by about half on average."
   ],
   "paper": {
     "title": "Stock Return Predictability and Variance Risk Premia: Statistical Inference and International Evidence",
@@ -58,29 +64,28 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper has no credit strategy or credit test: it studies stock index returns only, and mentions credit-spread predictability only as other authors' work. Trading high-yield credit is our transfer of its US signal to another market.",
-      "The paper runs predictive regressions and defines no trading rule. The threshold (24-month median), the long-or-flat position and the sizing are our choices.",
-      "The four-month predictive horizon is turned into four overlapping monthly positions (our choice).",
-      "The credit position is long HYG and short half as much IEF (our choice). The fixed 0.5 hedge ratio only approximates a duration hedge.",
-      "Implied variance is the VIX squared divided by 12, and realised variance uses 21 daily returns of the S&P 500 price index from Yahoo.",
-      "The text read is the 2011 working-paper version (FEDS 2011-52). The published article may differ in countries and details.",
-      "Not a faithful copy of the paper: The paper only runs regressions predicting stock index returns and states no trading rule or portfolio. The entry invents the median threshold, sizing and overlapping holds, then trades hedged high-yield credit, a different asset class. No strategy in the paper could be copied exactly.",
-      "Not a faithful copy of the paper: The paper only regresses stock index returns on variance premia and states no trading rule or portfolio. The entry invents the median threshold, long-or-flat sizing and overlapping holds, then trades duration-hedged high-yield credit, which the paper never tests. Nothing exact or close was available."
+      "The paper reports predictive regressions of excess returns on the variance risk premium, not a trading strategy. The conversion into positions is ours.",
+      "The paper's forecast is a linear regression estimated over its full sample. We replace it with a comparison of the premium with its trailing 24-month median, because the engine's history window is too short to estimate the regression reliably.",
+      "Holding each monthly signal for four months in overlapping quarters is our translation of the four-month forecast horizon.",
+      "The global premium (a capitalisation-weighted average across countries) is replaced by the US premium, because the foreign implied volatility indices are not reliably available. The working paper reports that the two give fairly similar results and are very highly correlated.",
+      "US-listed country ETFs (in US dollars, with currency exposure) replace the local-currency national indices and their excess returns.",
+      "The text read is the 2011 Federal Reserve working-paper version, which has results for six markets only (US, France, Germany, Japan, Switzerland, UK). The Netherlands and Belgium are included because the abstract of the published 2014 article names them; their detailed results were not read.",
+      "Equal weights across the eight markets, with no short positions or leverage, are our choice.",
+      "Not every rule could be traced to a passage of the paper"
     ],
     "data_needed": [
-      "Daily adjusted closes for HYG and IEF",
+      "Daily adjusted closes for SPY, EWQ, EWG, EWJ, EWL, EWU, EWN, EWK",
       "Daily closes for ^VIX and ^GSPC"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
     "variance risk premium",
-    "VIX",
-    "credit spread",
-    "high yield",
-    "timing"
+    "return predictability",
+    "market timing",
+    "international equities",
+    "VIX"
   ]
 }

@@ -1,33 +1,28 @@
 {
   "id": "overconfidence-momentum-ls-daniel-2015",
-  "name": "Idiosyncratic Volatility Long-Short (IVOL Portfolio)",
-  "status": "retired",
-  "status_reason": "Replaced by futures-momentum-daniel-2015, written from the whole paper, which trades another market.",
+  "name": "Overconfidence-Driven Momentum Long-Short on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "volatility",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "SP500",
-    "SPY",
-    "IWM",
-    "IWD",
-    "IWF"
+    "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 members are traded long and short. SPY, IWM, IWD and IWF are used only to build the factor returns and are never held.",
+  "instrument_description": "Point-in-time members of the S&P 500: long those whose price rose over the past year, short those whose price fell.",
   "rebalance": "M",
-  "summary": "Each month, buy the S&P 500 stocks whose daily returns had the least stock-specific volatility over the past month and short those with the most.",
-  "rationale": "Stocks with large firm-specific swings leave more room for investors to disagree about what they are worth. Overconfident optimists hold firmly to their views, while short-sale constraints keep many pessimists out of the market, so the most volatile names tend to become overpriced and later underperform.\n\nA portfolio that is long the calm stocks and short the noisy ones is meant to collect that correction.",
+  "summary": "Each month, buy the S&P 500 stocks whose price rose over the past year and short an equal dollar amount of those whose price fell.",
+  "rationale": "Investors who are too sure of their own information overreact to it. When later public news appears to agree with them, they credit their skill and grow more confident, but they discount news that disagrees. This pushes prices further in the same direction for some months before they are eventually corrected, which produces momentum at intermediate horizons and reversal at long ones.\n\nThe authors present the momentum portfolio as one of several anomaly portfolios whose rewards look too large to be explained by rational risk premia. They also note that momentum has historically done poorly in volatile bear markets, with strongly negatively skewed returns.",
   "rules": [
-    "Decide on the last session of each month. The candidates are the S&P 500 members as of that date. SPY, IWM, IWD and IWF are never candidates and always have weight 0.",
-    "Take the simple daily returns dated within the calendar month that ends on the decision date. Following the Ang et al. (2006) three-factor procedure, build three daily factor returns from ETFs (our choice of proxies): market = SPY return, size = IWM return minus SPY return, value = IWD return minus IWF return.",
-    "For each stock with at least 15 daily returns in that month (our choice), regress its daily returns by ordinary least squares on a constant and the three factor returns. Its idiosyncratic volatility is the standard deviation of the regression residuals.",
-    "Rank the eligible stocks by idiosyncratic volatility and split them into quintiles (the Ang et al. sorting; the paper does not restate it). The long side is the lowest-volatility quintile and the short side is the highest-volatility quintile, each holding floor(N/5) of the N eligible stocks.",
-    "Form a zero-investment portfolio with equal weights inside each side (our choice). The long stocks total +100% of NAV and the short stocks total -100%, so gross exposure is 200%. All other stocks have weight 0.",
-    "Hold the positions for one month, then recompute and rebalance at the next month-end."
+    "Universe: on the last session of each month, take the stocks that are S&P 500 members on that date. A stock is eligible if it has an adjusted close on the decision date and at the month-ends 1 and 12 months before it.",
+    "Signal: for each eligible stock, take the adjusted close at the month-end 1 month before the decision date, divide it by the adjusted close at the month-end 12 months before the decision date, and subtract 1. This is a 12-month formation window with the latest month skipped (the skip is our choice).",
+    "Split the eligible stocks by the sign of the signal. Winners are all stocks with a signal above zero (price rose) and losers are all stocks with a signal below zero (price fell). A stock with a signal of exactly zero is not held. There are no rank cutoffs, so the number of stocks on each side changes from month to month.",
+    "Build a zero-investment portfolio: +100% of NAV spread equally over the winners and -100% of NAV spread equally over the losers (equal weighting is our choice), for gross exposure of 200% and zero net dollar exposure. If either side is empty, hold nothing (our choice).",
+    "Re-form both groups and reset the weights at every month-end, holding the positions until the next one (monthly formation with no overlapping portfolios; for the momentum portfolio this is our choice). Stocks that are no longer in either group get zero weight."
   ],
   "paper": {
     "title": "Overconfident Investors, Predictable Returns, and Excessive Trading",
@@ -36,14 +31,14 @@
       "David A. Hirshleifer"
     ],
     "year": 2015,
-    "journal": "Journal of Economic Perspectives",
+    "journal": "The Journal of Economic Perspectives",
     "volume": "29(4)",
     "pages": "61-88",
     "doi": "10.1257/jep.29.4.61",
     "url": "https://doi.org/10.1257/jep.29.4.61",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2015",
+    "first_public": null,
     "sample_start": 1963,
     "sample_end": 2014,
     "reported": {
@@ -57,23 +52,25 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The universe is the point-in-time S&P 500 (large caps) instead of the broad US stock universe used in the paper and in Ang et al.",
-      "Fama-French factors are replaced by ETF return proxies (SPY for the market, IWM minus SPY for size, IWD minus IWF for value), with no risk-free rate subtracted.",
-      "Stocks are equal-weighted within each side. Ang et al. value-weight their portfolios, but market capitalisation is not available in our data.",
-      "The paper does not state the group size or the weighting. We use quintiles as in Ang et al.",
-      "A minimum of 15 daily returns in the month is our own eligibility filter."
+      "The paper is a review: it describes the momentum portfolio (UMD, taken from earlier literature) only briefly and reports no stand-alone performance for it.",
+      "The universe is the S&P 500 members at each date, not the broad US stock market behind the usual UMD factor, so there is no small-cap exposure.",
+      "We follow the paper's wording and split stocks by whether their price rose or fell. The standard UMD factor it cites instead uses rank cutoffs and size groups. After strong market moves one side can hold very few stocks, each with a large weight.",
+      "The paper says the formation period is often 12 months. We skip the most recent month, as in the standard momentum factor (our choice).",
+      "Stocks are equal-weighted (our choice); market capitalisation is not available, so there is no value weighting or size split.",
+      "The $1 long and $1 short sizing and the monthly formation are stated in the paper for its size portfolio; we apply them to momentum.",
+      "The paper's headline results combine momentum with the market and other anomaly portfolios (size, value, issuance, accruals, low beta, low idiosyncratic volatility). Only the momentum portfolio is tested here."
     ],
     "data_needed": [
-      "Daily adjusted closes for point-in-time S&P 500 members",
-      "Daily adjusted closes for SPY, IWM, IWD, IWF"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "idiosyncratic volatility",
-    "low volatility",
+    "momentum",
+    "overconfidence",
+    "behavioural finance",
     "long-short",
     "cross-sectional"
   ]

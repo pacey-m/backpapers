@@ -1,51 +1,49 @@
-"""Middle-ranked country ETFs against the equal-weighted basket.
+"""Avoid the Winners: country ETFs against last year's leaders.
 
 Paper: Veksler, V., Puppala, S. and Pinsky, E. (2026), "Avoid the Winners?
-Momentum and Reversal Among Single-Market Equity ETFs", International Journal of
-Financial Studies 14, 345. doi:10.3390/ijfs14120345
+Momentum and Reversal Among Single-Market Equity ETFs", International Journal
+of Financial Studies 14, 345. doi:10.3390/ijfs14120345
 
 Rules (meta.json "rules"):
-1. The universe is fixed at fifteen single-country ETFs: ARGT, EWA, EWC, EWG,
-   EWJ, EWL, EWP, EWS, EWT, EWU, EWW, EWY, EWZ, INDA and MCHI.
-2. Portfolios are formed only on the last trading day of June and the last
-   trading day of December. At all other month-ends nothing is changed.
-3. On each formation date, compute each ETF's formation return as its adjusted
-   close on that date divided by its adjusted close on the previous
-   half-year-end (last trading day of June or December), minus 1. Rank all
-   fifteen from highest (rank 1) to lowest (rank 15).
-4. Long leg: hold the five ETFs ranked 6 to 10, at +1/5 of NAV each.
-5. Short leg: short all fifteen ETFs at -1/15 of NAV each, which is the
-   equal-weighted portfolio of the universe reset at the same half-yearly dates.
-   The net target weight is therefore +2/15 for each of the five middle-ranked
-   ETFs and -1/15 for each of the other ten (gross exposure 4/3, net zero).
-6. Hold the positions until the next formation date, letting weights drift with
-   prices in between.
+1. The universe is fixed: ARGT, EWA, EWC, EWG, EWJ, EWL, EWP, EWS, EWT, EWU,
+   EWW, EWY, EWZ, INDA and MCHI.
+2. Rank and rebalance only at the close of the last trading session of each
+   calendar year, which is the annual version of the paper (our choice among its
+   five frequencies). At other month-ends make no change.
+3. For each ETF, compute the formation return as the adjusted close at this
+   year-end divided by the adjusted close at the previous year-end, minus 1. The
+   formation window equals the one-year holding period.
+4. Sort the fifteen ETFs by formation return from highest to lowest. The five
+   highest are the Winners.
+5. Set target weights to the equal-weighted basket minus the Winners portfolio
+   (the paper's Winners-versus-basket spread with its sign reversed). Each ETF
+   gets +1/15, and each Winner also gets -1/5. The ten other ETFs are therefore
+   at +1/15 and the five Winners at -2/15, for zero net exposure and gross
+   exposure of 4/3.
+6. Hold the positions for the whole following year, letting weights drift with
+   prices, until the next year-end ranking. If there is no position yet at the
+   start of the backtest, take the one implied by the most recent completed
+   year-end.
 
 Implementation notes
-* The two legs are netted into one weight per ticker.
-* If nothing is held and the date is not a June or December month-end (the
-  engine's forced first decision), the portfolio is formed from the two most
-  recent completed half-year-ends in the window.
-* Equal returns are ranked in alphabetical ticker order.
-* An ETF without a price at either formation date is left out: the rest are
-  ranked, ranks 6-10 are held long and all ranked ETFs are shorted equally.
-  With fewer than 10 ranked ETFs the long leg cannot be filled, so nothing is
-  held.
-* lookback = 280 sessions covers the two most recent half-year-ends from any
+* The year-end decision is the December month-end. All other calls return None
+  while a position is held, so nothing is traded and weights drift.
+* With no position (the first call, in any month), the ranking uses the last
+  closes of the two most recent completed calendar years.
+* A year-end price is the last available adjusted close in that calendar year.
+* Exact ties in formation return are broken by ticker, alphabetically.
+* If any ETF lacks either year-end price, nothing is changed.
+* Orders execute at the close of the session after the ranking (engine lag).
+* lookback = 530 sessions reaches back to the year-end two years before any
   decision date.
 """
 from __future__ import annotations
-
-import math
 
 import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-HALF_YEAR_MONTHS = [6, 12]
-FIRST_MIDDLE_RANK = 6
-LAST_MIDDLE_RANK = 10
-LONG_COUNT = LAST_MIDDLE_RANK - FIRST_MIDDLE_RANK + 1
+N_WINNERS = 5
 
 
 class Strategy(BaseStrategy):
@@ -54,32 +52,26 @@ class Strategy(BaseStrategy):
         "EWT", "EWU", "EWW", "EWY", "EWZ", "INDA", "MCHI",
     ]
     rebalance = "M"
-    lookback = 280
+    lookback = 530
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
-        formation_day = ctx.is_month_end and ctx.date.month in HALF_YEAR_MONTHS
-        if not formation_day and ctx.holdings:
+        is_year_end = ctx.is_month_end and ctx.date.month == 12
+        if not is_year_end and ctx.holdings:
             return None
 
-        # The row of the last session of each June and December in the window.
-        months = prices.index.to_period("M")
-        month_end = prices.loc[~months.duplicated(keep="last")]
-        half_year = month_end.loc[month_end.index.month.isin(HALF_YEAR_MONTHS)]
-        if not ctx.is_month_end:
-            # The current month is not over, so it has no half-year-end yet.
-            half_year = half_year.loc[half_year.index.to_period("M") < ctx.date.to_period("M")]
-        if len(half_year) < 2:
+        year_end = prices[self.universe].groupby(prices.index.year).last()
+        if not is_year_end:
+            year_end = year_end[year_end.index < ctx.date.year]
+        if len(year_end) < 2:
             return None
 
-        returns = half_year.iloc[-1] / half_year.iloc[-2] - 1.0
-        available = [t for t in self.universe if math.isfinite(returns[t])]
-        if len(available) < LAST_MIDDLE_RANK:
-            return {}
+        formation = year_end.iloc[-1] / year_end.iloc[-2] - 1.0
+        if formation.isna().any():
+            return None
 
-        ranked = sorted(available, key=lambda t: (-returns[t], t))
-        middle = set(ranked[FIRST_MIDDLE_RANK - 1:LAST_MIDDLE_RANK])
-        short_weight = 1.0 / len(ranked)
-        return {
-            t: (1.0 / LONG_COUNT if t in middle else 0.0) - short_weight
-            for t in ranked
-        }
+        ranked = sorted(self.universe, key=lambda t: (-float(formation[t]), t))
+        winners = set(ranked[:N_WINNERS])
+
+        basket = 1.0 / len(self.universe)
+        short = 1.0 / N_WINNERS
+        return {t: (basket - short if t in winners else basket) for t in self.universe}

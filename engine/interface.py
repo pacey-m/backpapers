@@ -196,6 +196,13 @@ Late start
   a missing price either way.
 * Intraday strategies the same, counted in bars (engine/intraday.py: report_start).
 
+All past data
+-------------
+* A daily rule that uses everything known so far (an expanding window, a model fitted on all past data, an
+  indicator or position that is carried forward from the first price) sets ``expanding = True``: ``prices`` then
+  starts on the first session on which every instrument is priced (config.DATA_START at the earliest; an index
+  universe: 2016) and grows by a row a session. ``lookback`` is then how many sessions the first decision needs.
+
 Rules (checked by engine/validate.py)
 -------------------------------------
 * Import only ``__future__``, ``dataclasses``, ``engine.interface``, ``math``,
@@ -321,6 +328,9 @@ class BaseStrategy:
     #: There are about 750 sessions before OOS_START to fill it (an index universe: 500);
     #: a longer one, or a younger instrument, delays the start (see "Late start").
     lookback: ClassVar[int] = 260
+    #: Daily only: True = ``prices`` and ``ctx.bars`` hold every session since the history begins (for a rule
+    #: that uses all past data, e.g. an expanding window), and ``lookback`` is the least the first decision needs.
+    expanding: ClassVar[bool] = False
     #: Intraday only: decision times ("HH:MM" US Eastern, or "close") and bar size.
     decision_times: ClassVar[list[str]] = []
     bar: ClassVar[str] = "1Min"

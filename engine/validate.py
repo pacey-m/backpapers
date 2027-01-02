@@ -274,6 +274,10 @@ def check_interface(cls, meta: dict) -> dict:
     lb = cls.lookback
     if isinstance(lb, bool) or not isinstance(lb, int) or lb < 1:
         problems.append(f"lookback must be a positive int, got {lb!r}")
+    if not isinstance(cls.expanding, bool):
+        problems.append(f"expanding must be True or False, got {cls.expanding!r}")
+    elif cls.expanding and cls.rebalance == "I":
+        problems.append("expanding is for daily strategies; an intraday one sets lookback")
     if cls.rebalance != "I":
         fields = cls.fields
         if (not isinstance(fields, list) or len(set(map(str, fields))) != len(fields)
@@ -440,7 +444,8 @@ def check_data_coverage(cls, market: MarketData) -> dict:
         bt.check_bars(cls, market)
     except bt.StrategyError as exc:
         return _check("data_coverage", False, str(exc))
-    warm = bt.initial_decision_index(idx, start) - int(cls.lookback) + 1
+    first = bt.initial_decision_index(idx, start)
+    warm = first - bt.window_length(market, cls)(first) + 1
     need = idx[warm]
     for t in plain:
         s = market.prices[t].iloc[warm:]
@@ -477,7 +482,7 @@ def _samples(cls, market: MarketData) -> list[tuple[pd.Timestamp, object, object
     picks = sorted(set(np.linspace(0, len(dec) - 1, k).round().astype(int).tolist()))
     idx = market.prices.index
     rows_at = bt.universe_rows(market, list(cls.universe), list(market.prices.columns))
-    return [(idx[dec[p]], (lambda i=dec[p]: bt.price_window(market, cls.universe, i, cls.lookback)),
+    return [(idx[dec[p]], (lambda i=dec[p]: bt.price_window(market, cls, i)),
              bt.context_for(market, idx[dec[p]], rows_at(dec[p])[0], cls)) for p in picks]
 
 

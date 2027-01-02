@@ -144,6 +144,25 @@ def test_a_long_lookback_starts_the_backtest_later():
     assert "needs 800 sessions" in res.start_note
 
 
+def test_an_expanding_strategy_sees_every_session_since_all_are_priced():
+    """Rules on all past data failed for want of it ("lookback" was a fixed number; 5 of 13 papers on 2027-01-02)."""
+    px = synth_prices(end="2022-12-30")
+    px.iloc[:40, px.columns.get_loc("B")] = float("nan")            # B is priced from row 40 on
+    mkt = make_market(px, 0.0)
+    seen = []
+    s = make({"A": 1.0}, rebalance="M")
+    type(s).weights = lambda self, prices, ctx: seen.append((prices.index[0], len(prices), ctx.date)) or {"A": 1.0}
+    s.expanding, s.universe = True, ["A", "B"]
+    res = bt.run_backtest(s, mkt)
+    assert {first for first, _, _ in seen} == {px.index[40]}
+    assert all(n == px.index.get_loc(d) - 40 + 1 for _, n, d in seen) and len({n for _, n, _ in seen}) == len(seen)
+    assert res.returns.index[0] == F
+    window = bt.price_window(mkt, s, 300)
+    assert len(window) == 261 and window.index[-1] == px.index[300]
+    s.lookback = 800                                                # the least it needs still delays the start
+    assert bt.run_backtest(s, mkt).returns.index[0] == px.index[40 + 800 + config.EXEC_LAG]
+
+
 def test_gap_inside_window_raises():
     px = synth_prices()
     px.loc[T("2018-03-05"):T("2018-03-07"), "B"] = float("nan")

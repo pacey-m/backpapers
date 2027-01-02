@@ -1,30 +1,29 @@
 {
   "id": "price-anomaly-composite-quintile-han-2020",
-  "name": "Low minus High CAPM Idiosyncratic Volatility (Ivc1)",
-  "status": "retired",
-  "status_reason": "Replaced by r111-futures-momentum-han-2020, written from the whole paper, which trades another market.",
+  "name": "11-Month Momentum Decile Spread (Korean Anomalies Study, on S&P 500)",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "volatility",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "SP500",
-    "SPY"
+    "SP500"
   ],
-  "instrument_description": "Point-in-time S&P 500 member stocks, traded long and short. SPY is used only as the market return in the regression and is never traded.",
+  "instrument_description": "Point-in-time S&P 500 members, long the strongest decile and short the weakest. The paper studies Korean KOSPI and KOSDAQ stocks.",
   "rebalance": "M",
-  "summary": "Each month, buy the tenth of stocks with the lowest CAPM residual volatility over that month and short the tenth with the highest, holding for one month.",
-  "rationale": "Stocks whose returns swing widely for firm-specific reasons have tended to earn less afterwards than calm stocks, which is the opposite of what a reward for bearing risk would suggest. Common explanations are that investors overpay for lottery-like payoffs and that short-selling limits keep such stocks overpriced.\n\nThe paper finds this spread large and statistically strong in Korea, for both value-weighted and equal-weighted portfolios. It also cautions that very small firms and trading costs may account for much of the apparent profit.",
+  "summary": "Each month, buy the tenth of stocks with the highest return over the past year, excluding the latest month, and short the tenth with the lowest, holding for one month.",
+  "rationale": "Momentum is usually attributed to investors reacting slowly to news and then chasing the move, so that relative winners keep beating relative losers for some months. It can also be seen as payment for the risk of sharp reversals when beaten-down stocks rebound.\n\nThe study re-tests 148 published anomalies in Korea and finds that many are weak or depend on very small firms. In its value-weighted test of the whole market this momentum spread was positive and passed the usual significance level but not the stricter multiple-testing one. It was not significant at the usual level for every momentum variant, and most momentum results faded when only the larger KOSPI market was used.",
   "rules": [
-    "Universe: on each decision date (the last session of each month), take the stocks that are S&P 500 members on that date. SPY serves only as the market proxy and always has weight 0.",
-    "For each stock, take the daily close-to-close returns dated within the calendar month that ends on the decision date (the first of them uses the previous month's last close). Regress them by ordinary least squares, with an intercept, on SPY's returns for the same days (CAPM). Ivc is the standard deviation of the residuals (sample standard deviation, ddof=1, our choice). Raw returns are used in place of excess returns (our choice).",
-    "A stock is eligible only if it has at least 15 valid daily returns in that month.",
-    "At each month-end, sort all eligible stocks by Ivc into ten groups of equal size, with breakpoints taken from all eligible stocks (our choice).",
-    "Go long the lowest-Ivc decile and short the highest-Ivc decile, equal-weighted within each leg: the long weights sum to +1.0 and the short weights to -1.0. All other stocks have weight 0.",
-    "Hold the portfolio for one month and re-form it completely at the next month-end. There are no overlapping portfolios, filters, stops or volatility scaling."
+    "Decide on the last session of each month. The universe is the S&P 500 members on that date; portfolios are rebuilt every month.",
+    "For each member, compute the formation return over the past year excluding the latest month: the adjusted close at the month-end one month before the decision month-end, divided by the adjusted close at the month-end twelve months before the decision month-end, minus 1. This covers 11 monthly returns. Skip stocks missing either price or a close on the decision date.",
+    "Sort the eligible stocks by this return into deciles. With N eligible stocks, each extreme decile holds floor(N/10) stocks (our choice for rounding).",
+    "Buy the top decile (highest formation return) and sell short the bottom decile (lowest formation return): the high-minus-low spread.",
+    "Weight stocks equally within each leg (the paper's secondary weighting; its main one is by market value): the long leg totals +100% of NAV and the short leg -100%, for a gross exposure of 2.",
+    "Hold for one month, then replace both legs with the new deciles at the next month-end. There are no overlapping portfolios, filters, stops or volatility scaling."
   ],
   "paper": {
     "title": "Market anomalies in the Korean stock market",
@@ -41,7 +40,7 @@
     "url": "https://doi.org/10.1108/jdqs-03-2020-0004",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2020-07",
+    "first_public": "2020",
     "sample_start": 2000,
     "sample_end": 2019,
     "reported": {
@@ -53,30 +52,27 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "low",
     "deviations": [
-      "The paper studies all non-financial KOSPI and KOSDAQ stocks. We apply the rule to point-in-time S&P 500 members, which are US large caps. The paper indicates that very small firms influence many of its results.",
-      "Financial firms and capital-impaired companies are excluded in the paper. We keep all index members, because prices alone cannot identify them.",
-      "The paper's headline portfolios are value-weighted. We use equal weights, the alternative the authors also report (Table 6), because market capitalisations are not available.",
-      "SPY replaces the Korean market return (KOSPI) in the CAPM regression.",
-      "Raw returns are used instead of returns in excess of the risk-free rate, which has a negligible effect on residual volatility within one month.",
-      "The paper reports the High-minus-Low decile spread, which is negative for this signal. We trade it in the profitable direction, long Low and short High.",
-      "Decile breakpoints from all eligible stocks and the sample standard deviation are our choices; the paper does not state them.",
-      "Trades execute at the close of the session after the month-end signal, not at the month-end price."
+      "US S&P 500 members (large caps) instead of all KOSPI and KOSDAQ stocks. The paper finds that results depend strongly on small stocks, and momentum was much weaker on KOSPI alone.",
+      "Equal weighting within deciles instead of the paper's main value weighting, because market capitalisation is not available. The paper reports equal-weighted results as a comparison.",
+      "Financial firms and firms with impaired capital are not excluded, because the data has no sector or accounting information.",
+      "The paper studies 148 anomalies and names no single strategy. We use 11-month momentum with one-month holding, the worked example in its portfolio construction section.",
+      "Trades execute at the close of the session after the month-end decision, not from the start of the month.",
+      "The number of stocks per decile is rounded down (our choice)."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members",
-      "Daily adjusted closes of SPY"
+      "Daily adjusted closes for point-in-time S&P 500 members"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-22",
   "tags": [
-    "idiosyncratic volatility",
-    "low volatility",
-    "long-short",
+    "momentum",
     "cross-sectional",
-    "CAPM"
+    "long-short",
+    "anomalies",
+    "Korea"
   ]
 }

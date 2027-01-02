@@ -1,31 +1,30 @@
 {
   "id": "dow-overreaction-contrarian-caporale-2019",
-  "name": "VIX Fair Value from Dow Overreaction Counts",
-  "status": "retired",
-  "status_reason": "Replaced by overreaction-futures-caporale-2019, written from the whole paper, which trades another market.",
+  "name": "Dow Fair Value from the Frequency of Negative Overreactions",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "volatility",
+  "category": "reversal",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "VIXY",
-    "^DJI",
-    "^VIX"
+    "DIA",
+    "^DJI"
   ],
-  "instrument_description": "VIXY (short-term VIX futures ETF) is traded long or short. The Dow Jones Industrial Average and the VIX index are used only as signals.",
+  "instrument_description": "DIA (Dow Jones Industrial Average ETF) is traded; the ^DJI index is used only to compute the signal.",
   "rebalance": "M",
-  "summary": "At each month-end, buy VIX futures exposure if the VIX is below the level implied by that month's number of large daily Dow moves, and short it if the VIX is above that level.",
-  "rationale": "The number of unusually large daily moves in the Dow over a month tracks the VIX closely, so it can serve as a second reading of market fear. The authors suggest that a gap between the actual VIX and the level implied by this count says something about where the VIX is likely to go next.\n\nThe economic idea is that option-implied volatility can overshoot or lag what recent price turbulence justifies and then move back. The paper does not test this as a trade, and VIX futures products also carry a large roll cost that the VIX index itself does not.",
+  "summary": "At each month-end, buy the Dow if it ended the month below the value implied by how many large down days that month had, and otherwise stay in cash.",
+  "rationale": "The authors find that months with more unusually large daily falls tend to be months with weaker Dow returns, and they treat the count of such days as a gauge of market fear. A fitted line between the count and the monthly return gives a model value for the index.\n\nIf the index finishes below that value, the authors suggest it is cheap and worth buying. The economic idea is that investors overreact and prices later correct. The fitted relation links a count and a return from the same month, so whether the gap predicts anything afterwards is what this test examines.",
   "rules": [
-    "Each day, compute the Dow Jones Industrial Average (^DJI) log return: ln(today's close) minus ln(previous close).",
-    "A day is a positive overreaction if the log return is 0.01 or higher, and a negative overreaction if it is -0.01 or lower.",
-    "At the last session of each month, count all positive and negative overreaction days within that calendar month. Call the total OF.",
-    "Compute the implied VIX as 11.50 + 1.57 * OF. The two coefficients are fixed at the paper's estimates and are never re-estimated.",
-    "Compare the VIX (^VIX) close on that month-end session with the implied VIX. If the VIX is below it, the VIX is expected to rise (go long). If it is above it, the VIX is expected to fall (go short). If they are equal, hold nothing (our choice).",
-    "Set the VIXY weight to +1.0 when long or -1.0 when short (our choice), rebalance to it at each month-end and hold until the next. ^DJI and ^VIX always have weight 0."
+    "The market is the Dow Jones Industrial Average. The signal uses daily closes of ^DJI and the position is taken in DIA.",
+    "Each day's return is the natural log of that day's close divided by the previous session's close.",
+    "A negative overreaction is a day with a log return of -0.01 or lower (our reading of the paper's count tables; its text states -0.005, which does not match the counts behind its equation). This threshold is fixed and never re-estimated.",
+    "On the last session of each month, count the negative overreactions among all sessions of that calendar month (N). The first session's return is measured from the previous month's last close.",
+    "The model's log return for that month is 0.011 - 0.002 * N. The fair value of the index is the previous month-end close times exp(0.011 - 0.002 * N). Both coefficients are fixed.",
+    "If the fair value is above the current month-end close (equivalently, the month's log return is below 0.011 - 0.002 * N), hold 100% of NAV in DIA for the next month. Otherwise hold no position (our choice: the authors only say when to buy, and the monthly timing and holding period are ours). The strategy is expected to be out of the market about half the time (our estimate)."
   ],
   "paper": {
     "title": "On stock price overreactions: frequency, seasonality and information content",
@@ -55,23 +54,27 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper only remarks that the gap between the VIX and its regression-implied value could help investors judge future VIX moves. It defines no positions, holding period or sizing: the long/short rule, the month-end timing and the weight of 100% of NAV are our choices.",
-      "The VIX index cannot be traded, so we use VIXY, a short-term VIX futures ETF. Its price reflects futures roll costs and does not move one for one with the VIX.",
-      "The text states a negative threshold of -0.005, but the paper's reported counts (about 29 negative days a year, about 5 overreactions a month in total) and its regression fit a threshold of about -0.01. We use -0.01 so that the count matches the scale on which the 11.50 and 1.57 coefficients were estimated.",
-      "The paper's static method is used, as the authors prefer it to their dynamic one."
+      "The paper's text gives -0.005 as the negative threshold, but its count tables do not fit that value: they report 822 negative overreaction days (2.45 a month), while its return histogram puts about 1,790 days at or below -0.005 and about 910 at or below -0.01. We use -0.01 so that the count is on the same scale as the fitted coefficients. The exact threshold behind the tables cannot be recovered.",
+      "The authors only sketch the trading rule (buy when the model value exceeds the current price) and do not backtest it.",
+      "The paper does not say when to evaluate the rule or how long to hold. We evaluate it at each month-end, matching the monthly regression, and hold for one month.",
+      "The paper does not say what to do when the fair value is at or below the price. We hold cash and do not short.",
+      "We build the fair value from the previous month-end close and the model's monthly log return; the paper does not spell out this construction.",
+      "We use the rounded coefficients of the paper's one-variable equation (0.011 and -0.002), estimated on 1990-2017, without re-estimation.",
+      "The paper's regression relates the count and the return of the same month, so it is not itself a forecast of the following month.",
+      "DIA is traded instead of the Dow Jones index."
     ],
     "data_needed": [
-      "Daily adjusted closes for VIXY, ^DJI and ^VIX"
+      "Daily adjusted closes for DIA and ^DJI"
     ],
     "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-23",
   "tags": [
-    "VIX",
     "overreaction",
-    "volatility",
     "fair value",
-    "market sentiment"
+    "Dow Jones",
+    "reversal",
+    "market timing"
   ]
 }

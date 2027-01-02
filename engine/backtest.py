@@ -83,6 +83,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -169,6 +170,35 @@ def initial_decision_index(index: pd.DatetimeIndex, oos_start: str | pd.Timestam
     return t0
 
 
+def first_rows(market: MarketData, universe: list[str]) -> dict[str, int]:
+    """{instrument: row of its first price}; an index universe counts as one. Raises StrategyError without prices."""
+    prices = market.prices
+    names, plain = uni.split_universe(universe)
+    firsts = {}
+    for t in plain:
+        if t not in prices.columns or prices[t].isna().all():
+            raise StrategyError(f"no price data for {t}")
+        firsts[t] = int(prices.index.get_loc(prices[t].first_valid_index()))
+    if names:
+        if market.members is None:
+            raise StrategyError(f"no {names[0]} data was loaded")
+        cols = list(market.members.columns)
+        any_px = prices[cols].notna().any(axis=1).to_numpy() if cols else np.zeros(len(prices), bool)
+        if not any_px.any():
+            raise StrategyError(f"no {names[0]} prices")
+        firsts[names[0]] = int(np.argmax(any_px))
+    return firsts
+
+
+def window_length(market: MarketData, strategy) -> Callable[[int], int]:
+    """How many sessions a daily ``strategy`` (or its class) sees at a decision row: its ``lookback``, or all
+    since every instrument is priced (``expanding``)."""
+    if not strategy.expanding:
+        return lambda i: int(strategy.lookback)
+    first = max(first_rows(market, list(strategy.universe)).values())
+    return lambda i: i - first + 1
+
+
 def report_start(market: MarketData, universe: list[str], lookback: int,
                  oos_start: str = config.OOS_START) -> tuple[pd.Timestamp, str | None]:
     """First reported session of a daily strategy, and why it is late (None when it is not).
@@ -186,23 +216,9 @@ def report_start(market: MarketData, universe: list[str], lookback: int,
     Raises StrategyError if an instrument has no prices or the late start leaves too
     little backtest.
     """
-    prices = market.prices
-    index = prices.index
+    index = market.prices.index
     f = first_oos_index(index, oos_start)
-    names, plain = uni.split_universe(universe)
-    firsts = {}
-    for t in plain:
-        if t not in prices.columns or prices[t].isna().all():
-            raise StrategyError(f"no price data for {t}")
-        firsts[t] = int(index.get_loc(prices[t].first_valid_index()))
-    if names:
-        if market.members is None:
-            raise StrategyError(f"no {names[0]} data was loaded")
-        cols = list(market.members.columns)
-        any_px = prices[cols].notna().any(axis=1).to_numpy() if cols else np.zeros(len(index), bool)
-        if not any_px.any():
-            raise StrategyError(f"no {names[0]} prices")
-        firsts[names[0]] = int(np.argmax(any_px))
+    firsts = first_rows(market, universe)
     late = max(firsts, key=lambda t: firsts[t])
     need = firsts[late] + int(lookback) + config.EXEC_LAG
     if need <= f:
@@ -272,9 +288,9 @@ def context_for(market: MarketData, date: pd.Timestamp, tickers: list[str], stra
     if market.accounts is not None:
         ctx = dataclasses.replace(ctx, accounts=market.accounts.at(date, [t for t in tickers if t in market.members.columns]))
     if strategy is not None and bar_fields(strategy):
+        i = market.prices.index.get_loc(pd.Timestamp(date))
         ctx = dataclasses.replace(ctx, bars=market.bars.window(bar_fields(strategy), market.prices, tickers,
-                                                               market.prices.index.get_loc(pd.Timestamp(date)),
-                                                               int(strategy.lookback)))
+                                                               i, window_length(market, strategy)(i)))
     return ctx
 
 
@@ -299,10 +315,10 @@ def check_bars(strategy, market: MarketData) -> None:
             raise StrategyError(f"no daily bars for {len(gone)} of the index's {len(now)} members")
 
 
-def price_window(market: MarketData, universe: list[str], i: int, lookback: int) -> pd.DataFrame:
-    """The exact prices a strategy sees at decision row ``i`` (a fresh copy)."""
-    tickers, _ = universe_rows(market, universe, list(market.prices.columns))(i)
-    return market.prices[tickers].iloc[max(0, i - lookback + 1): i + 1].copy()
+def price_window(market: MarketData, strategy, i: int) -> pd.DataFrame:
+    """The exact prices a strategy (or its class) sees at decision row ``i`` (a fresh copy)."""
+    tickers, _ = universe_rows(market, list(strategy.universe), list(market.prices.columns))(i)
+    return market.prices[tickers].iloc[max(0, i - window_length(market, strategy)(i) + 1): i + 1].copy()
 
 
 def check_weights(w, universe: list[str], date, held=None) -> np.ndarray:
@@ -403,6 +419,7 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, flat_bps: f
     universe = list(strategy.universe) if strategy is not None else []
     px = market.prices[columns]
     index, n, m = px.index, len(px), len(columns)
+    length = window_length(market, strategy) if strategy is not None else None
     arr = px.to_numpy(float)
     with np.errstate(divide="ignore", invalid="ignore"):
         rets = np.vstack([np.full((1, m), np.nan), arr[1:] / arr[:-1] - 1.0])
@@ -462,11 +479,11 @@ def simulate(market: MarketData, columns: list[str], start: int, h0, flat_bps: f
         # 3) decide at today's close
         if i in decide:
             tickers, pos = rows_at(i)
-            window = px[tickers].iloc[max(0, i - int(strategy.lookback) + 1): i + 1].copy()
+            window = px[tickers].iloc[max(0, i - length(i) + 1): i + 1].copy()
             fixed = [t for t, k in zip(tickers, pos) if not dyn[k]]
             if window[fixed].isna().to_numpy().any():
                 bad = [t for t in fixed if window[t].isna().any()]
-                raise StrategyError(f"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session "
+                raise StrategyError(f"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {length(i)}-session "
                                     f"lookback window (a gap in the data, or before the ticker's first price)")
             held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]
             ctx = dataclasses.replace(

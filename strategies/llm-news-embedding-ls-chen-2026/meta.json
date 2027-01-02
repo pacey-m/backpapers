@@ -1,28 +1,29 @@
 {
   "id": "llm-news-embedding-ls-chen-2026",
-  "name": "Five-Day Cross-Sectional Short-Term Reversal",
-  "status": "retired",
-  "status_reason": "Read in full, the paper does not support this strategy, which was written from its abstract. The paper's earnings-release strategy (Section 4) sorts announcements on a language model's reading of each release's text, which daily prices cannot supply. Using a price reaction or another proxy instead would be a different strategy.",
+  "name": "LLM News-Embedding Expected Return Long-Short Portfolio",
+  "status": "not_replicable",
+  "status_reason": "The signal needs the full text of timestamped, firm-tagged news articles (Refinitiv/Reuters, from 1996) processed by a large language model. The engine holds only price data.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "reversal",
+  "category": "other",
   "asset_class": [
     "equity"
   ],
-  "instruments": [
-    "SP500"
-  ],
-  "instrument_description": "Point-in-time members of the S&P 500, long the recent losers and short the recent winners.",
+  "instruments": [],
+  "instrument_description": "US common stocks that have a firm-specific news article on the signal date, matched to CRSP returns.",
   "rebalance": "D",
-  "summary": "Each day, buy the fifth of stocks with the lowest five-day return and short the fifth with the highest, in equal weights.",
-  "rationale": "Trading that is not driven by information can push a stock's price temporarily away from fair value. Those who supply liquidity to that order flow are rewarded when the price moves back over the following days.\n\nThe paper uses this effect as a price-only comparison for its news signals. It finds that recent winners go on to lag recent losers, both across all stocks and among stocks that were in the news.",
+  "summary": "Each day, buy the fifth of US stocks with news whose language-model-based forecast of next-day return is highest and short the fifth with the lowest, trading at the market open.",
+  "rationale": "News that changes expected cash flows or analyst expectations appears to be absorbed into prices gradually, so returns keep moving in the direction of the news for a short time. Limited investor attention and limits to arbitrage slow this adjustment, especially for small firms, where it can take several days, while for large firms it is mostly complete within a day or two.\n\nA language model can read context that word counts miss. Asking it fixed economic questions about each article yields named measurements that a simple regression can combine into a return forecast.",
   "rules": [
-    "Universe: on each daily decision date, take the S&P 500 members as of that date (the paper uses all NYSE, AMEX and Nasdaq common stocks).",
-    "Signal: for each stock, compute the cumulative return over the past five sessions, close[t] / close[t-5] - 1, from adjusted closes up to and including the decision date (close-to-close with no skipped day is our choice). Exclude stocks missing either of these two prices.",
-    "Sort the eligible stocks on the signal into quintiles (N // 5 stocks in each extreme group, our choice). Go long the quintile with the lowest five-day return and short the quintile with the highest.",
-    "Weight stocks equally within each side: the long side sums to +100% of NAV and the short side to -100% (gross exposure 200%, net zero). All other stocks have zero weight.",
-    "Re-sort and rebalance to these target weights every session, so each portfolio is held for one day. The engine executes at the next session's close."
+    "Universe: US firm news from Reuters and third-party feeds. Keep articles tagged to a single listed stock, with a headline and body of 100 to 100,000 characters and available open-to-open returns. Drop near-duplicates (cosine similarity of 0.8 or more with an article from the previous five business days).",
+    "Anonymise each article by removing company names, personal names, dates and other identifiers.",
+    "Main signal (interpretable embedding): put a fixed library of 90 multiple-choice economic questions in 17 modules to LLaMA 3.1 8B Instruct, adding summaries of earlier news about the same firm for the questions that call for it. Keep the answer probabilities, dropping one answer per question, which gives 309 features.",
+    "Alternative representation tested by the authors: the raw document embedding from a pretrained model (BERT, RoBERTa, three LLaMA generations or OpenAI's embedding model), used in the same way as the question-based features.",
+    "Forecast: a pooled ridge regression of the next open-to-open stock return on the features, re-estimated every year on a rolling window (for the main signal, four training years followed by three validation years that select the penalty). Out-of-sample forecasts run from 2004 to March 2026.",
+    "Timing: news arriving on day t sets positions at the open of day t+1. Articles published between 9:00 and 9:30 Eastern are moved to the next trading day. If a stock has several articles on one day, average their forecasts.",
+    "Portfolio: each day, go long the top fifth of stocks by forecast and short the bottom fifth, equal-weighted within each side (value weighting is also reported). Hold from open to open and rebalance daily.",
+    "Cost-aware variant: rebalance only a fixed fraction of the portfolio each day using exponentially decaying weights on recent news (the best net result is at a fraction of 0.5), with assumed costs of 10 basis points for large stocks and 20 for small stocks per unit of turnover."
   ],
   "paper": {
     "title": "Expected Returns and Large Language Models",
@@ -50,33 +51,30 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 1.54,
-      "annual_return": 0.26,
-      "annual_vol": 0.17,
-      "source_note": "Table 13, Entire Market, equal-weighted, L-S column. The paper shows the winners-minus-losers spread (return -0.26, std 0.17, Sharpe -1.54). The return and Sharpe signs are flipped here to match the long-losers, short-winners trade. Figures are gross of costs, on all CRSP common stocks."
+      "sharpe": 5.98,
+      "annual_return": 0.78,
+      "annual_vol": 0.13,
+      "source_note": "Table 8 (also Table 4, baseline), RIE, equal-weighted long-short quintile portfolio, out of sample 2004 to March 2026, gross of transaction costs. The value-weighted Sharpe ratio is 1.72, and the best net equal-weighted Sharpe ratio is 1.66 (Table 19, rebalancing fraction 0.5)."
     }
   },
   "replication": {
-    "confidence": "low",
-    "deviations": [
-      "Universe: S&P 500 members instead of all CRSP common stocks on NYSE, AMEX and Nasdaq. Reversal is usually much weaker in large, liquid stocks.",
-      "Timing: the paper's portfolio framework forms positions at the market open and holds them open-to-open. We decide on the close and trade at the next session's close, which adds a day of delay that matters for a five-day reversal.",
-      "The five-day return is measured close-to-close with no skipped day. The paper does not define the measurement in more detail.",
-      "Quintile breakpoints and the one-day holding period follow the paper's general portfolio construction. Table 13 does not restate them.",
-      "Only the equal-weighted version is run. The paper also reports a value-weighted one, which needs market capitalisation.",
-      "The paper tabulates the spread with the opposite sign (negative returns). We trade it in the reversal direction, long losers and short winners."
-    ],
+    "confidence": "none",
+    "deviations": [],
     "data_needed": [
-      "Daily adjusted closes for point-in-time S&P 500 members"
+      "Timestamped, firm-tagged full-text news articles (Refinitiv RTRS and third-party feeds) from 1996",
+      "Inference from a large language model on every article",
+      "Stock returns and market capitalisation for all US common stocks (CRSP)"
     ],
-    "free_data": true
+    "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-17",
   "tags": [
-    "short-term reversal",
+    "large language models",
+    "news",
+    "text embeddings",
     "cross-sectional",
     "long-short",
-    "market neutral"
+    "news momentum"
   ]
 }

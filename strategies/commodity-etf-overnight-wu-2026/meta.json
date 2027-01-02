@@ -1,29 +1,37 @@
 {
   "id": "commodity-etf-overnight-wu-2026",
-  "name": "Equity ETFs: Long Overnight, Daytime Reversal",
+  "name": "Overnight-Only Holding of Commodity ETFs",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "reversal",
+  "category": "seasonality",
   "asset_class": [
-    "equity"
+    "commodities"
   ],
   "instruments": [
-    "SPY",
-    "QQQ",
-    "IWM"
+    "DBA",
+    "DBB",
+    "DBC",
+    "DBE",
+    "DBO",
+    "GLD",
+    "SLV",
+    "USO",
+    "UNG"
   ],
-  "instrument_description": "Three US equity index ETFs in equal weight: S&P 500 (SPY), Nasdaq-100 (QQQ) and Russell 2000 (IWM).",
+  "instrument_description": "Nine US-listed commodity ETFs held in equal weight: agriculture (DBA), base metals (DBB), broad commodities (DBC), energy (DBE), oil (DBO, USO), gold (GLD), silver (SLV) and natural gas (UNG).",
   "rebalance": "I",
-  "summary": "Hold US equity index ETFs long every night, and during each trading day take the side opposite to the previous day's open-to-close move.",
-  "rationale": "A day's close-to-close return consists of an overnight part and a trading-hours part, which can behave differently. Overnight returns have often carried much of the average gain, possibly as payment for holding risk while liquidity is thin and news arrives. A contrarian daytime position is a bet that one day's intraday move partly unwinds in the next, as it might when liquidity providers are paid for absorbing temporary pressure.\n\nThe paper studies this on commodity funds, where the gross gains largely vanished after small trading costs and were not statistically robust. Here the same rule is carried over to equity index funds.",
+  "summary": "Buy an equal-weight basket of nine commodity ETFs at the close and sell it at the next morning's open, so the strategy earns only overnight returns and sits in cash during the trading day.",
+  "rationale": "Many assets earn most of their return outside regular trading hours. The usual explanations are a premium for carrying risk through the hours when the market is closed and cannot be traded, and intraday selling pressure from institutional and retail flows. The paper finds positive mean overnight returns for eight of its nine commodity ETFs, and an overnight-minus-daytime gap that is largest for agriculture (DBA) and silver (SLV).\n\nThe paper's own conclusion is skeptical. Once trading costs of 1-2 bps and multiple-testing corrections are applied, it finds no robust net outperformance. Trading in and out every day therefore makes this a direct test of whether the overnight premium survives costs out of sample.",
   "rules": [
-    "Trade SPY, QQQ and IWM, giving each a fixed slice of one third of NAV (our choice of market and weighting). The rule is applied to each ETF separately, using only that ETF's own prices. Sessions are regular hours, normally 09:30-16:00 US Eastern, including early-close days.",
-    "Overnight leg: every session, decide one minute before the close (\"close-1\"), so the order fills at the close. Set each ETF's weight to +1/3 (long), with no condition, and hold it until the next session's open.",
-    "Daytime leg: every session, decide at the close (\"close\"), so the order fills at the next session's open. For each ETF take the daily open and daily close of the session just ended (one bar per day) and compute the daytime return, close divided by open, minus 1. Set the weight for the next daytime session to -1/3 if that return is positive and +1/3 if it is negative. Hold it until the overnight order at that session's close.",
-    "If an ETF's previous daytime return is exactly zero, its weight for the next daytime session is 0 (cash). There are no other filters, stops or volatility scaling."
+    "Universe: DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO and UNG, using 1-minute regular-hours bars.",
+    "Decision at 'close-1' (15:59 US Eastern) on every trading day: set target weights to 1/9 of NAV long in each of the nine ETFs. The orders fill one minute later, at the 16:00 close.",
+    "Decision at '09:30' on every trading day: set all target weights to 0 (flat). The orders fill at 09:31, close to the open.",
+    "The portfolio is fully in cash during the trading day (09:31 to 15:59). Cash earns nothing.",
+    "There is no signal, filter, leverage or shorting. Gross exposure is 1.0 overnight and 0 during the day.",
+    "If an ETF has no bar at a decision time, skip it for that leg and leave its weight at 0. Renormalise nothing."
   ],
   "paper": {
     "title": "Overnight and Daytime Returns in Commodity ETFs: Do Session Anomalies Survive Trading Costs and Multiple Testing?",
@@ -33,7 +41,7 @@
     ],
     "year": 2026,
     "journal": "Commodities",
-    "volume": "5",
+    "volume": "5(4)",
     "pages": "26",
     "doi": "10.3390/commodities5040026",
     "url": "https://doi.org/10.3390/commodities5040026",
@@ -53,24 +61,24 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "The paper tests nine commodity ETFs and no equity ETFs. We apply its Long/Reversal rule unchanged to the equity index ETFs SPY, QQQ and IWM.",
-      "The paper evaluates each fund as a separate account. We combine the three ETFs in one portfolio with a fixed one third of NAV each (our choice).",
-      "The paper takes the open and close from Yahoo Finance daily fields and trades at those prices. Our daily data holds only closes, so we use the engine's one-bar-per-day intraday data: the closing trade is decided one minute before the close, and the opening trade is decided at the prior close and fills at the next open.",
-      "Long/Reversal is one of the paper's 25 session rules, not a strategy the authors recommend. They report no statistically robust net outperformance for it or any other rule in their family.",
-      "Not a faithful copy of the paper: The paper tests its session rules only on nine commodity ETFs (DBA, DBB, DBC, DBE, DBO, DBP, GLD, SLV, USO), never on SPY, QQQ, IWM or any equity index ETF. The Long-overnight, daytime-reversal strategy on equities is therefore not one the authors state or test, and moving their rule to another market would be our invention."
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The abstract does not list the paper's nine funds; the selection DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO, UNG is our guess (DBA, DBE and SLV are named in the abstract).",
+      "The paper evaluates each fund separately across 25 session combinations; we test only the 'Long overnight, Cash daytime' combination, as one equal-weight basket.",
+      "Exits fill at 09:31 rather than at the exact opening auction price, and entries fill at the 16:00 bar.",
+      "The engine's default cost model is used instead of the paper's 0-2 bp cost grid; borrow spreads and outlier treatments are not modelled."
     ],
     "data_needed": [
-      "Daily regular-hours open and close for SPY, QQQ and IWM (from the engine's intraday data)"
+      "1-minute regular-hours bars for DBA, DBB, DBC, DBE, DBO, GLD, SLV, USO, UNG"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": true
   },
   "cost_bps": null,
   "added": "2026-12-07",
   "tags": [
     "overnight returns",
-    "intraday reversal",
-    "session effects",
-    "equity ETFs"
+    "session anomaly",
+    "commodity ETFs",
+    "intraday",
+    "night effect"
   ]
 }

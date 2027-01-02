@@ -1,47 +1,50 @@
-"""Intermediate-horizon momentum, months 12 to 7 (S&P 500 long-short).
+"""Prior-month idiosyncratic momentum (three-factor residuals), S&P 500 long-short.
 
 Paper: Eom, C. (2026), "Cross-Sectional Momentum and Idiosyncratic Momentum:
 Different Portfolios, Same Phenomenon", Korean Journal of Financial Studies
 55(6), 559-634. doi:10.2139/ssrn.7766358
 
 Rules (meta.json "rules"):
-1. On the last session of each month (the end of month t-1, where t is the
-   coming holding month), take the S&P 500 members on that date. Keep only
-   stocks with prices for the whole window from the month-end of month t-13 to
-   the decision date, and with a non-zero daily return on at least 50% of the
-   sessions both over months t-12 to t-1 and within month t-1.
-2. Compute each remaining stock's volatility as the standard deviation of its
-   daily returns over months t-12 to t-1. Remove the most volatile 5% of stocks
-   (the highest of twenty volatility groups).
-3. The signal is the stock's compounded total return over months t-12 to t-7:
-   the adjusted close at the end of month t-7 (six month-ends before the
-   decision date) divided by the adjusted close at the end of month t-13 (twelve
-   month-ends before the decision date), minus 1. Months t-6 to t-1 are not used
-   in the signal.
-4. Rank the remaining stocks on the signal and split them into ten groups of
-   equal size. The winners are the top tenth and the losers are the bottom tenth.
-5. Buy the winners with equal weights summing to +100% of NAV and short the
-   losers with equal weights summing to -100% of NAV (gross exposure 200%, net
-   zero).
-6. Hold for one month, then rebuild both portfolios and reset the equal weights
-   at the next month-end. Holding periods do not overlap.
+1. On the last session of each month, rank the S&P 500 members as of that date
+   and hold the resulting portfolio for one month. The month just ended is t-1.
+2. A stock is eligible only if at least 50% of the sessions in months t-12 to
+   t-1 have a valid, non-zero daily return, and the same holds for month t-1 on
+   its own.
+3. Among eligible stocks, compute the standard deviation of daily returns over
+   months t-12 to t-1 and remove the 5% with the highest values.
+4. The formation window is every daily return of month t-1 alone, the month just
+   ended (about 21 sessions). No month or day is skipped.
+5. For each stock, run an OLS regression with intercept of its daily returns in
+   the formation window on three daily factors over the same days: market = SPY
+   return, size = IWM return minus SPY return, value = IWD return minus IWF
+   return (ETF proxies are our choice). The residual is the actual return minus
+   the fitted return, including the intercept.
+6. The score is the geometric compounding of those daily residuals over the
+   formation window: the product of (1 + residual) minus 1. The residuals are not
+   divided by their standard deviation.
+7. Sort the stocks by score into ten groups. Buy the highest tenth with equal
+   weights summing to +100% of NAV and short the lowest tenth with equal weights
+   summing to -100% of NAV. All other stocks and the four factor ETFs have zero
+   weight. Positions stay until the next month-end.
 
 Implementation notes
-* A month-end is the last session of a calendar month in the price index. m[0] is
-  the decision date and m[k] is the month-end k months earlier. (The engine's one
-  forced initial decision is not a month-end; there the decision date still
-  stands in for m[0].)
-* The returns over months t-12 to t-1 are the daily returns after m[12] up to
-  m[0]; those within month t-1 are the daily returns after m[1] up to m[0].
-  Missing prices are not forward-filled.
-* Volatility is the sample standard deviation. The floor(N / 20) most volatile
-  stocks are removed, then each tenth holds floor(N_remaining / 10) stocks, so
-  any remainder stays in the middle groups. Ties are broken by ticker.
-* If fewer than 13 month-ends are available or a tenth would be empty, nothing
-  is held.
-* Each side is scaled by (1 - 1e-12) so that floating-point rounding cannot push
-  gross exposure above the 200% limit.
-* lookback = 290 sessions always contains the 13 month-ends needed.
+* Month t-1 is the calendar month of the decision date, including that date.
+  Months t-12 to t-1 are the 12 calendar months ending with it. The first return
+  of a month is measured from the last close of the previous month. (At the
+  engine's one forced initial decision, which is not a month-end, the month to
+  date is used.)
+* Returns are simple daily returns. Missing prices are not forward-filled.
+* The volatility screen removes stocks above the 95th percentile of the eligible
+  cross-section.
+* Each regression uses the days on which both the stock and all factor returns
+  exist, and needs at least 10 of them.
+* The intercept is part of the fitted value, so the residuals sum to zero; the
+  compounded product is intended.
+* Each leg holds floor(N / 10) stocks, where N is the number of stocks that pass
+  the screens and have a score. Ties are broken by ticker.
+* If the window does not cover months t-12 to t-1, or a leg would be empty, all
+  weights are zero.
+* lookback = 280 sessions covers 12 calendar months plus the preceding close.
 """
 from __future__ import annotations
 
@@ -50,51 +53,67 @@ import pandas as pd
 
 from engine.interface import BaseStrategy, Context
 
-FORMATION_MONTHS = 12      # m[12]: start of the signal and volatility windows
-SKIP_MONTHS = 6            # m[6]: end of the signal window
-MIN_NONZERO_SHARE = 0.50
-VOL_GROUPS = 20            # the highest of these volatility groups is removed
-SIGNAL_GROUPS = 10
-SIDE_GROSS = 1.0 - 1e-12   # +100% long and -100% short
+FACTOR_TICKERS = ["SPY", "IWM", "IWD", "IWF"]
+SCREEN_MONTHS = 12
+MIN_VALID_SHARE = 0.50
+VOL_QUANTILE = 0.95
+MIN_REGRESSION_DAYS = 10
+GROUPS = 10
 
 
 class Strategy(BaseStrategy):
-    universe = ["SP500"]
+    universe = ["SP500", "SPY", "IWM", "IWD", "IWF"]
     rebalance = "M"
-    lookback = 290
+    lookback = 280
 
     def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float]:
-        months = np.asarray(prices.index.year) * 12 + np.asarray(prices.index.month)
-        month_ends = np.flatnonzero(np.append(months[1:] != months[:-1], True))
-        if len(month_ends) <= FORMATION_MONTHS:
+        months = prices.index.to_period("M")
+        current = months[-1]
+        first = current - (SCREEN_MONTHS - 1)
+        # A row before month t-12 is needed for that month's first return.
+        if months[0] >= first:
             return {}
 
-        now = int(month_ends[-1])
-        previous = int(month_ends[-2])
-        signal_end = int(month_ends[-1 - SKIP_MONTHS])
-        start = int(month_ends[-1 - FORMATION_MONTHS])
+        returns = prices / prices.shift(1) - 1.0
+        stocks = sorted(c for c in prices.columns if c not in FACTOR_TICKERS)
+        year = returns.loc[months >= first, stocks]
+        month = returns.loc[months == current]
 
-        window = prices.iloc[start:]
-        window = window.loc[:, window.notna().all()]
-        returns = window.pct_change().iloc[1:]
-
-        nonzero = returns != 0.0
-        active = (nonzero.mean() >= MIN_NONZERO_SHARE) & (
-            nonzero.iloc[-(now - previous):].mean() >= MIN_NONZERO_SHARE
-        )
-        eligible = sorted(window.columns[active.to_numpy()])
-
-        volatility = returns[eligible].std().sort_values(ascending=False, kind="stable")
-        remaining = sorted(volatility.index[len(volatility) // VOL_GROUPS:])
-
-        size = len(remaining) // SIGNAL_GROUPS
-        if size == 0:
+        # Data-validity screens, then the volatility screen.
+        year_share = (year.notna() & (year != 0.0)).mean()
+        month_stocks = month[stocks]
+        month_share = (month_stocks.notna() & (month_stocks != 0.0)).mean()
+        eligible = (year_share >= MIN_VALID_SHARE) & (month_share >= MIN_VALID_SHARE)
+        vol = year.loc[:, eligible[eligible].index].std().dropna()
+        if vol.empty:
             return {}
+        kept = vol[vol <= vol.quantile(VOL_QUANTILE)].index
 
-        signal = window[remaining].iloc[signal_end - start] / window[remaining].iloc[0] - 1.0
-        ranked = signal.sort_values(ascending=False, kind="stable")
+        factors = np.column_stack([
+            np.ones(len(month)),
+            month["SPY"].to_numpy(dtype=float),
+            (month["IWM"] - month["SPY"]).to_numpy(dtype=float),
+            (month["IWD"] - month["IWF"]).to_numpy(dtype=float),
+        ])
+        factor_ok = np.isfinite(factors).all(axis=1)
 
-        weight = SIDE_GROSS / size
-        targets = {ticker: float(weight) for ticker in ranked.index[:size]}
-        targets.update({ticker: float(-weight) for ticker in ranked.index[-size:]})
-        return targets
+        scores: dict[str, float] = {}
+        for ticker in kept:
+            y = month[ticker].to_numpy(dtype=float)
+            rows = factor_ok & np.isfinite(y)
+            if int(rows.sum()) < MIN_REGRESSION_DAYS:
+                continue
+            x = factors[rows]
+            beta = np.linalg.lstsq(x, y[rows], rcond=None)[0]
+            residual = y[rows] - x @ beta
+            scores[ticker] = float(np.prod(1.0 + residual) - 1.0)
+
+        leg = len(scores) // GROUPS
+        if leg == 0:
+            return {}
+        # Index is in ticker order, and the stable sort keeps it for ties.
+        ranked = pd.Series(scores, dtype=float).sort_index().sort_values(kind="mergesort")
+        weight = 1.0 / leg
+        target = {ticker: -weight for ticker in ranked.index[:leg]}
+        target.update({ticker: weight for ticker in ranked.index[-leg:]})
+        return target

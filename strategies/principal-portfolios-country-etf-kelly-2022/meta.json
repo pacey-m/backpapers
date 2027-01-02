@@ -1,40 +1,44 @@
 {
   "id": "principal-portfolios-country-etf-kelly-2022",
-  "name": "Principal Portfolios: Momentum Cross-Predictability across US Size and Value",
-  "status": "active",
-  "status_reason": null,
+  "name": "Principal Portfolio (Cross-Predictability) on Country ETFs",
+  "status": "retired",
+  "status_reason": "Replaced by principal-portfolios-kelly-2023, written from the whole paper, which trades another market.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "momentum",
+  "category": "factor",
   "asset_class": [
     "equity"
   ],
   "instruments": [
-    "IVE",
-    "IVV",
-    "IVW",
-    "IJJ",
-    "IJH",
-    "IJK",
-    "IJS",
-    "IJR",
-    "IJT"
+    "EWJ",
+    "EWG",
+    "EWU",
+    "EWC",
+    "EWA",
+    "EWH",
+    "EWS",
+    "EWY",
+    "EWT",
+    "EWZ",
+    "EWW",
+    "EWQ",
+    "EWP",
+    "EWI",
+    "EWL"
   ],
-  "instrument_description": "Nine iShares US equity ETFs forming a size (S&P 500, MidCap 400, SmallCap 600) by style (value, blend, growth) grid, as proxies for the 25 Fama-French size and book-to-market portfolios.",
-  "rebalance": "M",
-  "summary": "Each month, learn how every size/value portfolio's momentum rank has predicted every portfolio's relative return, and trade the three strongest patterns as a dollar-neutral long-short portfolio.",
-  "rationale": "A portfolio's recent performance may say something about the future returns of other portfolios as well as its own, for instance when leadership moves slowly between large and small or value and growth stocks. Looking only at own-signal momentum ignores these links.\n\nThe matrix of signal-to-return relations can be decomposed into a few dominant patterns. Keeping only the strongest of them uses cross-asset information while limiting the noise that comes from estimating many separate coefficients.",
+  "instrument_description": "Fifteen liquid iShares country ETFs (developed and large emerging markets).",
+  "rebalance": "W",
+  "summary": "Estimate a matrix linking every country's past-return signal to every country's next-week return, take its leading singular component, and trade that long-short principal portfolio.",
+  "rationale": "Standard momentum assumes each asset's own past return predicts only its own future return. Allowing every asset's signal to predict every other asset's return (lead-lag and cross-predictability) captures more structure. The best strategy's weights then come from the singular vectors of the estimated prediction matrix. Taking the leading component gives a dollar-neutral portfolio that should earn returns unrelated to market direction.",
   "rules": [
-    "Universe: the nine ETFs IVE, IVV, IVW, IJJ, IJH, IJK, IJS, IJR and IJT (N = 9), standing in for the paper's size and value portfolios (our choice of proxies). Use daily adjusted closes P.",
-    "Decide at the last session t of each month (our choice; the paper uses a 20-trading-day forecast and holding period). Hold the weights until the next month-end.",
-    "Signal at any session d: each ETF's cumulative return over the past 20 sessions, P[d]/P[d-20] - 1. Rank the nine values cross-sectionally (ascending, so the highest return gets rank 9; ties get the average rank), divide each rank by 9, then subtract the cross-sectional mean. This gives the vector S[d], between -4/9 and +4/9.",
-    "Return to be predicted over a 20-session block ending at session e: each ETF's P[e]/P[e-20] - 1, minus the equal-weighted average of the nine returns over the same block (each asset is hedged with the equal-weighted portfolio). This gives the vector R.",
-    "Training sample: non-overlapping 20-session blocks counted backwards from t. For k = 0, 1, ..., K-1, pair R for the block ending at t-20k with S at session t-20k-20. K is the largest number of complete pairs that fits in the available price history, capped at 120 (about 33 with 700 sessions; the paper uses 120). If K is below 12 (our choice), hold nothing.",
-    "Prediction matrix: Pi = (1/K) x sum over the K pairs of the outer product R x S', so that element (i, j) measures how asset j's signal predicted asset i's relative return.",
-    "Compute the singular value decomposition Pi = U x diag(singular values) x V', with singular values in descending order. Principal portfolio k (k = 1, 2, 3) holds the weight vector u_k x (v_k' S[t]): it trades portfolio u_k in proportion to the current signal of portfolio v_k.",
-    "Target weights are the equal-weighted average of the three leading principal portfolios: w = (1/3) x sum over k = 1..3 of u_k x (v_k' S[t]). Do not rescale or add volatility targeting. w is dollar-neutral by construction (subtract its mean only to remove rounding error). Uninvested capital stays in cash.",
-    "Trades execute at the next session's close, which gives the one-day buffer the paper leaves between the estimation data and the holding period."
+    "Universe: the 15 country ETFs listed. Rebalance weekly on the last session of each week, using weekly closes (last session of each week).",
+    "Weekly returns r_t are close-to-close. Signal s_t for each ETF is its cumulative return over the past 4 weeks. Demean both r_t and s_t cross-sectionally (subtract the cross-sectional mean at each date).",
+    "Estimation window: the most recent 120 weeks available. Form the prediction matrix P = (1/T) * sum over t of r_{t+1} s_t' (an N x N matrix), using every pair (s_t, r_{t+1}) whose r_{t+1} lies inside the window and ends at or before the decision date.",
+    "Compute the SVD P = U S V'. Take the leading singular triple (u1, sigma1, v1). Orient the signs so that u1' P v1 > 0, which holds automatically for the SVD.",
+    "On the decision date compute the current demeaned signal vector s_now. The raw weights are w = u1 * (v1' s_now). The principal portfolio weights are u1 and the signal-driven position is the scalar timing factor v1' s_now.",
+    "Scale w so the sum of absolute weights equals 1.0 (gross 100% of NAV; roughly dollar-neutral because inputs are demeaned). If the sum of absolute weights is zero, hold cash.",
+    "Hold the weights until the next weekly rebalance. No cash interest is assumed. Do not trade until at least 120 weeks of history exist."
   ],
   "paper": {
     "title": "Principal Portfolios",
@@ -43,17 +47,17 @@
       "Semyon Malamud",
       "Lasse Heje Pedersen"
     ],
-    "year": 2023,
+    "year": 2022,
     "journal": "The Journal of Finance",
-    "volume": "78(1)",
-    "pages": "347-387",
+    "volume": null,
+    "pages": null,
     "doi": "10.1111/jofi.13199",
     "url": "https://doi.org/10.1111/jofi.13199",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2020",
-    "sample_start": 1963,
-    "sample_end": 2019,
+    "first_public": "2022-12",
+    "sample_start": null,
+    "sample_end": null,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -65,14 +69,13 @@
   "replication": {
     "confidence": "low",
     "deviations": [
-      "Nine investable size-by-style ETFs replace the 25 Fama-French size and book-to-market portfolios. The blend ETFs overlap the value and growth ones, and the ETFs cover S&P indices rather than all US stocks.",
-      "The prediction matrix is estimated on about 33 non-overlapping 20-day blocks instead of 120, because the engine supplies at most about 700 sessions of history. The estimate is much noisier than the authors'.",
-      "Rebalanced at each month-end rather than every 20 trading days. The momentum signal and the training blocks stay at 20 days.",
-      "Weights are the unscaled average of the three principal portfolios. The paper rescales returns to the market's full-sample volatility for its regressions, which cannot be done in real time, so our gross exposure is typically well below 100%.",
-      "No trading is allowed before at least 12 training pairs are available (our choice)."
+      "Implemented from the abstract only; the details listed here are our assumptions.",
+      "The paper uses stocks, industries, country indices, futures and other data sets, with several signals and a 10-year-style monthly estimation. Here: 15 country ETFs, one signal (4-week return), weekly data and a 120-week window, because the engine only provides about 700 sessions of history.",
+      "Only the leading principal portfolio is used, not a combination of several.",
+      "Gross exposure fixed at 1 and inputs cross-sectionally demeaned; the paper's exact normalization and alpha/beta decomposition are not implemented."
     ],
     "data_needed": [
-      "Daily adjusted closes for IVE, IVV, IVW, IJJ, IJH, IJK, IJS, IJR, IJT"
+      "Daily adjusted closes for the 15 country ETFs"
     ],
     "free_data": true
   },
@@ -81,9 +84,8 @@
   "tags": [
     "principal portfolios",
     "cross-predictability",
-    "momentum",
-    "size",
-    "value",
-    "long-short"
+    "SVD",
+    "lead-lag",
+    "country ETFs"
   ]
 }

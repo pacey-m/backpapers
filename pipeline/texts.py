@@ -128,7 +128,7 @@ def _surnames(authors: Iterable[str]) -> set[str]:
             and len(s) > 1}
 
 
-_SUPPLEMENT = re.compile("supplementto|supplementalmaterial|supplementarymaterial|onlineappendix|internetappendix")
+_SUPPLEMENT = re.compile("supplementto|supplementalmaterial|supplementarymaterial|onlineappendix|internetappendix|onlinesupplement|curriculumvitae")
 
 
 def is_paper(text: str, cand: dict) -> bool:

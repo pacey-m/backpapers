@@ -1,8 +1,8 @@
 {
   "id": "coskewness-mimicking-lowrisk-schneider-2020",
-  "name": "Betting Against Beta among High-Coskewness Stocks",
-  "status": "active",
-  "status_reason": null,
+  "name": "Option-Implied Skewness and Low-Risk Anomalies",
+  "status": "not_replicable",
+  "status_reason": "The sorting signal is firm-level ex-ante skewness built from prices of out-of-the-money puts and calls on individual stocks (OptionMetrics), and our data holds no options.",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -10,22 +10,18 @@
   "asset_class": [
     "equity"
   ],
-  "instruments": [
-    "SP500",
-    "SPY"
-  ],
-  "instrument_description": "Point-in-time S&P 500 members, traded long and short. SPY is used only as the market return for beta and coskewness and is never held.",
+  "instruments": [],
+  "instrument_description": "US common stocks that have listed equity options.",
   "rebalance": "M",
-  "summary": "Each month, among the fifth of stocks with the highest coskewness with the market, buy the low-beta stocks and short the high-beta stocks in equal dollar amounts.",
-  "rationale": "Investors who care about the shape of returns, not only their variance, should accept lower expected returns on stocks that add positive coskewness to a portfolio, and demand more for stocks that add negative coskewness. The ordinary CAPM leaves this out, so for high-coskewness stocks it overstates the required return, and most of all when beta is high.\n\nThe authors therefore expect high-beta stocks in the high-coskewness group to earn too little relative to their beta, so that buying low beta and selling high beta collects the largest risk-adjusted return there. In their sample the raw return of this spread is modest and most of the effect shows in factor-model alphas.",
+  "summary": "Each month, buy US stocks whose option prices imply the highest skewness and sell those with the most negative skewness, and show that betting against beta or volatility pays mainly among the negatively skewed firms.",
+  "rationale": "Investors who care about skewness accept different expected returns depending on how a stock behaves in extreme market conditions. The authors argue that default risk makes a firm's returns negatively skewed and less coskewed with the market, so the standard CAPM beta overstates the risk of such firms and their required return.\n\nOn this view, the apparent profit from buying low-risk and selling high-risk stocks is largely pay for skew risk that beta and volatility do not capture. Option prices give a forward-looking measure of that skew.",
   "rules": [
-    "At the last session of each month, take the S&P 500 members on that date that have a price that day and enough history for both measures below. SPY is the market and is never ranked or held.",
-    "Coskewness, using daily simple returns over the last 252 sessions (at least 120 valid observations, our choice): regress the stock's return on SPY's return with an intercept and take the residuals e. Let m be SPY's return minus its mean over the same observations. Coskewness = mean(e * m^2) / (sqrt(mean(e^2)) * mean(m^2)). This is the Harvey-Siddique direct coskewness; no risk-free rate is subtracted (our choice).",
-    "Volatilities for beta: the standard deviations of the stock's and SPY's one-day log returns over the last 252 sessions (at least 120 valid observations for the stock).",
-    "Correlation for beta: the correlation between the stock's and SPY's overlapping three-day log returns (sum of the last three daily log returns, computed every session) over all the history available up to 1260 sessions, with at least 400 valid three-day observations (our choice; the paper uses five years and requires 750 days).",
-    "Beta = 0.6 * (correlation * stock volatility / SPY volatility) + 0.4 * 1.",
-    "Sort the eligible stocks into quintiles on coskewness and, independently, into quintiles on beta (both sorts over the same set of stocks). Keep the quintile with the highest coskewness values.",
-    "Within the highest-coskewness quintile, buy the stocks that are in the lowest-beta quintile and short those in the highest-beta quintile. Weight each side equally, with total long weight +1.0 and total short weight -1.0, with no beta scaling. Hold until the next month-end. If either side is empty, hold no positions (our choice)."
+    "Universe: US common stocks with data in CRSP and Compustat and with traded equity options.",
+    "At the end of each month, compute each firm's 30-day option-implied skewness: a portfolio long out-of-the-money calls and short out-of-the-money puts, each weighted by sqrt(strike/forward)/strike^2 times the absolute log moneyness, divided by the zero-coupon bond price. Scale it by the option-implied variance (from the same options) raised to the power 3/2.",
+    "Sort firms into ten portfolios on this skewness. Buy the highest-skew decile and sell the lowest-skew (most negative) decile, equally weighted (value weights are also reported), and hold for one month.",
+    "Low-risk test: independently sort firms into five skewness groups and five groups on CAPM beta, idiosyncratic volatility or option-implied variance. Within each skewness group, buy the low-risk quintile and sell the high-risk quintile, equally weighted.",
+    "The paper's central comparison is that low-risk spread among the lowest-skew firms minus the same spread among the highest-skew firms, rebalanced monthly.",
+    "CAPM beta follows Frazzini and Pedersen: one-year daily volatilities, five-year correlations of overlapping three-day log returns, and shrinkage of 0.6 on the estimate and 0.4 on a value of one."
   ],
   "paper": {
     "title": "Low‐Risk Anomalies?",
@@ -53,36 +49,31 @@
     },
     "citation_verified": false,
     "noted": {
-      "sharpe": 0.21,
+      "sharpe": 0.93,
       "annual_return": null,
       "annual_vol": null,
-      "source_note": "Internet Appendix Table IA.2, Panel A (betting against CAPM beta), column Coskew-P1: annualised Sharpe ratio of raw excess returns, equally weighted quintile double sort, January 1996 to August 2014 (working-paper version)."
+      "source_note": "Table 1, Panel B, column HL (2016 working paper): equal-weighted highest-minus-lowest ex-ante skewness decile spread, annualised Sharpe ratio of raw excess returns, January 1996 to August 2014, before costs. The monthly mean excess return there is 1.40%."
     }
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "none",
     "deviations": [
-      "Universe: S&P 500 members at each date, instead of about 5,000 US firms with listed equity options.",
-      "The beta correlation uses the price history available (about two years at the start, at most about 700 sessions) and requires 400 observations, instead of a five-year window with at least 750 days, because stock prices begin in 2016.",
-      "SPY is the market proxy, and raw returns are used instead of returns in excess of the risk-free rate.",
-      "The paper does not write out the coskewness formula. We use the Harvey-Siddique direct coskewness measure it cites, with a minimum of 120 daily observations.",
-      "Rules are taken from the February 2016 working-paper version; the published journal version may differ.",
-      "This is a robustness test in the paper's Internet Appendix, not its main option-implied skewness strategy."
+      "Described from the February 2016 working-paper version; the journal version may differ, for example in how it builds its coskewness factor-mimicking portfolios."
     ],
     "data_needed": [
-      "Daily adjusted closes of point-in-time S&P 500 members",
-      "Daily adjusted closes of SPY"
+      "Daily option prices on individual US stocks across strikes (OptionMetrics)",
+      "CRSP stock returns for the full US cross-section",
+      "Compustat firm data"
     ],
-    "free_data": true,
-    "compared": "2027-01-01"
+    "free_data": false
   },
   "cost_bps": null,
   "added": "2026-12-19",
   "tags": [
-    "betting against beta",
+    "skewness",
     "coskewness",
-    "low risk",
-    "long-short",
-    "double sort"
+    "betting against beta",
+    "low volatility",
+    "options"
   ]
 }
