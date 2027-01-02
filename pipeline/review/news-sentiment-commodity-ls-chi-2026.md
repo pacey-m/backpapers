@@ -1,16 +1,16 @@
 # News Sentiment Long-Short in Commodity Futures (`news-sentiment-commodity-ls-chi-2026`)
 
-- Outcome: **not_replicable** on 2026-12-16 (AI-generated, unverified)
+- Outcome: **not_replicable** on 2027-01-02 (AI-generated, unverified)
 - Paper: News Sentiment and Commodity Futures Investing (Yeguang Chi, Lina El-Jahel, Thanh Vu, 2026). https://doi.org/10.2139/ssrn.7827262
-- Found by: ssrn (`doi:10.2139/ssrn.7827262`); text used: abstract only (no open full text)
-- Model: extract claude-sonnet-5-5, code claude-opus-5-5
-- Decision: not_replicable. The sorting signal is a commodity-specific media news sentiment score, which needs a text or news-analytics feed. No free daily price series can approximate it, so the strategy is listed for reference only. Only the abstract was available.
+- Found by: ssrn (`doi:10.2139/ssrn.7827262`); text used: full text (https://openrepository.aut.ac.nz/server/api/core/bitstreams/90d2efd6-4b85-4c20-bdfe-4eca92cc321c/content), read in memory, references and proofs removed (4,526 characters)
+- Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
+- Decision: not_replicable. The paper's main strategy sorts commodity futures each week on news sentiment from the licensed Refinitiv MarketPsych Indices. That text-based signal cannot be computed from our price data, and another signal in its place would be a different strategy.
 
 ## Figures the AI says the paper reports
-Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
+Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
 
-- Sharpe: None, annual return: 0.083, annual vol: None
-- Where: Abstract only: about 8.3% average annualized return after transaction costs for the weekly rebalanced long-short portfolio sorted by news sentiment.
+- Sharpe: 0.45, annual return: 0.0828, annual vol: None
+- Where: Table 3, News sentiment row, last column (weekly Q4-Q1 long-short after transaction costs). Before costs the same table gives a Sharpe ratio of 0.557 and an annual return of 10.246%.
 
 ## Human review checklist
 
@@ -18,5 +18,5 @@ Not copied into meta.json (CLAUDE.md rule 6). Check them in the paper first.
 - [ ] strategy.py does exactly what `rules` say
 - [ ] citation checked (title, authors, year, journal, DOI); then set `paper.citation_verified: true`
 - [ ] reported figures checked in the paper; then copy them into `paper.reported` with a `source_note`
-- [ ] then set `verified: true`, run `cd site; npm run fixtures`, and record the verdict:
+- [ ] then set `verified: true` and record the verdict:
       `python -m pipeline review news-sentiment-commodity-ls-chi-2026 --match yes` (or `--match no --note "..."`)

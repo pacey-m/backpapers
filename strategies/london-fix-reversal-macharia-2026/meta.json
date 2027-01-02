@@ -1,0 +1,81 @@
+{
+  "id": "london-fix-reversal-macharia-2026",
+  "name": "London 4pm Fix Reversal in Currency ETFs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "FXE",
+    "FXB",
+    "FXA",
+    "FXY"
+  ],
+  "instrument_description": "US-listed currency trusts holding euros, British pounds, Australian dollars and Japanese yen.",
+  "rebalance": "I",
+  "summary": "Trade against each currency ETF's move over the ten minutes before the 16:00 London benchmark and close a few minutes later; the paper measures this give-back, and the exact trading rule is ours.",
+  "rationale": "Large funds and index trackers need to exchange currency at the published benchmark rate, so orders bunch into a short window before 16:00 London time. That one-sided demand can move the price further than new information justifies, and part of the move is undone once the orders are filled and liquidity returns.\n\nThe paper finds the give-back is real but smaller than the cost of trading it, so a loss after costs would be consistent with its own assessment.",
+  "rules": [
+    "Universe: FXE, FXB, FXA and FXY on 1-minute bars. Each has a fixed slice of 25% of NAV (our choice of instruments and equal weights); capital that is not in a position stays in cash.",
+    "On each NYSE session, find the US Eastern time T that corresponds to 16:00 in London on that date: 11:00 normally, and 12:00 in the weeks when the United States is on daylight saving time and the United Kingdom is not. The strategy is called at 11:00, 11:03, 12:00 and 12:03, and acts only on the two calls that match that day's T and T+3 minutes; the other calls change nothing.",
+    "Signal, at time T, separately for each ETF: r = P(T) / P(T - 10 minutes) - 1, where P(t) is the close of the last 1-minute bar of the same day completed by time t.",
+    "Entry, decided at T and filled one minute later: set the ETF's weight to -25% if r > 0 and to +25% if r < 0. If r = 0 or either price is missing, the weight is 0. There is no minimum size of move and no other filter (our choice).",
+    "Exit, decided at T+3 minutes and filled at T+4 minutes: set all weights to 0. There is one round trip per day at most, no stop and nothing held overnight (our choice of exact exit minute)."
+  ],
+  "paper": {
+    "title": "The Merchant's Ledger of the Market: What One Caravan, Two Machines and Four Million Tests Learned About Price, Crowds and Time",
+    "authors": [
+      "Derrick Macharia"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (Matawis AI working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25613656",
+    "url": "https://doi.org/10.5281/zenodo.25613656",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2015,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "from_pattern": true,
+    "deviations": [
+      "The paper measures this pattern but tests no trade on it: the trading rule is ours",
+      "The paper measures the pattern and compares its size with trading costs, but sets out no trading rule or portfolio. The entry, exit, sizing and choice of instruments here are ours.",
+      "The paper studies one-minute spot prices across some thirty markets and does not list which of them show the London effect. We use four US-listed ETFs holding EUR, GBP, AUD and JPY.",
+      "Orders fill one minute after the decision, so entry is at 16:01 London instead of 16:00 and the position is held for about three minutes. Part of the give-back may already be over.",
+      "Currency ETFs, especially FXA and FXB, trade thinly, so some minute prices are stale and a day can have no signal.",
+      "UK holidays, when there is no London benchmark, are not excluded.",
+      "No minimum size is set for the ten-minute move; the paper does not state one."
+    ],
+    "data_needed": [
+      "1-minute regular-hours bars for FXE, FXB, FXA and FXY from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "London fix",
+    "WM/Reuters benchmark",
+    "intraday reversal",
+    "currency ETFs",
+    "market microstructure"
+  ]
+}
