@@ -1,0 +1,89 @@
+{
+  "id": "cash-flow-recovery-minchev-2026",
+  "name": "Cash Flow Recovery: Deep Losers vs SPY with Positive Free Cash Flow",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 6-7 need each cohort's membership, cash and value carried for 36 months, but the contract keeps no state between calls, `ctx.holdings` gives only combined weights per ticker (no split across overlapping cohorts, and nothing for empty slots or sold stocks), and past cohorts cannot be rebuilt because `prices` holds only the current index members, so the engine would need to supply per-cohort p",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS",
+    "SPY"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their filed cash-flow figures; SPY is used only as the comparison return in the signal.",
+  "rebalance": "M",
+  "summary": "Every six months, buy up to 20 stocks that trailed SPY by at least 40 percentage points over the past year but still have positive trailing free cash flow, and hold each such group for three years.",
+  "rationale": "A very large fall relative to the market may reflect investors overreacting to bad news, which leaves room for a recovery, in line with long-horizon reversal. A price signal alone also picks up firms that are heading for permanent failure. Requiring positive free cash flow is meant to keep businesses that can pay for their own recovery.\n\nThe author treats this as an untested hypothesis: the historical results come from a sample of surviving companies, depend heavily on a few big winners and do not pass a multiple-testing correction.",
+  "rules": [
+    "Universe: the S&P 500 members on the decision date, one share line per company (where a company has two lines, keep the one with the higher average dollar volume over the last 63 sessions; our choice). SPY is used only in the signal and always has weight 0.",
+    "A new group of stocks (cohort) is formed on the last session of June and of December (the six-month spacing is the paper's; these two months are our choice), with trades at the next session's close. At all other month-ends the strategy returns no change.",
+    "Price condition: R is the adjusted close on the decision date divided by the adjusted close on the last session on or before the same calendar date one year earlier, minus 1. Compute D = R(stock) - R(SPY) over the identical dates and require D <= -0.40. A stock without a price at the start date is not eligible.",
+    "Cash-flow condition: trailing free cash flow is the sum, over the four latest fiscal quarters filed before the decision date, of operating_cash_flow minus capex (capex taken as a positive outlay), and must be greater than 0. A stock with any of these figures missing or not derivable is not eligible. Companies with SIC codes 6000-6499 (banks, lenders, brokers, insurers) are not eligible, as the measure does not apply to them (the choice of codes is ours).",
+    "Selection: sort the eligible stocks by D from most negative upward and take the first 20, breaking ties by ticker in alphabetical order. If fewer than 20 qualify, take all of them and never relax a condition.",
+    "Sizing: capital is run as six cohorts, one formed every six months. Each stock bought gets 1/20 (5%) of its cohort's capital, and unfilled slots stay in cash inside that cohort. Until six cohorts exist, each new cohort receives one sixth of NAV and the rest waits in cash. Afterwards the new cohort receives the current value (stocks plus cash) of the cohort that expires on that date (running the cohorts side by side like this is our choice).",
+    "Holding: each cohort is held for 36 months with no stop, replacement, top-up or reweighting, so position weights drift with prices. It is sold on the sixth formation date after its own, when its capital funds the new cohort. A stock may sit in several cohorts, and its target weight is the sum of its holdings across them. Long only, no leverage."
+  ],
+  "paper": {
+    "title": "The Cash Flow Recovery Strategy: Exploiting Investment Asymmetry Through Deep Relative Price Dislocations and Positive Free Cash Flow",
+    "authors": [
+      "Teodor Minchev"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (CERN European Organization for Nuclear Research)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25447973",
+    "url": "https://doi.org/10.5281/zenodo.25447973",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": null,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.0,
+      "annual_return": 0.389,
+      "annual_vol": null,
+      "source_note": "Section 4, p. 3: Sharpe 1.00 for the selected C configuration (20 stocks, 36 months, positive TTM FCF). The 38.9% is the compound annual rate of the median 36-month cohort return of 168.2% (Table 2), not a realized annual return. Survivor-based Russell 1000 sample, configuration chosen after seeing the results."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses Russell 1000 companies; we use the point-in-time S&P 500, which has fewer mid caps and so fewer candidates. Unlike the paper's historical test, it includes companies that were later removed or failed.",
+      "Free cash flow is operating cash flow less the reported capex item. Separately reported capitalized software or development spending, which the paper also subtracts, is not available to us.",
+      "The paper does not list the companies for which free cash flow is inapplicable; we exclude SIC codes 6000-6499.",
+      "The paper's historical test uses signal dates six months apart without naming the months; we use the ends of June and December, matching the December cutoff of its forward protocol.",
+      "The paper reports medians of separate 36-month cohorts and specifies a single forward cohort for 2027-2029. We run six overlapping cohorts as one continuous portfolio, which is only partly invested while the first cohorts are being built up.",
+      "Stocks that leave the index are held by the paper. Our data covers index members only, so such a holding is sold no later than the next formation date and the money stays in its cohort's cash.",
+      "Adjusted prices reinvest dividends in the stock, whereas the forward protocol keeps them as cash.",
+      "Where a company has two share classes, the line with the higher recent dollar volume is used."
+    ],
+    "data_needed": [
+      "Daily adjusted closes and volume for point-in-time S&P 500 members",
+      "Filed quarterly and annual operating cash flow and capex, and SIC codes",
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "long-horizon reversal",
+    "free cash flow",
+    "distress",
+    "relative losers",
+    "overlapping portfolios"
+  ]
+}
