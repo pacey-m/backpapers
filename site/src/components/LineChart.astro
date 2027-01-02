@@ -1,0 +1,53 @@
+---
+/**
+ * A line chart figure. Data is embedded as JSON next to the canvas and drawn on the
+ * client by src/scripts/charts.ts. Optional linear/log toggle for growth-of-$1 charts.
+ *
+ *   <LineChart id="equity" spec={{ labels, series: [{label, values}], format: 'growth' }} logToggle />
+ */
+import type { LineSpec } from '../scripts/charts';
+
+interface Props {
+  id: string;
+  spec: LineSpec;
+  logToggle?: boolean;
+  caption?: string;
+  height?: number;
+}
+const { id, spec, logToggle = false, caption, height = 320 } = Astro.props;
+// Escape '<' so the JSON can never close the <script> element early.
+const json = JSON.stringify(spec).replace(/</g, '\\u003c');
+---
+<figure class="chart" data-chart={id}>
+  {logToggle && (
+    <div class="toggle" role="group" aria-label="Vertical scale">
+      <button type="button" data-scale="linear" aria-pressed="true">Linear</button>
+      <button type="button" data-scale="log" aria-pressed="false">Log</button>
+    </div>
+  )}
+  <div class="chart-box" style={`height:${height}px`}>
+    <canvas id={id} role="img" aria-label={caption ?? 'Line chart'}></canvas>
+  </div>
+  <script type="application/json" id={`${id}-data`} set:html={json}></script>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+  import { lineChart, readJsonScript, type LineSpec } from '../scripts/charts';
+
+  for (const fig of document.querySelectorAll<HTMLElement>('figure.chart[data-chart]')) {
+    const id = fig.dataset.chart!;
+    const canvas = document.getElementById(id) as HTMLCanvasElement | null;
+    const spec = readJsonScript<LineSpec>(`${id}-data`);
+    if (!canvas || !spec) continue;
+    lineChart(canvas, spec);
+    for (const btn of fig.querySelectorAll<HTMLButtonElement>('button[data-scale]')) {
+      btn.addEventListener('click', () => {
+        const log = btn.dataset.scale === 'log';
+        fig.querySelectorAll('button[data-scale]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === btn)));
+        lineChart(canvas, { ...spec, log });
+      });
+    }
+  }
+</script>

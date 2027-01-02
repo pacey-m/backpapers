@@ -1,0 +1,109 @@
+---
+/**
+ * Portfolio builder. The list of strategies is rendered at build time from index.json;
+ * the maths runs in the browser on /data/returns/: only the files of the strategies that get
+ * a weight are loaded (src/scripts/portfolio.ts).
+ */
+import Base from '../layouts/Base.astro';
+import { loadIndex } from '../lib/data';
+import { num, pct, sortVal } from '../lib/format';
+
+const index = loadIndex();
+const active = index.strategies
+  .filter((s) => s.status === 'active' && s.backtest)
+  .sort((a, b) => Number(a.is_benchmark) - Number(b.is_benchmark) || a.name.localeCompare(b.name));
+const benchName = (index.strategies.find((s) => s.id === index.benchmark_id)?.name ?? 'benchmark')
+  .replace(/\s*\(Benchmark\)\s*$/, '');
+---
+<Base title="Portfolio builder" nav="portfolio" description="Combine strategies with fixed weights and see the result since 2018.">
+  <h1>Portfolio builder</h1>
+  <p class="prose">
+    Combine strategies with fixed weights and see how the mix would have done since {index.oos_start}.
+  </p>
+  <p class="prose">
+    This is a simple combination: the portfolio is rebalanced to the chosen weights every day,
+    and any weight not allocated sits in cash, which earns nothing. Each strategy's returns already include
+    its own trading costs; rebalancing between strategies is assumed free. Only dates on which
+    every selected strategy has a return are used.
+  </p>
+
+  <h2>Weights</h2>
+  <div class="buttons">
+    <button type="button" id="pf-equal">Equal weight</button>
+    <button type="button" id="pf-invvol">Inverse volatility</button>
+    <button type="button" id="pf-clear">Clear</button>
+  </div>
+  <p class="small muted">Give a few strategies any weight, then use the buttons to spread the money over them evenly or by inverse volatility.</p>
+  <p><label>Find a strategy: <input type="search" id="pf-find" autocomplete="off" placeholder="Name" /></label></p>
+  <div class="table-wrap">
+    <table class="compact weights">
+      <thead><tr>
+        <th aria-sort="none" data-type="text"><button type="button">Strategy</button></th>
+        <th class="n">Weight %</th>
+        <th aria-sort="none" class="n" data-type="num"><button type="button" title={`Sharpe ratio of the whole backtest since ${index.oos_start}, net of costs`}>Sharpe 2018+</button></th>
+        <th aria-sort="none" class="n" data-type="num"><button type="button" title="Annualised volatility of the strategy's daily returns">Volatility</button></th>
+      </tr></thead>
+      <tbody>
+        {active.map((s) => (
+          <tr>
+            <th scope="row" data-v={s.name}><label for={`w-${s.id}`} style={s.is_benchmark ? 'font-style:italic' : ''}>{s.name}</label></th>
+            <td class="n"><input type="number" id={`w-${s.id}`} data-id={s.id} data-bench={s.is_benchmark ? '1' : '0'} min="-200" max="200" step="0.1" inputmode="decimal" /></td>
+            <td class="n" data-v={sortVal(s.backtest?.sharpe)}>{num(s.backtest?.sharpe)}</td>
+            <td class="n" data-vol data-v={sortVal(s.backtest?.vol)}>{pct(s.backtest?.vol)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="small" id="pf-total"></p>
+
+  <h2>Result</h2>
+  <p class="muted" id="pf-status" aria-live="polite">Enter a weight for at least one strategy.</p>
+  <div class="stat-row">
+    <div class="stat"><span class="k">CAGR</span><span class="v" id="pf-cagr">—</span></div>
+    <div class="stat"><span class="k">Volatility</span><span class="v" id="pf-vol">—</span></div>
+    <div class="stat"><span class="k">Sharpe</span><span class="v" id="pf-sharpe">—</span></div>
+    <div class="stat"><span class="k">Max drawdown</span><span class="v" id="pf-mdd">—</span></div>
+    <div class="stat"><span class="k">Corr. to {benchName}</span><span class="v" id="pf-beta">—</span></div>
+  </div>
+  <p class="small muted">Period: <span id="pf-period">—</span>. Sharpe is annualised mean daily return ÷ volatility (no risk-free rate subtracted).</p>
+  <figure class="chart">
+    <div class="chart-box" style="height:320px"><canvas id="pf-chart" role="img" aria-label="Growth of $1: portfolio and benchmark"></canvas></div>
+    <figcaption>Growth of $1, daily, portfolio against the benchmark over the same dates.</figcaption>
+  </figure>
+
+  <h3>Correlation of the selected strategies</h3>
+  <div id="pf-corr"></div>
+</Base>
+
+<script>
+  import { initPortfolio } from '../scripts/portfolio';
+  initPortfolio(import.meta.env.BASE_URL.replace(/\/$/, ''));
+
+  // Sorting the weights table: click a header (numbers: high first, then low; names: A-Z,
+  // then Z-A). Empty values always go last.
+  const table = document.querySelector<HTMLTableElement>('table.weights')!;
+  const tbody = table.tBodies[0];
+  const headers = Array.from(table.tHead!.rows[0].cells).filter((th) => th.hasAttribute('aria-sort'));
+  headers.forEach((th) => {
+    th.querySelector('button')!.addEventListener('click', () => {
+      const col = th.cellIndex;
+      const isNum = th.dataset.type === 'num';
+      const dir = th.getAttribute('aria-sort') === 'descending' ? 'ascending'
+        : th.getAttribute('aria-sort') === 'ascending' ? 'descending'
+        : isNum ? 'descending' : 'ascending';
+      headers.forEach((h) => h.setAttribute('aria-sort', 'none'));
+      th.setAttribute('aria-sort', dir);
+      const sign = dir === 'ascending' ? 1 : -1;
+      const val = (r: HTMLTableRowElement) => r.cells[col].dataset.v ?? '';
+      const sorted = Array.from(tbody.rows).sort((a, b) => {
+        const va = val(a), vb = val(b);
+        if (va === '' && vb === '') return 0;
+        if (va === '') return 1;
+        if (vb === '') return -1;
+        return sign * (isNum ? Number(va) - Number(vb) : va.localeCompare(vb));
+      });
+      sorted.forEach((r) => tbody.appendChild(r));
+    });
+  });
+</script>
