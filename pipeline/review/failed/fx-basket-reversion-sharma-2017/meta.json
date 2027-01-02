@@ -1,0 +1,88 @@
+{
+  "id": "fx-basket-reversion-sharma-2017",
+  "name": "Mean Reversion on a Cointegrated Four-Currency Basket",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: rules 3 and 4 need AUD_USD, NZD_USD, USD_CAD and USD_JPY from 2008-01-01 (m and s over 2008-01-01 to 2014-06-30, and the position replay from 2008), but the engine's data start on 2015-01-01, so no `lookback` or `expanding` setting can supply them without changing the strategy; it needs forex history back to early January 2008 in the engine (the contract mentions ECB rates from 1999) or a revised ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "AUD_USD",
+    "NZD_USD",
+    "USD_CAD",
+    "USD_JPY"
+  ],
+  "instrument_description": "Australian dollar, New Zealand dollar, Canadian dollar and Japanese yen, each against the US dollar, traded together as one basket with fixed hedge ratios.",
+  "rebalance": "D",
+  "summary": "Buy a fixed-ratio basket of AUD, NZD, CAD and JPY against the dollar when its value is more than one standard deviation below its historical mean, sell it when more than one above, and close when it returns to the mean.",
+  "rationale": "Some exchange rates share economic drivers such as commodity prices, global growth and risk appetite, so a particular combination of them may be stationary even though each rate on its own wanders. If that long-run relation holds, unusually large gaps from the mean should tend to close, and a trader who leans against them earns the reversion.\n\nThe risk is that the relation was only a feature of the sample it was fitted on. If it breaks, the basket can drift away from its old mean and stay there, leaving the trade open on the wrong side for a long time.",
+  "rules": [
+    "Every weekday, build four price series in US dollars per unit of foreign currency: A = AUD_USD, N = NZD_USD, C = 1 / USD_CAD and J = 1 / USD_JPY.",
+    "The basket value (spread) on each day is S = A - 0.52*N - 1.1*C - 13.66*J. These are the paper's hedge ratios, held fixed and never re-estimated.",
+    "Take the mean m and the sample standard deviation s of S over all weekdays from 2008-01-01 to 2014-06-30, the paper's data period (our choice of window). Keep both constant, and compute z = (S - m) / s for every day.",
+    "Set the position p by replaying the z series day by day from 2008-01-01, starting flat (our choice), up to the decision date. Go long the basket (p = +1) when z < -1 and hold until z > 0. Go short (p = -1) when z > 1 and hold until z < 0. An exit and an opposite entry can happen on the same day; otherwise keep the previous position.",
+    "Size each leg by its hedge ratio times its current dollar price, divided by the gross value G = A + 0.52*N + 1.1*C + 13.66*J. The weights are AUD_USD = p*A/G, NZD_USD = -p*0.52*N/G, USD_CAD = +p*1.1*C/G and USD_JPY = +p*13.66*J/G (the last two signs are flipped because those pairs are quoted with the dollar as base). Gross exposure is 100% of NAV when a position is open and zero when flat. Recompute the weights every day with that day's prices."
+  ],
+  "paper": {
+    "title": "Using Macroeconomic Forecasts to Improve Mean Reverting Trading Strategies",
+    "authors": [
+      "Yash Sharma"
+    ],
+    "year": 2017,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1705.08022",
+    "ssrn_id": null,
+    "arxiv_id": "1705.08022",
+    "first_public": "2017-05",
+    "sample_start": 2008,
+    "sample_end": 2014,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.559,
+      "annual_return": 0.03983,
+      "annual_vol": null,
+      "source_note": "Figure 3 (mean reversion results): the AUDUSD, NZDUSD, CADUSD, JPYUSD basket without the macro overlay, in sample over the paper's data, after transaction costs (APR 3.983%, Sharpe 1.559, max drawdown 3.00%)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper does not say over which window the spread's mean and standard deviation are computed. We use its whole data period, January 2008 to June 2014, and keep the values fixed afterwards (our choice). The paper reports a half-life of 30 days for this basket but does not say it is used as a lookback. A rolling window would trade very differently.",
+      "The paper has no out-of-sample procedure. We keep its published, rounded hedge ratios and do not re-run the Johansen test, so the spread may stay away from its old mean for long periods and a position may be held for years.",
+      "The replay that determines the open position starts flat on 2008-01-01 (our choice).",
+      "The paper's main result adds SVM forecasts of macroeconomic variables to the signal. That overlay is left out here because its inputs and model cannot be rebuilt; this entry is the paper's mean-reversion strategy on its own.",
+      "The authors picked this basket at random from 16 that passed the cointegration test on the same data used for the backtest.",
+      "ECB daily reference rates instead of the Yahoo Finance daily prices used in the paper.",
+      "Trades are executed at the close after the signal.",
+      "Our returns include the interest-rate differential between the currencies held, which the paper does not mention."
+    ],
+    "data_needed": [
+      "Daily AUD_USD, NZD_USD, USD_CAD and USD_JPY rates from 2008-01-01"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "Johansen",
+    "mean reversion",
+    "forex",
+    "z-score"
+  ]
+}

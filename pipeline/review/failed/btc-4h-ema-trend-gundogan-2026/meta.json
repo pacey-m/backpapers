@@ -1,0 +1,88 @@
+{
+  "id": "btc-4h-ema-trend-gundogan-2026",
+  "name": "Four-Hour Bitcoin EMA Crossover with Walk-Forward Re-fitting",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 5 needs every hourly bar since 2016 at each re-fit (about 96,000 by 2027, and growing), but an intraday strategy only receives a fixed `lookback` window (`expanding = True` is daily only). A `lookback` that long would leave less than the required 3 years of backtest, and a shorter one would turn the anchored expanding window into a rolling or truncated one, so the engine would first need to s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against US dollars, traded long or held as cash, with signals on 4-hour bars.",
+  "rebalance": "I",
+  "summary": "Hold a volatility-targeted Bitcoin position while a fast exponential average of 4-hour closes is above a slow one, with the settings re-fitted every two months on all earlier data.",
+  "rationale": "Bitcoin has shown long directional moves, which can come from investors reacting slowly to news, herding and flows that chase past returns. A moving-average crossover tries to stay in during such moves and step aside in sustained declines, while volatility targeting shrinks the position when price swings are large.\n\nThe author's evidence comes from simulated price series with built-in trending regimes, not from real Bitcoin prices, and the paper itself reports that the rule lost heavily in the simulated bear regime. This copy is therefore a first test of the rule on market data.",
+  "rules": [
+    "Trade BTC-USD only, long or cash, with a weight between 0 and 1. Build 4-hour bars on UTC boundaries (00:00, 04:00, 08:00, 12:00, 16:00, 20:00) from hourly bars. Decide when each 4-hour bar completes (04:00, 08:00, 12:00, 16:00, 20:00 and close), using only completed bars.",
+    "Signal: compute a fast and a slow exponential moving average of 4-hour closes (smoothing 2/(span+1)). Turn long when fast > slow × (1 + entry band). Turn to cash when fast <= slow. Between the two, keep the previous state; the initial state is cash (the band's definition and the exit are our choice). The rule is expected to be in cash about half of the time.",
+    "Volatility targeting: while long, target weight = min(1, volatility target / realised volatility), where realised volatility is the standard deviation of the last 180 four-hour returns (30 days) times the square root of 2190 (window and estimator are our choice). The target weight is recomputed at every decision; in cash it is 0.",
+    "Minimum order: a crypto order must be worth at least $10 on a $5,000 account, which is 0.2% of equity. At each decision, if the target weight differs from the last weight ordered by less than 0.002, send no order and keep that last weight; otherwise order the target weight. The initial ordered weight is 0. The account is treated as staying at $5,000, and the change is measured against the last weight ordered, not the holding after price drift (our choice).",
+    "Walk-forward re-fit: choose new settings every two months, on the first day of January, March, May, July, September and November (calendar alignment is our choice). The fitting window is anchored at the first available data (2016) and expands to the last bar completed before the re-fit date, with at least 6 months of data. The chosen settings are used until the next re-fit.",
+    "Candidate settings: 50 per re-fit. Fast span is an integer from 5 to 50 bars, drawn log-uniformly. Slow span is an integer from 20 to 200 bars, drawn log-uniformly, and must exceed twice the fast span. The annualised volatility target is uniform from 5% to 20%. The entry band is uniform from 0% to 2%. The 50 candidates are drawn once with a fixed random seed of 42 and reused at every re-fit (our choice, replacing the paper's Optuna sampler).",
+    "Selection: for each candidate, run rules 2 to 4 over the fitting window, starting in cash, earning the previous bar's held weight times the bar's return, less 0.10% per unit of held weight changed. Changes skipped by the minimum order leave the held weight as it was and cost nothing. Pick the candidate with the highest annualised Sharpe ratio of these net 4-hour returns (mean / standard deviation × square root of 2190). This deduction is only for ranking candidates."
+  ],
+  "paper": {
+    "title": "Surviving the Fee Wall: A Deflated-Sharpe, Overfitting-Aware Benchmark of Retail Algorithmic Trading Strategies for Sub-$5,000 Accounts",
+    "authors": [
+      "Dogukan Ali Gundogan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.21187189",
+    "url": "https://doi.org/10.5281/zenodo.21187189",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.315,
+      "annual_vol": null,
+      "source_note": "Table 2, Trend-following BTC row, 10 bps retail preset: out-of-sample net CAGR 31.5% (max drawdown -35.4%), on synthetic data. No overall Sharpe ratio is given for this lane; the only Sharpe quoted is -1.08 for the 2022-like bear regime."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's results come from seeded synthetic regime-switching series; we run the rule on real Coinbase BTC-USD prices (the paper's registered design names BTC/USDT).",
+      "The paper searches with Optuna's TPE sampler, 50 trials per fold; we use 50 fixed random candidates drawn from the same ranges and priors with seed 42.",
+      "The paper does not define the entry band or the exit: we enter when the fast average exceeds the slow one by the band and exit when it falls back to or below the slow one.",
+      "The paper does not give the volatility estimator behind volatility targeting: we use the standard deviation of the last 180 four-hour returns.",
+      "The paper's $10 minimum crypto order is applied as a fixed 0.2% of equity (a $5,000 account that neither grows nor shrinks), measured against the last weight ordered rather than the drifted holding.",
+      "The paper does not say how much slippage its headline preset adds to the 10 bps fee: candidates are ranked net of 0.10% per unit of turnover.",
+      "The paper's anchored folds (6 months minimum, 2 months out of sample) have no stated calendar: we re-fit on the first day of every other month, with the window anchored at 2016.",
+      "The paper's DSR, PBO and bootstrap gates judge the strategy after the fact and are not part of the trading rule here.",
+      "The maker-only limit orders, 2% per-trade risk cap and 10% drawdown kill switch of the paper's unexercised live prototype are not applied; orders fill one minute after each decision."
+    ],
+    "data_needed": [
+      "Intraday BTC-USD bars (60-minute) from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "EMA crossover",
+    "trend following",
+    "walk-forward",
+    "volatility targeting",
+    "intraday"
+  ]
+}

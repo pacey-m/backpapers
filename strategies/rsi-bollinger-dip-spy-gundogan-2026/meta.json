@@ -1,0 +1,88 @@
+{
+  "id": "rsi-bollinger-dip-spy-gundogan-2026",
+  "name": "Walk-Forward RSI and Bollinger Band Dip Buying on SPY",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPDR S&P 500 ETF, held at full weight or not at all.",
+  "rebalance": "D",
+  "summary": "Buy SPY after a sharp short-term fall, signalled by a low RSI and a close under the lower Bollinger band, and sell once the price recovers to its average, with the indicator settings re-fitted every two months.",
+  "rationale": "Short sharp declines can overshoot when investors sell in a hurry or are forced to sell, and whoever buys then may be paid for supplying liquidity as the price recovers.\n\nThe paper includes this family as a high-turnover stress case. It reports that on its simulated data the edge is too small to cover trading costs and does not pass its overfitting tests.",
+  "rules": [
+    "Trade only SPY, long or cash, deciding on each daily close (orders fill at the next session's close). While in a position the weight is 1.0 (our choice of full size, within the paper's leverage cap of 1); otherwise it is 0. The strategy is expected to be in cash well over half of the time.",
+    "Indicators use daily adjusted closes. RSI uses Wilder's smoothing over n sessions. The Bollinger middle band is the simple moving average of the last L closes, and the lower band is that average minus k times the standard deviation (population form) of the same L closes (our choice of these standard definitions).",
+    "The parameters are n (integer, 2 to 30), the RSI entry threshold h (10 to 40), L (integer, 10 to 50) and k (1.0 to 3.0). Draw 50 candidate sets uniformly from these ranges with a fixed random seed of 42, and reuse the same 50 at every fit (our choice, replacing the paper's 50-trial Optuna TPE search).",
+    "Re-fit every two months on an anchored window, meaning all daily history from the start of the data through the last session before the current block. The blocks are January-February, March-April, May-June, July-August, September-October and November-December (our choice of calendar). At least 126 sessions of history are needed before the first fit. The chosen set is used for the whole block.",
+    "To fit, simulate the entry and exit rules for each candidate over the window, where a state decided at the close of day d earns SPY's return from the close of d+1 to the close of d+2, less 10 basis points per unit of position change (our choice of total fee plus slippage). Pick the candidate with the highest annualised Sharpe ratio (mean over standard deviation of daily net returns, times the square root of 252). Candidates that never hold a position are ignored.",
+    "Entry: when flat, go long if today's RSI(n) is below h and today's close is below the lower Bollinger band (requiring both, as a long entry, is our choice).",
+    "Exit: when long, go to cash once today's close is at or above the middle band, otherwise leave the position unchanged. There is no stop-loss or time limit (our choice of exit). A position open at a re-fit is kept and judged with the new parameters (our choice)."
+  ],
+  "paper": {
+    "title": "Surviving the Fee Wall: A Deflated-Sharpe, Overfitting-Aware Benchmark of Retail Algorithmic Trading Strategies for Sub-$5,000 Accounts",
+    "authors": [
+      "Dogukan Ali Gundogan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.21187189",
+    "url": "https://doi.org/10.5281/zenodo.21187189",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.008,
+      "annual_vol": null,
+      "source_note": "Table 2, row 'Mean reversion SPY', out-of-sample net CAGR under the 10 bps retail preset, measured on the paper's synthetic data rather than real SPY prices. No Sharpe ratio is reported for this cell."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper's results come from seeded synthetic regime-switching series calibrated to SPY and other assets, not from market data; we test on real SPY prices.",
+      "The paper does not say how the RSI and Bollinger conditions combine; we require both for a long entry.",
+      "The paper states no exit rule; we exit when the close is back at or above the Bollinger middle band, with no stop or time limit.",
+      "The RSI and Bollinger formulas are not defined in the paper; we use Wilder's RSI, a simple moving average and the population standard deviation.",
+      "Position size for this family is not stated; we hold 100% of NAV when long.",
+      "Optuna's TPE sampler (50 trials per fold) is replaced by 50 fixed-seed uniform random draws, because the engine cannot use Optuna.",
+      "The paper's 'anchored' 6-month in-sample and 2-month out-of-sample folds are read as an expanding window of at least 6 months, re-fitted every two months; the block calendar and keeping open positions across re-fits are our choices.",
+      "The in-sample fit charges 10 basis points per unit of turnover; the paper's headline preset adds an unstated slippage to its 10 basis point fee.",
+      "The Deflated Sharpe and overfitting-probability gates and the baseline tests judge the results and are not applied as trading filters; the paper reports that this strategy fails them.",
+      "The 2% per-trade risk cap and 10% drawdown kill switch described for the paper's prototype execution layer are not applied."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "mean reversion",
+    "RSI",
+    "Bollinger bands",
+    "walk-forward",
+    "retail trading"
+  ]
+}

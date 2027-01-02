@@ -1,0 +1,111 @@
+{
+  "id": "commodity-triple-screen-fuertes-2015-2",
+  "name": "Commodity Futures Triple Screen: Momentum, Term Structure and Idiosyncratic Volatility",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "HO=F",
+    "RB=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZW=F",
+    "ZS=F",
+    "ZM=F",
+    "ZL=F",
+    "LE=F",
+    "GF=F",
+    "HE=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
+  ],
+  "instrument_description": "21 commodity futures covering energy, metals, grains and oilseeds, livestock and soft commodities, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, score commodity futures on past return, roll yield and low idiosyncratic volatility together, buy the best-scoring fifth and short the worst-scoring fifth, averaging the portfolios built on 1, 3, 6 and 12 months of history.",
+  "rationale": "Momentum and term-structure signals are thought to pick up where a commodity stands between backwardation and contango, which relates to inventory levels and to the premium paid to those who take over hedgers' price risk. Idiosyncratic volatility, measured against a commodity index, has also been linked to later returns, with calmer contracts doing better than noisy ones.\n\nThe authors find that the three signals choose noticeably different contracts. Requiring a contract to look good on the sum of all three therefore filters out weaker candidates, and in their sample the combined screen had a higher risk-adjusted return than any single signal or pair.",
+  "rules": [
+    "Universe: 21 commodity futures (CL, HO, RB, NG, GC, SI, HG, PL, PA, ZC, ZW, ZS, ZM, ZL, LE, GF, HE, KT, YO, CJ, TT), front contract, daily returns. Decide on the last session of each month. Four ranking windows R = 1, 3, 6 and 12 months are processed separately. A window of R months covers the daily observations after the month-end R months earlier up to and including the decision date. A market takes part for a given R only if it has returns and roll yields covering that window (our choice).",
+    "Momentum signal: each market's compounded return over the R-month window, with no month skipped (compounding is our choice).",
+    "Term-structure signal: the average of each market's daily roll yield (front against next contract, positive in backwardation) over the R-month window. Daily averaging and the use of the engine's annualised roll yield are our choice.",
+    "Commodity market factor standing in for the S&P-GSCI (our construction): on each day, a weighted average of futures returns with fixed relative weights CL 49, HO 11, RB 4.5, NG 4.5, HG 3.5, GC 3, SI 0.5, ZC 4, ZW 4, ZS 2.5, TT 1.2, YO 2, KT 0.8, CJ 0.3, LE 2.8, GF 0.5, HE 1.5, and zero for PL, PA, ZM and ZL. The weights are divided by the sum of those of the markets that have a return that day.",
+    "Idiosyncratic-volatility signal: for each market, regress its daily returns in the R-month window on a constant and the factor of rule 4 by ordinary least squares. The signal is the standard deviation of the residuals.",
+    "Scoring, for each R: with N eligible markets, give each market a rank score from 1 to N on each of the three signals. N goes to the highest momentum, the highest average roll yield and the lowest idiosyncratic volatility. The total score is the sum of the three ranks.",
+    "Portfolio, for each R: go long the fifth of markets with the highest total score and short the fifth with the lowest, n = round(N/5) markets per side (4 when N = 21; rounding is our choice). Each long has weight +0.5/n and each short -0.5/n, so each side is half of NAV. Markets tied on total score at a cut-off share the remaining places and their weight equally (our choice).",
+    "Final target weight of each market: the simple average of its weights in the four portfolios (R = 1, 3, 6, 12), so gross exposure is at most 1. Hold for one month, then repeat at the next month-end."
+  ],
+  "paper": {
+    "title": "Commodity Strategies Based on Momentum, Term Structure, and Idiosyncratic Volatility",
+    "authors": [
+      "Ana-María Fuertes",
+      "Joëlle Miffre",
+      "Adrián Fernández-Pérez"
+    ],
+    "year": 2015,
+    "journal": "Journal of Futures Markets",
+    "volume": "35(3)",
+    "pages": "274-297",
+    "doi": "10.1002/fut.21656",
+    "url": "https://doi.org/10.1002/fut.21656",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2013-02",
+    "sample_start": 1979,
+    "sample_end": 2011,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.6873,
+      "annual_return": 0.0739,
+      "annual_vol": 0.1079,
+      "source_note": "Table 4, Long-Short Portfolios, 'Average' column (Panels A to C): triple-screen excess returns, February 1985 to August 2011, gross of costs. Each figure is the average over the separate R = 1, 3, 6 and 12 month portfolios, not the statistic of their combination."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 27 commodity futures; we trade 21. Orange juice, rough rice, oats, electricity, frozen pork bellies and lumber are not available.",
+      "Coffee, sugar, cocoa and cotton are traded through CME look-alike contracts.",
+      "The S&P-GSCI, the benchmark for idiosyncratic volatility, is replaced by a fixed-weight basket of our futures with approximate index-style weights. Brent and gas oil weights are folded into crude and heating oil, KC wheat into wheat, and industrial metals other than copper are left out.",
+      "The paper's roll yield is the log price gap between the two nearest contracts. We use the engine's annualised roll yield between the front and next contracts, which can rank markets with different contract spacing differently.",
+      "The paper holds the nearest contract and rolls at the end of the month before maturity. We hold the contract with the most open interest, rolled before expiry.",
+      "We hold the equal-weighted combination of the four ranking-window portfolios, as plotted in the paper's Figure 1. Its headline figures are averages of the four portfolios' separate statistics.",
+      "Details the paper leaves open are our choices: compounded momentum, daily averaging of roll yields, rounding of the quintile size, tie handling and data eligibility.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily CME futures settlement returns for the 21 markets",
+      "Daily front-to-next roll yields for the 21 markets"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "commodity futures",
+    "momentum",
+    "term structure",
+    "idiosyncratic volatility",
+    "long-short",
+    "triple sort"
+  ]
+}

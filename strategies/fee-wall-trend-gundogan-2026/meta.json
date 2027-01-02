@@ -1,0 +1,86 @@
+{
+  "id": "fee-wall-trend-gundogan-2026",
+  "name": "Walk-Forward Moving-Average Trend with Volatility Targeting on QQQ",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "QQQ"
+  ],
+  "instrument_description": "Invesco QQQ (Nasdaq-100 ETF), held long or in cash.",
+  "rebalance": "D",
+  "summary": "Hold QQQ, sized to a volatility target, while a fast moving average is above a slow one, with the parameters re-fitted every two months on all the history available up to then.",
+  "rationale": "Time-series momentum suggests that an asset which has been rising tends to keep rising for a while, plausibly because investors react slowly to information and then follow one another. A slow trend rule also trades rarely, so trading costs take little of any edge, which matters most for small accounts.\n\nThe paper's own evidence comes from simulated regime-switching prices rather than market history, so this copy tests its rule on real QQQ prices.",
+  "rules": [
+    "Trade QQQ only, on daily adjusted closes. At every session close decide a target weight between 0 (all cash) and 1. Never short and never use leverage.",
+    "Signal: compute a fast and a slow exponential moving average of daily closes (EMA with the given span in sessions, recursive form, using all history so far; choosing EMA rather than SMA is our choice). The position is on when fast EMA > slow EMA x (1 + entry band), otherwise the weight is 0 (this reading of the entry band, applied both to entering and to staying in, is our choice). The rule is expected to be in cash a substantial part of the time, roughly a third or more.",
+    "Size: when the signal is on, weight = min(1, volatility target / realised volatility), where realised volatility is the standard deviation of the last 20 daily returns times the square root of 252 (the 20-session window is our choice). The weight is updated daily.",
+    "Parameters (four): fast span, an integer from 5 to 50 drawn log-uniformly; slow span, an integer from 20 to 200 drawn log-uniformly and greater than twice the fast span; annualised volatility target, uniform from 5% to 20%; entry band, uniform from 0% to 2%.",
+    "Anchored walk-forward: split the calendar into two-month blocks (Jan-Feb, Mar-Apr, and so on; this alignment is our choice). Parameters for a block are fitted on every session from the first date of the data (January 2015) up to the last session before the block, so the in-sample start stays fixed and the window grows by two months each time. The first in-sample window is six months long (January to June 2015), the first fitted block is July-August 2015, and the weight is 0 before it. Parameters stay fixed throughout the block.",
+    "Fitting objective: pick the parameter set with the highest annualised Sharpe ratio of daily strategy returns over the whole in-sample window, net of 10 basis points per unit of weight traded (this charge is used only to choose parameters). In that evaluation, the weight decided at one close earns the return from the next close to the close after it.",
+    "Search: for each block, evaluate 50 parameter sets drawn at random from the ranges above with a fixed, block-specific seed and keep the best (random search replaces the paper's TPE sampler; our choice)."
+  ],
+  "paper": {
+    "title": "Surviving the Fee Wall: A Deflated-Sharpe, Overfitting-Aware Benchmark of Retail Algorithmic Trading Strategies for Sub-$5,000 Accounts",
+    "authors": [
+      "Dogukan Ali Gundogan"
+    ],
+    "year": 2026,
+    "journal": "Zenodo",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.21187189",
+    "url": "https://doi.org/10.5281/zenodo.21187189",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-07",
+    "sample_start": null,
+    "sample_end": null,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": null,
+      "annual_return": 0.247,
+      "annual_vol": null,
+      "source_note": "Table 2, row Trend-following QQQ: out-of-sample net CAGR under the 10 bps retail preset, on seeded synthetic data rather than real QQQ prices. No Sharpe ratio is reported for it (the Section 6 text gives Sortino 2.00 and Calmar 1.34)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's reported results use seeded synthetic regime-switching prices calibrated to its assets; we test the rule on real QQQ prices.",
+      "The paper fits parameters with Optuna's TPE sampler (50 trials per fold); we use 50 seeded random draws from the same ranges and priors, so the chosen parameters will differ.",
+      "The paper does not give the signal formula: using EMA rather than SMA, the meaning of the entry band and the 20-session volatility window are our choices.",
+      "The paper's anchored windows start at the beginning of its six-year series; ours are anchored at the start of our data (2015), so later in-sample windows are longer than any in the paper. Aligning the two-month blocks to the calendar is our choice.",
+      "The paper calls the equity lane an ETF rotation but defines no rotation rule and reports results per asset; we trade QQQ alone.",
+      "The Deflated Sharpe Ratio and overfitting-probability gates are used in the paper to judge a finished backtest, so they are not applied as trading filters.",
+      "The 2% per-trade risk cap and 10% drawdown kill switch described for the prototype execution layer are not part of the reported backtest and are left out.",
+      "Pattern-day-trader, order-size and fractional-share constraints of a $5,000 account are not modelled."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for QQQ"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "trend following",
+    "moving average crossover",
+    "volatility targeting",
+    "walk-forward",
+    "retail"
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "id": "pairs-bollinger-huang-2018",
+  "name": "Cointegrated Stock Pairs Traded with Optimised Bollinger Bands",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The pairs, hedge ratios, band levels and u must stay fixed for 17 months from the formation-date S&P 500 members, but the contract forbids keeping state on `self` (despite the extraction note's suggestion) and later calls get only that later day's member columns, so rebuilding the formation would drop removed stocks and admit later additions (survivorship and look-ahead bias); this needs an engine",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Long-short pairs drawn from the most heavily traded point-in-time S&P 500 members.",
+  "rebalance": "D",
+  "summary": "Pick cointegrated US stock pairs on three years of prices, fit separate buy-side and sell-side Bollinger Band entry, stop and profit-taking levels to each pair by return per unit of drawdown, then trade the spread's reversals for the next 17 months.",
+  "rationale": "Two stocks whose prices share a long-run equilibrium should drift back together after temporary gaps caused by order-flow pressure, uneven attention or slow reaction to news. Selling the rich leg and buying the cheap one earns that convergence with little market exposure.\n\nThe main risk is that the relationship breaks down after the estimation period. The authors attribute most of their losing pairs to exactly that.",
+  "rules": [
+    "Schedule: the first pair formation is at the close of the last session of January 2019, and a new one follows every 17 months (the length of the authors' test period; rolling the single train/test split forward is our choice). Each formation uses the latest 756 sessions (three years). The pairs and parameters then stay fixed until the next formation.",
+    "Candidates: at each formation take the S&P 500 members with a complete price history over the 756 sessions, and keep the 100 with the highest median daily dollar volume (close times volume) in that window (our choice). Every pair of these stocks is tested, whatever their industries.",
+    "Cointegration test (Engle-Granger): for each pair regress the price of A on a constant and the price of B over the window, using price levels. Run a Dickey-Fuller test with one lagged difference (our choice) on the residual. Do this in both directions and keep the direction with the more negative t-statistic (our choice).",
+    "Selection: keep pairs with a t-statistic of -3.67 or lower (about the 2% Engle-Granger level) and a hedge ratio that is still positive after rounding to one decimal. Of these, trade the 98 with the most negative statistics (ranking instead of the authors' visual check is our choice). If fewer qualify, trade those.",
+    "Spread: e = price of A minus x times price of B, where x is the regression slope rounded to one decimal (one share of A against x shares of B).",
+    "Bollinger signal: z(t) = (e(t) - mean of the last N values of e, including t) / standard deviation of those N values (population form, our choice). In the training simulation only values inside the 756-session window are used, so no trade can open before N values exist (our choice). In live trading the last N values may reach back before the formation date.",
+    "Levels, in units of z, separate for the sell side and the buy side and fitted for each pair, with one period N shared by both sides. N: 155 to 365 sessions in steps of 10. All levels move in steps of 0.5. Sell side: entry 0.5 to 4.0, stop-loss 1.0 to 4.0 and above the entry, take-profit -2.0 to 1.0 and below the entry. Buy side: entry -4.0 to -0.5, stop-loss -4.0 to -1.0 and below the entry, take-profit -1.0 to 2.0 and above the entry. The buy levels need not mirror the sell levels.",
+    "Optimiser: simulate on the training window with the entry and exit rules below, trading 1 share of A against x shares of B at the signal day's close (our choice), one position at a time, closing any open trade on the last day, without costs. The score is the profit factor: net profit divided by the maximum drawdown of cumulative profit, annualised by 365 over the calendar days in the window. Search (our choice): for each N, pick the sell levels with the highest score in a sell-only simulation and, independently, the buy levels with the highest score in a buy-only simulation. Then simulate both sides together for each N with those levels and keep the N with the highest score. Only combinations that trade can be picked; the drawdown is floored at one standard deviation of daily spread changes, and a pair that never trades is dropped (both our choice).",
+    "Entry, checked at each daily close after the formation date, with no GARCH confirmation: sell the pair (short A, long B) when z crosses up through the sell entry level (previous z below it, current z at or above it) and is still below the sell stop-loss. Buy the pair (long A, short B) when z crosses down through the buy entry level and is still above the buy stop-loss.",
+    "Exit: close a sold pair when z is at or above the sell stop-loss or at or below the sell take-profit. Close a bought pair when z is at or below the buy stop-loss or at or above the buy take-profit.",
+    "Each pair holds at most one position at a time. After an exit, a new trade needs a fresh entry crossing on a later session (our choice). All open trades are closed at the next formation date, and a pair is also closed if either stock leaves the available universe (our choice).",
+    "Sizing: every open pair trades the same share unit, n shares of A against n times x shares of B, so a pair's exposure grows with price of A plus x times price of B. At each formation set u = 2 divided by the sum, over all traded pairs, of (price of A + x times price of B) at that close, so that all pairs open together would use a gross exposure of 2 (our choice). On a day when some pair opens or closes, each open pair's weights are u times the current price of A and u times x times the current price of B, with opposite signs. Add the weights of a stock held in several pairs, and scale all weights down proportionally if their absolute sum exceeds 2. Unused capital stays in cash. On days with no opening or closing, leave positions unchanged."
+  ],
+  "paper": {
+    "title": "Pairs trading strategies in a cointegration framework: back-tested on CFD and optimized by profit factor",
+    "authors": [
+      "Zhe Huang",
+      "Franck Martin"
+    ],
+    "year": 2018,
+    "journal": "Applied Economics",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1080/00036846.2018.1545080",
+    "url": "https://doi.org/10.1080/00036846.2018.1545080",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017-07",
+    "sample_start": 2012,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 152 CFD-tradable stocks in USD, EUR and GBP, and does not list all of them. We use the 100 most traded point-in-time S&P 500 members and trade only the USD version, which is the authors' best one.",
+      "The authors kept 98 pairs after a visual check of those with p-value of 2% or less. We rank by test statistic and keep up to 98.",
+      "The test's lag length, regression direction and exact critical value are not stated. We use one lag, the better of both directions and a cut-off of -3.67.",
+      "The paper has one training period (2012-2014) and one test period (2015 to mid-2016). We repeat the three-year training and 17-month trading cycle from 2019.",
+      "The paper does not describe how its grid is searched. We fit the buy and sell levels separately in one-sided simulations, then choose the shared period on the two-sided simulation, and require stop-loss and take-profit to lie on the correct side of the entry.",
+      "Entries require a fresh crossing and re-entry waits for a new one; the paper does not spell this out.",
+      "Training-window bands use only data inside the window, and the optimiser ignores costs and floors the drawdown.",
+      "As in the paper, every pair trades the same share unit in one account. The paper states no capital for that account, so we size the unit for a gross exposure of 2 with all pairs open, instead of CFDs with up to 25 times leverage.",
+      "Share units are counted in adjusted shares (adjusted prices), not the shares quoted at the time, so later splits and dividends change the relative size of pairs.",
+      "Share counts are re-expressed as weights at current prices whenever any pair trades, so they move with the portfolio's value.",
+      "Stocks are traded directly instead of through CFDs.",
+      "The GARCH double-confirmation variant is not used, as in the authors' best strategy."
+    ],
+    "data_needed": [
+      "Daily adjusted closes and volume for point-in-time S&P 500 members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "cointegration",
+    "Bollinger Bands",
+    "statistical arbitrage",
+    "mean reversion"
+  ]
+}
