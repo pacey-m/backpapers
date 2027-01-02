@@ -15,8 +15,8 @@ def add(c,us,src):
     us=[u for u in dict.fromkeys(us) if u and texts.allowed(u)]
     if us: links.setdefault(texts.paper_key(c),[]).extend((u,src) for u in us)
 by={str(c["doi"]).lower():c for c in M}; D=list(by)
-for i in range(0,len(D),25):
-    q=urllib.parse.urlencode({"pid":",".join(D[i:i+25]),"pageSize":100})
+for i in range(0,len(D),10):
+    q=urllib.parse.urlencode({"pid":",".join(D[i:i+10]),"pageSize":100})
     try:
         b,h=get("https://api.openaire.eu/graph/v2/researchProducts?"+q); j=json.loads(b); rs=j.get("results") or []
         if i==0: print({k:v for k,v in h.items() if "ratelimit" in k.lower() or "limit" in k.lower()}, j.get("header"), json.dumps(rs[:1])[:1500],flush=True)
@@ -34,8 +34,8 @@ def hal(c):
         b,_=get("https://api.archives-ouvertes.fr/search/?"+urllib.parse.urlencode({"q":f'title_t:"{t}"',"fq":"submitType_s:file","fl":"title_s,fileMain_s,authFullName_s","rows":5}))
         return c,[d["fileMain_s"] for d in json.loads(b)["response"]["docs"] if d.get("fileMain_s") and texts.same_paper((d.get("title_s") or [""])[0],d.get("authFullName_s") or [],c)]
     except Exception as e: who["hal "+type(e).__name__]+=1; return c,[]
-with ThreadPoolExecutor(4) as ex:
-    for c,us in ex.map(hal,M):
+with ThreadPoolExecutor(4) as ex:  # HAL: 1 of 300, done
+    for c,us in ex.map(hal,[]):
         if us: add(c,us,"hal"); who["hal hits"]+=1
 print(who,"papers with links",len(links),flush=True)
 dl=texts.Downloader(texts._polite); C={texts.paper_key(c):c for c in M}; t0=time.time(); why=Counter(); ok=Counter()
