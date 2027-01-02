@@ -1,0 +1,81 @@
+{
+  "id": "volts-letteri-2023",
+  "name": "VolTS: Lead-Stock Trend Signals from Volatility Clusters and Granger Causality",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AMZN",
+    "META",
+    "MU",
+    "QCOM"
+  ],
+  "instrument_description": "Four large US technology stocks. META and QCOM are traded long or short. AMZN and MU only give signals, and META also gives the signal for one of the QCOM positions.",
+  "rebalance": "D",
+  "summary": "Go long or short META and QCOM according to whether a stock found to lead them (AMZN for META; META and MU for QCOM) is above or below its short moving average.",
+  "rationale": "The idea is that information reaches related stocks at different speeds, so the recent behaviour of one stock can help predict another. The author first groups stocks by their level of historical volatility, keeps the middle group, and uses Granger causality tests to find which stock leads which. The leader's price trend is then used as the trading signal for the follower.\n\nThe statistical tests concern volatility relationships chosen over a short window, and the paper's trading test covers only about two months, so there is little reason in advance to expect the pairs to keep working.",
+  "rules": [
+    "Use three fixed leader-to-target pairs, each with one third of NAV: AMZN leads META, META leads QCOM, and MU leads QCOM. The pairs stay the same for the whole backtest; clustering and Granger tests are not re-run.",
+    "At each session close, compute for each leader (AMZN, META, MU) the simple moving average of its last 5 daily closes, including that day's close (the window length and the simple average are our choice).",
+    "For each pair, if the leader's close is at or above its moving average, the pair is long its target with one third of NAV; otherwise it is short its target with one third of NAV.",
+    "Add the pairs by target: META has weight +1/3 or -1/3 from the AMZN signal. QCOM has the sum of the META and MU signals, so +2/3, 0 or -2/3. AMZN and MU are never traded (weight 0). There are no stops or other filters.",
+    "Check the signals every session. Send new target weights only when at least one of the three signals differs from the previous session (or on the first decision); otherwise hold the positions unchanged."
+  ],
+  "paper": {
+    "title": "VolTS: A Volatility-based Trading System to forecast Stock Markets Trend using Statistics and Machine Learning",
+    "authors": [
+      "Ivan Letteri"
+    ],
+    "year": 2023,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2307.13422",
+    "ssrn_id": null,
+    "arxiv_id": "2307.13422",
+    "first_public": "2023-07",
+    "sample_start": 2020,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper names a moving-average trend rule but gives no window or average type. We use a 5-session simple average (our choice), in line with the 5-day lag selected in its Granger tests and the frequent trading it reports.",
+      "The paper's definition of trend following takes short positions in downtrends, and we follow it. Its results section mostly speaks of buying, so the author's backtest may have been long-only.",
+      "The three pairs are the ones the author selected using data up to 2023, and they are held fixed. The backtest before then therefore benefits from hindsight in the choice of stocks.",
+      "The paper gives each pair its own starting budget and compounds it separately. We reset all pairs to one third of NAV whenever any signal changes, and net the two QCOM positions.",
+      "The paper does not say when orders are filled. We decide at the close and trade at the next session's close.",
+      "Yahoo adjusted closes instead of the MetaTrader 5 broker prices the paper uses.",
+      "The paper's account of the middle volatility group is inconsistent (it names TSLA, which is not in its list of nine stocks, and omits MU). We follow the three pairs in its results table."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for AMZN, META, MU, QCOM"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "lead-lag",
+    "Granger causality",
+    "moving average",
+    "volatility clustering",
+    "long-short",
+    "technology stocks"
+  ]
+}

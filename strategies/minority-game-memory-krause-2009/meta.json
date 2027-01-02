@@ -1,0 +1,82 @@
+{
+  "id": "minority-game-memory-krause-2009",
+  "name": "Minority-Game Predictions with Adaptive Memory Length (Weekly)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, each with an equal slice that is either invested in the stock or left in cash.",
+  "rebalance": "W",
+  "summary": "Each week, hold every S&P 500 stock only if the best-scoring up/down pattern rule, chosen across memory lengths of 1 to 10 weeks, predicts that its price will rise.",
+  "rationale": "The idea comes from the minority game, a model of traders who keep switching to whichever forecasting rule has worked best so far. If a stock's sequence of up and down moves contains short patterns that persist, a forecaster that scores many rules and adapts both the rule and its memory length could pick them up, including when they change over time.\n\nAny such effect would be a form of short-horizon predictability, possibly from slow reaction or temporary price pressure. The author's evidence is modest, and frequent switching makes the strategy sensitive to trading costs, which is why longer return intervals are also tested.",
+  "rules": [
+    "On the last session of each week, take the S&P 500 members on that date. For each one, build its series of weekly closes (adjusted close on the last session of every week) from the start of the data up to and including the decision week.",
+    "Turn each stock's weekly closes into a binary series: 1 if the close is higher than the previous weekly close, 0 otherwise (an unchanged price counts as 0, our choice). The history of memory length M is the last M of these values.",
+    "For each memory length M from 1 to 10, a strategy is a table that gives a prediction (up or down) for each of the 2^M possible histories. For M = 1, 2, 3 use all possible tables (4, 16, 256). For M = 4 to 10 use 10,000 different tables drawn at random once with a fixed seed (our choice) and shared by all stocks and dates.",
+    "Score every strategy, separately for each stock, as the number of past weeks in which its prediction from the preceding M values matched the realised direction. Use all history so far with no discounting, including the week just ended. All memory lengths are scored on the same weeks, starting with the stock's 11th weekly direction (our choice).",
+    "For each M take the highest-scoring strategy, then take the memory length whose best strategy has the highest score. Apply that strategy to the latest M directions to predict next week. Ties go to the shortest memory length, and within a memory length to the first table in the list, with tables ordered so that 'down' comes before 'up' (our choice).",
+    "A stock is eligible only once it has at least 100 weekly directions (about the 500 trading days of learning that the paper leaves out of its evaluation). Expand the window from there with all the history available.",
+    "If the prediction is up, hold the stock long. If it is down, hold no position in it. There are no short positions. Each stock is expected to be out of the market roughly half of the time.",
+    "Weight the stocks equally: with N eligible members on the decision date, each predicted-up stock gets 1/N of NAV and each predicted-down stock's 1/N stays in cash. Keep the targets until the next weekly decision."
+  ],
+  "paper": {
+    "title": "Evaluating the performance of adapting trading strategies with different memory lengths",
+    "authors": [
+      "Andreas Krause"
+    ],
+    "year": 2009,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/0901.0447",
+    "ssrn_id": null,
+    "arxiv_id": "0901.0447",
+    "first_public": "2009-01",
+    "sample_start": 1991,
+    "sample_end": 2006,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's headline results use daily data. We build its weekly (5-day return) version, because trading at the next session's close would move a one-day-ahead forecast onto the wrong day.",
+      "Point-in-time S&P 500 members instead of the 375 stocks that stayed in the index throughout 1991-2006.",
+      "The 5-day returns are taken as calendar-week returns from the last session of each week (our choice).",
+      "Trades are made at the close of the session after the weekly decision, so each holding week starts one session late.",
+      "Strategy scores accumulate from 2016, when our index data begin, not from 1991.",
+      "Stocks need 100 weekly directions before they are traded, our reading of the paper's 500-day learning period.",
+      "The paper does not say how unchanged prices or tied scores are handled, or from which week memory lengths are compared. We made the choices marked in the rules.",
+      "The random set of 10,000 tables uses our own fixed seed and is shared by all stocks.",
+      "Equal slices across all eligible members, with the slices of predicted-down stocks left in cash (the paper reports an equally weighted portfolio but does not spell out this treatment)."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "minority game",
+    "pattern recognition",
+    "adaptive strategies",
+    "market timing",
+    "weekly"
+  ]
+}

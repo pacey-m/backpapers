@@ -1,0 +1,87 @@
+{
+  "id": "min-drawdown-valle-2019",
+  "name": "Minimal Average Drawdown Portfolio of S&P 500 Stocks with Limited Shorting",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, held mostly long with at most 10% of the portfolio value sold short.",
+  "rebalance": "D",
+  "summary": "Every 10 trading days, hold the S&P 500 stock portfolio (up to 110% long and 10% short) that would have had the smallest average drawdown over the past 30 days.",
+  "rationale": "Drawdown measures how far a portfolio sits below its recent peak, so unlike variance it depends on the order in which returns arrive. The authors argue that this matters to funds with short horizons, whose investors may withdraw after visible missed opportunities.\n\nChoosing the stocks whose combined value rose most steadily over the last few weeks amounts to betting that this smooth behaviour carries on for the next two weeks, a mix of short-term trend persistence and low risk. The paper offers no formal theory for why it should persist, and with hundreds of stocks and only 30 days of data many portfolios fit the past almost perfectly, so overfitting is a real concern.",
+  "rules": [
+    "Eligible stocks on a rebalance date are the S&P 500 members on that date that have a closing price on each of the last 30 sessions, including the decision date (the full-history requirement is our choice).",
+    "Rebalance every 10 trading sessions, counted from the first session of the price data so that the schedule is fixed (the anchor is our choice). On all other sessions return no change.",
+    "The estimation window is the last 30 daily closes, t = 1..30, with t = 30 the decision date. For a portfolio with value weights w_i at the decision close, its value on day t, relative to day 30, is P_t = sum_i w_i * V_it / V_i30, that is, the same number of units of each stock held through the whole window.",
+    "For each t, M_t is the highest P on days max(1, t-20) to t (a 20-day lookback plus the current day), and the drawdown is d_t = 100 * (M_t - P_t) / M_t.",
+    "Choose the weights that minimise the average of d_t over the 30 days of the window.",
+    "Constraints: each weight is w_i = long_i - short_i, with long_i and short_i each between 0 and 0.10; the long weights sum to at most 1.10; the short weights sum to at most 0.10; the net weights sum to 1; P_t is never negative. The portfolio is therefore 100% net long with gross exposure of at most 120%.",
+    "Solve by successive linear programming (our choice of method). First minimise the sum over t of (M_t - P_t), with M_t a variable constrained to be at least every P in its lookback window. If the resulting average drawdown is above zero, re-solve maximising the sum over t of (P_t / m_t - p_t * M_t / m_t^2), where p_t and m_t are the P_t and M_t of the previous solution. Repeat while the true average drawdown falls by more than 1e-6 percentage points, at most 10 times, and keep the best solution.",
+    "Where several portfolios reach the same minimum (common when a portfolio that never falls in the window exists), hold the basic (vertex) solution returned by a deterministic simplex method with stocks ordered alphabetically by ticker, with no secondary objective (our choice).",
+    "Set the target weights to the solution's net weights, with zero for every other stock, and hold the positions unchanged until the next rebalance."
+  ],
+  "paper": {
+    "title": "A nonlinear optimisation model for constructing minimal drawdown portfolios",
+    "authors": [
+      "C. A. Valle",
+      "J. E. Beasley"
+    ],
+    "year": 2019,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1908.08684",
+    "ssrn_id": null,
+    "arxiv_id": "1908.08684",
+    "first_public": "2019-08",
+    "sample_start": 2010,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.694,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, S&P 500, case MINAVG-S with proportion limit 0.1, out-of-sample annualised Sharpe ratio (zero risk-free rate, 252 days, zero transaction costs)."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "Only the paper's S&P 500 test is copied. Its EURO STOXX 50 and FTSE 100 tests use foreign stocks that are not available.",
+      "Of the versions tested (average or maximum drawdown, long-only with two position caps, or with shorting), we copy the average-drawdown version with shorting and a 10% cap.",
+      "The paper solves the nonlinear programme with the SCIP global solver under a time limit. We use successive linear programming, which is exact when a zero-drawdown portfolio exists but otherwise may stop at a local optimum.",
+      "The optimum is often not unique with about 500 stocks and 30 days, and the paper does not say which optimal portfolio is held. We take the vertex solution of our own simplex solver, so holdings can differ substantially from the authors'.",
+      "The paper does not state how the 10-day rebalance schedule is anchored or how stocks with incomplete price history are handled. We fix the schedule from the first session of the data and require all 30 closes.",
+      "The paper forms the portfolio at the decision day's prices. We trade at the next session's close."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "drawdown",
+    "portfolio optimisation",
+    "long-short",
+    "S&P 500",
+    "nonlinear programming"
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "macd-stocks-huang-2006",
+  "name": "Yearly Re-fitted MACD Long-Short on Individual Large-Cap Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, standing in for the Dow Jones Industrial Average stocks, each traded long or short on its own MACD signal.",
+  "rebalance": "D",
+  "summary": "Each large-cap stock is held long or short according to its own MACD line crossovers, using the three MACD lengths that would have earned the most on that stock over the previous two calendar years.",
+  "rationale": "MACD crossovers try to catch price momentum: if investors react to information gradually, a turn in the gap between a fast and a slow average may signal a move that still has some way to go. Re-fitting the lengths for each stock every year assumes that the speed of these swings differs between companies and stays similar for a while.\n\nThe assumption is doubtful for heavily followed large companies, and searching thousands of parameter sets on two years of data invites overfitting. The authors found that the rule beat buy-and-hold on only some Dow stocks before costs, with no reliable advantage once costs were included.",
+  "rules": [
+    "Universe: on each NYSE session, the S&P 500 members of that date. Every stock is handled on its own, from its own adjusted daily closes, with its own parameters and its own long or short state.",
+    "Parameters for calendar year Y are fitted once per stock, using only its closes on all sessions of years Y-2 and Y-1 (24 months of learning, 12 months of use), and stay fixed during Y. A stock without a close on every session of those two years has no parameters and gets zero weight. A stock that joins the index during Y is fitted in the same way from the same two years.",
+    "MACD for a triple (fast length a, slow length b, signal length s) on a window of closes: an EMA of length N uses alpha = 2/(N+1) and EMA_t = alpha*x_t + (1-alpha)*EMA_(t-1). Its first value, placed on the N-th observation of the window, is the weighted average of the first N observations with weights (1-alpha)^k, where k=0 for the newest of them and k=N-1 for the oldest. MACD = EMA_a(close) - EMA_b(close), defined from the b-th close. Signal = EMA_s of MACD, seeded in the same way on the first s MACD values.",
+    "Crossover signals: a buy signal occurs on day t when MACD is above Signal on t and was below it on t-1. A sell signal occurs when MACD is below Signal on t and was above it on t-1. If the two were exactly equal on t-1, compare with day t-2 instead. No other filter, delay, stop or profit target applies.",
+    "Fitting grid: every a from 1 to 29, b from a+1 to 30 and s from 2 to 10 (3,915 triples). For each triple, MACD is computed on the two-year learning window alone, with the EMAs seeded at the start of that window.",
+    "Fit score: simulate the long-or-short rule on the learning window without costs. Go long at the close of the first buy signal, or short at the close of the first sell signal, and reverse at each opposite signal. Close the open position at the window's last close, ignoring any signal on that last day. The score is the product over all trades of (1 + d*(exit/entry - 1)), with d=+1 for long and -1 for short, minus 1. A triple with no trade scores 0. Choose the highest score; on ties, keep the first in the order a ascending, then b, then s.",
+    "In year Y, compute the chosen triple's MACD afresh on a series that starts b+s-1 sessions before the first session of Y (EMAs seeded there) and runs to the decision date. Each stock starts the year with no position and takes none until its first crossover dated on or after the first session of Y.",
+    "From that first crossover on, the stock's state is long after a buy signal and short after a sell signal, following the latest crossover. It is decided at each session's close.",
+    "At the last session of each calendar year, every position is set to zero, whatever the signals that day. The new year then begins flat with newly fitted parameters.",
+    "Weights: with N the number of current members that have parameters for the year, each long stock gets +1/N, each short stock -1/N and each stock still waiting for its first signal 0 (our choice). Gross exposure is therefore at most 1, and the net exposure follows the balance of long and short signals."
+  ],
+  "paper": {
+    "title": "A TEST OF MACD TRADING STRATEGY",
+    "authors": [
+      "Bill X. Huang",
+      "Yong Soo Kim"
+    ],
+    "year": 2006,
+    "journal": "MBA research project, Simon Fraser University",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://summit.sfu.ca/_flysystem/fedora/sfu_migrate/7584/etd2727.pdf",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2006",
+    "sample_start": 1980,
+    "sample_end": 2006,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades the Dow Jones Industrial Average stocks; we use the point-in-time S&P 500 members, a broader set of large US companies, which avoids picking a fixed list of names.",
+      "The paper reports each stock separately and forms no combined portfolio; we hold all stocks together in equal weights (our choice).",
+      "The paper tries nine learning/applying combinations and singles out none for stocks; we use only 24-12 months, which it describes as probably the most useful on the indices.",
+      "The paper trades at the close of the signal day; our orders fill at the next session's close, so the year-end exit happens at the first close of the new year.",
+      "Stocks without a complete two-year price history are left out until they have one."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "technical analysis",
+    "walk-forward optimisation",
+    "time-series momentum",
+    "individual stocks",
+    "long-short"
+  ]
+}
