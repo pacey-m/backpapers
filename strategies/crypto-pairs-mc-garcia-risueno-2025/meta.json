@@ -1,0 +1,95 @@
+{
+  "id": "crypto-pairs-mc-garcia-risueno-2025",
+  "name": "Crypto Pairs Trading with Simulated Optimal Thresholds (BTC/TRX, XRP/DOGE)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "TRX-USD",
+    "XRP-USD",
+    "DOGE-USD"
+  ],
+  "instrument_description": "Two long-short crypto pairs: Bitcoin against Tron, and XRP against Dogecoin.",
+  "rebalance": "D",
+  "summary": "Trade the mean reversion of two crypto pair spreads on weekday closes, with entry and profit-taking levels re-chosen every quarter by Monte Carlo simulation of a fat-tailed Ornstein-Uhlenbeck process fitted on the previous five years.",
+  "rationale": "Two coins driven by a common market factor should not drift apart without limit once their different sensitivities to that factor are hedged out, so an unusually wide spread is expected to narrow. Temporary imbalances in demand for one coin would create those gaps.\n\nSpread shocks in crypto are far from normal, with frequent large jumps. The authors argue that thresholds chosen by simulating a fat-tailed noise distribution suit the spread better than thresholds that assume normal noise. The main risk is a lasting shift in the relation between the two coins, which a stop-loss is meant to limit.",
+  "rules": [
+    "Trade two pairs (A against B) separately, each as its own sleeve: A = BTC-USD with B = TRX-USD, and A = XRP-USD with B = DOGE-USD. Use only weekday (Monday to Friday) daily closes: weekend closes are dropped from every fit, signal and exit check, and no decision is taken on Saturdays or Sundays. In all rules, the previous day means the previous weekday.",
+    "Recalibrate each pair every three months, with periods starting on 20 February, 20 May, 20 August and 20 November (anchoring from the paper's test start). Use the weekday closes of the five years before the period start date. No pair trades until five full years of data exist, so the first period starts on 20 November 2022.",
+    "Hedge ratio: on the five-year window, beta_A and beta_B are the OLS slopes (with intercept) of each coin's weekday-to-weekday log return on BTC-USD's log return over the same days, which is our market factor, with a zero risk-free rate (our choice). A Monday return therefore covers the weekend. Then gamma = beta_A / beta_B, so beta of BTC-USD is 1. If beta_B or gamma is not positive, the pair opens no new trade in that period (our choice).",
+    "Spread: s(t) = ln P_A(t) - gamma * ln P_B(t). On the weekday window, regress s(t) on s(t-1) by OLS: s(t) = c + phi * s(t-1) + e(t). Set E0 = c / (1 - phi) and let sigma_s be the standard deviation of s over the window. If phi is not strictly between 0 and 1, the pair opens no new trade in that period (our choice).",
+    "Fit a Johnson SU distribution (location, scale, a, b) to the regression residuals e(t) by maximum likelihood. The paper compares five distributions without naming one for trading; we use Johnson SU (our choice).",
+    "Simulate 20,000 paths of s(t) = (1 - phi) * E0 + phi * s(t-1) + e(t), with e drawn from the fitted Johnson SU, each starting at E0 and lasting 522 weekday steps, two years (path length is our choice). Use the same random draws, with a fixed seed, for every combination of thresholds.",
+    "Stop-loss distance, measured from the spread at entry, is fixed at 2 * sigma_s for the period (our choice; the authors set it from the size of past spread variations).",
+    "Choose thresholds separately for the short-spread side and the long-spread side (our choice). Grid (our choice): entry distance from E0 in {0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5} * sigma_s, and profit-taking distance from the entry spread in {0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3} * sigma_s. In each path, trades on that side follow one another under the entry, profit-taking and stop-loss levels, and any open trade is closed at step 522. A path's return is the sum of the spread gains of its trades times 261/522 (261 weekdays a year). Pick the combination with the highest mean / (sqrt(2) * semi-deviation), where the semi-deviation is the root mean square, over all paths, of the shortfall below the mean. If the best mean return is not positive, that side does not trade (our choice).",
+    "Entry, for a flat pair at a weekday close: if s(t) - E0 >= the short side's entry distance, short the spread; if s(t) - E0 <= minus the long side's entry distance, go long the spread. A pair holds at most one trade at a time.",
+    "Position: let k = min(0.5, 1 / (1 + gamma)) (our choice of sizing). Long spread is +k in A and -k * gamma in B; short spread is -k in A and +k * gamma in B, as fractions of NAV.",
+    "Exits are checked at each weekday close against the spread at the entry signal, s_in, using the gamma and distances frozen at entry. Stop-loss: close a long if s(t) <= s_in - stop distance, and a short if s(t) >= s_in + stop distance. Profit-taking: close a long if s(t) >= s_in + profit distance, and a short if s(t) <= s_in - profit distance.",
+    "A profit-taking signal is ignored, and the trade kept, if closing at current prices would lose money. For a long spread the trade result is (P_A / P_A_entry - 1) - gamma * (P_B / P_B_entry - 1); for a short spread it is the negative of this.",
+    "Close any trade still open once 522 weekdays (two years) have passed since entry, whatever its result.",
+    "A new quarterly calibration applies only to new entries; open trades keep their entry values (our choice). A pair that closes may open again from the next weekday (our choice). At weekends, and on weekdays with no opening or closing in either pair, make no change; otherwise set the target weights of all open trades and zero for the rest. Capital not in a trade stays in cash."
+  ],
+  "paper": {
+    "title": "The Effect of Fat Tails on Rules for Optimal Pairs Trading: Performance Implications of Regime Switching with Poisson Events",
+    "authors": [
+      "Pablo García‐Risueño",
+      "Eduardo Ortas",
+      "José Mariano Moneva Abadía"
+    ],
+    "year": 2025,
+    "journal": "International Journal of Financial Studies",
+    "volume": "13(2)",
+    "pages": "96",
+    "doi": "10.3390/ijfs13020096",
+    "url": "https://doi.org/10.3390/ijfs13020096",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-06",
+    "sample_start": 2021,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The market index used for the crypto betas is given only in the paper's supplementary material, which we do not have. We use BTC-USD as the market factor and a zero risk-free rate.",
+      "The paper tests five noise distributions and does not name one for trading. We use Johnson SU, which by the paper's information criterion is the best fit for XRP/DOGE and the second best for BTC/TRX.",
+      "The stop-loss size is described only as depending on past spread variations. We use 2 standard deviations of the spread.",
+      "The threshold grid, the simulated path length, the separate optimisation of each side and the fixed random seed are our choices.",
+      "The paper uses weekday data. We keep every Monday to Friday, including market holidays, and count the two-year horizon as 522 weekdays with 261 weekdays a year.",
+      "The paper trades just before the close of the signal day. We trade at the next calendar day's close, so a Friday signal fills on Saturday.",
+      "The paper's tables list the two coins of each pair in different orders. We follow the order of its out-of-sample table.",
+      "Position size per pair, the handling of open trades at recalibration, re-entry and the skipping of periods with no valid mean reversion are our choices.",
+      "Yahoo history for TRX, XRP and DOGE starts in November 2017, so trading starts in November 2022 (the paper starts in February 2023).",
+      "The authors picked these pairs using data up to 2025, and from coins that were large at the time, so earlier results are not a clean out-of-sample test."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD, TRX-USD, XRP-USD, DOGE-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "Ornstein-Uhlenbeck",
+    "Monte Carlo",
+    "fat tails",
+    "crypto",
+    "statistical arbitrage"
+  ]
+}

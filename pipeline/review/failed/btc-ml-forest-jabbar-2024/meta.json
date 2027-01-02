@@ -1,0 +1,88 @@
+{
+  "id": "btc-ml-forest-jabbar-2024",
+  "name": "Random Forest Long/Short Timing of Bitcoin",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: an intraday strategy receives only the last `lookback` bars (`expanding` is daily-only), so starting at the 31 January 2023 close means later windows slide past the early training days, and the frozen forest cannot be rebuilt there without forbidden state between calls; fixing this needs an engine one-time fit on data up to a cutoff (or intraday `expanding` plus an allowed cache of that fit), whil",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long or short.",
+  "rebalance": "I",
+  "summary": "Each day a random forest, trained once on data up to January 2023, reads the last 21 days of Bitcoin price changes and technical indicators, then goes long if it predicts a rise over the next day and short otherwise.",
+  "rationale": "Bitcoin is traded heavily by retail investors and has no firm anchor for its value, so trend-chasing, overreaction and forced liquidations may leave short-lived patterns in prices and volume. A flexible classifier could pick up non-linear combinations of such patterns that a single indicator would miss.\n\nThe risk of overfitting is high: daily returns are very noisy, the paper's test windows cover only a few months each, and a model that is never retrained may go stale.",
+  "rules": [
+    "Trade BTC-USD on a 24-hour horizon. Use one bar per UTC day (open, high, low, close, volume). Decide once a day at the close (24:00 UTC), using that day's completed bar; the order fills at the next available price. Hold the position until the next decision. The first decision is at the close of 31 January 2023, so trading and the backtest start in February 2023.",
+    "For each day, compute the log difference (today's log value minus yesterday's) of the open, high, low, close and volume (which series are transformed, and the use of volume, are our choice).",
+    "For each day, also compute six indicator features (settings and scaling are our choice). (a) Accumulation/distribution: CLV = ((close - low) - (high - close)) / (high - low), or 0 if high equals low; feature = CLV x volume / mean volume of the last 20 days. (b) Money Flow Index over 14 days on typical price (high+low+close)/3, divided by 100. (c, d) Bollinger Bands, 20-day mean of close plus and minus 2 population standard deviations: ln(upper/close) and ln(lower/close). (e) Keltner Channel width over 20 days: middle = mean of (high+low+close)/3, upper = mean of (4 x high - 2 x low + close)/3, lower = mean of (-2 x high + 4 x low + close)/3, feature = (upper - lower)/middle. (f) Parabolic SAR with step 0.02 and maximum 0.2: ln(close/SAR).",
+    "The model input on day t is the 11 features of rules 2 and 3 for each of the 21 days t-20 through t (231 values). The 21-day window is the one the paper reports for its random forest classifier; reading the window as the input length is our choice.",
+    "The label of day t is 1 (buy) if the close of day t+1 is above the close of day t, and 0 (sell) otherwise (exact label definition is our choice).",
+    "Fit the model once and never refit it. The training set is every sample from the first day with complete features (using all history available, from 2015 at the earliest) whose label day t+1 is on or before 31 January 2023. That same fitted model makes every decision from 31 January 2023 onward.",
+    "The model is a random forest classifier with standard library defaults (all our choice): 100 trees, each grown on a bootstrap sample of the training set, Gini splits, 15 randomly drawn candidate features per split, trees grown until leaves are pure or cannot be split, fixed random seed. The predicted probability of a rise is the average across trees of the class-1 share in the reached leaf.",
+    "If the predicted probability of a rise is above 0.5, set the BTC-USD weight to +1.0 (long 100% of NAV); otherwise set it to -1.0 (short 100% of NAV). Position size is our choice."
+  ],
+  "paper": {
+    "title": "A Comprehensive Analysis of Machine Learning Models for Algorithmic Trading of Bitcoin",
+    "authors": [
+      "Abdul Jabbar",
+      "Syed Qaisar Jalil"
+    ],
+    "year": 2024,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2407.18334",
+    "ssrn_id": null,
+    "arxiv_id": "2407.18334",
+    "first_public": "2024-07",
+    "sample_start": 2013,
+    "sample_end": 2023,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 8.68,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table I, RandomForestClassifier, 21-day window, forward test (August to October 2023): Sharpe 8.68, PNL 15.38% over the period, 10 trades. The backtest (February to July 2023) shows Sharpe 6.30, PNL 87.75%, 40 trades. The paper does not say how the Sharpe ratio is annualised."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper compares 41 models. We build only the random forest classifier, one of the two model families its abstract and conclusion name as best.",
+      "The paper tunes hyperparameters with Optuna (100 trials per model, maximising backtest profit) and does not report the chosen values. We use standard random forest defaults with no tuning.",
+      "The paper does not give the exact input columns, indicator settings or indicator scaling. Ours are stated in the rules.",
+      "The paper's description of the rolling window is ambiguous (input length or training span). We use 21 days as the input length.",
+      "The paper does not define the label, the position size or the trade timing. We predict the sign of the next day's return, take a full long or short position and trade right after the daily close.",
+      "The paper trains on January 2013 to January 2023. Our price history starts later (2015 at the earliest, and possibly 2016 for the intraday bars we trade on), so the single fit uses fewer years of data.",
+      "As in the paper, the model is fitted once. We keep that frozen model trading after the paper's test periods end in October 2023, so the backtest runs from February 2023 onward.",
+      "Prices and volume come from Coinbase BTC-USD, not the paper's unnamed Bitcoin dataset."
+    ],
+    "data_needed": [
+      "Daily OHLCV bars for BTC-USD built from 1-minute data"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "machine learning",
+    "random forest",
+    "bitcoin",
+    "technical indicators",
+    "long-short"
+  ]
+}

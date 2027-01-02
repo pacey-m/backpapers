@@ -1,0 +1,112 @@
+{
+  "id": "fat-tail-pairs-garcia-risueno-2025",
+  "name": "Pairs Trading with Monte Carlo Thresholds and Fat-Tailed Spread Residuals",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need a Monte Carlo grid search (20,000 paths × 504 sessions × 100 threshold pairs, on each side of 9 pairs, about 10^9 path-day updates per pair and side), and because the contract forbids caching between calls, `weights()` would have to redo it on each of about 2,300 daily decisions (on the order of 10^13 updates by my untested estimate, which is not practical in numpy), so it would tak",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "TTE",
+    "PSX",
+    "BAC",
+    "PNC",
+    "BKNG",
+    "MAR",
+    "AMGN",
+    "SYK",
+    "DUK",
+    "SRE",
+    "GOOG",
+    "INTU",
+    "DIS",
+    "VZ",
+    "MNST",
+    "MDLZ",
+    "CAT",
+    "RELX",
+    "^GSPC",
+    "^IRX"
+  ],
+  "instrument_description": "Nine same-sector pairs of US-listed large-cap stocks and ADRs named by the authors. The S&P 500 index and the T-bill yield are used only to estimate hedge ratios.",
+  "rebalance": "D",
+  "summary": "Trade nine fixed same-sector stock pairs when their beta-hedged log-price spread strays from its mean, with entry and profit-taking levels re-optimised each quarter by Monte Carlo simulation using fat-tailed (non-central t) shocks.",
+  "rationale": "Two large companies in the same sector and market are exposed to the same economic forces, so a gap between their suitably weighted log prices may tend to close again. Buying the cheap leg and shorting the rich one aims to earn that reversion while removing much of the market risk.\n\nDaily spread shocks have far fatter tails than a normal distribution. The authors argue that thresholds chosen by simulating with a fat-tailed distribution are more realistic than those obtained under normality. The main danger is a lasting shift in the spread's mean, which is why a stop-loss is kept.",
+  "rules": [
+    "Pairs, written as A/B: TTE/PSX, BAC/PNC, BKNG/MAR, AMGN/SYK, DUK/SRE, GOOG/INTU, DIS/VZ, MNST/MDLZ, CAT/RELX. These are the authors' stock pairs without the European materials pair and the ESS/EQR pair. ^GSPC and ^IRX are signals only, with weight 0.",
+    "Recalibrate every three months. At the start of each calendar quarter (our choice of calendar quarters), use the 1,260 sessions (5 years) of adjusted closes ending on the last session of the previous quarter. No trading starts until this full window exists.",
+    "Hedge ratio for each pair: gamma = beta_A / beta_B. Each beta is the OLS slope, over the window, of the stock's daily log return minus the daily risk-free rate on the ^GSPC daily log return minus the same rate. The daily risk-free rate is ^IRX/100/252. The single S&P 500 factor and the ^IRX stand-in are our choices.",
+    "Spread s(t) = ln(P_A(t)) - gamma * ln(P_B(t)). Over the window, regress s(t) on s(t-1) by OLS: s(t) = (1-phi)*E0 + phi*s(t-1) + u(t). This gives phi, E0 and the residuals u. If phi is not between 0 and 1, open no new position in that pair that quarter (our choice).",
+    "Fit a non-central Student t distribution (location, scale, non-centrality, degrees of freedom) to the residuals u by maximum likelihood. This is the distribution the authors' Akaike comparison prefers for almost all the stock pairs; choosing it as the single version is ours.",
+    "Simulate 20,000 paths of the spread from the fitted model. Each path starts at E0 and runs s(t) = (1-phi)*E0 + phi*s(t-1) + u(t), with u drawn from the fitted distribution, for 504 sessions (path length is our choice). Every threshold combination is evaluated on the same draws, with a fixed random seed.",
+    "Choose the thresholds separately for the long-spread side and the short-spread side (our choice). Let sd be the standard deviation of s over the window. The entry distance e from E0 and the profit-taking distance p from the entry spread are each searched over 0.25, 0.50, ..., 2.50 times sd (grid is our choice). Pick the (e, p) with the highest rescaled semi-deviation Sharpe ratio SR' = mean / (sqrt(2) * semi-deviation) of the annualised path profits. Semi-deviation counts only paths below the mean.",
+    "Inside the simulation, a path can hold several trades one after another. Path profit is the sum over trades of the spread change in the direction of the trade, annualised by 252/504. From each trade the authors' shorting-cost proxy of 0.005 * sessions held / 252 is subtracted, only for choosing thresholds. A trade still open at the end of a path is closed at the last value.",
+    "Stop-loss: a distance q = 2 * sd from the entry spread, against the position. The authors only say it is an arbitrary level based on past spread variation, so the multiple is our choice. The same q is used in the simulation and in trading.",
+    "Entry, checked daily at the close for each flat pair: go long the spread if s(t) - E0 <= -e_long. Go short the spread if s(t) - E0 >= e_short. s(t), E0, gamma and the thresholds are those of the current quarter.",
+    "Exit, checked daily at the close. Take profit when the spread has moved at least p in favour of the position from its value on the signal day, and only if the two legs together show a gain since entry; otherwise keep holding. Stop out when the spread has moved at least q against the position.",
+    "Maximum holding period: 2 years (504 sessions), after which the position is closed at a gain or a loss. An open position keeps the gamma, p and q it was opened with when a new quarter is calibrated (our choice).",
+    "Positions: a long spread buys 1 unit of money of A and shorts gamma units of B; a short spread does the reverse. Each pair gets one ninth of NAV per unit, so its weights are +/-1/9 on A and -/+gamma/9 on B (equal capital per pair is our choice). If the sum of absolute weights would exceed 2, scale all weights down in proportion. Flat pairs have zero weight, and days with no entry or exit return no change."
+  ],
+  "paper": {
+    "title": "The Effect of Fat Tails on Rules for Optimal Pairs Trading: Performance Implications of Regime Switching with Poisson Events",
+    "authors": [
+      "Pablo García‐Risueño",
+      "Eduardo Ortas",
+      "José Mariano Moneva Abadía"
+    ],
+    "year": 2025,
+    "journal": "International Journal of Financial Studies",
+    "volume": "13(2)",
+    "pages": "96",
+    "doi": "10.3390/ijfs13020096",
+    "url": "https://doi.org/10.3390/ijfs13020096",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-06",
+    "sample_start": 2017,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The materials pair UPM.HE/BNR.DE is left out because it trades on European exchanges.",
+      "The pair ESS/EQR is left out because our free data do not have enough price history for EQR; no substitute pair is chosen. Nine of the authors' eleven stock pairs are traded.",
+      "The cryptocurrency pairs are not included here; they are listed as a separate strategy.",
+      "The authors compare five residual distributions. We use only the non-central Student t, which their Akaike criterion prefers for almost all stock pairs.",
+      "The stop-loss level is not specified in the paper. We use 2 standard deviations of the 5-year spread.",
+      "The threshold search grid, the simulated path length and the separate optimisation of long and short sides are our choices.",
+      "The paper's market indices and risk factors per pair are in supplementary material we do not have. We use the S&P 500 alone, with the 13-week T-bill yield instead of the 1-year yield. Hedge ratios may differ noticeably from the authors'.",
+      "Recalibration is by calendar quarter; the paper's three-month periods start from late February.",
+      "The paper reports each pair separately. We combine them with equal capital per pair, and other pairs' weights are reset to nominal size whenever one pair trades.",
+      "Open positions keep their entry parameters through later recalibrations, and no new entries are made when the fitted mean reversion is absent. The paper does not say how either case is handled.",
+      "The authors picked these pairs using data through early 2025 (including stationarity), so backtest results before then benefit from hindsight."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for the 18 stocks and ADRs",
+      "^GSPC daily closes",
+      "^IRX daily yield"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "Ornstein-Uhlenbeck",
+    "fat tails",
+    "statistical arbitrage",
+    "Monte Carlo"
+  ]
+}

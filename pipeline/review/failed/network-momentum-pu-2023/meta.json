@@ -1,0 +1,133 @@
+{
+  "id": "network-momentum-pu-2023",
+  "name": "Network Momentum across Futures Markets",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the data is sufficient, but the contract forbids keeping state between calls, so every daily `weights()` call would have to redo the whole end-2021 fit (about 4,650 graph solves of up to 37 nodes for the regression, plus about 28,000 for the alpha/beta search even using every 5th day, and more after the 2026 refit), which by a rough, unmeasured estimate means seconds per call and hours over about ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "multi-asset"
+  ],
+  "instruments": [
+    "BZ=F",
+    "CL=F",
+    "NG=F",
+    "RB=F",
+    "CJ=F",
+    "TT=F",
+    "KT=F",
+    "YO=F",
+    "KE=F",
+    "ZW=F",
+    "ZC=F",
+    "ZS=F",
+    "ZM=F",
+    "ZL=F",
+    "GF=F",
+    "LE=F",
+    "HE=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ES=F",
+    "NQ=F",
+    "RTY=F",
+    "YM=F",
+    "ZT=F",
+    "ZF=F",
+    "ZN=F",
+    "ZB=F",
+    "6A=F",
+    "6B=F",
+    "6C=F",
+    "6E=F",
+    "6J=F",
+    "6M=F",
+    "6S=F"
+  ],
+  "instrument_description": "37 CME-settled front-month futures: 22 commodities, 4 US equity indices, 4 US Treasury maturities and 7 currencies.",
+  "rebalance": "D",
+  "summary": "Each day, go long or short each futures market according to a regression forecast built from the momentum features of the markets linked to it in a network learned from past momentum similarity.",
+  "rationale": "Momentum can spill over from one asset to related ones: news or flows that move one market's trend may reach connected markets with a delay. Earlier evidence comes mostly from firms with known economic links, such as supplier and customer or the stock and bond of one issuer.\n\nAcross commodities, equity indices, bonds and currencies no such links are on record, so the authors infer them from prices. Markets whose momentum indicators have behaved alike are connected, and each market's forecast uses its neighbours' indicators rather than its own. This gives a signal that overlaps only partly with ordinary time-series momentum.",
+  "rules": [
+    "Universe and timing: the 37 futures listed in instruments. Decide every session using only data up to that day's close. Returns are daily simple returns of the back-adjusted front contract. A market is used once it has enough history for all its features.",
+    "For each market and day compute five volatility-scaled returns: the return over the past 1, 21, 63, 126 and 252 sessions, each divided by (daily volatility times the square root of the number of sessions). Daily volatility is the exponentially weighted standard deviation of daily returns with a span of 60.",
+    "Compute three more features for (S, L) = (8, 24), (16, 48), (32, 96). Take the difference of two exponentially weighted averages of price with smoothing 1/S and 1/L. Divide it by the 63-session rolling standard deviation of price. Then divide that series by its own 252-session rolling standard deviation.",
+    "Winsorise each of the eight features, market by market, to within 5 exponentially weighted standard deviations of its exponentially weighted mean, both computed with a half-life of 252 sessions using data up to that day.",
+    "Graph learning on day t, for a window of d sessions: each market with all eight features on every day of the window is a node, described by its 8*d feature values. Find the symmetric, non-negative adjacency matrix A with zero diagonal that minimises trace(V' (D - A) V) - alpha * sum_i log(degree_i) + beta * (sum of squared entries of A), where V stacks the node features row by row and D is the diagonal matrix of degrees.",
+    "Solve the graph for d = 252, 504, 756, 1008 and 1260 sessions and average the five adjacency matrices entry by entry. A market absent from a window contributes zeros for that window (our choice). A day is usable once all five windows can be formed.",
+    "Normalise the averaged matrix as D^(-1/2) A D^(-1/2), where D holds the row sums of the averaged matrix.",
+    "Network features of market i on day t: the sum over its connected markets j of the normalised edge weight (i, j) times market j's eight winsorised features on day t. The market's own features do not enter.",
+    "Forecast: one ordinary least squares regression with intercept, pooled over all markets and days. It regresses the next session's return divided by today's daily volatility on the eight network features.",
+    "Recalibration: the first fit uses all usable data up to the last session of 2021 (ten calendar years of data, as in the paper's first training period) and is applied from 2022. Refit every 5 years on all data so far (end of 2026, then 2031). No positions before 2022. Only targets already realised at the fit date enter.",
+    "At each fit choose alpha and beta, shared by the five windows, from {0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10}. Fit the regression on the earlier 90% of the training days and keep the pair with the lowest mean squared forecast error on the latest 10% (our choice of criterion). Then refit the coefficients on all training days (our choice). Keep alpha, beta and coefficients fixed until the next fit.",
+    "Each day x_i is the sign of the forecast for market i. Its weight is x_i * 0.15 / (annualised volatility of i) / N, where annualised volatility is the daily volatility times the square root of 252 and N is the number of markets with a forecast that day.",
+    "If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2 (our choice, forced by the leverage limit). No further portfolio-level volatility scaling."
+  ],
+  "paper": {
+    "title": "Network Momentum across Asset Classes",
+    "authors": [
+      "Xingyue Pu",
+      "Stephen Roberts",
+      "Xiaowen Dong",
+      "Stefan Zohren"
+    ],
+    "year": 2023,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2308.11294",
+    "ssrn_id": null,
+    "arxiv_id": "2308.11294",
+    "first_public": "2023-08",
+    "sample_start": 1990,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.363,
+      "annual_return": 0.07,
+      "annual_vol": 0.052,
+      "source_note": "Table 1, Panel A (raw signals, without portfolio-level volatility rescaling), GMOM, 2000-2022, before transaction costs, 64 futures."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper trades 64 Pinnacle continuous futures. We trade 37 CME markets that hold the same things, counting contracts the paper lists twice (crude oil, wheat, natural gas, S&P 500) only once.",
+      "Missing markets: gasoil, milk, GSCI index, orange juice, lumber, Minneapolis wheat, oats, rough rice, DAX, CAC 40, Hang Seng, FTSE 100, S&P 400, Euro Stoxx 50, Stoxx 50, Australian index, Bund, Gilt, Bobl, Canadian 10-year bond, US Dollar Index and Nikkei. Equity and bond markets are therefore US only.",
+      "The coffee, sugar, cocoa and cotton contracts are CME look-alikes of the exchange contracts.",
+      "Data start in 2012 instead of 1990, so the first training sample is much smaller in network-feature days and the backtest starts in 2022.",
+      "The paper's headline figures add a second volatility scaling of the whole portfolio to 15%. It would need more than the allowed leverage, so we trade the unscaled portfolio of the paper's return formula (Table 1, Panel A) and cap gross exposure at 2.",
+      "Orders fill at the next session's close, one day later than the paper's next-day return assumes. This matters for a one-day-ahead forecast.",
+      "The paper does not say how alpha and beta are scored on the validation set, or whether coefficients are refitted afterwards. We use the lowest mean squared error and refit on all training data.",
+      "The paper does not say how graphs with different market sets are averaged. We count absent markets as zero and require all five windows.",
+      "Annualisation of volatility with 252 sessions is our choice."
+    ],
+    "data_needed": [
+      "Daily settlement prices of the 37 futures from 2012"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "network momentum",
+    "momentum spillover",
+    "graph learning",
+    "futures",
+    "time-series momentum",
+    "cross-asset"
+  ]
+}
