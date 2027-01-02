@@ -1,0 +1,88 @@
+{
+  "id": "vpvma-chio-2022",
+  "name": "VPVMA: Volume- and Volatility-Weighted MACD on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500, each with an equal slice of capital that is either invested in the stock or left in cash.",
+  "rebalance": "D",
+  "summary": "Hold each S&P 500 stock from a bullish to a bearish crossover of a MACD-like indicator built from volume-weighted typical prices scaled by the day's price dispersion.",
+  "rationale": "The idea is ordinary trend following with more information than the closing price. Averaging the typical price with volume weights gives more weight to prices at which many shares changed hands, and multiplying by the dispersion of the day's open, high, low and close makes the indicator react faster when the intraday range widens.\n\nAny edge would have to come from slow reaction of prices to information, with heavy volume and wide ranges marking the moves that matter. The author does not compare the results with buy-and-hold, and the 2015-2021 sample was mostly a rising market, so the reported long-only returns may largely reflect that.",
+  "rules": [
+    "Each NYSE session, for every current S&P 500 member, compute the signal from daily bars up to and including that day. Trades execute at the next session's close.",
+    "Typical price of each day: TP = (high + low + close) / 3.",
+    "Short and long volume-weighted averages of TP: SVWMA = sum(TP x volume) / sum(volume) over the last 12 sessions, and LVWMA is the same over the last 26 sessions, both including the current day.",
+    "Daily volatility DV: the standard deviation of that single day's open, high, low and close (four numbers; population form, our choice, which does not change any signal).",
+    "VPVMA = EMA12(SVWMA x DV) - EMA26(LVWMA x DV), with EMA smoothing factor 2/(n+1), recursive and started at the first valid value (seeding is our choice). The paper's printed formula for the long leg repeats SVWMA; we read it as LVWMA (our choice).",
+    "Signal line VPVMAS = simple average of the last 9 daily VPVMA values.",
+    "Buy signal on day t: VPVMA(t) > 1.1 x VPVMAS(t) and VPVMA(t-1) <= VPVMAS(t-1). The 1.1 is one plus a band width of 0.1, applied as written even when the signal line is negative.",
+    "Sell signal on day t: VPVMA(t) < 0.8 x VPVMAS(t) and VPVMA(t-1) <= VPVMAS(t-1). The 0.8 is one minus twice the band width. The previous-day condition is kept exactly as the paper prints it.",
+    "Each stock has a state, flat or long, followed day by day from the start of its data, beginning flat. When flat, only the buy condition is tested and turns it long. When long, only the sell condition is tested and turns it flat (testing one condition per state is our choice for days when both are true). Otherwise the state is unchanged. Long only, no short positions.",
+    "With N the number of current members that have a price on the day, each long stock gets a weight of 1/N and each flat stock 0 (equal slices, our choice for combining the paper's separate per-stock accounts). The rest stays in cash, which we expect to be a large part of the capital, roughly a third to a half on average (our expectation)."
+  ],
+  "paper": {
+    "title": "A comparative study of the MACD-base trading strategies: evidence from the US stock market",
+    "authors": [
+      "Pat Tong Chio"
+    ],
+    "year": 2022,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2206.12282",
+    "ssrn_id": null,
+    "arxiv_id": "2206.12282",
+    "first_public": "2022-06",
+    "sample_start": 2015,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.45,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 9, Panel C (S&P 500), VPVMA row, p. 33: Sharpe 0.45 (Dow Jones 0.49, Nasdaq 0.52), 2015 to August 2021, no transaction costs, risk-free rate 0. It appears to be an average over single-stock backtests, not the Sharpe ratio of a combined portfolio."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the S&P 500 is traded, with its members as of each date. The paper also reports Dow Jones and Nasdaq constituents, and does not say its stock lists are point-in-time.",
+      "The paper runs a separate account for each stock that puts all its money in or out and compounds on its own. We combine them as equal 1/N slices rebalanced to target each day.",
+      "The paper's formula for the long EMA leg uses the short volume-weighted average, which would leave the defined long average unused. We treat this as a misprint and use the long average.",
+      "The sell rule requires the previous day to be at or below the signal line, as printed. This may be a misprint for a downward crossover, but we do not change it.",
+      "Prices are adjusted daily bars; the paper uses Yahoo's unadjusted-for-dividends open, high, low and close.",
+      "When both buy and sell conditions hold (possible with a negative signal line), only the one relevant to the current position is applied.",
+      "EMA seeding and the form of the daily standard deviation are not stated in the paper."
+    ],
+    "data_needed": [
+      "Daily open, high, low, close and volume for point-in-time S&P 500 members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "VPVMA",
+    "technical analysis",
+    "volume-weighted moving average",
+    "trend following"
+  ]
+}

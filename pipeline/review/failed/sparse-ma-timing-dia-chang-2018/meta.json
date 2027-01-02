@@ -1,0 +1,87 @@
+{
+  "id": "sparse-ma-timing-dia-chang-2018",
+  "name": "800-Day Moving Average Timing on the Dow",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: ======================\nE   engine.backtest.StrategyError: ^DJI is priced only from 2015-01-02: with lookback 800 the backtest could start only 2018-03-09, leaving 1.3 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: ^DJI is priced only from 2015-01-02: with lookback 800 the backtest could start only 2018-03-09, leaving 1.3 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[sparse-ma-timing-dia-chang-2018] - engine.backtest.StrategyError: ^DJI is priced only from 2015-01-02: with lookback 800 the backtest could start only 2018-03-09, leaving 1.3 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2524 passed, 1 skipped in 2.56s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "^DJI",
+    "DIA",
+    "BIL"
+  ],
+  "instrument_description": "The Dow Jones Industrial Average index gives the signal (never traded). DIA holds the Dow when the signal is on, and BIL holds short-term US Treasury bills when it is off.",
+  "rebalance": "D",
+  "summary": "Hold the Dow while the index closes above its 800-session simple moving average, and hold Treasury bills otherwise, checking every day and trading at the next close.",
+  "rationale": "The authors treat the results of moving-average rules as a test of whether stock returns can be predicted. A price above its long average is read as a sign of a persistent upward trend, and a price below it as a sign to step aside.\n\nThey link any predictability to risk premia that vary slowly over business cycles, or to investor preferences, which would show up over long horizons more than short ones. In their 1988-2017 sample, longer windows did better on average, and at about three years the choice of how often to sample prices inside the window no longer mattered much.",
+  "rules": [
+    "The signal uses daily closing values of the Dow Jones Industrial Average (^DJI, signal only, weight always 0). The position is held in DIA (the Dow) or BIL (Treasury bills).",
+    "At each session's close, compute the simple average of the last 800 daily ^DJI closes, including that day's close, with every trading day counted. Hold no position until 800 closes are available.",
+    "If that day's ^DJI close is above the 800-session average, the target is 100% DIA and 0% BIL. Otherwise (including an exact tie, our choice) the target is 100% BIL and 0% DIA.",
+    "Check the signal every session. A change of position is traded at the next session's close.",
+    "All capital is always in one of the two assets, with no short positions, leverage, stops or other filters. The paper's figures imply that the rule is out of stocks roughly a third of the time."
+  ],
+  "paper": {
+    "title": "Long Run Returns Predictability and Volatility with Moving Averages",
+    "authors": [
+      "Chia‐Lin Chang",
+      "Jukka Ilomäki",
+      "Hannu Laurila",
+      "Michael J. McAleer"
+    ],
+    "year": 2018,
+    "journal": "Risks",
+    "volume": "6(4)",
+    "pages": "105",
+    "doi": "10.3390/risks6040105",
+    "url": "https://doi.org/10.3390/risks6040105",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2018-09",
+    "sample_start": 1988,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.58,
+      "annual_return": 0.081,
+      "annual_vol": 0.131,
+      "source_note": "MA800 daily, DJIA, 1988-2017, 0.1% cost per transaction. Sharpe ratio from the Section 4 text and Table 8 (includes dividends, risk-free rate 2.2%). Return and volatility from Table 4; the return is before dividends."
+    }
+  },
+  "replication": {
+    "confidence": "high",
+    "deviations": [
+      "The paper tests four window lengths and seven sampling frequencies. We take the 800-session window, which its headline conclusion about the three-year horizon rests on, with daily sampling, the first frequency it defines. The authors report that frequency matters little at this window.",
+      "DIA stands in for the Dow index as the traded instrument. The signal is computed on the index itself, as in the paper.",
+      "BIL, an ETF of 1-3 month Treasury bills, stands in for the three-month US Treasury bill.",
+      "An exact tie between the close and the average puts the money in Treasury bills; the paper does not cover this case (our choice).",
+      "Our price history starts in 2015, so the first position can only be taken once 800 sessions have accumulated, a few months into 2018."
+    ],
+    "data_needed": [
+      "Daily closes for ^DJI",
+      "Daily adjusted closes for DIA and BIL"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-20",
+  "tags": [
+    "moving average",
+    "market timing",
+    "trend following",
+    "Dow Jones",
+    "long horizon"
+  ]
+}

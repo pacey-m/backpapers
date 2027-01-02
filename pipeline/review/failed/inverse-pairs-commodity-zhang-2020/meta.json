@@ -1,0 +1,107 @@
+{
+  "id": "inverse-pairs-commodity-zhang-2020",
+  "name": "Inverse Pairs Trading in Commodity Futures (48-Month Formation, 15-Month Trading)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: =============\nE   engine.backtest.StrategyError: CL=F is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: CL=F is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[inverse-pairs-commodity-zhang-2020] - engine.backtest.StrategyError: CL=F is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2526 passed, 1 skipped in 2.63s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "CL=F",
+    "BZ=F",
+    "HO=F",
+    "RB=F",
+    "NG=F",
+    "GC=F",
+    "SI=F",
+    "HG=F",
+    "PL=F",
+    "PA=F",
+    "ZC=F",
+    "ZS=F",
+    "ZM=F",
+    "ZL=F",
+    "ZW=F",
+    "KE=F",
+    "LE=F",
+    "HE=F",
+    "GF=F",
+    "KT=F",
+    "YO=F",
+    "CJ=F",
+    "TT=F"
+  ],
+  "instrument_description": "23 commodity futures: five energy, five metal and thirteen agricultural and livestock markets.",
+  "rebalance": "D",
+  "summary": "Pick the five closest-moving pairs of commodity futures from the past 48 months and, when a pair drifts far apart during the next 15 months, bet that the gap keeps going by buying the stronger leg and shorting the weaker one until the two meet again.",
+  "rationale": "Classic pairs trading expects two assets that moved together to come back together. In this paper that bet loses in commodity futures, so the reverse trade earns money: once two related commodities separate by an unusual amount, the gap tends to persist or widen for a long time, for example because supply and demand shocks specific to one commodity take many months to work through.\n\nThe authors view this as a momentum-like effect that investors may reinforce by following trends. Their results also show that it weakened sharply after 1998, and the position loses whenever a pair reverts.",
+  "rules": [
+    "Markets: the 23 listed commodity futures, front contract, using daily settlement prices on NYSE sessions. Only price ratios are used, so each series acts as an excess-return index that includes rolls. Every position is a long-short pair.",
+    "Formation: at the last session of each month m, take the daily prices from the last session of month m-48 through the last session of month m. Divide each market's series by its first value in that window. Use only markets with price history over the whole window.",
+    "Pair selection: for every market, find the partner with the smallest sum of squared daily differences between the two normalised series over the formation window. Remove duplicate pairs (A,B and B,A are one pair), rank by that sum and keep the 5 smallest. A market may appear in more than one pair. For each kept pair, sigma is the standard deviation of the daily difference of the two normalised series over the formation window.",
+    "Trading period: it runs from the first session after the formation month-end to the last session of month m+15. Both legs are re-normalised to 1 at the formation month-end close, and the spread d is the difference of these two re-normalised prices on each session (our choice of re-normalisation, as in the original distance method).",
+    "Entry: checked at every session's close of the trading period except the last. A closed pair opens when the absolute value of d is greater than 2 sigma. A pair can open, close and reopen any number of times within its trading period.",
+    "Direction (inverse of the usual pairs trade): go long the leg with the higher re-normalised price and short the leg with the lower one.",
+    "Exit: close an open pair at the first close where d reaches zero or changes sign relative to its sign at entry, and close every remaining position at the last session of month m+15. There is no stop-loss or profit target. After a convergence exit the entry test applies again.",
+    "Leg sizes: each leg of an open pair starts at 1 unit of capital and then follows its own price without rebalancing. The long leg is worth price today / price at the entry signal of the long market, and the short leg is worth the same ratio for the short market.",
+    "Committed capital: every cohort commits one fifth of its capital to each of its 5 pairs, and capital of pairs that are not open stays in cash, never reallocated. A pair's contribution is +long-leg value / 5 in the long market and -short-leg value / 5 in the short market.",
+    "Overlapping cohorts: a new cohort of 5 pairs is formed every month-end and trades for 15 months, so 15 cohorts are live at once. The portfolio is their equal-weighted average: each cohort's positions are multiplied by 1/15, then netted by market.",
+    "Orders and limits (our choice): signals use each session's close and fill at the next close. Targets are reset only on sessions where the set of open cohort-pair positions changes, otherwise positions are left unchanged. If the sum of absolute weights exceeds 2, scale all weights down proportionally to 2."
+  ],
+  "paper": {
+    "title": "Do momentum and reversal strategies work in commodity futures? A comprehensive study",
+    "authors": [
+      "Hanxiong Zhang",
+      "Andrew Urquhart"
+    ],
+    "year": 2020,
+    "journal": "Review of Behavioral Finance",
+    "volume": "12(4)",
+    "pages": "375-409",
+    "doi": "10.1108/rbf-05-2019-0067",
+    "url": "https://doi.org/10.1108/rbf-05-2019-0067",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1979,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "23 of the paper's 29 markets: gas oil, aluminium, lead, nickel, tin and zinc are not available.",
+      "Exchange futures rolled by open interest replace the S&P GSCI excess-return indices, which roll on the 5th to 9th business days of the month. Copper is the COMEX contract.",
+      "Coffee, sugar, cocoa and cotton use thinly traded CME look-alike contracts.",
+      "Trades fill at the close after the signal; the paper trades at the signal's own close.",
+      "The paper does not say whether prices are re-normalised at the start of the trading period; we re-normalise both legs there, as the original distance method does.",
+      "Gross exposure is capped at 2, which can bind when legs have drifted upwards. Positions are netted across pairs and cohorts, and are reset only when a pair opens or closes.",
+      "One sentence in the paper's results section states the inverse trade's direction the other way round; we follow the introduction, the Table 2 heading and the Figure 2 note (buy the higher-priced leg).",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily settlement prices from 2012 for the 23 commodity futures"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "pairs trading",
+    "commodity futures",
+    "relative momentum",
+    "distance method",
+    "long-short"
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "id": "network-momentum-li-2025",
+  "name": "Network Momentum Trend Following with Lead-Lag Graphs",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities",
+    "equity"
+  ],
+  "instruments": [
+    "ZL=F",
+    "ZM=F",
+    "YO=F",
+    "KE=F",
+    "KT=F",
+    "ZW=F",
+    "ZC=F",
+    "CJ=F",
+    "TT=F",
+    "CL=F",
+    "BZ=F",
+    "NG=F",
+    "NQ=F",
+    "ES=F",
+    "PA=F",
+    "PL=F",
+    "HG=F",
+    "SI=F",
+    "GC=F"
+  ],
+  "instrument_description": "19 futures: nine agricultural, three energy, two US equity index and five metal markets.",
+  "rebalance": "D",
+  "summary": "Trade each futures market daily, long or short, on a blend of other markets' moving-average trend signals, weighted by a sparse graph learned from pairwise lead-lag relationships found with dynamic time warping.",
+  "rationale": "Information can reach related markets at different speeds, through slow diffusion, delayed reactions and investor under-reaction. A trend that shows up first in one market may then carry over to markets that follow it.\n\nThe authors detect who leads whom from recent returns, keep only the strongest connections in a network, and give each market the trend signals of its neighbours. The aim is a trend-following return stream with better risk-adjusted performance and more positive skew than one based on each market's own trend.",
+  "rules": [
+    "Universe: N = 19 futures (ZL, ZM, YO, KE, KT, ZW, ZC, CJ, TT, CL, BZ, NG, NQ, ES, PA, PL, HG, SI, GC). Every signal is recomputed at each daily close using only data up to that close.",
+    "For each market take daily simple returns of the back-adjusted series. sigma_t is their exponentially weighted standard deviation with span 22 sessions (including day t). The volatility-scaled change is d_t = return_t / sigma_t, and the scaled price is the running sum of d. The first 22 values of d are discarded as warm-up (our choice).",
+    "Trend oscillators, for k = 1..6: R_k = EWMA(scaled price, smoothing factor 1/2^k) minus EWMA(scaled price, smoothing factor 1/(3*2^k)), both recursive (adjust=False); the slow-to-fast ratio 3 is our choice. Divide each R_k by its theoretical standard deviation for unit-variance independent changes (our choice): s_k = sqrt(b^2/(1-b^2) + a^2/(1-a^2) - 2ab/(1-ab)), with a = 1 - 1/2^k and b = 1 - 1/(3*2^k).",
+    "Lead-lag inputs: for each market take the last 132 values of d and standardise them within the window to mean 0 and standard deviation 1. For every pair (i, j), i before j, run classical dynamic time warping with series i as X and series j as Y. The local cost is the absolute difference, allowed steps are (1,0), (0,1) and (1,1), the path runs from (1,1) to (132,132), and there is no warping-window limit.",
+    "The lead-lag score V[i,j] is the mode of (index in Y minus index in X) over the pairs of the optimal path, so a positive value means i leads j. Set V[j,i] = -V[i,j] and the diagonal to 0. Among tied modes take the smallest absolute value, and 0 if +x and -x tie (our choice).",
+    "Graph learning: using the rows of V as node features, find the symmetric, non-negative, zero-diagonal matrix A that minimises trace(V' (D - A) V) - alpha * sum_i log((A*1)_i) + beta * (sum of all squared entries of A), where D is the diagonal degree matrix of A. alpha and beta are the pair chosen by the in-sample search described below. One graph from the single 132-day window, with no ensemble over other windows.",
+    "Normalise A to A_norm = D^(-1/2) A D^(-1/2). The network momentum of market m at speed k is the sum over the other markets n of A_norm[m,n] times the scaled oscillator R_k of market n. The market's own oscillator is not included, and the sum is not rescaled.",
+    "Pass each network momentum value x through the response function r(x) = c * x * exp(-x^2), which is the paper's form with lambda = sqrt(2), with c = 5^(3/4) so that r has unit variance for standard normal x (our choice of constant). The market's signal is the plain average of r over the six speeds.",
+    "Target weight (notional, fraction of NAV) of market m = (1/19) * signal_m * 0.10 / (sigma_m * sqrt(252)), where sigma_m is the 22-span daily return volatility. Positive is long, negative is short. No portfolio-level volatility scaling, filter or stop is added. If the absolute weights sum to more than 2, scale them all down to 2.",
+    "Choose alpha and beta by grid search over alpha in {0.001, 0.01, 0.1, 1, 10, 100} and beta in {0.001, 0.01, 0.1, 1, 10, 100}, taking the pair with the highest annualised net Sharpe ratio in sample. The in-sample window (our choice) runs from the first session with a valid signal to the last session of 2017. For each pair, build the daily weights as above. The portfolio return on day s is the sum of w(s-2) times the market's return on s, minus 0.0003 times the sum of |w(s-1) - w(s-2)| (a flat 3 bp trading cost used only to rank the pairs, our choice). The Sharpe ratio is mean / standard deviation * sqrt(252). The choice is made once and never revised. Among tied pairs take the smallest alpha * beta (our choice). No position is held before the last session of 2017.",
+    "From the last session of 2017 on, rebalance every session to the new target weights; a signal computed at close t is traded at the close of t+1."
+  ],
+  "paper": {
+    "title": "Follow the Leader: Enhancing Systematic Trend-Following Using Network Momentum",
+    "authors": [
+      "Linze Li",
+      "William Ferreira"
+    ],
+    "year": 2025,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2501.07135",
+    "ssrn_id": null,
+    "arxiv_id": "2501.07135",
+    "first_public": "2025-01",
+    "sample_start": 2002,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.243,
+      "annual_return": 0.026,
+      "annual_vol": 0.106,
+      "source_note": "Table 1, Panel B (real price data, 2005 to 2024), row NMM-DTW: net Sharpe, net return and volatility. The bootstrapped average for the same model (Panel A) has a net Sharpe of 0.315."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper reports ten network momentum variants and names no main one; we use the first it defines in full (classical time warping, single 132-day window), not the one with the best result.",
+      "Only 19 of the paper's 28 markets are available. Missing: rough rice, oats, Minneapolis wheat, orange juice, Class III milk, CAC 40, Euro Stoxx 50, Hang Seng and DAX, so equities are only the S&P 500 and Nasdaq-100.",
+      "Sugar, coffee, cocoa and cotton use CME look-alike contracts instead of the ICE/NYBOT ones, Brent uses CME's contract instead of ICE's, and prices are CME settlements with the engine's own rolls and back-adjustment.",
+      "Volatility-scaled returns replace the paper's volatility-scaled price differences, because back-adjusted price levels are not meaningful in our data.",
+      "The paper does not give the ratio between the slow and fast smoothing factors; we use 3.",
+      "The paper does not say how oscillators are brought to unit variance; we divide by their theoretical random-walk standard deviation, and set the response function's constant to give unit variance.",
+      "The paper picks alpha and beta by grid search on in-sample data without stating the exact window or the chosen values. We run the same grid once on our history up to the end of 2017, ranking with a flat assumed trading cost instead of market-specific spreads.",
+      "Details of the time warping that the paper leaves open (standardising within the window, absolute-difference cost, no window limit, tie-breaking) are our choices.",
+      "The paper's network momentum formula prints the market's own oscillator inside the sum; we follow the accompanying text and use the connected markets' oscillators.",
+      "The paper reports about 10.7% portfolio volatility, which its position formula alone would not produce; we apply the formula as written without extra portfolio scaling, so our volatility is much lower.",
+      "Gross exposure is capped at 2 by the engine.",
+      "Futures contracts are large, so a small account cannot hold the exact weights."
+    ],
+    "data_needed": [
+      "Daily back-adjusted futures settlement prices for the 19 markets"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "network momentum",
+    "lead-lag",
+    "dynamic time warping",
+    "graph learning",
+    "trend following",
+    "futures"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "id": "macd-histogram-turn-chio-2022",
+  "name": "MACD Histogram Turning Points on S&P 500 Stocks",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500"
+  ],
+  "instrument_description": "Point-in-time members of the S&P 500. Each stock has its own equal slot of the portfolio, which is either invested in the stock or left in cash.",
+  "rebalance": "D",
+  "summary": "Buy an S&P 500 stock when its negative MACD histogram has just formed a three-day trough, and sell it when its positive histogram has just formed a three-day peak.",
+  "rationale": "The MACD histogram measures how far a stock's short-versus-long trend gap sits from its own recent average. A trough below zero suggests that downward momentum has started to fade, and a peak above zero suggests the same for upward momentum, so the rule buys early in a possible rebound and sells before the trend has visibly turned. This amounts to a short-horizon contrarian bet on momentum exhaustion.\n\nIn the paper's sample the rule won on most trades, but the average loss was larger than the average gain: it takes quick profits and has no exit for a stock that keeps falling until the histogram turns positive and peaks.",
+  "rules": [
+    "Universe: on each session, the stocks that are S&P 500 members on that date and have a closing price that day. N is the number of such stocks.",
+    "For each stock, from its daily closes: the MACD line is the 12-day EMA minus the 26-day EMA, the signal line is the 9-day EMA of the MACD line, and the histogram H is the MACD line minus the signal line. Each EMA is recursive with smoothing factor 2/(n+1), started at the first available value (our choice). Histogram values are used only from the stock's 34th available close onward (our choice).",
+    "Buy signal on day t: H(t-2), H(t-1) and H(t) are all below zero, and H(t-1) is the lowest of the three.",
+    "Sell signal on day t: H(t-2), H(t-1) and H(t) are all above zero, and H(t-1) is the highest of the three.",
+    "A stock is held if its most recent signal up to and including day t was a buy, and not held if it was a sell or if it has had no signal yet. A repeated buy while already held, or a sell while not held, changes nothing. Signals from the price history before the backtest start count (our choice).",
+    "Each held stock gets a target weight of 1/N; the slots of stocks not held stay in cash. Weights are set again every session, so a stock that leaves the index is sold. The paper gives each stock its own equal starting capital and invests all of it on a buy; the combination into one portfolio with 1/N slots is our choice.",
+    "Long only, with no stop-loss or other filter. The signal is evaluated on each session's close and the trade is made at the next session's close (the paper trades after the signal day without naming the price; the close is our choice)."
+  ],
+  "paper": {
+    "title": "A comparative study of the MACD-base trading strategies: evidence from the US stock market",
+    "authors": [
+      "Pat Tong Chio"
+    ],
+    "year": 2022,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2206.12282",
+    "ssrn_id": null,
+    "arxiv_id": "2206.12282",
+    "first_public": "2022-06",
+    "sample_start": 2015,
+    "sample_end": 2021,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.31,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 1, Panel C (S&P 500), MACDhist row (also repeated in the text of Section 3.2.1 context): Sharpe 0.31, win rate 0.66, maximum drawdown 0.45, 2015 to August 2021, before transaction costs. The paper does not say how the per-stock results are aggregated."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the S&P 500 panel is traded, using point-in-time members. The paper also reports Dow Jones and Nasdaq constituents separately and does not say as of which date its member lists were taken.",
+      "Signals use dividend- and split-adjusted closes; the paper deliberately uses the unadjusted close.",
+      "The paper runs a separate cash account for every stock. We combine them into one portfolio with equal 1/N slots that are reset each session, so gains and losses do not compound stock by stock and whole-share rounding is ignored.",
+      "Trades are made at the next session's close; the paper only says they happen after the signal day.",
+      "The paper computes MACD with the TA-Lib library, which seeds its EMAs with simple averages; we start them at the first close, which matters only for a short warm-up.",
+      "Holdings at the start of the backtest follow from earlier signals, whereas the paper starts its test with no positions."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "MACD",
+    "MACD histogram",
+    "technical analysis",
+    "short-term reversal",
+    "S&P 500"
+  ]
+}
