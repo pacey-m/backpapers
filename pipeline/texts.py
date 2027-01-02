@@ -45,7 +45,7 @@ Links = dict[str, list[str]]           # {paper key: links to try, best first}
 
 BATCH = 50                 # papers looked up at a time (OpenAlex takes 50 ids in one request)
 WORKERS = 16               # downloads at the same time, never two from one site
-WEB_WORKERS = 4            # web searches by Claude at the same time
+WEB_WORKERS = 8            # web searches by Claude at the same time
 MAX_DOWNLOADS = 14         # per paper and round
 PAUSE_S = 1.0              # between two requests to one site
 ARXIV_API_PAUSE_S = 3.0    # what arXiv asks for
