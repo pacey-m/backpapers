@@ -1,6 +1,6 @@
 {
   "id": "fx-momentum-politicalrisk-filippou-2014",
-  "name": "G10 Currency Momentum (Winners minus Losers)",
+  "name": "G10 Currency Momentum: One-Month Winners minus Losers",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -21,16 +21,17 @@
     "USD_NOK",
     "USD_SEK"
   ],
-  "instrument_description": "Nine G10 currencies against the US dollar, used as currency pairs.",
+  "instrument_description": "The nine non-dollar G10 currencies, each traded against the US dollar.",
   "rebalance": "M",
-  "summary": "Each month go long the G10 currencies with the best past 3-month return against the dollar and short those with the worst.",
-  "rationale": "Currencies that have recently appreciated tend to keep appreciating for a while, possibly because information spreads slowly and investors underreact. The paper links the profits to compensation for exposure to global political risk, mainly through the winners. This test implements only the price momentum rule and does not use the political risk measure.",
+  "summary": "Each month-end, buy the currencies with the highest excess return against the dollar over the past month and short those with the lowest, holding for one month.",
+  "rationale": "Currencies that have recently done well tend to keep doing well over the next month, and recent losers keep lagging. The authors read the profit largely as payment for risk: past winners are more exposed to surprises in political risk relative to the United States, while past losers act as a hedge when such surprises arrive.\n\nMomentum in currencies has also been linked to limits to arbitrage, such as volatile, illiquid or politically fragile currencies. That suggests the effect may be much weaker among the large developed-market currencies traded here than in the paper's broader set.",
   "rules": [
-    "Universe: 9 USD-based pairs (EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK, USD_SEK).",
-    "On the last session of each month, compute each currency's return against the USD over the past 63 weekdays (about 3 months). For pairs quoted USD_XXX, the foreign currency return is the negative of the pair's log return; for XXX_USD pairs it is the pair's log return.",
-    "Rank the 9 currencies by this foreign-currency return. Go long the top 3 and short the bottom 3, each at weight 1/3 of the leg, so each leg has gross exposure 0.5 and total gross exposure is 1.0.",
-    "Long a foreign currency means a long position in an XXX_USD pair or a short position in a USD_XXX pair; short means the opposite. The middle 3 currencies get weight 0.",
-    "Hold until the next month-end rebalance."
+    "Universe: the nine non-US G10 currencies (EUR, GBP, AUD, NZD, JPY, CHF, CAD, NOK, SEK), each measured and traded against the US dollar through EUR_USD, GBP_USD, AUD_USD, NZD_USD, USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
+    "Signal: for each currency, compute its one-month excess return against the dollar. Let S be units of the foreign currency per dollar (the price of a USD_XXX pair, or 1 divided by the price of an XXX_USD pair). The excess return is (r_foreign - r_USD)/12 minus (S_now/S_previous - 1). S_now is taken at the current month-end and S_previous at the previous month-end. The annual interest-rate difference r_foreign - r_USD is the one known at the previous month-end.",
+    "Timing: decide on the last session of each month, using a formation period of exactly the one month just ended, with no skipped days.",
+    "Ranking: sort the nine currencies by this excess return. The winner portfolio is the 2 currencies with the highest values and the loser portfolio is the 2 with the lowest (our choice: the authors form six portfolios, and one sixth of nine currencies is rounded to 2).",
+    "Weights: go long the winners and short the losers, equally weighted within each side. Each winner currency gets +50% of NAV and each loser currency -50% of NAV, so each side is 100% and gross exposure is 200%. A long currency position in a USD_XXX pair is a negative weight in that pair, and a short currency position is a positive weight. The other five currencies get zero.",
+    "Holding: keep the positions for one month, until the next month-end ranking replaces them."
   ],
   "paper": {
     "title": "Global Political Risk and Currency Momentum",
@@ -48,34 +49,43 @@
     "ssrn_id": null,
     "arxiv_id": null,
     "first_public": "2014",
-    "sample_start": null,
-    "sample_end": null,
+    "sample_start": 1985,
+    "sample_end": 2014,
     "reported": {
       "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
       "source_note": null
     },
-    "citation_verified": false
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.66,
+      "annual_return": 0.0629,
+      "annual_vol": 0.0958,
+      "source_note": "Table 2, Panel A, column WML with transaction costs (f=1, h=1), 48 currencies, January 1985 to January 2014. Before costs the same table gives a Sharpe ratio of 1.06, mean 10.18% and volatility 9.63%."
+    }
   },
   "replication": {
-    "confidence": "low",
+    "confidence": "medium",
     "deviations": [
-      "Implemented from the abstract only; the details listed here are our assumptions.",
-      "The political risk measure is not used: only the plain momentum strategy is tested.",
-      "Lookback of 3 months, top/bottom 3 of 9 currencies and monthly rebalancing are standard choices, not taken from the paper.",
-      "G10 currencies only; the paper's wider currency universe, including emerging markets, is not available.",
-      "The paper's year of publication is taken as 2018 (the JFQD DOI), so out of sample starts in 2019; the library field first_public is 2014."
+      "The paper sorts up to 48 developed and emerging currencies; we use only the nine non-dollar G10 currencies, because emerging-market currencies are not available. The authors note that currency momentum is concentrated in less developed markets and is weak in developed ones.",
+      "The paper forms six portfolios and trades the top one against the bottom one. With nine currencies we hold 2 on each side (our choice).",
+      "The paper computes excess returns from spot and one-month forward rates. We use spot rates plus short-term interest-rate differences, which is equivalent when covered interest parity holds.",
+      "Daily ECB reference rates replace the Barclays and Reuters quotes, and trades are made at the close of the session after the month-end ranking.",
+      "The paper's political-risk measure explains the returns but is not part of the trading rule, so it is not used."
     ],
     "data_needed": [
-      "Daily G10 currency pair prices and interest rates"
+      "Daily rates for the nine G10 dollar pairs",
+      "Interest-rate differences for the same pairs"
     ],
-    "free_data": true
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-25",
   "tags": [
     "currency momentum",
+    "cross-sectional momentum",
     "FX",
     "G10",
     "political risk"

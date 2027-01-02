@@ -1,0 +1,85 @@
+{
+  "id": "learned-sectors-weerawarana-2019",
+  "name": "Minimum-Variance Portfolio of Fundamentals-Clustered Sectors",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, grouped into 17 sectors by clustering their annual accounting figures.",
+  "rebalance": "M",
+  "summary": "Group S&P 500 companies into 17 sectors by clustering 15 reported accounting figures, build a price-weighted basket for each, and hold the long-only minimum-variance mix of the baskets, rebalanced monthly.",
+  "rationale": "The authors argue that the financial statement items tied to a firm's capital structure describe what business it is really in better than industry labels assigned by judgement. Groups formed this way should differ more from one another economically, so a minimum-variance mix across them should diversify better than one across the standard GICS sectors.\n\nThe clustering uses raw dollar amounts, so company size is likely to drive much of the grouping. The authors chose the number of sectors and the linkage method by comparing 60 backtests over the same period they report.",
+  "rules": [
+    "On the last session of each month, the eligible stocks are the S&P 500 members on that date that have an annual filing made before the date with total assets reported, and an adjusted close on each of the last 253 sessions (our choice).",
+    "For each eligible stock, take 15 figures from its most recent filed fiscal year: assets, cash, receivables, inventory, revenue, cogs, gross_profit, operating_cash_flow, operating_income, depreciation, interest_expense, non-operating income, income_tax, advertising and rnd. Non-operating income is pretax_income minus operating_income plus interest_expense. A missing gross_profit is revenue minus cogs when both exist. Any other missing figure, including a non-operating income that cannot be computed, is set to 0 (our choice).",
+    "Use the 15 figures as raw dollar amounts, with no scaling, logs or ratios. The distance between two companies is the Euclidean distance between their 15-figure vectors.",
+    "Cluster the stocks bottom-up (agglomerative hierarchical clustering) with complete linkage, where the distance between two groups is the largest distance between any pair of their members. Stop when 17 groups remain; these are the sectors.",
+    "Inside each sector, weight each stock in proportion to its share price: its adjusted close on the decision date divided by the sum of those closes over the sector's members.",
+    "For each sector, build a basket price series over the last 253 sessions as the sum over members of the decision-date within-sector weight times the member's adjusted close on that session (holding the weights fixed over the window is our choice). Take the 252 daily log returns and compute the 17 by 17 sample covariance matrix (the 252-session lookback is our choice).",
+    "Find the sector weights that minimise portfolio variance under this covariance matrix, with all weights zero or positive and summing to 1. There are no caps, return forecasts or other constraints.",
+    "Each stock's target weight is its within-sector price weight times its sector's minimum-variance weight. The portfolio is long only and fully invested; all other stocks have weight 0.",
+    "Recompute sectors, basket weights and sector weights once a month. The decision is made on the last session of the month and traded at the next close, which is the first trading day of the new month. There is no separate mid-month trade."
+  ],
+  "paper": {
+    "title": "Learned Sectors: A fundamentals-driven sector reclassification project",
+    "authors": [
+      "Rukmal Weerawarana",
+      "Yiyi Zhu",
+      "Yuzhen He"
+    ],
+    "year": 2019,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/1906.03935",
+    "ssrn_id": null,
+    "arxiv_id": "1906.03935",
+    "first_public": "2019-05",
+    "sample_start": 2010,
+    "sample_end": 2017,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not state the lookback used for the covariance matrix; we use 252 sessions.",
+      "The paper clusters 362 S&P 500 companies with its data; we use the index members on each date that have an annual filing and enough price history.",
+      "The paper forms one fixed set of sectors from 2017 annual reports and applies it to 2012-2017; we re-cluster each month on the latest annual report filed by that date, so no later information is used.",
+      "The paper uses Compustat items from Form 10-K; we use the corresponding figures from SEC filings.",
+      "Non-operating income is not among our items; we derive it as pre-tax income minus operating income plus interest expense, which also includes special items.",
+      "Missing figures (often advertising, research and development, or inventory and cost of goods sold for financial firms) are set to 0; the paper says its 15 items exist for all its companies and does not describe any filling.",
+      "Price weights use dividend- and split-adjusted closes rather than the prices traded at the time.",
+      "Basket price history is built with the decision date's weights held fixed over the lookback; the paper does not spell out how past basket prices are chained.",
+      "The paper resets the weights inside each basket on the third Friday of each month and the basket weights on the first trading day; we do both in one monthly trade, since a price-weighted basket stays price weighted between trades."
+    ],
+    "data_needed": [
+      "Adjusted daily closes of point-in-time S&P 500 members",
+      "Annual accounting figures of S&P 500 members from SEC filings"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "hierarchical clustering",
+    "minimum variance",
+    "sector classification",
+    "fundamentals"
+  ]
+}

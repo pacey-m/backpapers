@@ -1,0 +1,84 @@
+{
+  "id": "markov-chain-nsiah-yeboah-2026",
+  "name": "Five-State Markov Chain Long/Flat Timing of the S&P 500",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The rules need a window that keeps expanding from 2016-01-05 together with today's close-1 price, but `expanding=True` is daily-only and a fixed intraday `lookback` short enough to start on 2023-07-06 (at most about 2,140 sessions from 2015) would drop early returns from about mid-2024, while one long enough for the whole period (about 2,770 sessions) would leave under 3 years of backtest (`1Day` ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SPY"
+  ],
+  "instrument_description": "SPY, standing in for the S&P 500 index, held long or replaced by cash.",
+  "rebalance": "I",
+  "summary": "Hold the S&P 500 for the next day only when a Markov chain over five return quintiles, starting from today's state, gives a positive expected return, and otherwise hold cash.",
+  "rationale": "If the chance of tomorrow's return falling in a given range depends on where today's return fell, the transition probabilities would give a one-day forecast, for example a rebound after a large fall or a drift after quiet days.\n\nThe author's own results cast doubt on this. The dependence found is mainly volatility clustering, with large moves following large moves in either direction. In the paper's test window the rule trailed buy-and-hold both before and after costs, and its hit rate was below that of always forecasting a rise.",
+  "rules": [
+    "Data: daily log returns of SPY, r_t = ln(P_t / P_(t-1)), on NYSE sessions. The estimation window is expanding and its first return is that of 2016-01-05 (close of 2016-01-04 to close of 2016-01-05).",
+    "Each session, decide one minute before the close (close-1), using the SPY price at that moment as today's close. The order fills at the close, and the position is held over the following day until the next decision.",
+    "Estimation dates: the first is 2023-07-06 (the end of the paper's training sample), and then every 21st session after it. At each one, re-estimate rules 4 to 6 from all returns in the window up to and including that date, and keep them fixed until the next estimation date. No position is held before 2023-07-06.",
+    "States: take the 20%, 40%, 60% and 80% quantiles (linear interpolation, our choice) of the returns in the estimation window. State 1: r <= q20; state 2: q20 < r <= q40; state 3: q40 < r <= q60; state 4: q60 < r <= q80; state 5: r > q80.",
+    "Transition matrix: classify every return in the estimation window with these boundaries, count the one-step transitions n_ij between consecutive sessions, and set p_ij = n_ij / (sum over k of n_ik).",
+    "Forecast: let mu_j be the mean log return of the estimation-window days in state j. Classify today's return into state i using the current boundaries, and compute the expected next-day return as the sum over j of p_ij * mu_j.",
+    "Position: if the expected return is strictly positive, hold 100% of NAV in SPY; otherwise hold cash. There is no short position. The paper's rule was out of the market on about 18% of test days."
+  ],
+  "paper": {
+    "title": "Discrete-State Markov Chains for Directional Return Forecasting: A Regime-Dependent Re-Examination of Nordea Bank AB and the S&P 500",
+    "authors": [
+      "Isaac Nsiah Yeboah"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial Risk Management",
+    "volume": "15(4)",
+    "pages": "585-613",
+    "doi": "10.4236/jfrm.2026.154030",
+    "url": "https://doi.org/10.4236/jfrm.2026.154030",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 2016,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.637,
+      "annual_return": 0.088,
+      "annual_vol": 0.1383,
+      "source_note": "Table 10, p. 606: S&P 500 Markov signal, net of 5 bps per position change, test window 2023-07-07 to 2026-09-28, price returns, zero risk-free rate (gross Sharpe 0.919; buy-and-hold 1.202)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "Only the S&P 500 version is built. The paper also applies the rule to Nordea Bank AB, a Swedish stock that our data do not cover.",
+      "SPY replaces the S&P 500 price index for both the signal and the trade. Its adjusted returns include dividends, whereas the paper uses price returns.",
+      "All NYSE sessions are used. The paper keeps only dates on which both New York and Stockholm traded, so a few of its returns span more than one US session.",
+      "The decision is taken one minute before the close, with the price at that moment standing in for the closing price. The paper forms its signal on the close itself.",
+      "The 21-session re-estimation blocks are counted on NYSE sessions from 2023-07-06, so later estimation dates can differ slightly from the paper's.",
+      "The quantile interpolation method is our choice; the paper does not state it.",
+      "The backtest begins after the paper's training cutoff, to keep its minimum estimation sample of about seven and a half years."
+    ],
+    "data_needed": [
+      "1-minute or daily-bar regular-hours prices for SPY from 2016"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "Markov chain",
+    "market timing",
+    "daily forecasting",
+    "S&P 500"
+  ]
+}
