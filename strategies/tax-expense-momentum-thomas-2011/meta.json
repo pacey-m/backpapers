@@ -1,25 +1,30 @@
 {
   "id": "tax-expense-momentum-thomas-2011",
   "name": "Tax Expense Momentum",
-  "status": "not_replicable",
-  "status_reason": "The signal needs quarterly income tax expense and its seasonal change from company financial statements (fundamentals), which cannot be derived from daily prices.",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
-  "category": "factor",
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
-  "instruments": [],
-  "instrument_description": "US listed stocks sorted on tax expense surprise (not testable with the engine's data).",
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members with their quarterly SEC filings; long and short individual stocks.",
   "rebalance": "M",
-  "summary": "Go long stocks with the largest positive year-over-year change in quarterly tax expense and short those with the largest negative change, expecting delayed price reaction.",
-  "rationale": "Tax expense carries information about core profitability that reported earnings do not fully reflect. If investors react slowly to this information, firms with a positive tax expense surprise tend to earn higher returns afterwards. Tax expense surprise also predicts future changes in earnings and in tax expense, which in turn predict returns.",
+  "summary": "Buy the stocks whose quarterly tax expense per share rose most against the same quarter a year earlier (scaled by assets) and short those where it fell most, holding each during the fourth to sixth months after the fiscal quarter ends.",
+  "rationale": "Tax expense is derived from pre-tax profit under a second set of measurement rules, so a rise in it can signal stronger underlying profitability than reported earnings alone show. Tax disclosures are complex, and investors appear to absorb this information slowly.\n\nThe authors find that the tax surprise helps predict both earnings changes and tax expense changes over the next two quarters, and that prices move as these are revealed. The drift resembles earnings momentum but is reported to add to it. It was much weaker among large firms than among small ones.",
   "rules": [
-    "Each quarter, after the earnings announcement, compute each firm's tax expense surprise as quarterly income tax expense minus the same quarter's expense one year earlier, scaled by a size measure such as assets or price.",
-    "Rank firms into groups (for example deciles) by this surprise.",
-    "Go long the top group and short the bottom group, and hold for a period after the announcement (for example three months).",
-    "The paper's exact scaling, holding period and weighting are not available to us; these are assumptions."
+    "Universe: the S&P 500 members on the decision date, using only what each company had filed before that date. Decide on the last session of every month M.",
+    "Signal for fiscal quarter q: dT = (income_tax_q / N_q - income_tax_(q-4) / N_(q-4)) / (assets_(q-4) / N_(q-4)). Quarter q-4 is the same fiscal quarter one year earlier. N is the basic share count used for earnings per share (shares_basic; if missing, shares_diluted, then shares, using the same item in both quarters) (our choice of fallback). Skip the stock if income_tax for q or q-4, a positive share count for q or q-4, or positive assets for q-4 is missing. Negative or zero tax expense is kept as reported.",
+    "Both quarters' per-share figures must be on the same stock-split basis. If the share counts are not already restated for splits, compute r = N_q / N_(q-4). If r is within 5% of a split factor k (1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 50 or the inverse of any of these), multiply N_(q-4) by k before computing dT (our choice of detection method).",
+    "Timing: let t be the calendar month in which fiscal quarter q ends (period end rounded to the nearest month-end, our choice). The stock is eligible for the months t+4, t+5 and t+6. So at the end of month M, use for each member the quarter whose t is M-3, M-4 or M-5. A stock with no such filed quarter, or no valid dT for it, is not held.",
+    "Ranking: sort into ten deciles on dT within the calendar quarter in which the fiscal quarter ends. The comparison group for a stock is all current members with a valid dT for a fiscal quarter ending in that same calendar quarter and filed before the decision date (our choice to use only filings already available). Decile 10 holds the highest values of dT and decile 1 the lowest.",
+    "Positions: go long every eligible stock in decile 10 and short every eligible stock in decile 1, pooling the eligible quarter-end months (M-3, M-4, M-5). All other stocks get zero weight.",
+    "Weights: equal within each leg (our choice to pool the monthly cohorts and reset to equal weight each month-end). The long leg totals +100% of NAV and the short leg -100% of NAV. If either leg has fewer than ten stocks, hold no positions."
   ],
   "paper": {
     "title": "Tax Expense Momentum",
@@ -35,9 +40,9 @@
     "url": "https://doi.org/10.1111/j.1475-679x.2011.00409.x",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": null,
-    "sample_start": null,
-    "sample_end": null,
+    "first_public": "2007-12",
+    "sample_start": 1977,
+    "sample_end": 2005,
     "reported": {
       "sharpe": null,
       "annual_return": null,
@@ -47,22 +52,30 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "none",
+    "confidence": "medium",
     "deviations": [
-      "Described from the abstract only; the construction details are our assumptions."
+      "The paper uses all firms with quarterly Compustat and CRSP data; we use S&P 500 members only. The paper reports a much smaller hedge return for its largest size group (1.29% per quarter) than for its smallest (5.81%).",
+      "Figures come from SEC filings instead of quarterly Compustat: income_tax for total tax expense, assets for total assets, and shares_basic for the adjusted EPS share count.",
+      "Stock splits are detected from jumps in the share count where the counts are not already restated; the paper uses Compustat adjustment factors and also adjusts for stock dividends.",
+      "Decile breakpoints use only the firms of the calendar quarter that have filed by the decision date; the paper sorts the whole calendar quarter's firms.",
+      "The three monthly holding cohorts are pooled and reset to equal weights each month-end, instead of each quarter's firms being held unrebalanced for three months.",
+      "Trades execute at the close of the session after the month-end decision.",
+      "Written from the December 2007 working-paper version (titled 'Tax expense surprises and future returns'); the 2011 journal article may differ in sample and details."
     ],
     "data_needed": [
-      "Quarterly income tax expense from company financial statements",
-      "Announcement dates"
+      "Quarterly income_tax, assets and basic shares from SEC filings for S&P 500 members",
+      "Daily adjusted closes for S&P 500 members"
     ],
-    "free_data": false
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-21",
   "tags": [
-    "tax expense",
-    "earnings surprise",
+    "tax expense surprise",
     "post-announcement drift",
-    "fundamentals"
+    "accounting anomaly",
+    "long-short",
+    "cross-sectional"
   ]
 }

@@ -1,0 +1,82 @@
+{
+  "id": "book-income-surprise-thomas-2011",
+  "name": "Earnings Momentum on Seasonal Book Income Surprise Deciles",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their quarterly income, share counts and total assets as filed with the SEC.",
+  "rebalance": "M",
+  "summary": "Buy the stocks whose quarterly income before extraordinary items per share rose most against the same quarter a year earlier (scaled by assets) and short those where it fell most, holding each in the fourth to sixth months after the fiscal quarter ends.",
+  "rationale": "Seasonal changes in quarterly earnings tend to persist over the following quarters, but investors appear not to take this persistence fully into account. Prices therefore keep drifting in the direction of the surprise as later results confirm it.\n\nThe paper uses this well-known earnings momentum effect as its comparison for a tax expense signal. It reports that the spread is much larger among small firms than among large ones, so it may be weak within the S&P 500.",
+  "rules": [
+    "Universe: on each decision date, the S&P 500 members of that date, all sectors, using only accounts filed before that date.",
+    "Signal for fiscal quarter q: (income before extraordinary items per share in q minus income before extraordinary items per share in q-4) divided by (total assets per share in q-4). q-4 is the same fiscal quarter one year earlier. Per-share figures use basic shares (diluted, then shares outstanding, if basic is missing; the same item in both quarters). Net income replaces income before extraordinary items only if the latter is missing in either quarter, and then in both (our choice). A stock with a missing input or non-positive assets or shares is left out.",
+    "Per-share figures of q-4 are put on the split basis of q. Let r = shares in q / shares in q-4. If r is within 5% of a common split ratio k (1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 50, or the reciprocal of one of these), multiply the q-4 shares by k before computing both q-4 per-share figures; otherwise use the reported counts. Stocks with r above 100 or below 0.01 are left out as reporting errors (our choice of the whole split detection).",
+    "Timing: a fiscal quarter ending in month m is used for the returns of months m+4, m+5 and m+6. At the decision at the end of month t, a stock is therefore eligible if it has a filed quarter ending in month t-5, t-4 or t-3 (the latest such quarter). A period ending in the first 7 days of a month counts as ending in the previous month (our choice).",
+    "Ranking: each stock's signal is compared with the signals of all current members whose fiscal quarters ended in the same calendar quarter as its own and are on file at the decision date. It is in the top decile if above the 90th percentile of that group, and in the bottom decile if at or below the 10th percentile. If fewer than 100 members of that calendar quarter are on file, use the percentiles of the previous calendar quarter's group (our choice).",
+    "Weights: long all eligible top-decile stocks, equally weighted, summing to +100% of NAV; short all eligible bottom-decile stocks, equally weighted, summing to -100% of NAV. If either side is empty, hold only cash.",
+    "Rebalance at each month-end: recompute eligibility and deciles and reset equal weights, so the three monthly groups of fiscal quarter-ends are pooled into one long and one short portfolio (our choice of pooling and monthly re-weighting)."
+  ],
+  "paper": {
+    "title": "Tax Expense Momentum",
+    "authors": [
+      "Jacob K. Kandathil Thomas",
+      "Frank Zhang"
+    ],
+    "year": 2011,
+    "journal": "Journal of Accounting Research",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1111/j.1475-679x.2011.00409.x",
+    "url": "https://doi.org/10.1111/j.1475-679x.2011.00409.x",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2007",
+    "sample_start": 1977,
+    "sample_end": 2005,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of all US firms in Compustat and CRSP. The paper finds the spread much smaller among large firms.",
+      "Accounts come from SEC filings, not quarterly Compustat. Items are mapped as income_before_extraordinary, shares_basic and assets.",
+      "No split adjustment factor is available, so splits are inferred from jumps in the share count near common split ratios. Stock dividends that are small are not adjusted.",
+      "Net income is used when income before extraordinary items is missing.",
+      "Stocks whose quarter has not been filed by the decision date are left out until it is.",
+      "Deciles are recomputed each month-end with equal weights reset monthly, instead of one quarterly sort with a three-month buy-and-hold return.",
+      "Thinly filed calendar quarters use the previous quarter's breakpoints.",
+      "The rules were taken from the December 2007 working paper version, which may differ from the published article."
+    ],
+    "data_needed": [
+      "Adjusted daily closes of point-in-time S&P 500 members",
+      "Quarterly income before extraordinary items, net income, share counts and total assets with filing dates"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "earnings momentum",
+    "post-earnings announcement drift",
+    "long-short",
+    "cross-sectional",
+    "accounting"
+  ]
+}
