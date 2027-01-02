@@ -1,0 +1,80 @@
+{
+  "id": "tube-oscillator-katic-2024",
+  "name": "Tube Oscillator Intraday Trend Following on EUR/USD and DAX",
+  "status": "not_replicable",
+  "status_reason": "The rule needs second-resolution bid and ask prices for EUR/USD and the German DAX, and we have no intraday data for either. The paper also withholds the slope and line-grid parameters used in its backtest.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "currencies",
+    "equity"
+  ],
+  "instruments": [],
+  "instrument_description": "The paper trades the EUR/USD spot rate and the German DAX 40 intraday.",
+  "rebalance": "I",
+  "summary": "An intraday trend rule that goes long or short EUR/USD or the DAX when an oscillator, built from how often the price crosses a dense grid of sloped lines, passes a fixed threshold.",
+  "rationale": "The authors argue that short-term price moves in liquid markets have a predictable component: a move that is under way tends to continue for a few minutes. Counting crossings of many upward and downward sloping lines is meant to measure the direction and steepness of that move more stably than a simple smoother.\n\nThe paper offers no economic source for the effect, such as a risk premium or a particular trading flow. Its evidence is a backtest that charges the bid-ask spread but no other costs and assumes fills within about a second.",
+  "rules": [
+    "Treat each trading day as a separate period: 13:00 to 22:00 Central European Summer Time for EUR/USD and 09:00 to 18:00 for the DAX. Use the last bid and ask prices observed in each second.",
+    "At the start of the day, lay out a grid of straight lines that all start at the period's opening time from many evenly spaced price levels around the first price. The paper suggests about 300 levels spanning two previous-day ranges below and above that price, but does not disclose the values used in its backtest.",
+    "Use 18 slopes: plus and minus a base slope times tan(pi/2 * k/10) for k = 1 to 9. The suggested base slope is the previous day's high-low range divided by the period length; the backtest values are not disclosed.",
+    "Each second, for every line, take half the change in the sign of (line value minus price) since the previous second, which records a crossing and its direction. Sum this over all starting levels for each slope.",
+    "Average each slope's sum over the last 300 seconds, then average over the 18 slopes and reverse the sign. Multiply by 20 to get the oscillator, which is positive in rising markets and negative in falling ones.",
+    "When flat, open a long position if the oscillator is above 0.4 and a short position if it is below -0.4.",
+    "Close a long position when the oscillator falls below 0.1 and a short position when it rises above -0.1. Close any open position at the end of the day's period.",
+    "Invest 100% of the current balance in each trade without leverage or stop-loss, buying at the ask and selling at the bid. The paper also tests a 600-second averaging window (multiplier 50) and entry/exit thresholds of 0.8/0.2."
+  ],
+  "paper": {
+    "title": "Financial market geometry: The tube oscillator",
+    "authors": [
+      "Dragoljub Katic",
+      "Stefan Richter"
+    ],
+    "year": 2024,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2407.08036",
+    "ssrn_id": null,
+    "arxiv_id": "2407.08036",
+    "first_public": "2024-07",
+    "sample_start": 2019,
+    "sample_end": 2024,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 4.683,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": "Table 2, EUR/USD, 300-second window, multiplier 20, entry/exit thresholds 0.4/0.1, 2019/01 to 2024/05: annualised Sharpe ratio extrapolated from monthly returns (monthly 1.352). Net of the bid-ask spread only."
+    }
+  },
+  "replication": {
+    "confidence": "none",
+    "deviations": [],
+    "data_needed": [
+      "Tick or one-second bid and ask prices for EUR/USD",
+      "Tick or one-second bid and ask prices for the German DAX 40",
+      "The undisclosed base slope, slope factors, number of lines and starting levels used in the paper's backtest"
+    ],
+    "free_data": false
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "intraday",
+    "oscillator",
+    "technical analysis",
+    "trend following",
+    "EUR/USD",
+    "DAX"
+  ]
+}

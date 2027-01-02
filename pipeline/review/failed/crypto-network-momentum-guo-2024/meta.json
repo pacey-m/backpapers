@@ -1,0 +1,121 @@
+{
+  "id": "crypto-network-momentum-guo-2024",
+  "name": "Inter-Crypto Momentum within Network Communities",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: The adaptive bandwidth rule needs every daily similarity matrix from the last floor(T/2) days at each decision, and the contract forbids keeping them between calls, so about 3,000 daily decisions would re-estimate about 2.2 million networks (about 67 million adaptive-Lasso regression paths, up to about 45,000 in one call), which is not practical for a backtest; allowing a cache keyed on each 360-d",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD",
+    "ETH-USD",
+    "XRP-USD",
+    "LTC-USD",
+    "XLM-USD",
+    "XMR-USD",
+    "DASH-USD",
+    "ETC-USD",
+    "ZEC-USD",
+    "DOGE-USD",
+    "XEM-USD",
+    "BTS-USD",
+    "DGB-USD",
+    "SC-USD",
+    "DCR-USD",
+    "LSK-USD",
+    "WAVES-USD",
+    "XVG-USD",
+    "STEEM-USD",
+    "SYS-USD",
+    "RDD-USD",
+    "BCH-USD",
+    "ADA-USD",
+    "VTC-USD",
+    "MONA-USD",
+    "REP-USD",
+    "NMC-USD",
+    "PPC-USD",
+    "BLK-USD",
+    "BCN-USD"
+  ],
+  "instrument_description": "Thirty long-lived cryptocurrencies quoted against the US dollar, traded long and short.",
+  "rebalance": "D",
+  "summary": "Group coins into four communities using who predicts whose returns and shared blockchain technology, then each day buy the quarter of coins whose community peers did best and short the quarter whose peers did worst.",
+  "rationale": "Investors take time to carry news from one asset to related ones, so the recent return of a coin's close relatives may help predict its own next return. The authors define relatives by combining lagged-return links between coins with similarities in hashing algorithm and consensus mechanism.\n\nThey report that the effect does not reverse over the following week and is not explained by limits to arbitrage, investor attention or policy uncertainty. Nearly all of the reported gain arrives on the first day after the signal, so the result is very sensitive to how fast one can trade.",
+  "rules": [
+    "Universe and calendar: the 30 listed coins, every UTC day, using daily closes and simple daily returns. A coin is eligible on date s if it has a complete, non-missing return history for the 360 days ending at s. A network is built for every date with at least 12 eligible coins (our choice); on days with fewer, hold no positions.",
+    "Prediction network, for each such date s: take the 360 days of returns ending at s and standardise each eligible coin's returns within that window (our choice). For each coin i, regress its return on day u+1 on the day-u returns of all other eligible coins (not its own lag), with an intercept, using only pairs with u+1 no later than s. Use the adaptive Lasso with penalty weights 1/|OLS coefficient| (exponent 1, our choice) and pick each regression's penalty by BIC (our choice). Set A_s(j,i)=1 if coin j has a non-zero coefficient in coin i's regression, otherwise 0; the diagonal is 0.",
+    "Technology covariates: X has one row per eligible coin and one 0/1 column for each distinct hashing algorithm and each distinct proof type, from a fixed table written into the code with the values as of 2018 (our choice of table). The weight matrix is W(a,b) = (share of eligible coins using technology a) times (share using technology b), and C = X W X'.",
+    "Regularised Laplacian for each date s: L_s = D_R^(-1/2) A_s D_C^(-1/2), where D_R is the diagonal of row sums of A_s plus the average row degree, and D_C is the diagonal of column sums plus the average column degree. If A_s has no links at all, L_s is the zero matrix (our choice).",
+    "Similarity matrix for each date s: S_s = L_s + alpha_s C, with alpha_s = (4th largest singular value of L_s minus 5th largest) divided by the largest eigenvalue of C. Each S_s is stored on the full 30-coin list, with zero rows and columns for coins not eligible on that date (our choice).",
+    "Smoothing over past matrices only: for a bandwidth r, S_hat_(t,r) = (1/(r+1)) x sum over i = -r..0 of w_r(i) S_(t+i). The kernel w_r(i) is the polynomial in i of degree min(3, r) (order 4, our choice) for which (1/(r+1)) x sum of i^m w_r(i) equals 1 for m=0 and 0 for each m from 1 to min(3, r).",
+    "Adaptive bandwidth, chosen anew each day: let T be the number of daily similarity matrices available up to and including t, and form S_hat_(t,r) for every r from 0 to floor(T/2). Take the largest such r for which the spectral norm of S_hat_(t,r) - S_hat_(t,rho) is at most 4 x W_max x sqrt(N x M_t / max(rho,1)) for every rho < r. N is the number of coins eligible at t, M_t is the largest absolute element of S_t, and W_max is the largest absolute kernel weight over all bandwidths considered (our choice). The smoothed matrix is S_hat_(t,r) at this bandwidth, restricted to the coins eligible at t.",
+    "Communities: take the singular value decomposition of the smoothed matrix and keep the first 4 right singular vectors (the column communities). Scale each coin's non-zero row to unit length and cluster the rows into 4 groups by spherical k-medians with a deterministic start (our choice). A coin with an all-zero row goes to community 1.",
+    "Signal: for each coin i, R_it is the equal-weighted average of the day-t returns of all the other coins in its community. A coin that is alone in its community gets no signal and is not traded (our choice).",
+    "Portfolio: rank the coins with a signal by R_it and split them into quartiles, each holding floor(n/4) coins at the top and bottom. Buy the top quartile in equal weights summing to +100% of NAV and short the bottom quartile in equal weights summing to -100% (the 100% per side is our choice). All other coins have zero weight.",
+    "Recompute the communities and the ranking every day after the close and rebalance to the new target weights, so each position is meant to last one day."
+  ],
+  "paper": {
+    "title": "A Time-Varying Network for Cryptocurrencies",
+    "authors": [
+      "Li Guo",
+      "Wolfgang Karl Härdle",
+      "Yubo Tao"
+    ],
+    "year": 2024,
+    "journal": "Journal of Business & Economic Statistics",
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2108.11921",
+    "ssrn_id": null,
+    "arxiv_id": "2108.11921",
+    "first_public": "2021-08",
+    "sample_start": 2016,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper uses 182 coins drawn from the top 400 by market value at the end of 2018. We use 30 long-lived coins available on Yahoo (a list of our own), so the quartiles are small and strongly driven by community membership.",
+      "The coin list contains only survivors that are still quoted, which biases a cross-sectional crypto backtest.",
+      "The paper earns the return of the day right after the signal. Our engine trades at the next day's close, one day later. The paper's own horizon table shows almost no long-short return on that second day.",
+      "Hashing algorithms and proof types are a fixed table written into the code from public protocol descriptions, frozen as of 2018, instead of the Cryptocompare download. Later protocol changes (for example Ethereum's move to proof of stake) are ignored, and tokens take the attributes of their host chain.",
+      "The paper does not say how the Lasso penalty is chosen. BIC, an adaptive weight exponent of 1 and within-window standardisation are our choices.",
+      "The bandwidth follows the paper's adaptive rule. It leaves open how to apply it in real time, so we take T as the number of daily networks available up to the decision date, use the observed similarity matrix for its largest element, and define W_max as the largest kernel weight considered. The bound looks loose, so the chosen bandwidth is expected to be at or near its ceiling most days.",
+      "The kernel order of 4 is the value the paper gives for its simulations, and the polynomial form of the weights (lower degree for bandwidths under 3) is our construction.",
+      "Coins not yet eligible on an earlier date enter that date's similarity matrix as zeros; the paper has a fixed set of coins.",
+      "The balance parameter follows the appendix formula, read with singular values of the asymmetric Laplacian. The clustering start and the handling of single-coin communities are our choices.",
+      "The paper does not state the size of each side. We use 100% long and 100% short.",
+      "Yahoo prices replace Cryptocompare prices. Because of the 360-day window and Yahoo's history for most coins starting in November 2017, trading begins only in late 2018.",
+      "A second reading of the paper found differences that are not corrected here"
+    ],
+    "data_needed": [
+      "Daily closes for 30 crypto pairs from Yahoo Finance",
+      "A fixed table of hashing algorithm and proof type per coin"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "cryptocurrency",
+    "momentum spillover",
+    "community detection",
+    "spectral clustering",
+    "long-short",
+    "network"
+  ]
+}
