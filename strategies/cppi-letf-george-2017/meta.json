@@ -1,0 +1,87 @@
+{
+  "id": "cppi-letf-george-2017",
+  "name": "Portfolio Insurance with a 2x Leveraged S&P 500 ETF (CPPI)",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "allocation",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "SSO",
+    "SHV",
+    "SPY"
+  ],
+  "instrument_description": "SSO (2x daily S&P 500) is the risky asset, SHV (Treasuries under one year) is the safe asset, and SPY is used only to trigger rebalances.",
+  "rebalance": "D",
+  "summary": "A constant-proportion portfolio insurance strategy that gets its equity exposure from a 2x S&P 500 ETF, keeps the rest in short Treasuries, rebalances after 2.5% index moves and resets a 90% floor every year.",
+  "rationale": "Portfolio insurance cuts equity exposure as the portfolio approaches a floor and adds to it after gains, which limits the loss in a bad year while keeping part of the upside. The payoff is a convex, trend-like exposure rather than a separate risk premium, and it tends to suffer in choppy, flat markets.\n\nA 2x fund needs only half the capital for the same exposure, so more money can sit in Treasuries. The authors argue that this pays when the extra interest is larger than the leveraged fund's fees, built-in financing cost and volatility decay. In their results this holds when short rates are about 3% or higher, or the short end of the yield curve is steep, and fails when rates are near zero.",
+  "rules": [
+    "Traded instruments: SSO as the risky asset and SHV as the safe asset. SPY is a signal only and always has weight 0. The strategy is evaluated at every daily close, and any orders are filled at the next session's close.",
+    "Annual reset: at the close of the last session of each calendar year, restart the CPPI. Set the portfolio value VP to 1 and the floor F to 0.90 (90% of the year-end value) for the whole following year. Target 25% SSO and 75% SHV, and store that day's SPY close as the reference price. Counting the reset as a rebalance for the reference price is our choice.",
+    "Within the year, VP is the value of a model CPPI portfolio without costs. Its SSO and SHV holdings start from the weights of the latest reset or rebalance and drift with each fund's adjusted daily closes. The floor F stays fixed until the next annual reset.",
+    "Rebalance trigger: at each close, compare SPY with the reference price. A rebalance happens when the absolute change, SPY / reference - 1, is 2.5% or more.",
+    "On a rebalance, set the SSO weight to min(max(min(2.5 * (VP - F), VP), 0) / VP, 0.5), using that close's VP, and put the rest (1 minus the SSO weight) in SHV. Then set the reference price to that SPY close. The SSO weight is 0 only if VP is at or below the floor, which we expect rarely or never (our expectation). Effective equity exposure otherwise varies between 0% and 100% and is about 50% at each reset.",
+    "On all other days, make no change and let the positions drift. If nothing is held yet (the first decision), buy the model portfolio's current weights (our choice)."
+  ],
+  "paper": {
+    "title": "Portfolio insurance using leveraged ETFs",
+    "authors": [
+      "Jeffrey George",
+      "William J. Trainor"
+    ],
+    "year": 2023,
+    "journal": "Financial Services Review",
+    "volume": "26",
+    "pages": "387-403",
+    "doi": "10.61190/fsr.v26i4.3373",
+    "url": "https://doi.org/10.61190/fsr.v26i4.3373",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2017",
+    "sample_start": 1947,
+    "sample_end": 2016,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.53,
+      "annual_return": 0.106,
+      "annual_vol": 0.1223,
+      "source_note": "Table 3, column CPPI 2x: annual returns 1947-2016 with simulated 2x LETF returns, one-year T-bill as safe asset, 2.5% rebalancing trigger and 90% annual floor. The return is the arithmetic average of annual returns."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The safe asset is SHV (Treasuries under one year, net of its fee) instead of the one-year Treasury bill.",
+      "The actual SSO fund is used, as in the paper's 2007-2016 test. The paper's long history instead uses theoretical 2x returns with a 1.2% expense ratio and T-bill financing.",
+      "Signals are read at the close and traded at the next session's close. The paper rebalances without that one-day delay, so the annual reset is filled on the first session of January.",
+      "The 2.5% trigger is measured on SPY adjusted closes, and portfolio value is tracked by a cost-free model portfolio inside the strategy.",
+      "The paper compares a standard CPPI with 2x, 3x and 4x versions. Only the 2x version is built here.",
+      "Resetting the trigger reference price at the annual reset, and entering at the model portfolio's current weights on the first decision, are our choices."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for SSO, SHV and SPY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "CPPI",
+    "portfolio insurance",
+    "leveraged ETF",
+    "dynamic allocation",
+    "S&P 500"
+  ]
+}
