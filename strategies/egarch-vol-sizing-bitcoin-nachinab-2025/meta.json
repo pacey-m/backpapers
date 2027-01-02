@@ -1,0 +1,92 @@
+{
+  "id": "egarch-vol-sizing-bitcoin-nachinab-2025",
+  "name": "Bitcoin Position Sizing with an EGARCH Volatility Forecast",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "volatility",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar (Yahoo BTC-USD), long only and without leverage.",
+  "rebalance": "D",
+  "summary": "Hold less Bitcoin when an ARIMA(3,1,3)-EGARCH(3,2) model forecasts high volatility for the next day, and more when it forecasts calm.",
+  "rationale": "Bitcoin's volatility comes in clusters, so a large move today makes large moves in the following days more likely. A model of that persistence, which also lets rises and falls affect volatility differently, can forecast near-term risk better than a long-run average.\n\nCutting exposure when forecast risk is high keeps the position's risk steadier and should soften drawdowns. It improves risk-adjusted returns only if expected return does not rise in step with volatility. The strategy is always long Bitcoin, so much of its return will still follow Bitcoin itself.",
+  "rules": [
+    "Trade only BTC-USD, long only. Decide at the close of every UTC calendar day; the order fills at the next day's close. The rest of the capital stays in cash.",
+    "The modelled series is the daily first difference of the closing price in US dollars, x(t) = P(t) - P(t-1), using all closes from 2015-01-01 up to the date concerned (expanding window).",
+    "Mean equation: ARIMA(3,1,3) on price, that is an ARMA(3,3) with a constant on x(t): x(t) - mu = sum over i=1..3 of phi_i (x(t-i) - mu) + e(t) + sum over j=1..3 of theta_j e(t-j).",
+    "Variance equation on the same shocks e(t): EGARCH with three shock lags and two variance lags (our reading of the (3,2) order): ln s2(t) = w + sum over i=1..3 of [a_i z(t-i) + g_i (|z(t-i)| - sqrt(2/pi))] + sum over j=1..2 of b_j ln s2(t-j), where z = e / sqrt(s2).",
+    "The mean and variance equations form one model: estimate all their parameters together by maximum likelihood, with a Gaussian likelihood, a stationary AR part, an invertible MA part and |b_1 + b_2| < 1 (our choices). Re-estimate once a year on data up to 31 December of the previous year and keep the parameters fixed during the year (our choice). Each day, run the residual and variance recursions with those parameters over all data up to the decision date.",
+    "Forecast the next day's standard deviation s(t+1) of the price change in dollars, divide it by today's close to get a percentage volatility, and annualise with sqrt(365).",
+    "Bitcoin weight = min(1, 0.40 / annualised forecast volatility). The inverse-volatility form, the 40% annual target (close to the volatility the paper reports for its sized strategy) and the cap of 1 are our choices. Reset the weight every day."
+  ],
+  "paper": {
+    "title": "An Exploration of The Volatility Clustering Present in Bitcoin’s Price Data, Comparing The GARCH, EGARCH And GJR-GARCH Models.",
+    "authors": [
+      "Ebenezer Bizor Nachinab",
+      "Alfred Asiwome Adu",
+      "Amofa Augustine",
+      "Enoch Deyaka Mwini",
+      "Michael Adu-Obuobi",
+      "Kenneth Saka Agyapong"
+    ],
+    "year": 2025,
+    "journal": "International Journal of Latest Technology in Engineering Management & Applied Science",
+    "volume": "14(11)",
+    "pages": null,
+    "doi": "10.51583/ijltemas.2025.1411000037",
+    "url": "https://doi.org/10.51583/ijltemas.2025.1411000037",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2025-12",
+    "sample_start": 2015,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.74,
+      "annual_return": 0.3124,
+      "annual_vol": 0.4231,
+      "source_note": "Table 9, column 'Volatility-Based Position Sizing' (EGARCH(3,2) forecasts), period 2017-2023, pp. 436-437. The paper does not say whether costs are deducted."
+    }
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper names a volatility-based position sizing strategy but gives no formula. The inverse-volatility weight, the 40% annual target and the cap of 1 (no leverage) are our assumptions.",
+      "The paper does not state how often positions are changed. We rebalance daily on the one-day-ahead forecast.",
+      "The paper's data come from the Binance API; we use Yahoo BTC-USD daily closes.",
+      "The paper estimates the model on an initial in-sample block. We re-estimate yearly on an expanding window so that no future data are used, and we do not use the published coefficients.",
+      "As in the paper, the mean and variance equations are estimated jointly, but with our own optimiser, starting values and stationarity and invertibility limits instead of the authors' software settings.",
+      "The paper's tables do not make the meaning of the (3,2) order clear. We use three shock lags and two variance lags.",
+      "The error distribution is not stated. We use a Gaussian likelihood.",
+      "Orders fill at the close of the day after the decision. The paper does not state its execution timing or trading costs.",
+      "The paper only names its sizing strategy, with no weight formula, volatility target, cap or rebalancing rule. The entry invents these, borrowing the target from the reported results. The paper's other two strategies are equally unspecified, so none can be copied faithfully."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD from 2015-01-01"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "EGARCH",
+    "volatility forecasting",
+    "volatility targeting",
+    "position sizing"
+  ]
+}
