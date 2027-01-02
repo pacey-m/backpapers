@@ -1,8 +1,8 @@
 {
   "id": "ar1-sign-rule-mandal-2026",
-  "name": "AR(1) Forecast Sign Rule on NVDA and JPM",
+  "name": "Ridge Next-Day Forecast Sign Rule on NVIDIA and JPMorgan",
   "status": "failed",
-  "status_reason": "the coding step said the rules cannot be implemented: the rules need an expanding training window from December 2016 (about 2,540 sessions by now, and still growing) plus today's price one minute before the close, but the contract only passes a fixed `lookback` of one bar size with no state between calls; `1Day` bars omit today's unfinished session, and `1Min` bars reaching back to 2016 (about 990,000) would delay the backtest start to about 2025, un",
+  "status_reason": "the coding step said the rules cannot be implemented: The expanding training window (from 2016-12-01) cannot be built in intraday mode, which has no `expanding` option: holding it through 2026 needs a `lookback` of about 2,500 daily bars, which delays the start to about 2025 and leaves less than the 3-year minimum, while a shorter `lookback` would turn it into a rolling window; also, `1Day` bars leave out today's unfinished bar at close-1, and finer ",
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -12,19 +12,22 @@
   ],
   "instruments": [
     "NVDA",
-    "JPM"
+    "JPM",
+    "SPY"
   ],
-  "instrument_description": "The two US stocks studied in the paper, NVIDIA and JPMorgan Chase, each traded long or short with half of the portfolio.",
+  "instrument_description": "NVIDIA and JPMorgan Chase are traded long or short. SPY is used only as the market-return input to the forecast.",
   "rebalance": "I",
-  "summary": "Each day, go long or short NVIDIA and JPMorgan according to the sign of a next-day return forecast from a one-lag autoregression that is re-estimated on an expanding window every half-year.",
-  "rationale": "Daily returns can show short-lived serial dependence, for instance when liquidity pressure pushes a price too far and it partly reverses the next day, or when information is absorbed slowly. A one-lag regression picks up whichever of the two prevailed in the past.\n\nThe author's own evidence is weak. The gain on NVIDIA came mainly from the strongly mean-reverting market of spring 2020, the same rule lost money on JPMorgan, and the pooled forecast was not significantly better than predicting zero.",
+  "summary": "Each day, hold NVIDIA and JPMorgan long or short according to the sign of a next-day return forecast from a ridge regression on ten price, volume and market features, refitted every half-year on an expanding history.",
+  "rationale": "Very recent returns, volatility, the daily price range, trading volume and the market's move might carry a little information about the next day, for instance through short-term reversal after large swings. A penalised linear regression tries to pick this up while limiting overfitting.\n\nThe author's own evidence for it is weak. The gain on NVIDIA came mostly from the strongly mean-reverting crash months of 2020, the same rule lost money on JPMorgan, and the pooled forecasts were not significantly better than assuming a zero return.",
   "rules": [
-    "Trade NVDA and JPM, each with its own model and signal. Each stock gets a notional position of 50% of NAV, long or short (our choice of equal split), so gross exposure is at most 100%.",
-    "The daily return of a stock on session t is its adjusted close divided by the previous session's adjusted close, minus 1. The model forecasts the return of the following session from the return of session t.",
-    "Re-estimate the model after the last session of every June and every December, on an expanding window ending on that session, and keep the parameters fixed for the following half-year. The window starts on 1 December 2016 for NVDA. For JPM it starts on 17 September 2018 in all estimations made at the end of June 2019 or later, and on 1 December 2016 in earlier ones (our choice). Continuing this half-year schedule before and after the paper's two test windows is our choice.",
-    "The training rows are the pairs (return on session t, return on session t+1) for sessions t in the window, after dropping the rows of the last three sessions of the window.",
-    "For each stock, fit an AR(1) by ordinary least squares with an intercept on those rows (estimator and intercept are our choice): next return = c + phi x current return.",
-    "On every session, decide one minute before the close. Compute today's return from the price at that time and the previous session's close, and forecast c + phi x today's return. Hold +50% in the stock if the forecast is positive and -50% if it is negative (0 if exactly zero, our choice). Orders fill at the close. There is no threshold, filter or stop."
+    "Trade NVDA and JPM; SPY is a signal only and always has weight 0. Decide once each NYSE session one minute before the close (close-1), with orders filled at the close. Today's close, high, low and volume are those known at the decision time.",
+    "For each of the two stocks, compute ten features at every session t: the stock's returns over the last 1, 2, 3 and 5 sessions; the sample standard deviation of its daily returns over the last 5 and over the last 20 sessions; the intraday range (high minus low, divided by close); the open-to-close return (close divided by open, minus 1); the log change in volume from the previous session; and SPY's 1-session return. The exact formulas for range, open-to-close, volume change and volatility are our choice.",
+    "The target of the row for session t is the stock's close-to-close return from t to t+1. Each stock has its own model (our choice). Training uses an expanding window that starts on 1 December 2016 for NVDA and on 17 September 2018 for JPM. Features are computed only from data on or after the stock's start date, so its first complete row is the 21st session of its window.",
+    "Refit twice a year. The model used for every decision from January to June is fitted on data through the last session of the previous December, and the model used from July to December on data through the last session of the previous June. NVDA follows this schedule over the whole backtest (our choice outside the paper's test windows). JPM's first model is the one fitted through the last session of June 2019, so JPM has weight 0 before the decision on 1 July 2019.",
+    "At each refit, remove the final three rows of the training window, counting the cutoff session itself as one of them. The last training row is therefore three sessions before the cutoff.",
+    "Fit ridge regression with an unpenalised intercept on standardised features (mean and standard deviation from the training rows only). Choose the penalty by time-series cross-validation inside the training window: 5 expanding splits, lowest mean squared error, over 13 values equally spaced in logs from 0.001 to 1000 (number of splits and grid are our choice). Then refit on all training rows with the chosen penalty.",
+    "At each decision, forecast each stock's next-day return from today's features. Go long the stock if the forecast is above zero and short if it is below zero; hold nothing in it if the forecast is exactly zero. Each position is held until the next day's decision changes it.",
+    "Give each stock a fixed half of the capital: a weight of +0.5 or -0.5 of NAV per stock, so gross exposure is at most 1. While JPM has no model yet, its half stays in cash and NVDA keeps a weight of 0.5 in size. Combining the two stocks this way is our choice."
   ],
   "paper": {
     "title": "Does News Sentiment Add to Return Forecasts? A Leakage-Controlled Walk-Forward Evaluation with Market-Aligned Labels",
@@ -53,15 +56,17 @@
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper forms the forecast from the day's closing return and applies it to the next day's return. We decide one minute before the close, using the price at that time, so that the order can fill at the close.",
-      "The paper tests two windows only (July 2019 to December 2019 and January 2020 to 10 June 2020). We keep re-estimating every half-year on an expanding window, both before and after them.",
-      "JPM estimations made before the end of June 2019 use data from December 2016, because the paper's JPM window (from September 2018, set by news coverage) does not reach back that far. Later ones keep the paper's start date.",
-      "The paper reports each stock separately. We combine the two in one portfolio with half of NAV each.",
-      "The paper does not say how the AR(1) is estimated or what happens on a zero forecast: we use least squares with an intercept and stay flat on an exactly zero forecast."
+      "The paper's question concerns the ridge model with two extra news-sentiment features built from headlines. We have no news data, so we build the ten-feature ridge version without sentiment, which the paper also trades and reports.",
+      "The paper does not state the ridge penalty grid or the number of cross-validation splits. We use 13 log-spaced values from 0.001 to 1000 and 5 expanding splits. This can change how often the forecast turns negative.",
+      "The paper does not give exact formulas for the intraday range, open-to-close return, volume change or volatility, so we use standard ones.",
+      "The paper has two test windows (July 2019 to June 2020). We continue its half-year expanding refits before and after them: NVDA is traded from 2018, and both stocks keep being traded after June 2020.",
+      "JPM's training starts on 17 September 2018, as in the paper, and it is first traded in July 2019, the paper's first test window. Until then only NVDA is traded, with half of the capital.",
+      "The paper forecasts from the day's close and earns the next close-to-close return. We decide one minute before the close and fill at the close, so today's price, high, low and volume leave out the final minute and the closing auction.",
+      "The paper reports the trading test for each stock separately. We combine the two stocks with half of the capital each."
     ],
     "data_needed": [
-      "Daily adjusted closes for NVDA and JPM from December 2016",
-      "1-minute bars for NVDA and JPM for the price one minute before the close"
+      "Daily open, high, low, close and volume, built from regular-hours data, for NVDA from December 2016 and for JPM from September 2018",
+      "Daily closes for SPY, from December 2016"
     ],
     "free_data": true,
     "compared": "2027-01-02"
@@ -69,10 +74,11 @@
   "cost_bps": null,
   "added": "2026-12-06",
   "tags": [
-    "autoregression",
+    "ridge regression",
+    "machine learning",
     "return forecasting",
-    "long-short",
     "walk-forward",
-    "single stocks"
+    "single stocks",
+    "long-short"
   ]
 }
