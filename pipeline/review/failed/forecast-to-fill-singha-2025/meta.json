@@ -1,0 +1,96 @@
+{
+  "id": "forecast-to-fill-singha-2025",
+  "name": "Forecast-to-Fill Trend and Momentum Timing of Gold Futures",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: GC=F is priced only from 2015-01-02 (not 2012 as `meta.json` assumes), so the required 10-year training window first exists in January 2025, leaving about 2 years of backtest against a minimum of 3; lowering `lookback` would only add years of forced cash and shortening the window would break the rules, so this needs GC=F history from about 2014 or earlier, or waiting until about early 2028.",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "commodities"
+  ],
+  "instruments": [
+    "GC=F"
+  ],
+  "instrument_description": "Front-month CME gold futures, held long or not at all.",
+  "rebalance": "D",
+  "summary": "Buy gold futures when a smoothed price slope and 50-day momentum together point up, size the position by volatility and signal strength, and leave on ATR stops, a 30-day time limit or a bearish reading.",
+  "rationale": "The authors argue that gold trends persist for days to weeks because large hedgers and other participants adjust their positions slowly, so a trader who joins an established move is paid for providing liquidity and carrying inventory risk.\n\nThey see the edge as coming as much from risk control as from forecasting: smoothing filters noise, volatility scaling keeps risk steady, and tight stops with a time limit cut losers while winners run.",
+  "rules": [
+    "Trade only CME gold futures (GC=F, front contract, back-adjusted), long or flat. Decide after every daily close; orders fill at the next session's close.",
+    "Walk-forward, advanced monthly: at the first session of each calendar month, re-estimate the training statistics (slope mean and standard deviation, initial variance, Kelly moments) on the daily observations of the previous 10 years (120 calendar months), ending at the last close before that month. Use this latest estimate for every decision in the month (our choice of how the overlapping 6-month test slices combine). Hold cash until a full 10-year window exists.",
+    "Slope: let y be the log close and ey its exponential moving average, ey(t) = L*ey(t-1) + (1-L)*y(t), with L = 19/21, a 20-day span (our choice), started at the first available close. The slope is d(t) = ey(t) - ey(t-1). Standardise it as z(t) = (d(t) - mean of d over the training window) / (standard deviation of d over the training window).",
+    "Regime score: p_trend = (z clipped to [-3, 3] + 3) / 6. Momentum m = 1 if today's close is above the close 50 sessions earlier, else 0. p_bull = 0.6*p_trend + 0.4*m, and p_bear = 1 - p_bull.",
+    "Entry: when flat, open a long if p_bull >= 0.52 and d(t) > 0. After an exit, a new entry is possible from the following session if the condition holds again (our choice).",
+    "Exits, checked on daily closes while long (close-based checking is our choice), each closing the whole position: (a) close < entry price - 2*ATR14; (b) close < highest close since entry - 1.5*ATR14; (c) the position has been open for 30 trading days; (d) p_bear > 0.5 (the paper allows halving or closing; closing is our choice). ATR14 is the simple 14-day average, as of today, of the true range max(high - low, |high - previous close|, |low - previous close|).",
+    "Volatility budget: forecast next-day variance as v(t+1) = T*v(t) + (1-T)*r(t)^2, with r the simple daily return, T = 19/21 (our reading of a 20-day EWMA) and v started at the training-window variance of r. w_vol = min(2.0, (0.15/sqrt(252)) / sqrt(v(t+1))).",
+    "Confidence scaling: w_conf = w_vol * max(0, (p_bull - 0.5) / 0.5).",
+    "Kelly multiplier, re-estimated each month and fixed within it: on the training window let s(t) = 1 if p_bull(t) >= 0.52 and d(t) > 0, else 0, and R(t) = s(t-2)*r(t) (our choice). With mu and sig2 the mean and variance of R, k = 0.00007 and g = 0.02: if mu > k then x = (-3g + sqrt(9g^2 + 16*sig2*(mu - k))) / (4*sig2) and f = x^2, else f = 0. Take K = 0.4*f, and if K is below 0.25 (including zero) use K = 0.25 instead (the cut-off is our choice). In practice K is almost always 0.25.",
+    "Target weight while a position is open or being opened: min(2.0, K * w_conf), recomputed every session. Otherwise the weight is 0 and the capital stays in cash. The paper reports exposure on only about 40% of days, so the rule is expected to be out of the market more than a third of the time."
+  ],
+  "paper": {
+    "title": "Forecast-to-Fill: Benchmark-Neutral Alpha and Billion-Dollar Capacity in Gold Futures (2015-2025)",
+    "authors": [
+      "Mainak Singha",
+      "Jose Aguilera-Toste",
+      "Vinayak Lahiri"
+    ],
+    "year": 2025,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2511.08571",
+    "ssrn_id": null,
+    "arxiv_id": "2511.08571",
+    "first_public": "2025-11",
+    "sample_start": 2005,
+    "sample_end": 2025,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 2.28,
+      "annual_return": null,
+      "annual_vol": 0.0079,
+      "source_note": "Table 4 (Section 13.1), T+1 fill row, net of the paper's costs, 2015-2025; this matches our next-close execution. The headline T+0 figure is Sharpe 2.88 with 0.91% volatility and 2.62% annual return (Section 8.1). Table 3 shows a Sharpe of about 0.94 at baseline costs, which contradicts both."
+    }
+  },
+  "replication": {
+    "confidence": "high",
+    "deviations": [
+      "The paper does not give the price-smoothing constant (it says it is estimated in training, without saying how); we fix it at a 20-day EMA span.",
+      "The volatility decay is not given; the paper only mentions a 20-day EWMA, which we read as a span of 20.",
+      "The paper says the blend weight and entry threshold are tuned in training but only reports 0.6 and 0.52; we keep those values and do not re-optimise.",
+      "The paper allows either halving or closing the position when the regime turns bearish; we close it.",
+      "The sizing floor is described in two ways (25% of the confidence-scaled budget in one section, 25% of the volatility budget in another); we use the confidence-scaled one. The cut-off for a 'near zero' Kelly estimate is not given, and we apply the floor also when the estimate is zero.",
+      "The return series used for the Kelly mean and variance is not defined precisely; we use the entry condition, lagged for next-close execution, times the daily futures return.",
+      "The paper advances its walk-forward monthly with overlapping 6-month test slices but does not say how the overlapping slices combine; we use the latest monthly estimate for each month.",
+      "Futures data start in 2012, so the 10-year training window lets the backtest begin only in 2022.",
+      "The front contract is rolled by the engine's rule, not two business days before first notice.",
+      "Stops are checked once a day on closes and filled at the next close.",
+      "Gold futures contracts are large, so a small account cannot hold these small fractional weights exactly."
+    ],
+    "data_needed": [
+      "Daily high, low and settlement prices for GC=F from 2012"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "gold",
+    "trend following",
+    "momentum",
+    "volatility targeting",
+    "ATR stop",
+    "Kelly sizing",
+    "futures"
+  ]
+}

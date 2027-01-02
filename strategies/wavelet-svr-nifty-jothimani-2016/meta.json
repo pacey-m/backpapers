@@ -1,0 +1,93 @@
+{
+  "id": "wavelet-svr-nifty-jothimani-2016",
+  "name": "Wavelet and SVR Weekly Forecast Timing of the Nifty 50",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "^NSEI",
+    "INDY"
+  ],
+  "instrument_description": "Signal from the Nifty 50 index (^NSEI, never traded); trades in INDY, a US-listed ETF that tracks the Nifty 50.",
+  "rebalance": "D",
+  "summary": "Split the weekly Nifty 50 series into wavelet components, forecast each with support vector regression, and hold the index only after the summed forecast points to a rise, with an exit after three wrong bullish calls in a row.",
+  "rationale": "The authors argue that stock index prices are non-linear and non-stationary, which makes them hard to forecast directly. Splitting the series into components at different time scales is meant to give simpler pieces that a flexible learner can predict more accurately, and the sum of those predictions is then used to time the market.\n\nNo risk premium or behavioural mechanism is proposed. Any edge would have to come from short-term patterns in the index that persist over time.",
+  "rules": [
+    "Timing: act only on the first NYSE session of each calendar week, after its close. The resulting order trades INDY at the next session's close (the second trading day of the week). On all other days make no change.",
+    "Weekly series: take one Nifty 50 (^NSEI) close per week, the close on that first session of the week (the latest available close if India had no trading that day). The series starts in 2015.",
+    "Decomposition: apply a 3-level Haar MODWT to the weekly closes using only past values. Start with V0 = the close. For level j = 1, 2, 3 with d = 2^(j-1): Wj(t) = (V(j-1)(t) - V(j-1)(t-d)) / 2 and Vj(t) = (V(j-1)(t) + V(j-1)(t-d)) / 2. The four subseries are W1, W2, W3 and V3, and they sum to the close. Drop the first 7 weeks, where the filter is incomplete (our choice).",
+    "Stationarity: model W1 and W2 in levels. Model W3 and V3 as first differences (value this week minus value last week).",
+    "Inputs: predict next week's value of each modelled subseries from its latest p values, with p = 4 for W1, 4 for W2, 7 for W3 and 5 for V3. Standardise each subseries to z-scores with the mean and standard deviation of the training window (the use of the training window is our choice).",
+    "Model: fit one epsilon-insensitive support vector regression per subseries, with a radial basis kernel and gamma = 1/p (our choice). Choose C from 2^-3, 2^-1, ..., 2^15 and epsilon from 2^-7, 2^-5, 2^-3, 2^-1 (the epsilon values are our choice) by lowest mean squared error in 5-fold cross-validation on contiguous blocks of the training window (our choice).",
+    "Training window: no position until 286 weekly closes exist (70% of the paper's 409). The first fit uses the first 286 weeks. Refit, including the parameter search, every 52 weeks on all weeks from the start: with N weeks available, train on the first 286 + 52 x floor((N - 286) / 52) weeks (the expanding window and yearly refit are our choice).",
+    "Forecast: turn each prediction back into its original scale (undo the z-score, and for W3 and V3 add the predicted difference to the current value). The forecast of next week's close is the sum of the four subseries forecasts.",
+    "Buy: if the forecast for next week is above this week's close and INDY is not held, put 100% of NAV into INDY (full size is our choice).",
+    "Sell: if the forecast for next week is below this week's close and INDY is held, sell all of it and stay in cash. Otherwise keep the current position unchanged. No short positions.",
+    "Stop after wrong calls: for each week k, set E(k) = 1 if the forecast for week k, made in week k-1, was above the close of week k-1 but the close of week k was equal to or below it; otherwise 0. If INDY is held and E = 1 for each of the three latest weeks, sell everything this week, even if the new forecast is higher (this priority is our choice). The buy rule applies again from the following week. The strategy is expected to be in cash a substantial part of the time."
+  ],
+  "paper": {
+    "title": "Discrete Wavelet Transform-Based Prediction of Stock Index: A Study on National Stock Exchange Fifty Index",
+    "authors": [
+      "Dhanya Jothimani",
+      "Ravi Shankar",
+      "Surendra S. Yadav"
+    ],
+    "year": 2016,
+    "journal": "Journal of Financial Management and Analysis",
+    "volume": "28(2)",
+    "pages": "35-49",
+    "doi": null,
+    "url": "https://arxiv.org/abs/1605.07278",
+    "ssrn_id": "2769529",
+    "arxiv_id": "1605.07278",
+    "first_public": "2016-05",
+    "sample_start": 2007,
+    "sample_end": 2015,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper trades index values. We trade INDY, an ETF on the Nifty 50, which is priced in US dollars, is unhedged, trades in New York hours and charges a fund fee. The signal still uses the rupee index.",
+      "The paper buys and sells at the opening price of the next trading day; we trade at that day's close.",
+      "Weeks and their first day follow the NYSE calendar, not the Indian one.",
+      "The paper says it uses weekly closing prices without naming the day. We follow its trading section, which speaks of the close on the first trading day of each week.",
+      "The paper does not say which SVR kernel, kernel width, epsilon values or validation scheme it used. The radial basis kernel, gamma = 1/p, the epsilon grid and 5-fold block cross-validation are our choices.",
+      "The authors used R; we solve the SVR with our own numerical routine, with the intercept absorbed into the kernel.",
+      "The paper trains once on the first 70% of its 2007-2015 sample. Our prices start in 2015, so we wait for 286 weeks, then use an expanding window refitted every 52 weeks. The backtest therefore starts around mid-2020.",
+      "The paper's stationarity results (difference W3 and V3 only) and lag lengths are kept fixed rather than re-estimated. The lag lengths are tabulated for the neural network and are applied to the SVR, which the paper says uses lags chosen the same way.",
+      "The wavelet filter uses only past values, with no circular boundary, and the first 7 weeks are dropped.",
+      "Position size (100% or cash) and the priority of the three-wrong-calls exit over a new buy signal are not stated in the paper.",
+      "The error column in the paper's example table does not clearly match its written definition of the error index; we follow the written definition."
+    ],
+    "data_needed": [
+      "Daily closes for ^NSEI from 2015",
+      "Daily adjusted closes for INDY"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "wavelet",
+    "MODWT",
+    "support vector regression",
+    "machine learning",
+    "market timing",
+    "India",
+    "Nifty 50"
+  ]
+}

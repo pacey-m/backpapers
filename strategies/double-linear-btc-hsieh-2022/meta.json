@@ -1,0 +1,72 @@
+{
+  "id": "double-linear-btc-hsieh-2022",
+  "name": "Double Linear Long-Short Policy on Bitcoin",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long or short with at most 25% of NAV.",
+  "rebalance": "D",
+  "summary": "Run a long book and a short book in Bitcoin side by side, each keeping a quarter of its own value in the position, so the net exposure leans toward whichever direction has paid off since the start.",
+  "rationale": "The money is split into a long sleeve and a short sleeve that are never topped up from each other. The sleeve on the winning side of a price move grows while the other shrinks, so the net position moves toward the direction of the trend. This gives a convex payoff that resembles slow trend following: large sustained moves in either direction should help, while a flat, choppy market should not.\n\nThis is a property of the position rule, not a risk premium or a behavioural bias. The paper shows that once trading costs are included, a positive expected gain is only assured when the asset's drift is far enough from zero.",
+  "rules": [
+    "Trade only BTC-USD. Decide at every daily close (UTC calendar days) and use price history up to and including the decision day.",
+    "Keep two virtual books, a long book L and a short book S, each starting at 0.5 (equal split, allocation constant 0.5; our choice among the values of the paper's family). Both start at the close of 2020-01-02, the first day of the paper's Bitcoin backtest. Before that date the weight is 0, and on that date it is also 0 because the two books are equal.",
+    "For each day after 2020-01-02, with X the close-to-close return of BTC-USD on that day, update L to L × (1 + 0.25 × (X − 0.0001)) and S to S × (1 − 0.25 × (X + 0.0001)). The 0.0001 is the fee rate in the paper's book-keeping. Money is never moved between the two books.",
+    "The target weight in BTC-USD is 0.25 × (L − S) / (L + S): a long position of 25% of the long book netted against a short position of 25% of the short book, as a fraction of their total. It is reset every day, lies between −0.25 and +0.25, and the rest of the capital stays in cash."
+  ],
+  "paper": {
+    "title": "On Robustness of Double Linear Trading with Transaction Costs",
+    "authors": [
+      "Chung-Han Hsieh"
+    ],
+    "year": 2022,
+    "journal": "IEEE Control Systems Letters",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1109/lcsys.2022.3218541",
+    "url": "https://arxiv.org/abs/2209.12383",
+    "ssrn_id": null,
+    "arxiv_id": "2209.12383",
+    "first_public": "2022-09",
+    "sample_start": 2020,
+    "sample_end": 2022,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper's Bitcoin backtest varies the allocation constant and its text singles out no value. We use 0.5, the equal split that the paper shows to be equivalent to the classical simultaneous long-short controller.",
+      "The books start on 2 January 2020 as in the paper, so any part of our backtest before that date holds only cash. After the paper's end date of 1 August 2022 the same two books carry on without being reset.",
+      "Each day's target is traded at the following day's close, whereas the paper's model sets the position at the same close at which the period's return begins."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "double linear policy",
+    "simultaneous long-short",
+    "bitcoin",
+    "feedback trading",
+    "trend following"
+  ]
+}
