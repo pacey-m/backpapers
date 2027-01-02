@@ -1,0 +1,78 @@
+{
+  "id": "ar1-sign-rule-mandal-2026",
+  "name": "AR(1) Forecast Sign Rule on NVDA and JPM",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: the rules need an expanding training window from December 2016 (about 2,540 sessions by now, and still growing) plus today's price one minute before the close, but the contract only passes a fixed `lookback` of one bar size with no state between calls; `1Day` bars omit today's unfinished session, and `1Min` bars reaching back to 2016 (about 990,000) would delay the backtest start to about 2025, un",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "NVDA",
+    "JPM"
+  ],
+  "instrument_description": "The two US stocks studied in the paper, NVIDIA and JPMorgan Chase, each traded long or short with half of the portfolio.",
+  "rebalance": "I",
+  "summary": "Each day, go long or short NVIDIA and JPMorgan according to the sign of a next-day return forecast from a one-lag autoregression that is re-estimated on an expanding window every half-year.",
+  "rationale": "Daily returns can show short-lived serial dependence, for instance when liquidity pressure pushes a price too far and it partly reverses the next day, or when information is absorbed slowly. A one-lag regression picks up whichever of the two prevailed in the past.\n\nThe author's own evidence is weak. The gain on NVIDIA came mainly from the strongly mean-reverting market of spring 2020, the same rule lost money on JPMorgan, and the pooled forecast was not significantly better than predicting zero.",
+  "rules": [
+    "Trade NVDA and JPM, each with its own model and signal. Each stock gets a notional position of 50% of NAV, long or short (our choice of equal split), so gross exposure is at most 100%.",
+    "The daily return of a stock on session t is its adjusted close divided by the previous session's adjusted close, minus 1. The model forecasts the return of the following session from the return of session t.",
+    "Re-estimate the model after the last session of every June and every December, on an expanding window ending on that session, and keep the parameters fixed for the following half-year. The window starts on 1 December 2016 for NVDA. For JPM it starts on 17 September 2018 in all estimations made at the end of June 2019 or later, and on 1 December 2016 in earlier ones (our choice). Continuing this half-year schedule before and after the paper's two test windows is our choice.",
+    "The training rows are the pairs (return on session t, return on session t+1) for sessions t in the window, after dropping the rows of the last three sessions of the window.",
+    "For each stock, fit an AR(1) by ordinary least squares with an intercept on those rows (estimator and intercept are our choice): next return = c + phi x current return.",
+    "On every session, decide one minute before the close. Compute today's return from the price at that time and the previous session's close, and forecast c + phi x today's return. Hold +50% in the stock if the forecast is positive and -50% if it is negative (0 if exactly zero, our choice). Orders fill at the close. There is no threshold, filter or stop."
+  ],
+  "paper": {
+    "title": "Does News Sentiment Add to Return Forecasts? A Leakage-Controlled Walk-Forward Evaluation with Market-Aligned Labels",
+    "authors": [
+      "Sohom Mandal"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2611.40394",
+    "ssrn_id": null,
+    "arxiv_id": "2611.40394",
+    "first_public": "2026-11",
+    "sample_start": 2016,
+    "sample_end": 2020,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper forms the forecast from the day's closing return and applies it to the next day's return. We decide one minute before the close, using the price at that time, so that the order can fill at the close.",
+      "The paper tests two windows only (July 2019 to December 2019 and January 2020 to 10 June 2020). We keep re-estimating every half-year on an expanding window, both before and after them.",
+      "JPM estimations made before the end of June 2019 use data from December 2016, because the paper's JPM window (from September 2018, set by news coverage) does not reach back that far. Later ones keep the paper's start date.",
+      "The paper reports each stock separately. We combine the two in one portfolio with half of NAV each.",
+      "The paper does not say how the AR(1) is estimated or what happens on a zero forecast: we use least squares with an intercept and stay flat on an exactly zero forecast."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for NVDA and JPM from December 2016",
+      "1-minute bars for NVDA and JPM for the price one minute before the close"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-06",
+  "tags": [
+    "autoregression",
+    "return forecasting",
+    "long-short",
+    "walk-forward",
+    "single stocks"
+  ]
+}
