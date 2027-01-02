@@ -1,0 +1,83 @@
+{
+  "id": "btc-reservation-price-ahmad-2021",
+  "name": "Bitcoin Reservation-Price Buy-Low Sell-High in 15-Day Periods",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, long or in cash.",
+  "rebalance": "D",
+  "summary": "In each 15-day period, buy Bitcoin once it closes at or below the geometric mean of the previous period's lowest and highest closes, and sell once it closes back at or above that level or the period ends.",
+  "rationale": "A reservation price is a single yardstick for deciding whether today's price is cheap or expensive when all that is assumed is a lower and an upper bound. The geometric mean of the two bounds comes from the worst-case analysis of online conversion problems: it limits how far the chosen price can be from the best one, without any forecast of the price path.\n\nAs a trading rule it bets on short-term reversion: a dip below the middle of the recent range is expected to recover within a few days. It stays out when Bitcoin has moved above its recent range, and it can hold through a sharp fall until the period ends, so there is no clear economic risk premium behind it.",
+  "rules": [
+    "Trade BTC-USD only, on daily closes. The target is either 100% of NAV long or 100% cash, never short (full-NAV sizing is our choice). The rule is expected to be in cash well over a third of the time (our estimate, not a figure from the paper).",
+    "Cut the calendar into consecutive, non-overlapping trading periods of 15 calendar days. With n = the number of days from 2011-01-01 to the date, the period number is floor(n / 15) and the day within the period is (n mod 15) + 1, running from 1 to 15 (the non-overlapping layout and the 2011-01-01 anchor are our choice).",
+    "For each period, set the lower bound m to the lowest and the upper bound M to the highest daily close of BTC-USD in the immediately preceding 15-day period. Both stay fixed for the whole current period (estimating the bounds this way is our choice).",
+    "The reservation price of the period is T = sqrt(m * M), with prices in US dollars per Bitcoin (the square-root formula is El-Yaniv's, which the paper cites but does not print in the text we have).",
+    "Buy: while in cash and not yet having traded in this period, the first day among days 1 to 13 whose close is at or below T sets the target to 100% long BTC-USD (one purchase per period is our choice).",
+    "Sell: while long, the first day after the purchase signal whose close is at or above T sets the target to cash. No further purchase is made until the next period begins (one round trip per period is our choice).",
+    "End of period: on days 14 and 15 the target is cash and no purchase is made, so that a position still open is sold at the close of day 15. No position is carried into the next period (our choice)."
+  ],
+  "paper": {
+    "title": "Using algorithmic trading to analyze short term profitability of Bitcoin",
+    "authors": [
+      "Iftikhar Ahmad",
+      "Muhammad Ovais Ahmad",
+      "Mohammed A. Alqarni",
+      "Abdulwahab Ali Almazroi",
+      "Muhammad Imran Khan Khalil"
+    ],
+    "year": 2021,
+    "journal": "PeerJ Computer Science",
+    "volume": "7",
+    "pages": "e337",
+    "doi": "10.7717/peerj-cs.337",
+    "url": "https://doi.org/10.7717/peerj-cs.337",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2021-02",
+    "sample_start": 2011,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "low",
+    "deviations": [
+      "The paper does not say how the lower and upper price bounds are estimated. We use the lowest and highest close of the preceding 15-day period, which avoids look-ahead. The paper's own results may rest on bounds known only after the fact.",
+      "The algorithm box is not in the text we read. The threshold sqrt(m*M) is taken from the El-Yaniv reservation-price policy that the paper cites.",
+      "The paper quotes the rate as Bitcoin per US dollar. We apply the rule to the dollar price of Bitcoin, so that it buys when Bitcoin is cheap and sells when it is dear.",
+      "The paper does not say how trading periods are laid out or how many trades each allows. We use back-to-back 15-day periods counted from 2011-01-01, with at most one purchase and one sale in each.",
+      "The paper counts returns only for periods with both a buy and a later sell. A real account cannot drop open positions, so we sell them at the end of the period.",
+      "Only the 15-day version is built, not the 30-day one.",
+      "Signals are read at the daily close and filled at the next day's close. The paper appears to trade at the signal price.",
+      "Yahoo BTC-USD closes replace the CoinDesk series."
+    ],
+    "data_needed": [
+      "Daily closes for BTC-USD"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "bitcoin",
+    "reservation price",
+    "mean reversion",
+    "online algorithms"
+  ]
+}
