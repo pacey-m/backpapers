@@ -1,8 +1,8 @@
 {
   "id": "accrual-factor-mispricing-hirshleifer-2011",
   "name": "Accrual Factor (CMA): Long Low-Accrual, Short High-Accrual Stocks",
-  "status": "not_replicable",
-  "status_reason": "The sorting signal is operating accruals, which needs annual accounting data (current assets, cash, current liabilities, short-term debt, taxes payable, depreciation and total assets). Our data holds only prices, so the signal cannot be computed.",
+  "status": "active",
+  "status_reason": null,
   "origin": "ai-generated",
   "verified": false,
   "is_benchmark": false,
@@ -10,19 +10,21 @@
   "asset_class": [
     "equity"
   ],
-  "instruments": [],
-  "instrument_description": "All NYSE, AMEX and NASDAQ stocks with the accounting data needed, sorted by size and operating accruals.",
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their filed annual accounts and market values.",
   "rebalance": "M",
-  "summary": "Buy US stocks with low operating accruals and short those with high accruals, within small and big size groups, re-forming the portfolios once a year at the end of June.",
-  "rationale": "Accruals are the part of earnings that comes from accounting adjustments rather than cash, and they say less about future profits than cash flow does. Investors who look only at total earnings would overprice high-accrual firms and underprice low-accrual firms, which later corrects.\n\nThe authors check whether the premium is instead payment for risk. Low-accrual stocks do move together, but once a stock's accrual level is held fixed, its sensitivity to the accrual factor no longer predicts returns. They read this as evidence of mispricing.",
+  "summary": "Buy US stocks whose operating accruals are low and short those whose accruals are high, separately among smaller and bigger companies, with the sort redone each year at the end of June.",
+  "rationale": "Earnings consist of cash flow and accounting accruals, and the accrual part says less about future profits. Investors who look only at total earnings may pay too much for high-accrual firms and too little for low-accrual firms, and the error is corrected later.\n\nA risk explanation is also possible, since low-accrual stocks move together. The authors find, however, that the accrual level itself predicts returns while sensitivity to the accrual factor does not once the level is held fixed, which points to mispricing.",
   "rules": [
-    "Universe: NYSE, AMEX and NASDAQ stocks with the data to compute operating accruals, market value and book-to-market.",
-    "Operating accruals for a fiscal year = (change in current assets minus change in cash) minus (change in current liabilities minus change in short-term debt minus change in taxes payable), minus depreciation and amortisation, all divided by total assets of the year before.",
-    "At the end of June of year t, use the accruals of the fiscal year that ended in year t-1.",
-    "Split stocks into small and big at the NYSE median of end-of-June market value.",
-    "Independently, split stocks into low (bottom 30%), middle (40%) and high (top 30%) accruals using NYSE breakpoints.",
-    "Form the size-by-accruals portfolios, each value-weighted, and hold them from July of year t to June of year t+1.",
-    "The strategy return is the average of the small and big low-accrual portfolios minus the average of the small and big high-accrual portfolios."
+    "Decide at the last session of every month. The formation date F is the most recent last session of June on or before the decision date (the decision date itself in June). The stocks considered are the S&P 500 members on the decision date that have a price at F, a June market value and computable accruals. The June market value is the current market value multiplied by the adjusted close at F and divided by the adjusted close on the decision date (our choice).",
+    "Operating accruals = [(change in current assets - change in cash) - (change in current liabilities - change in short-term debt - change in taxes payable) - depreciation and amortisation] / total assets of the prior fiscal year. Changes are from one fiscal year to the next. Cash is cash plus short_investments, short-term debt is debt_current, taxes payable is tax_payable, and depreciation is the latest year's depreciation. A missing short_investments, debt_current or tax_payable counts as zero. A stock is left out if current_assets, current_liabilities or cash is missing in either year, if depreciation is missing, or if prior-year assets are missing or not positive (our choice).",
+    "For the formation in June of year t, use the fiscal year whose period ends in calendar year t-1 and the fiscal year before it, and only filings dated before F. A stock without that fiscal year is left out.",
+    "Size groups: at each formation, a stock is Small if its June market value is below the median of the eligible stocks and Big otherwise. The median is taken over S&P 500 members, in place of the NYSE median.",
+    "Accrual groups, sorted independently of size: Low is accruals at or below the 30th percentile of the eligible stocks, High is accruals above the 70th percentile, and the middle 40% is not held. The breakpoints are taken over S&P 500 members, in place of NYSE firms. The assignments use only June data and stay in force from July of year t to June of year t+1.",
+    "Within each of the four portfolios Small/Low, Big/Low, Small/High and Big/High, weight stocks by market value on the decision date (value weighting), refreshed every month-end.",
+    "Go long Small/Low and Big/Low with 50% of NAV each and short Small/High and Big/High with 50% of NAV each (100% long, 100% short), reset to these totals every month-end. If any of the four portfolios is empty, hold nothing (our choice)."
   ],
   "paper": {
     "title": "The Accrual Anomaly: Risk or Mispricing?",
@@ -33,13 +35,13 @@
     ],
     "year": 2012,
     "journal": "Management Science",
-    "volume": null,
-    "pages": null,
+    "volume": "58(2)",
+    "pages": "320-335",
     "doi": "10.1287/mnsc.1100.1289",
     "url": "https://doi.org/10.1287/mnsc.1100.1289",
     "ssrn_id": null,
     "arxiv_id": null,
-    "first_public": "2007",
+    "first_public": "2007-03",
     "sample_start": 1967,
     "sample_end": 2005,
     "reported": {
@@ -51,13 +53,23 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "none",
-    "deviations": [],
-    "data_needed": [
-      "Point-in-time annual accounting data for US stocks: current assets, cash, current liabilities, short-term debt, taxes payable, depreciation and amortisation, total assets and book equity",
-      "Stock returns and market values for all NYSE, AMEX and NASDAQ stocks, including delisted ones"
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and Nasdaq stocks. We use S&P 500 members only, so even the Small group holds large companies and the accrual effect is likely weaker.",
+      "Size and accrual breakpoints come from S&P 500 members instead of NYSE firms.",
+      "Accounting items come from SEC filings instead of Compustat. Cash is taken as cash plus short-term investments, matching the Compustat cash item usual in this accrual measure.",
+      "The treatment of missing accounting items is our choice.",
+      "Membership is that of each decision date: a stock leaving the index is dropped at the next month-end, and one joining after June enters using its June data. Breakpoints can therefore shift slightly within the holding year.",
+      "June market value is rebuilt from the current market value and the adjusted price change since June.",
+      "The rules were taken from the March 2007 working-paper version. The journal version was not read."
     ],
-    "free_data": false
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Annual filed accounts: current assets, cash, short-term investments, current liabilities, current debt, taxes payable, depreciation, total assets",
+      "Market value of each member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2026-12-19",
@@ -65,7 +77,7 @@
     "accruals",
     "accrual anomaly",
     "long-short",
-    "cross-sectional",
-    "earnings quality"
+    "factor",
+    "fundamentals"
   ]
 }

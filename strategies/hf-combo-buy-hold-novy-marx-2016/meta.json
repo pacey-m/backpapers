@@ -1,0 +1,80 @@
+{
+  "id": "hf-combo-buy-hold-novy-marx-2016",
+  "name": "High-Frequency Combo (Industry Momentum plus Industry-Relative Reversal) with 10%/50% Buy/Hold Spread",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with market values and SIC industry codes, traded long and short.",
+  "rebalance": "M",
+  "summary": "Each month, buy stocks from last month's winning industries that lagged their own industry and short the opposite, entering at the extreme 10% and holding each position until it leaves the extreme half.",
+  "rationale": "Industry returns tend to continue over the following month, while a stock's move relative to its industry tends to partly reverse, possibly because of slow diffusion of industry news and price pressure from demand for liquidity in single names. Adding the two ranks combines both effects in one signal.\n\nBoth signals change quickly and are expensive to trade. A wide gap between the entry and exit thresholds keeps positions that are still on the right side of the ranking, which cuts turnover while keeping much of the exposure.",
+  "rules": [
+    "On the last session of each month, take the current S&P 500 members that have an adjusted close on that day and on the last session of the previous month, a market value and a SIC code. Financial firms are included.",
+    "Compute each stock's past-month return as this month-end close divided by the previous month-end close, minus 1. Assign each stock to one of the Fama-French 49 industries from its SIC code. An industry's past-month return is the value-weighted average of its eligible members' returns, including the stock itself, weighted by market value at the start of the month (current market value divided by one plus the stock's past-month return; our choice).",
+    "For each stock compute its industry-relative return: its past-month return minus its industry's past-month return.",
+    "Rank all eligible stocks in ascending order on their industry's past-month return (high rank = winning industry). Separately rank them in descending order on the industry-relative return (high rank = lagged its industry most). The combo score is the sum of the two ranks. Tied values get the average rank (our choice).",
+    "Convert the combo score into a percentile among all eligible stocks. Open a long position in a stock not already held long when its score is in the top 10%. Open a short position in a stock not already held short when its score is in the bottom 10%. Breakpoints come from the eligible S&P 500 members.",
+    "Keep an existing long while the stock's score stays in the top 50%, and sell it once it leaves the top 50%. Keep an existing short while the score stays in the bottom 50%, and cover it once it leaves the bottom 50%. A stock that stops being eligible is closed. On the first decision date only the top and bottom 10% are held.",
+    "Value-weight each side by current market value. Long weights sum to +1.0 and short weights sum to -1.0, including both new and retained names, and all weights are reset to these values each month."
+  ],
+  "paper": {
+    "title": "A Taxonomy of Anomalies and Their Trading Costs",
+    "authors": [
+      "Robert Novy‐Marx",
+      "Mihail Velikov"
+    ],
+    "year": 2016,
+    "journal": "Review of Financial Studies",
+    "volume": "29(1)",
+    "pages": "104-147",
+    "doi": "10.1093/rfs/hhv063",
+    "url": "https://doi.org/10.1093/rfs/hhv063",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-12",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses all NYSE, AMEX and NASDAQ common stocks with NYSE decile breakpoints. We use point-in-time S&P 500 members with breakpoints from those members, which are large caps where the effects are likely weaker.",
+      "Industry returns are computed from S&P 500 members only, so some of the 49 industries hold very few stocks or none.",
+      "Industries are assigned from SEC SIC codes, not the CRSP/Compustat codes the authors use.",
+      "Value weights for industry returns use start-of-month market value backed out from the current value (our choice).",
+      "Trades execute at the close of the session after the month-end signal, which can matter for a one-month reversal signal.",
+      "Rules were read from the NBER working paper version (No. 20721, 2014), not the final journal text."
+    ],
+    "data_needed": [
+      "Daily adjusted closes of point-in-time S&P 500 members",
+      "Market value and SIC code of each member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "industry momentum",
+    "short-term reversal",
+    "buy/hold spread",
+    "long-short",
+    "trading costs"
+  ]
+}

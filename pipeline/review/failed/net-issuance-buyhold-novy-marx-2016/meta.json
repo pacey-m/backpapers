@@ -1,0 +1,83 @@
+{
+  "id": "net-issuance-buyhold-novy-marx-2016",
+  "name": "Net Stock Issuance Long-Short with 10%/20% Buy/Hold Spread",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1:  t in fixed if window[t].isna().any()]\n                    raise StrategyError(f\"{index[i]:%Y-%m-%d}: missing prices for {bad} in the {strategy.lookback}-session \"\n                                        f\"lookback window (a gap in the data, or before the ticker's first price)\")\n                held = [(t, k) for t, k in zip(tickers, pos) if h[k] != 0]\n                ctx = dataclasses.replace(\n                    context_for(market, index[i], tickers),\n                    holdings={t: float(h[k]) for t, k in held},\n                    entry_date={t: index[entry[k]] for t, k in held},\n                    entry_price={t: float(arr[entry[k], k]) for t, k in held})\n                try:\n                    w = strategy.weights(window, ctx)\n                except Exception as exc:\n                    tb = traceback.format_exception_only(type(exc), exc)[-1].strip()\n>                   raise StrategyError(f\"{index[i]:%Y-%m-%d}: weights() raised {tb}\") ",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members, with their filed share counts and market values.",
+  "rebalance": "M",
+  "summary": "Each month, buy the companies whose share count shrank or grew least over a year and short those that issued the most, entering at the extreme tenth and holding until a stock leaves the extreme fifth.",
+  "rationale": "Companies tend to issue shares when managers think the stock is expensive and buy them back when they think it is cheap. Issuance also often funds heavy expansion, which has tended to be followed by weak returns. Investors appear to react too slowly to both signals.\n\nThe buy/hold spread keeps a position while the stock is still close to the extreme group. This cuts turnover and trading costs while keeping most of the exposure to the signal.",
+  "rules": [
+    "Universe: on each month-end decision date, take the S&P 500 members on that date that have a price, a market value and the share data needed for the signal.",
+    "Signal: net issuance is the year-over-year change in split-adjusted shares outstanding. Take the `shares` item of the latest fiscal quarter filed before the decision date and divide it by `shares` of the quarter ending about one year earlier (period end 320 to 410 days before the latest one, closest to 365; our choice), after the split adjustment, and subtract 1.",
+    "Split adjustment (our choice, as no split factor is available): go through the consecutive quarterly share counts between the two quarters. If a step's ratio (later/earlier) is within 3% of a standard split factor k (1.5, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 50, or the reciprocal of any of 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 50), divide that step's ratio by k. The product of the adjusted step ratios is the year-over-year ratio. If it is above 50 or below 1/50, treat the signal as missing (data error).",
+    "Timing: use the most recent quarter the company had filed by the decision date, and update every month. The signal is missing if either quarter's share count is absent or not positive, or if the latest period end is more than 200 days before the decision date (our choice).",
+    "Breakpoints: compute the 10th, 20th, 80th and 90th percentiles of net issuance across all eligible members on the date (the paper uses NYSE decile breakpoints).",
+    "Buy/hold rule: open a long in a stock when its net issuance is at or below the 10th percentile, and keep an existing long while it stays at or below the 20th percentile. Open a short when it is at or above the 90th percentile, and keep an existing short while it stays at or above the 80th percentile. Close any position that fails its hold condition, loses its signal or leaves the index.",
+    "Weighting: value-weight by current market value within each side. Long weights sum to +1.0 of NAV and short weights to -1.0 (gross 2.0), reset at every month-end. If one side has no stocks, that side is left empty.",
+    "Rebalance monthly: decide on the last session of each month and trade at the next session's close (our choice of execution timing)."
+  ],
+  "paper": {
+    "title": "A Taxonomy of Anomalies and Their Trading Costs",
+    "authors": [
+      "Robert Novy‐Marx",
+      "Mihail Velikov"
+    ],
+    "year": 2016,
+    "journal": "Review of Financial Studies",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1093/rfs/hhv063",
+    "url": "https://doi.org/10.1093/rfs/hhv063",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-12",
+    "sample_start": 1973,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "S&P 500 members instead of all NYSE, AMEX and Nasdaq common stocks. Issuance effects are usually weaker among large companies.",
+      "Decile and quintile breakpoints come from S&P 500 members rather than NYSE stocks.",
+      "SEC-filed share counts replace Compustat CSHOQ. No split adjustment factor (ADJEXQ) is available, so splits are inferred from jumps close to standard split ratios. A large issuance near such a ratio would be wrongly removed, and an unusual split ratio or large stock dividend would be counted as issuance.",
+      "Quarters are used from their SEC filing date, which may differ from the paper's report-month matching.",
+      "The matching window for the year-earlier quarter, the 200-day staleness limit and the data-error bounds are our choices.",
+      "Trades execute at the close of the session after month-end.",
+      "The text available is the December 2014 NBER working paper version, which may differ from the journal article."
+    ],
+    "data_needed": [
+      "Point-in-time S&P 500 membership and adjusted daily closes",
+      "Quarterly shares outstanding from SEC filings",
+      "Market value per member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "net issuance",
+    "share buybacks",
+    "buy/hold spread",
+    "long-short",
+    "trading costs"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "valprof-novy-marx-2016",
+  "name": "Value plus Gross Profitability (ValProf) Long-Short",
+  "status": "active",
+  "status_reason": null,
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "SP500_ACCOUNTS"
+  ],
+  "instrument_description": "Point-in-time S&P 500 members outside the financial sector, held long and short as individual stocks.",
+  "rebalance": "M",
+  "summary": "Once a year, buy the stocks that rank highest on book-to-market and gross profitability combined and short those that rank lowest, value-weighted within each side.",
+  "rationale": "Cheap firms and highly profitable firms have both tended to earn higher returns than expensive and unprofitable ones. The two traits tend to offset each other across firms, so ranking on their sum picks companies that are reasonably priced for the profits their assets generate. It avoids both value traps and expensive weak businesses.\n\nBoth signals change slowly, so an annual rebalance keeps turnover and trading costs low while retaining most of the exposure. Possible explanations include compensation for risk and investors extrapolating past growth or overlooking profitability.",
+  "rules": [
+    "Universe: on the formation date, take the S&P 500 members with a positive market value and usable accounts for both signals. Exclude financial firms, SIC codes 6000-6999 (the paper states this for its profitability signal; applying it to the combined signal is our choice).",
+    "Timing: form the portfolio once a year at the close of the last session of June of year t, using the annual accounts of the fiscal year that ended in calendar year t-1. The portfolio then runs from July of year t to June of year t+1. If there is no position yet at the first month-end of the backtest, form the portfolio that the most recent June formation would have given (our choice).",
+    "Book-to-market: book equity of that fiscal year divided by market value at the end of December of year t-1. Book equity is equity plus deferred_tax minus preferred, with a missing deferred_tax or preferred counted as zero (our choice). Firms with missing equity or non-positive book equity are left out (our choice).",
+    "Gross profitability: gross_profit divided by total assets, both from the same fiscal year. If gross_profit is missing, use revenue minus cogs (our choice). If it still cannot be computed, or assets are missing or not positive, leave the firm out.",
+    "Combined signal: among the eligible firms, rank book-to-market and gross profitability separately in ascending order (the highest value gets the highest rank), then add the two ranks for each firm.",
+    "Portfolios: sort the eligible firms into ten groups on the rank sum, using breakpoints from all eligible S&P 500 firms (NYSE breakpoints in the paper). Go long the top decile and short the bottom decile.",
+    "Weights: within each side, weight stocks by their market value at the formation date (the end of June). The long side sums to +1.0 and the short side to -1.0. Hold these positions without rebalancing until the next June formation, so weights drift with prices; at all other month-ends return no change."
+  ],
+  "paper": {
+    "title": "A Taxonomy of Anomalies and Their Trading Costs",
+    "authors": [
+      "Robert Novy‐Marx",
+      "Mihail Velikov"
+    ],
+    "year": 2016,
+    "journal": "Review of Financial Studies",
+    "volume": "29(1)",
+    "pages": "104-147",
+    "doi": "10.1093/rfs/hhv063",
+    "url": "https://doi.org/10.1093/rfs/hhv063",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2014-12",
+    "sample_start": 1963,
+    "sample_end": 2012,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The universe is the point-in-time S&P 500 instead of all NYSE, AMEX and Nasdaq common stocks, so small and micro-cap stocks are missing.",
+      "Decile breakpoints come from eligible S&P 500 members instead of NYSE stocks.",
+      "Accounts come from SEC filings instead of Compustat. Book equity has no separate investment tax credit, and preferred stock is the single reported item rather than redemption, liquidation or par value in that order.",
+      "Excluding financial firms from the combined sort is our choice; the paper states the exclusion for the gross profitability strategy.",
+      "Treatment of missing items and of non-positive book equity, and the revenue-minus-cogs fallback, are our choices.",
+      "December market value is estimated from the current market value and the change in the adjusted price, if no historical figure is available.",
+      "The first portfolio of the backtest is formed mid-cycle from the previous June's information.",
+      "Rules were taken from the NBER working paper version (December 2014) of the article."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for point-in-time S&P 500 members",
+      "Annual SEC filing items: equity, deferred_tax, preferred, assets, gross_profit, revenue, cogs",
+      "Market value and SIC code of each member"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "value",
+    "gross profitability",
+    "long-short",
+    "cross-sectional",
+    "annual rebalancing"
+  ]
+}
