@@ -1,12 +1,15 @@
 {
-  "added": "2026-12-08",
+  "id": "oscillator-well-dip-rebound-khoong-2026",
+  "name": "Oscillator Well: Volatility-Scaled Dip Rebound on 15-Minute Bars",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 7–9 retune each ticker on every 15-minute bar since its first one (over 70,000 bars for AAPL from 2016), but intraday `prices` holds only the last `lookback` bars (`expanding` is daily-only) and the backtest cannot start until every ticker has that many, so with NVDL priced only from 2022 and at least 3 years of backtest required, `lookback` can be at most about a year of bars (roughly 6,500",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "reversal",
   "asset_class": [
     "equity"
   ],
-  "category": "reversal",
-  "cost_bps": null,
-  "id": "oscillator-well-dip-rebound-khoong-2026",
-  "instrument_description": "The paper's eight tickers: six large US technology and growth stocks plus the leveraged single-stock ETFs NVDL (on NVIDIA) and TSLL (on Tesla), each traded in its own equal-sized slice of capital.",
   "instruments": [
     "AAPL",
     "AMZN",
@@ -17,71 +20,74 @@
     "TSLA",
     "TSLL"
   ],
-  "is_benchmark": false,
-  "name": "Oscillator Well: Volatility-Scaled Dip Rebound on 15-Minute Bars",
-  "origin": "ai-generated",
+  "instrument_description": "Six large, heavily traded US growth stocks and two leveraged single-stock ETFs (NVDL on NVIDIA, TSLL on Tesla), each with its own equal slice of capital.",
+  "rebalance": "I",
+  "summary": "On 15-minute bars, buy a stock or leveraged single-stock ETF that is far below its recent average log price on a volatility-adjusted scale once it starts to bounce, and sell on a flat or down bar or when most of the gap has closed, with all settings re-chosen walk-forward from past data.",
+  "rationale": "A sharp fall that is large compared with recent volatility can reflect temporary selling pressure or overreaction, and those who buy it are paid for supplying liquidity if the price partly recovers. Waiting for the displacement to turn upward and for an up bar is meant to avoid buying while the fall is still going on.\n\nThe author frames this as a marble rolling back toward the bottom of a bowl. That is only an analogy: no equilibrium or restoring force is estimated, and the paper does not show that the rule earns more than it would by chance.",
+  "rules": [
+    "Trade AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA and TSLL. Each ticker is handled and tuned independently, long or flat only, with its own slice of 1/8 of NAV (equal slices are our choice). A ticker in a position has a target weight of w/8, where w is the position fraction in force when it was bought; the rest stays in cash. No shorting and no borrowing.",
+    "Use 15-minute regular-hours bars, treated as one continuous series across sessions, so the first return of a day includes the overnight gap. Decide after each bar is complete: every 15 minutes from 09:45 to 15:45 US Eastern and at the close. Each order fills one minute after the decision (a decision at the close fills at the next open).",
+    "Signal, for a lookback of N bars, with C the bar close, x_t = ln C_t and r_t = x_t - x_(t-1). mu_t is the mean of x_(t-N) to x_(t-1). sigma_t is the sample standard deviation (our choice) of r_(t-N) to r_(t-1). z_t = (x_t - mu_t) / (sigma_t * sqrt(N)). nu_t = z_t - z_(t-1), where z_(t-1) is computed the same way one bar earlier with its own mean and standard deviation. If sigma is zero or any input is missing, z is undefined and there is no new entry.",
+    "Entry, for a flat ticker: buy when z_t <= -z_in and nu_t > 0 and C_t > C_(t-1), all on the bar just completed.",
+    "Exit on recovery or a weak bar: sell a held ticker when z_t >= -z_out, or when the completed bar is flat or down (C_t <= C_(t-1)). The weak-bar exit applies even if z is undefined. Positions are expected to last only a few bars, and each ticker is expected to be in cash nearly all the time.",
+    "Maximum holding time: sell once the position has been held for 3N completed bars since entry.",
+    "Stop-loss: sell when the close of the last completed bar is at or below (1 - s) times the entry price (the fill price), where s is the stop fraction chosen when the position was opened. The sale fills like any other order, so a gap can lose more than s.",
+    "Walk-forward retuning, per ticker: time is cut into consecutive blocks of 36 calendar days, counted from the ticker's first available bar (the paper's default cadence of one tenth of its one-year sample). The first block is training only and the ticker stays flat. At the start of each later block, all settings are re-chosen on the expanding prefix, meaning every bar of that ticker from its first one up to the end of the previous block, and are then used unchanged for that block only.",
+    "Candidates (exhaustive grid, 2,250 combinations): N in {20, 30, 40, 60, 80}; z_in in {1, 1.25, 1.5, 1.75, 2}; z_out in {0, 0.1, 0.25}; position fraction w in {0.5, 0.6, 0.7, 0.8, 0.9, 1.0}; stop fraction s in {0.05, 0.10, 0.15, 0.20, 0.25}.",
+    "Selection: for each candidate, simulate rules 3 to 7 on the training prefix with fills at the next bar's open and no fees or slippage, as in the paper's runs, compounding the trades as the product of (1 + w * (exit price / entry price - 1)); a position still open at the end is valued at the last close. Choose the candidate with the highest total return. On a tie, take the paper's baseline (N = 40, z_in = 1.5, z_out = 0.25, w = 1.0, s = 0.10) if it is among the best, otherwise the first in grid order (our choice).",
+    "At a block change an open position is not closed: it keeps the stop fraction and position fraction it was opened with, and the new N and z_out govern its recovery and holding-time exits from then on."
+  ],
   "paper": {
-    "arxiv_id": "2612.08094",
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
     "authors": [
       "Wei Hao Khoong"
     ],
-    "citation_verified": false,
-    "doi": null,
-    "first_public": "2026-11",
+    "year": 2026,
     "journal": null,
+    "volume": null,
     "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
     "reported": {
+      "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
-      "sharpe": null,
       "source_note": null
     },
-    "sample_end": 2026,
-    "sample_start": 2025,
-    "ssrn_id": null,
-    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
-    "url": "https://arxiv.org/abs/2612.08094",
-    "volume": null,
-    "year": 2026
+    "citation_verified": false
   },
-  "rationale": "The idea is short-term mean reversion: a sharp fall relative to recent price variability may reflect temporary selling pressure that partly reverses. Waiting for an up bar and a rising displacement is meant to avoid buying while the fall is still under way.\n\nThe paper borrows the picture of a marble rolling back toward the bottom of a bowl, but says this is only an analogy and that no restoring force is estimated. Its evidence is exploratory: parameters were tuned on the scored paths and no trading costs were charged.",
-  "rebalance": "I",
   "replication": {
-    "compared": "2027-01-01",
     "confidence": "medium",
-    "data_needed": [
-      "1-minute regular-session prices for AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA, TSLL, aggregated to 15-minute bars"
-    ],
     "deviations": [
-      "The paper's headline results retune signal parameters, position size, stop loss and retuning cadence walk-forward, choosing them on total return. We hold the authors' stated baseline settings fixed (N=40, z_in=1.5, z_out=0.25, full position, 10% stop); the tuned values are not reported.",
-      "The paper tests 15-minute, 30-minute, one-hour and four-hour bars without naming a main one. We use 15-minute bars, the first listed.",
-      "NVDL and TSLL are young leveraged funds, so the backtest of the whole eight-instrument portfolio starts only once both have enough history (around the end of 2022).",
-      "The paper runs each ticker separately with its own capital and reports medians. We combine the eight into one portfolio of equal slices, so NVIDIA and Tesla each appear twice (stock and leveraged fund).",
-      "Only the share (equity) mode is replicated, not the synthetic call mode.",
-      "The paper uses Alpaca IEX bars and fills at the next bar's open. We use the engine's 1-minute data and fill one minute after each decision.",
-      "Sample standard deviation and no re-entry on the exit bar are our choices."
+      "Each retuning searches the whole grid, which the paper names as its default method. Its reported runs instead used a random-sampling optimiser (Optuna TPE, 50 trials per step, seed 42), so the chosen settings can differ.",
+      "The retuning cadence is fixed at the paper's default of one tenth of the sample. The paper picked the best of 0.05, 0.10 and 0.20 using the very returns it then reported, which cannot be done without look-ahead.",
+      "One tenth of the paper's one-year sample is turned into blocks of 36 calendar days. The training window keeps expanding from the first bar, as in the paper, so over our longer history it becomes several years long, against less than one year in the paper.",
+      "The paper tests 15-minute, 30-minute, 1-hour and 4-hour bars without singling one out for this rule. We use 15 minutes, the first of these it lists.",
+      "The paper runs each ticker as a separate account. We combine them as eight equal slices of one portfolio (our choice).",
+      "The tuning simulation ignores the rounding to whole shares, and the tie-break between equally good candidates is our choice.",
+      "The backtest starts only around 2023, because the paper's two leveraged ETFs (NVDL and TSLL) have prices only from 2022.",
+      "The paper uses Alpaca IEX bars. We use our own regular-hours 1-minute data aggregated to 15 minutes, and orders fill one minute after the decision rather than exactly at the next bar's open.",
+      "The paper's synthetic long-call mode is not replicated; only the share (equity) mode is."
     ],
-    "free_data": true
+    "data_needed": [
+      "1-minute regular-hours prices for AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA and TSLL from 2016 or listing (NVDL and TSLL from 2022), aggregated to 15-minute bars with open and close"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
   },
-  "rules": [
-    "Universe: AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA and TSLL. Each is an independent long-or-flat strategy with its own slice of one eighth of NAV (equal slices are our choice). A slice stays in cash while its instrument does not yet have enough price history.",
-    "Bars are 15-minute regular-session bars, joined across days into one series (the 15-minute interval is our choice among the paper's four). Decide at the completion of every bar (09:45, 10:00, and so on up to 15:45 and the close); orders fill right after the decision, and a decision at the close fills at the next day's open.",
-    "With x = log of the bar close, r = the change in x from the previous bar and N = 40: mu_t is the mean of x over the N bars t-N to t-1; sigma_t is the sample standard deviation of the N returns r from t-N to t-1 (sample version is our choice); z_t = (x_t - mu_t) / (sigma_t * sqrt(N)); nu_t = z_t - z_(t-1), where z_(t-1) is computed the same way one bar earlier. If sigma is zero or data are missing, there is no new entry.",
-    "Entry: a flat instrument is bought when z_t <= -1.5, nu_t > 0 and the bar's close is above the previous bar's close.",
-    "Signal exit: a held instrument is sold when z_t >= -0.25, or when the bar's close is flat or below the previous bar's close.",
-    "Time exit: a held instrument is sold after at most 3N = 120 bars.",
-    "Stop loss: a held instrument is also sold when the completed bar's close is 10% or more below its entry price.",
-    "A held position takes the full slice (position fraction 1.0) and is otherwise left unchanged; flat slices stay in cash. There are no short positions or borrowing, and an instrument is not re-bought on the same bar that triggers its exit (our choice). The rule is expected to be out of the market the great majority of the time."
-  ],
-  "status": "failed",
-  "status_reason": "the coding step said the rules cannot be implemented: No change to `strategy.py` can pass `data_coverage`, because the engine's late start covers only daily strategies and this intraday one must include NVDL and TSLL (both launched in 2022, with no trades from 2017-12-29 on for over 1,100 sessions), so either the engine needs late-start support for intraday strategies (which would keep `meta.json` and the previous code's intent intact) or `meta.json`",
-  "summary": "On 15-minute bars, buy a stock or fund that sits far below its recent average log price, measured in volatility units, once it starts to recover, and sell on the first bar that is not up or when the gap has mostly closed.",
+  "cost_bps": null,
+  "added": "2026-12-08",
   "tags": [
-    "mean reversion",
     "intraday",
+    "mean reversion",
     "dip buying",
-    "z-score",
-    "physics-inspired"
-  ],
-  "verified": false
+    "volatility-scaled",
+    "walk-forward",
+    "technical trading"
+  ]
 }

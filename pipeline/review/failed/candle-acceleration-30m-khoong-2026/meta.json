@@ -1,0 +1,89 @@
+{
+  "id": "candle-acceleration-30m-khoong-2026",
+  "name": "Candle Acceleration: Volume-Weighted Candle Impulse on 15-Minute Bars",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rules 7-8 require re-tuning on every 15-minute bar since the first one (an expanding window reaching roughly 78,000 bars by 2026), but an intraday strategy receives only the last `lookback` bars (`expanding` is daily only, and caching state between calls is not allowed), and a `lookback` large enough to keep all history would leave less than the required 3 years of backtest, so it would need eithe",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
+  "asset_class": [
+    "equity"
+  ],
+  "instruments": [
+    "AAPL",
+    "AMZN",
+    "META",
+    "NFLX",
+    "NVDA",
+    "TSLA"
+  ],
+  "instrument_description": "Six large US technology and growth stocks from the paper's ticker list, each tuned and traded on its own in an equal slice of the portfolio.",
+  "rebalance": "I",
+  "summary": "On 15-minute bars, hold a stock while the previous candle's volume-weighted body is positive and large enough relative to the one before it and the latest bar closed higher, with the threshold, position size and stop re-chosen on past data about every five weeks.",
+  "rationale": "The idea is that a bullish candle on heavy volume that is strong compared with the preceding candle marks a building buying impulse that may carry into the next bars, with a higher latest close as confirmation of direction. Behaviourally this would be very short-horizon continuation, for instance from large orders being worked over several intervals.\n\nThe physics wording is only an analogy: the feature does not measure signed order flow, and the author presents the results as exploratory, with no costs charged and the retuning frequency chosen on the scored history.",
+  "rules": [
+    "Universe: AAPL, AMZN, META, NFLX, NVDA and TSLA. Each stock is tuned and traded on its own and has a fixed slice of 1/6 of NAV (our choice of how to combine them). When long, its target weight is w/6, where w is the position fraction in force at entry; otherwise the slice is in cash. No short positions and no leverage.",
+    "Use 15-minute regular-hours bars with open, high, low, close and volume (15 minutes is the first of the paper's intervals; our choice). Decide at the end of every bar: 09:45, 10:00 and so on every 15 minutes up to 15:45, and at the close. Orders fill one minute after the decision (a close decision fills at the next open). The bar sequence runs on across days, so the bars before the first bar of a day are the last bars of the previous session, and positions may be held overnight.",
+    "Signal at completed bar t, per stock: Q(s) = volume(s) x (close(s) - open(s)) for bar s. The acceleration is a(t) = Q(t-1) / |Q(t-2)|, using the two bars before bar t and not bar t itself. If |Q(t-2)| is zero or any input is missing, the feature is undefined and the signal gives no command (the position is unchanged).",
+    "Entry: go long if a(t) >= K, a(t) > 0 and close(t) > close(t-1), where K is the threshold currently selected for that stock. If the stock is already held and these conditions hold, keep the position at its entry size.",
+    "Exit: whenever a(t) is defined and any entry condition fails (a(t) < K, a(t) <= 0 or close(t) <= close(t-1)), set the stock's weight to 0. There is no maximum holding time.",
+    "Stop loss: if the close of the latest completed bar of a held stock is at or below (1 - s) x its entry price, exit at that decision even if the signal would keep it or is undefined. s and the position fraction w are those selected when the position was opened and stay with it across retunings. A later bar may enter again if the entry conditions hold (our choice).",
+    "Walk-forward retuning, per stock: retune every 36 calendar days (10% of the paper's sample of about one year, its default retuning fraction), counted from the first available bar (our choice of anchor). At each retuning date, choose K, w and s using only bars completed before that date, on an expanding window that starts at the first available bar. The chosen values apply until the next retuning date. There is no trading before the first retuning date.",
+    "Tuning search: try every combination of K in {0, 0.1, 0.25, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4}, w in {0.5, 0.6, 0.7, 0.8, 0.9, 1.0} and s in {0.05, 0.10, 0.15, 0.20, 0.25} (420 in all). For each, simulate rules 3-6 for that stock alone over the training window with fills at the next bar's open, no fees or slippage, and compounding of capital (each trade multiplies equity by 1 + w x (exit price / entry price - 1); an open trade is marked at the last training close). Pick the combination with the highest total return. Ties go to the K nearest 1, then the w nearest 1.0, then the s nearest 0.10, and then the smaller value (our choice)."
+  ],
+  "paper": {
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
+    "authors": [
+      "Wei Hao Khoong"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "NVDL and TSLL (2x leveraged funds on NVDA and TSLA) are left out, so six of the paper's eight tickers are traded. Both listed in 2022, and the engine starts a whole strategy only once its youngest instrument has data, so including them would move the start from 2018 to 2023.",
+      "The paper also picks the retuning fraction (5%, 10% or 20%) by the result over the whole scored path, which uses future data. We fix it at the paper's default of 10%, taken as 36 calendar days.",
+      "The paper's expanding training window never exceeds its one-year sample. Ours starts with the first available bar and keeps growing over many years.",
+      "The reported runs searched the parameters with 50 random-sampling (TPE) trials per fold. We search the full grid, which the paper describes as its default, so the code is deterministic.",
+      "The paper runs each ticker separately and summarises the results by medians. We combine the six stocks into one portfolio with equal 1/6 slices.",
+      "The paper reports 15-minute, 30-minute, 1-hour and 4-hour bars without naming a main one; we use 15-minute bars, the first listed, from regular trading hours only.",
+      "Live orders fill one minute after the bar ends instead of exactly at the next bar's open.",
+      "Bar volumes come from our 1-minute data rather than Alpaca's IEX feed, so the volume ratios can differ.",
+      "The synthetic long-call mode is not replicated; only the equity mode is.",
+      "The tie-breaking in the tuning search, the anchor of the retuning dates and re-entry after a stop are our choices."
+    ],
+    "data_needed": [
+      "1-minute OHLCV bars for AAPL, AMZN, META, NFLX, NVDA, TSLA, aggregated to 15-minute bars"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-09",
+  "tags": [
+    "intraday",
+    "volume",
+    "candlestick",
+    "short-term continuation",
+    "walk-forward",
+    "technical analysis"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "procrustes-qlearner-btc-aldridge-2026",
+  "name": "Procrustes-SVD Online Reinforcement Learner on Bitcoin",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: .backtest.StrategyError: BTC-USD has intraday prices only from 2016-01-04: with lookback 3168000 1Min bars the backtest would be only 0.0 years long (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/intraday.py:668: engine.backtest.StrategyError: BTC-USD has intraday prices only from 2016-01-04: with lookback 3168000 1Min bars the backtest would be only 0.0 years long (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[procrustes-qlearner-btc-aldridge-2026] - engine.backtest.StrategyError: BTC-USD has intraday prices only from 2016-01-04: with lookback 3168000 1Min bars the backtest would be only 0.0 years long (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2534 passed, 1 skipped in 5.09s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "other",
+  "asset_class": [
+    "crypto"
+  ],
+  "instruments": [
+    "BTC-USD"
+  ],
+  "instrument_description": "Bitcoin against the US dollar, held long, half long, flat or half short.",
+  "rebalance": "I",
+  "summary": "An online Q-learner sets a daily Bitcoin position (100%, 50%, 0% or -50%) at the end of each UTC day from a four-state trend and range-volatility description, plus a sign-aligned rank-2 summary of the last 120 state-action transitions and the size of what that summary misses.",
+  "rationale": "The author argues that in financial markets the position that pays in a given state changes over time, so a learner that keeps updating at a steady rate should cope better than one that averages over its whole history. A compact, stabilised summary of recent state transitions is meant to filter sampling noise, while the size of the unexplained part signals that recent behaviour has changed.\n\nThere is no clear risk premium or behavioural mechanism behind the signal. The paper's own Bitcoin result for this learner is modest and below holding Bitcoin, and the author cautions that rankings differ between assets and periods.",
+  "rules": [
+    "Instrument and timing: BTC-USD, one decision per UTC calendar day t at 23:59 UTC (close-1), filled one minute later at the day's close, so the position is held from the close of day t to the close of day t+1. Each day's High, Low and Close (C_t), for past days as for the current one, come from the 1-minute bars of that day available at 23:59.",
+    "Trend bit: b_trend = 1 if C_t is above the 20-day exponential moving average of daily closes including day t (smoothing 2/21, recursive form, started on 2021-01-01; our choice), else 0.",
+    "Volatility bit: sigma_t = sqrt(ln(High_t/Low_t)^2 / (4 ln 2)). b_vol = 1 if sigma_t is above the median of sigma over the 60 days before day t (day t excluded), else 0.",
+    "State s_t = 2*b_trend + b_vol (0 to 3). The four actions, in this order, are Flat (weight 0), Half-Long (+0.5), Full-Long (+1.0) and Short (-0.5). The weight is that fraction of NAV in BTC-USD and the rest is cash.",
+    "Reward, computed at the decision on day t for the action taken on day t-1: r_t = w(a_{t-1}) * (C_t/C_{t-1} - 1) - 0.0002 * |w(a_{t-1}) - w(a_{t-2})|. The position before the first decision is 0. The 2 bp term belongs to the learner's reward only.",
+    "Transition estimate: on each day t, add the transition (s_{t-1}, a_{t-1}, s_t) and keep the most recent 120 (fewer at the start). Count next states for each of the 16 (state, action) rows, add 0.1 to every cell and normalise each row, giving the 16x4 matrix P_hat.",
+    "Low-rank part: take the SVD of P_hat and keep the 2 largest singular values. Project each row of this rank-2 matrix onto the probability simplex (Euclidean projection) to get P_lr. The residual is P_res = P_hat - P_lr.",
+    "Alignment: let A be the current 16x2 matrix U and V the 4x2 matrix of right singular vectors. Compute the SVD V^T * B = P S Q^T, where B is the previous day's aligned right basis, and set R = P Q^T. The aligned factors are U~ = A R and V~ = V R, and V~ becomes B for the next day. On the first day R is the identity.",
+    "Features of state s (30 numbers): a one-hot of s (4); the P_lr rows of s for all four actions (16); the entries of U~ * diag(sigma_1, sigma_2) for those four rows (8); rho_glob = (1/4)*Frobenius norm of P_res; and rho_loc = (1/2)*Frobenius norm of the four P_res rows of s.",
+    "Learning: Q(s,a) = w_a . phi(s), with all weights starting at zero (our choice). Each day, delta = r_t + 0.95 * max_a' Q_t(s_t, a') - w_{a_{t-1}} . phi_{t-1}(s_{t-1}). Then update w_{a_{t-1}} += 0.18 * delta * phi_{t-1}(s_{t-1}) / ||phi_{t-1}(s_{t-1})||^2 (normalised semi-gradient; exact normaliser our choice). The step size stays constant at 0.18.",
+    "Action choice, after the update: with probability 0.10 pick one of the four actions uniformly at random, otherwise pick the action with the largest Q(s_t, a), ties going to the first in the order Flat, Half-Long, Full-Long, Short. Random draws use a fixed seed so runs repeat exactly (our choice).",
+    "Online protocol: there is no separate training period. The learner starts empty with its first decision on 2022-01-01 (the paper gives the year; the day is our choice), with earlier prices used only to warm up the moving average and the volatility median. It then updates every day without resets. The position is zero before that date, and the backtest is meant to begin there. The position is expected to be flat for a large share of days."
+  ],
+  "paper": {
+    "title": "Building AI Agents for Nonstationary Environments in Finance and Beyond",
+    "authors": [
+      "Irene Aldridge"
+    ],
+    "year": 2026,
+    "journal": null,
+    "volume": null,
+    "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.30728",
+    "ssrn_id": null,
+    "arxiv_id": "2612.30728",
+    "first_public": "2026-12",
+    "sample_start": 2022,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper observes the state at the daily close and holds the position over the following day. We decide at 23:59 UTC, one minute before the close, and fill at the close, so each day's high, low and close omit the last minute.",
+      "The paper says only that the Bitcoin run starts in 2022. We start the empty learner on 2022-01-01, and because an online learner depends on its path, a different first day would change its positions.",
+      "The paper gives no separate settings for Bitcoin. We assume those of its SPY application, including the 2 bp cost inside the reward.",
+      "The exploration rate for the market test is not stated. We use the 0.10 of the paper's simulation, with our own random seed, and random exploration materially affects the positions.",
+      "The paper calls 0.18 the initial step size. We keep it constant, in line with the average step size of 0.18 it reports on SPY.",
+      "Our choices where the paper is silent: zero initial weights, tie-breaking order, the normaliser of the update, the moving-average recursion and its start date, the sign of the first singular vectors, and using the previous aligned basis as the alignment reference.",
+      "Coinbase BTC-USD 1-minute prices on UTC days; the paper does not name its Bitcoin data source."
+    ],
+    "data_needed": [
+      "1-minute Coinbase bars for BTC-USD from 2021"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2027-01-02",
+  "tags": [
+    "reinforcement learning",
+    "Q-learning",
+    "SVD",
+    "Procrustes alignment",
+    "bitcoin",
+    "online learning"
+  ]
+}

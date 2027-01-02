@@ -1,92 +1,88 @@
 {
-  "added": "2026-12-09",
+  "id": "volume-propulsion-hourly-khoong-2026",
+  "name": "Volume Propulsion: Market-Adjusted Candle-Volume Thrust on 15-Minute Bars",
+  "status": "failed",
+  "status_reason": "the coding step said the rules cannot be implemented: Rule 7 needs every 15-minute bar since 2016 (about 70,000 by the end of 2026), but intraday `weights()` only gets the last `lookback` bars (`expanding` is daily-only), a `lookback` that long would leave less than the required 3 years of backtest, and carrying history between calls on `self` is forbidden; it needs engine support for expanding intraday history, or a revised rule 7 with a fixed rolli",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "momentum",
   "asset_class": [
     "equity"
   ],
-  "category": "momentum",
-  "cost_bps": null,
-  "id": "volume-propulsion-hourly-khoong-2026",
-  "instrument_description": "Six large US stocks and two leveraged single-stock ETFs (NVDL on Nvidia, TSLL on Tesla), each traded long or flat in equal slices. SPY is used only as the market signal and is never held.",
   "instruments": [
     "AAPL",
     "AMZN",
     "META",
     "NFLX",
     "NVDA",
-    "NVDL",
     "TSLA",
-    "TSLL",
     "SPY"
   ],
-  "is_benchmark": false,
-  "name": "Volume Propulsion: Beta-Adjusted Candle-Volume Thrust on 15-Minute Bars",
-  "origin": "ai-generated",
+  "instrument_description": "Six large US stocks from the paper's ticker list, each in its own one-sixth slice. SPY is the market benchmark used in the signal and is never traded.",
+  "rebalance": "I",
+  "summary": "On 15-minute bars, go long a stock when its recent volume-weighted candle pressure, net of its beta-scaled exposure to SPY's drift, is high and the latest bar closed up, and leave when that score fades or a bar fails to rise, with all settings retuned walk-forward.",
+  "rationale": "A candle that closes well above its open on unusually heavy volume suggests that buyers were active, and a run of such bars may point to demand that is not yet finished. Removing the part that the broad market's own move would explain is meant to isolate pressure specific to the stock, which might persist for a few bars as large orders are worked.\n\nThe author treats the mechanical analogy only as a naming device. Total volume does not reveal who initiated trades, and the paper does not claim a proven source of excess return.",
+  "rules": [
+    "Universe and timing: trade AAPL, AMZN, META, NFLX, NVDA and TSLA, each independently, with SPY as benchmark (weight always 0). Use regular-hours 15-minute bars (open, high, low, close, volume), matched to SPY by timestamp. Decide at the close of every 15-minute bar (09:45, 10:00, ..., 15:45 and the close); orders fill one minute later (at the next day's open for the closing bar). All lookbacks count 15-minute bars and run across session boundaries, with r_t = ln(C_t / C_(t-1)).",
+    "Thrust: b_t = (C_t - O_t) / (H_t - L_t), clipped to [-1, 1]. v_t = V_t divided by the median volume of the N previous bars (t-N to t-1). q_t = b_t * ln(1 + min(v_t, 5)). F_t = mean / sample standard deviation of q over the N bars ending at t (current bar included, our choice). A zero candle range, zero volume baseline or zero standard deviation makes the value invalid.",
+    "Market adjustment: beta_t = covariance / variance of the paired stock and SPY returns lagged one bar (the most recent up to 3N pairs ending at t-1, at least 2N required), clipped to [-2, 3]. W_t = sum of SPY's last N returns (t-N+1 to t) divided by (sample standard deviation of SPY returns t-N to t-1, times sqrt(N)). Net propulsion G_t = F_t - beta_t * W_t.",
+    "Entry and exit, long or flat only: when flat, buy if G_t >= g_in, F_t > 0 and C_t > C_(t-1); an invalid feature gives no entry. When long, sell if G_t <= g_out, or C_t <= C_(t-1), or the position has reached the maximum hold of H bars (the bar in which it was filled counts as the first, our choice). Otherwise keep it. Never short. No re-entry on the same decision as an exit (our choice). Because one flat or down bar closes a position, each stock is expected to be out most of the time.",
+    "Stop-loss: when long, also sell if the latest bar close is at or below the entry fill price times (1 - stop). A position keeps the stop level that was selected when it was opened. The exit fills after the decision, so the realised loss can exceed the stop.",
+    "Sizing: each stock has a fixed slice of one sixth of NAV (equal slices are our choice). While long, its target weight is w/6, where w is the position fraction selected when the position was opened; otherwise 0. The rest stays in cash. Return 'no change' when no stock's state changes.",
+    "Walk-forward retuning: every 36 calendar days (10% of the paper's one-year sample), counted from 2018-01-01 (our anchor), choose the settings separately for each stock using only bars that ended before that date. The training window is expanding, as in the paper: every earlier bar from the start of the intraday data (2016), with no cap or rolling cut-off. The chosen settings apply until the next retuning.",
+    "Search and objective: test every combination of N in {10, 20, 30, 40}, g_in in {0.5, 0.75, 1, 1.25}, g_out in {-0.25, 0, 0.25}, H in {20, 40, 60}, w in {0.5, 0.6, 0.7, 0.8, 0.9, 1.0} and stop in {0.05, 0.10, 0.15, 0.20, 0.25} (4,320 in all). Simulate rules 2-5 on the training window with fills at the next bar's open, fraction w of the sleeve's equity per trade and no fees or slippage, and pick the highest total return. Break ties in favour of the baseline (N=20, g_in=0.75, g_out=0, H=60, w=1.0, stop=0.10), then the first combination in the order listed (our choice)."
+  ],
   "paper": {
-    "arxiv_id": "2612.08094",
+    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
     "authors": [
       "Wei Hao Khoong"
     ],
-    "citation_verified": false,
-    "doi": null,
-    "first_public": "2026-11",
+    "year": 2026,
     "journal": null,
+    "volume": null,
     "pages": null,
+    "doi": null,
+    "url": "https://arxiv.org/abs/2612.08094",
+    "ssrn_id": null,
+    "arxiv_id": "2612.08094",
+    "first_public": "2026-11",
+    "sample_start": 2025,
+    "sample_end": 2026,
     "reported": {
+      "sharpe": null,
       "annual_return": null,
       "annual_vol": null,
-      "sharpe": null,
       "source_note": null
     },
-    "sample_end": 2026,
-    "sample_start": 2025,
-    "ssrn_id": null,
-    "title": "Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion",
-    "url": "https://arxiv.org/abs/2612.08094",
-    "volume": null,
-    "year": 2026
+    "citation_verified": false
   },
-  "rationale": "A bar that closes well above its open on unusually heavy volume may reflect strong buying demand that carries on for a while. Subtracting the part of the move explained by the stock's beta and the market's recent drift is meant to isolate pressure specific to that stock.\n\nThe author presents the physics wording only as an analogy. The paper's tests are short, exploratory and gross of costs, and do not establish that the effect is real.",
-  "rebalance": "I",
   "replication": {
-    "compared": "2027-01-01",
     "confidence": "medium",
-    "data_needed": [
-      "Intraday OHLCV bars (15-minute) for AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA, TSLL and SPY"
-    ],
     "deviations": [
-      "The paper re-selects signal parameters, position size and stop loss in each walk-forward fold with a randomised search that maximises total return. We fix the author's stated baseline settings instead (N=20, g_in=0.75, g_out=0, maximum hold 60 bars, position fraction 1.0, stop 10%).",
-      "The paper reports 15-minute, 30-minute, 1-hour and 4-hour bars without naming a main one. We use 15-minute bars, the first interval it reports.",
-      "All eight of the paper's tickers are traded. NVDL and TSLL are leveraged single-stock ETFs launched in 2022, so the backtest of the whole strategy can only start once both have enough history.",
-      "The tickers were chosen by the author at the end of the sample and are large, well-known names and leveraged funds on two of them, so a longer backtest on them carries selection and survivorship bias.",
-      "The paper runs each ticker as a separate account. We combine the eight as equal slices of one portfolio, whose slice sizes may be reset to one eighth of NAV when trades occur.",
-      "Orders fill one minute after the decision rather than at the next bar's open.",
-      "Intraday prices and volume come from a different source than the paper's Alpaca IEX feed, which can change the relative-volume signal.",
-      "Details the paper leaves open are our choice: equal slices, the window and deviation used for F, and how the holding period is counted."
+      "Six of the paper's eight tickers: the leveraged funds NVDL and TSLL are left out because they launched in 2022 and would delay the whole backtest; they are geared versions of NVDA and TSLA.",
+      "Only the 15-minute interval (the first one the paper lists for its experiments) and equity mode are copied. The paper also tests 30-minute, 1-hour and 4-hour bars and synthetic call options.",
+      "Exhaustive grid search (the paper's stated default) instead of the 50-trial TPE search with seed 42 used for the reported runs.",
+      "The retuning interval is fixed at the paper's default fraction of 0.10 (36 days). The reported runs chose among 0.05, 0.10 and 0.20 on the same path that was scored, which uses hindsight.",
+      "The training window expands over all earlier bars as the paper describes, but our history starts in 2016 and grows to many years, far longer than the training prefixes within the authors' one-year sample.",
+      "The paper evaluates each ticker as a separate account; we combine them in six equal slices.",
+      "Bars and volume come from our 1-minute data, not Alpaca's IEX feed, and orders fill one minute after the bar closes instead of at the next bar's open.",
+      "Details the paper does not fix (whether the current bar is in the thrust average, how the maximum hold is counted, the retuning start date, tie-breaking, same-bar re-entry) are our choices."
     ],
-    "free_data": true
+    "data_needed": [
+      "1-minute OHLCV bars for AAPL, AMZN, META, NFLX, NVDA, TSLA and SPY, aggregated to 15-minute regular-hours bars"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
   },
-  "rules": [
-    "Use 15-minute regular-session bars (open, high, low, close, volume) for AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA, TSLL and SPY. Decide at the end of every bar (09:45, 10:00, and so on to 15:45, and the close). Orders, both entries and exits, fill just after the decision; a decision at the close fills at the next open. Bars are counted continuously across days.",
-    "Each of the eight traded tickers (all except SPY) has its own slice of one eighth of NAV (equal slices, our choice) and is long or flat independently of the others. A long position uses the whole slice (position fraction 1.0). There are no short positions, and unused slices stay in cash. SPY always has weight 0.",
-    "For each traded ticker and bar t, candle location b = (close - open) / (high - low), clipped to [-1, 1]. Relative volume v = volume of bar t / median volume of the previous N = 20 bars (t-20 to t-1). Thrust q = b * ln(1 + min(v, 5)). The value is invalid if high equals low or the median volume is zero.",
-    "F = mean of q over the last 20 bars including bar t, divided by the sample standard deviation of q over the same 20 bars. F is undefined if any of the 20 values is invalid or the deviation is zero (window including bar t and sample deviation: our choice).",
-    "With r = ln(close / previous bar's close) for the ticker and for SPY, estimate beta from up to the last 3N = 60 paired returns ending at bar t-1, requiring at least 2N = 40 pairs: sample covariance of ticker and SPY returns divided by sample variance of SPY returns, clipped to [-2, 3].",
-    "Market drift W = sum of SPY's last 20 log returns including bar t, divided by (sample standard deviation of SPY's 20 log returns from t-20 to t-1, times sqrt(20)). The net score is G = F - beta * W.",
-    "Entry: when a ticker is flat, go long if G >= 0.75 (g_in), F > 0 and its close is above the previous bar's close.",
-    "Exit: when long, go flat if G <= 0 (g_out), or if the ticker's close is not above the previous bar's close (flat or down bar).",
-    "Maximum hold: also go flat once the position has been held for 60 bars (counted from the entry fill; counting convention our choice). The ticker may be bought again on a later bar if the entry conditions hold.",
-    "Stop loss: also go flat if the latest completed bar's close is 10% or more below the entry price.",
-    "If F, beta, W or G is undefined, open no new position and keep an existing one unless the flat-or-down-bar exit, the maximum hold or the stop applies."
-  ],
-  "status": "failed",
-  "status_reason": "the coding step said the rules cannot be implemented: `data_coverage` cannot be passed by any change to `strategy.py`: `meta.json` requires NVDL and TSLL in an intraday universe, but they have no trades on 1248 and 1158 sessions respectively from 2018-01-02 (they launched in 2022), the contract's late start is documented only for daily strategies, and dropping them, substituting NVDA/TSLA or switching to daily bars would change the strategy, so it ne",
-  "summary": "On 15-minute bars, go long a stock when its volume-weighted candle thrust, net of its beta times the recent S&P 500 drift, is strongly positive on an up bar, and leave when that score fades or the price stops rising.",
+  "cost_bps": null,
+  "added": "2026-12-09",
   "tags": [
     "intraday",
     "volume",
-    "candlestick",
-    "market-beta adjustment",
+    "candle",
+    "beta adjustment",
+    "walk-forward",
     "long-only"
-  ],
-  "verified": false
+  ]
 }

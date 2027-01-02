@@ -1,11 +1,11 @@
 # Oscillator Well: Volatility-Scaled Dip Rebound on 15-Minute Bars (`oscillator-well-dip-rebound-khoong-2026`)
 
-- Outcome: **failed** on 2027-01-01 (AI-generated, unverified)
+- Outcome: **failed** on 2027-01-02 (AI-generated, unverified)
 - Paper: Novel Physics-Inspired Trading Signals from OHLCV Data: Acceleration, Relative Rebound, Critical Slowing, Consensus, and Volume Propulsion (Wei Hao Khoong, 2026). https://arxiv.org/abs/2612.08094
 - Found by: arxiv (`arxiv:2612.08094#oscillator-well-normalized-dip-rebound`); text used: full text (https://arxiv.org/html/2612.08094), read in memory, references and proofs removed (3,551 characters)
 - One of several strategies in this paper: Oscillator Well (normalized dip rebound): Long-only intraday mean-reversion on single stocks. Buy when the volatility-scaled distance of log price below its N-bar mean (z_t) is at or below -z_in, z is rising, and the bar closed up. Exit when z recovers to at least -z_out, on a flat or down bar, or after 3N bars (baseline N=40, z_in=1.5, z_out=0.25).
 - Model: screen claude-haiku-5-5, extract claude-sonnet-5-6, code claude-sonnet-5-6
-- Decision: replicate. The paper defines Oscillator Well in full, with baseline signal and risk settings, long-only on eight US-listed stocks and ETFs from price bars, and includes it in its walk-forward results. It needs only intraday closes, which the engine has; the fold-by-fold retuning is replaced by the authors' baseline settings.
+- Decision: replicate. The paper defines Oscillator Well in full, together with the walk-forward retuning behind its reported results, on eight US tickers that intraday data can reproduce. The retuning is now part of the rules; what remains different is the search method, a fixed retuning cadence and a single bar interval.
 
 ## Figures the AI says the paper reports
 Shown on the site as not checked (`paper.noted`). Check them in the paper before copying them to `paper.reported`.
@@ -16,26 +16,28 @@ Shown on the site as not checked (`paper.noted`). Check them in the paper before
 ## Where each rule comes from
 Checked: a rule marked as found has a passage in the paper's text.
 
-- Rule 1: found in the paper (Section 6.1 (tickers); Section 5.5 (independent evaluation)); our own choice: Equal one-eighth slices combined in one portfolio; cash while an instrument lacks history.
-- Rule 2: found in the paper (Section 3.1); our own choice: Choice of the 15-minute interval among the four tested.
-- Rule 3: found in the paper (Section 4.3); our own choice: Sample (not population) standard deviation.
-- Rule 4: found in the paper (Section 4.3)
-- Rule 5: found in the paper (Section 3.1)
-- Rule 6: found in the paper (Section 3.2)
-- Rule 7: found in the paper (Section 5.6)
-- Rule 8: found in the paper (Section 3.2); our own choice: No re-entry on the bar that triggers an exit.
+- Rule 1: found in the paper (Section 6.1, Sample and evaluation protocol); our own choice: Equal 1/8 slices of one portfolio (the paper runs each ticker as its own account).
+- Rule 2: found in the paper (Section 3.1, Bars and information timing); our own choice: The 15-minute interval among the four tested; regular hours only; fill one minute after the decision.
+- Rule 3: found in the paper (Section 4.3, Oscillator Well); our own choice: Sample (not population) standard deviation.
+- Rule 4: found in the paper (Section 4.3, Oscillator Well)
+- Rule 5: found in the paper (Section 3.2, Signal state and direction)
+- Rule 6: found in the paper (Section 3.2, Signal state and direction); our own choice: Counting the bars from the entry fill.
+- Rule 7: found in the paper (Section 5.6, Costs, sizing, and risk controls)
+- Rule 8: found in the paper (Section 5.3, Multi-pass walk-forward retuning); our own choice: Fixing the cadence at the default 0.10 and turning it into 36 calendar days counted from the first bar.
+- Rule 9: found in the paper (Section 5.1, Candidate grids); our own choice: Using the exhaustive search rather than the sampled search of the reported runs.
+- Rule 10: found in the paper (Section 5.4, Objectives and reported metrics); our own choice: The tie-break, ignoring whole-share rounding and valuing an open position at the last close.
+- Rule 11: found in the paper (Section 5.3, Multi-pass walk-forward retuning); our own choice: Keeping the position fraction until the sale and applying the new N and z_out to open positions.
 
 ## What a second reading of the paper found
 Sent back for correction before the code was written.
 
-- The rules trade six tickers, dropping NVDL and TSLL, although the paper's universe has eight. Both are US-listed ETFs with available prices, so nothing forces this. Trade all eight, each with a one-eighth slice that stays in cash until the fund has enough history. (the paper: "eight tickers (AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA, and TSLL)")
+- The rules drop NVDL and TSLL and use six 1/6 slices; the paper trades eight tickers. Both funds have prices from 2022, so starting around 2023 still leaves over 3 years of backtest. The exclusion isn't forced. Trade all eight, each with a 1/8 slice. (the paper: "eight tickers (AAPL, AMZN, META, NFLX, NVDA, NVDL, TSLA, and TSLL)")
 
 ## Notes from extraction to coding
-Decision times are every 15 minutes from 09:45 to 15:45 plus "close". On early-close days use only the bars that exist. At least N+2 bar closes are needed (N+1 returns for z_(t-1)). The returns series includes the overnight change in the first bar of each day. Count holding time in 15-minute bars since the entry decision: sell at the decision where 120 bars have elapsed. Take the entry price from the engine's position entry price. Return "no change" when no instrument changes state. Otherwise set 1/8 for each held instrument and 0 for the others. A missing or NaN close gives no new entry and leaves that position unchanged. NVDL and TSLL have no data before 2022; handle leading NaNs without failing and keep their slices in cash.
+Keep the full 15-minute history per ticker (expanding window). Decision times: 09:45, 10:00, ..., 15:45 and close; on early-close days skip the times after the close. Use only completed bars. Compute mu and sigma with windows ending at t-1 (shift by one); z_(t-1) is the previous value of the z series. Each ticker has its own block calendar, anchored on the date of its first bar, so block k covers days [first + 36k, first + 36(k+1)). The parameters for block k depend only on bars before the block starts, so cache them by (ticker, k). For speed, compute z once per N; entry candidates are a vectorised mask per (N, z_in), and each trade's exit is usually found within a few bars, so loop only over entries. w does not change trade timing, so simulate each (N, z_in, z_out, s) once and compound for the six values of w. Grid order for ties: N ascending, z_in ascending, z_out ascending, w ascending, s ascending. In training, ignore an entry signal on the last training bar (no fill available). Count holding bars from the first bar completed after the entry fill. If a ticker exits at a decision, do not re-enter at that same decision (our choice). An undefined z does not by itself close a position. If a ticker has no bar at a decision time, leave its position unchanged. Return 'no change' when no ticker changes state, so that weights are not rebalanced needlessly. A candidate with no trades has a total return of 0 and can win if all others lose; that is intended.
 
 ## Validation
-- Code attempts: 2 (passed on the first try: no)
-- Attempt 1 failed: data_coverage: NVDL: no intraday prices at 2017-12-20 15:15, inside the first decision's lookback; TSLL: no intraday prices at 2017-12-20 15:15, inside the first decision's lookback; NVDL: no trades on 1249 session(s), first 2017-12-29; TSLL: no trades on 1159 session(s), first 2017-12-29
+- Code attempts: 1 (passed on the first try: no)
 
 ## Human review checklist
 

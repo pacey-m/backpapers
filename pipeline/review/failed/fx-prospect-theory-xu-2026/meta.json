@@ -1,0 +1,95 @@
+{
+  "id": "fx-prospect-theory-xu-2026",
+  "name": "Currency Prospect-Theory Value Long-Short (G10)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: ============\nE   engine.backtest.StrategyError: EUR_USD is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: EUR_USD is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[fx-prospect-theory-xu-2026] - engine.backtest.StrategyError: EUR_USD is priced only from 2015-01-02: with lookback 1350 the backtest could start only after today, leaving 0.0 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2532 passed, 1 skipped in 4.56s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "factor",
+  "asset_class": [
+    "currencies"
+  ],
+  "instruments": [
+    "EUR_USD",
+    "GBP_USD",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_JPY",
+    "USD_CHF",
+    "USD_CAD",
+    "USD_NOK",
+    "USD_SEK"
+  ],
+  "instrument_description": "Nine G10 currencies, each traded against the US dollar.",
+  "rebalance": "M",
+  "summary": "Each month, buy the G10 currencies whose last five years of monthly spot returns look least attractive to a prospect-theory investor and sell those whose returns look most attractive.",
+  "rationale": "Some investors appear to judge a currency by the spread of its past exchange-rate moves, as seen on a price chart, and to weigh that history as prospect theory describes: losses hurt more than equal gains please, and rare extreme outcomes get too much weight. Their demand pushes up currencies with an appealing history and depresses those with an unappealing one, so the former later earn less and the latter more.\n\nArbitrage does not remove the mispricing at once because it is risky and costly. The authors find the effect stronger when currencies are illiquid or volatile or sovereign risk is high. They also find that bank order flow follows the signal while investment funds trade against it, and that exposure to known risk factors does not explain the returns.",
+  "rules": [
+    "Universe: the euro, yen, pound, Swiss franc, Canadian dollar, Australian dollar, New Zealand dollar, Norwegian krone and Swedish krona, each against the US dollar. For each, define the spot rate S as US dollars per unit of the foreign currency: the pair's price for EUR_USD, GBP_USD, AUD_USD and NZD_USD, and one divided by the price for USD_JPY, USD_CHF, USD_CAD, USD_NOK and USD_SEK.",
+    "On the last session of each month, take the last daily S of each calendar month and compute the 60 most recent monthly simple spot returns S(m)/S(m-1) - 1, ending with the current month (61 month-end values). Interest differentials are not part of these returns.",
+    "Compute each currency's prospect-theory value from its 60 returns, sorted from lowest to highest, each with probability 1/60. The value function is v(x) = x^0.88 for x >= 0 and v(x) = -2.25 * (-x)^0.88 for x < 0. The weighting functions are w+(p) = p^0.61 / (p^0.61 + (1-p)^0.61)^(1/0.61) for gains and w-(p) = p^0.69 / (p^0.69 + (1-p)^0.69)^(1/0.69) for losses. The i-th lowest loss (i = 1 for the worst) gets decision weight w-(i/60) - w-((i-1)/60). The i-th highest gain (i = 1 for the best) gets w+(i/60) - w+((i-1)/60). The value TK is the sum of decision weight times v(return), with returns in decimal units.",
+    "Sort the nine currencies by TK. The low portfolio is the two currencies with the lowest TK and the high portfolio is the two with the highest TK, approximating quintiles (our choice of two per extreme portfolio).",
+    "Buy the low-TK portfolio and sell the high-TK portfolio, equally weighted within each side (our choice). Each low-TK currency gets +50% of NAV in the foreign currency and each high-TK currency -50%, so each side is 100% and gross exposure is 200%. For USD_XXX pairs the sign of the pair weight is reversed (buying the foreign currency means a negative weight). The other five currencies get zero weight.",
+    "Hold the positions for one month, then recompute TK and rebalance at the next month-end."
+  ],
+  "paper": {
+    "title": "Prospect Theory and Currency Returns: Empirical Evidence",
+    "authors": [
+      "Qi Lei Xu",
+      "Roman Kozhan",
+      "Mark Taylor"
+    ],
+    "year": 2026,
+    "journal": "Journal of Financial and Quantitative Analysis",
+    "volume": null,
+    "pages": null,
+    "doi": "10.1017/s0022109026103469",
+    "url": "https://doi.org/10.1017/s0022109026103469",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": null,
+    "sample_start": 1985,
+    "sample_end": 2018,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.59,
+      "annual_return": 0.0504,
+      "annual_vol": null,
+      "source_note": "Section IV.A text and Table 3, Panel A, column PTP: low-minus-high TK portfolio of currency excess returns, 15 developed-economy currencies, January 1990 to February 2018, before transaction costs (0.42% a month, monthly Sharpe 0.17, stated as 0.59 a year)."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper uses 15 developed-economy currencies, which after the 1999 euro changeover means the euro, the nine other G10-area currencies including the Danish krone. We trade nine of these ten: the Danish krone is not available, and the replaced euro-area currencies no longer exist.",
+      "The paper sorts into five portfolios. With nine currencies we put two in each extreme portfolio (our choice).",
+      "Equal weighting within each portfolio is our assumption, as the main text does not state the weights.",
+      "The paper measures excess returns with one-month forward rates. We hold the currency pairs and earn the spot change plus the short-term interest-rate differential, which is close to the forward return when covered interest parity holds.",
+      "Exchange rates are ECB daily reference rates instead of Barclays and Reuters mid quotes from Datastream.",
+      "Positions are traded at the close of the session after the month-end signal, not at the month-end rate itself.",
+      "The paper's extended currency lists, used as robustness checks, are not copied; emerging-market currencies are not available."
+    ],
+    "data_needed": [
+      "Daily exchange rates for the nine G10 pairs against the US dollar, at least 61 month-ends of history",
+      "Short-term interest rates for the rollover on each currency"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-08",
+  "tags": [
+    "prospect theory",
+    "currency",
+    "behavioral finance",
+    "long-short",
+    "cross-sectional"
+  ]
+}
