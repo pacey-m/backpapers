@@ -1,62 +1,61 @@
-"""Bitcoin-versus-coin pairs trading.
+"""Bitcoin versus large altcoins pairs trading.
 
 Paper: Verma, A. K. and Barkam, S. (2026), "The Cost of Waiting When Mean
-Reversion Fails to Pay What Investors Capture after Execution and Costs",
-arXiv:2612.49486.
+Reversion Fails to Pay What Investors Capture after Execution and Costs".
+arXiv:2612.49486
 
 Rules (meta.json "rules"):
-1. There are nine pairs, each of Bitcoin (first asset) and one of ETH, XRP, BCH,
-   ADA, LTC, XEM, XLM, NEO and DASH (second asset). The choice of these nine as
-   large other coins of January 2018 is our reconstruction. Every calendar day is
-   a session and each pair is handled on its own.
-2. Hedge: for a signal day in calendar year Y, h is the slope of an ordinary
-   least-squares regression (with intercept, our choice) of the coin's daily
-   simple returns on Bitcoin's daily simple returns over the two preceding
-   calendar years Y-2 and Y-1, using those of these returns that lie inside the
-   available history window. A pair may give a new signal only if its coin's
-   daily history covers both preceding years in full. Coin histories begin in
-   November 2017, so no signal day is before 1 January 2020. A pair also gives no
-   signal if fewer than 300 such returns are visible or if h is not positive (our
-   choice).
-3. Gap and score: on day t, g_t = (h*ln(P_BTC,t) - ln(P_coin,t)) / (1+h) from
-   daily closes. The score is z_t = (g_t - mean) / standard deviation, where mean
-   and sample standard deviation (our choice) are taken over the 60 days before
-   t, excluding t, with the same h for all of them.
-4. Entry, only for a pair with no open position: if z_t > 2, buy the coin and
-   short Bitcoin; if z_t < -2, buy Bitcoin and short the coin. The trade is
-   placed at the next day's close. Within the pair, a fraction h/(1+h) of its
-   capital is in Bitcoin and 1/(1+h) in the coin, on opposite sides.
-5. Exit: for an open pair, compute the score each day as above but with the h of
-   its signal day's year. If fewer than 90 returns of that h's two years are
-   still visible, use the current year's h instead (our choice). A position
-   opened on z > 2 gets an exit signal on the first day with z <= 0, one opened
-   on z < -2 on the first day with z >= 0. It is closed at the next day's close.
-   There is no stop-loss, time limit or year-end close.
-6. Capital: each of the nine pairs has a fixed slice of 1/9 of NAV, used in full
-   while the pair is open (coin leg 1/(9(1+h)), Bitcoin leg h/(9(1+h))). The
-   Bitcoin target is the sum of the Bitcoin legs of all open pairs. Slices of
-   closed pairs stay in cash. On days with no new entry or exit signal in any
-   pair, positions are left unchanged (our choice).
+1. Trade nine pairs, each of Bitcoin (the first asset) and one other coin (the
+   second asset): ETH, XRP, BCH, ADA, LTC, XEM, XLM, NEO and DASH, all against
+   USD. The paper takes the nine other coins that were largest in January 2018;
+   the exact names are our choice. Sessions are calendar days with UTC closes.
+2. Hedge: for each pair and each calendar year, h is the OLS slope (with
+   intercept) of the coin's daily simple returns on Bitcoin's daily simple
+   returns over the two preceding calendar years (simple returns and intercept
+   are our choice). It is re-estimated each January. A pair is not traded in a
+   year if either coin lacks these two years of prices or if h is not positive
+   (our choice).
+3. Gap and score: g_t = (h * ln P_BTC,t - ln P_coin,t) / (1 + h). The score is
+   z_t = (g_t - mean) / standard deviation, where both statistics are taken over
+   the 60 daily gaps before day t (day t excluded), all computed with the same
+   h. The sample standard deviation is our choice.
+4. Entry: when a pair has no position and z_t > 2 at the close, buy the coin with
+   weight 1/(1+h) and short Bitcoin with weight h/(1+h). When z_t < -2, buy
+   Bitcoin with weight h/(1+h) and short the coin with weight 1/(1+h). These
+   weights are fractions of the pair's capital, and the trade is executed at the
+   next close. Each pair holds at most one position at a time.
+5. Exit: a position opened after z > 2 gets its exit signal on the first later
+   close with z <= 0, and one opened after z < -2 on the first later close with
+   z >= 0. It is closed at the following close. The 60-day mean and standard
+   deviation keep rolling forward every day.
+6. An open position keeps the h of its signal day for both its weights and its
+   gap until it is closed, even into a new year. There is no stop-loss, time
+   limit, year-end close, stress filter or volatility scaling.
+7. Portfolio: each of the nine pairs gets a fixed one-ninth of NAV (the equal
+   split the paper uses for its portfolio of equity pairs, applied here to the
+   coin pairs). The Bitcoin weights of all open pairs are netted. The share of a
+   pair with no position stays in cash.
+8. The first trading day is 1 January 2020, the first year whose two preceding
+   calendar years (2018 and 2019) have full price histories for all the coins
+   (requiring full years is our choice).
 
 Implementation notes
-* A pair's state is read from its coin position (each coin is in one pair only):
-  a long coin was opened on z > 2, a short coin on z < -2. The signal day is the
-  entry (execution) day minus one day. The netted Bitcoin position is not used.
-* Orders execute at the next day's close, before that day's decision, so
-  ctx.holdings already includes them and no order is ever issued twice.
-* The 2020-01-01 date stands for the full-history condition of rule 2, which the
-  700-day window cannot check.
-* When any pair signals, every open pair is reset to its target weights, sized
-  with the same h that is used for its score.
-* The 60-day window needs both prices on all 60 days and on day t. A pair with a
-  missing price or zero standard deviation gives no signal; an open position is
-  kept.
-* If an open pair has no positive h (not expected in practice), its coin
-  position is kept and its Bitcoin leg is taken as the rest of its 1/9 slice.
+* The state of each pair (flat or open, its side and the h of its signal day) is
+  rebuilt on every call by replaying the daily signals from 1 January 2020 (the
+  first signal day), so ``expanding = True``. A pair already beyond +/-2 on that
+  day enters.
+* The regression, the returns and the 60-day window use only days on which both
+  Bitcoin and the coin have a price. "Two years of prices" means the pair's
+  prices start by 1 January of the first year and reach 31 December of the
+  second; isolated missing days inside are allowed.
+* A pair with no price on a day is closed, and can enter again once prices
+  return (with 60 earlier observations).
+* On the day a pair gets its exit signal it does not open a new position, even
+  if z has crossed to the opposite threshold: it still holds one at that close.
+* When any pair enters or exits, the full target is returned (all open pairs at
+  one-ninth each, Bitcoin netted); otherwise None, so positions drift.
 """
 from __future__ import annotations
-
-import math
 
 import numpy as np
 import pandas as pd
@@ -65,97 +64,105 @@ from engine.interface import BaseStrategy, Context
 
 BTC = "BTC-USD"
 COINS = [
-    "ETH-USD",
-    "XRP-USD",
-    "BCH-USD",
-    "ADA-USD",
-    "LTC-USD",
-    "XEM-USD",
-    "XLM-USD",
-    "NEO-USD",
-    "DASH-USD",
+    "ETH-USD", "XRP-USD", "BCH-USD", "ADA-USD", "LTC-USD",
+    "XEM-USD", "XLM-USD", "NEO-USD", "DASH-USD",
 ]
-SLICE = 1.0 / 9.0
-SCORE_DAYS = 60
+FIRST_DAY = pd.Timestamp("2020-01-01")
+HEDGE_YEARS = 2
+GAP_WINDOW = 60
 ENTRY_Z = 2.0
-MIN_ENTRY_RETURNS = 300
-MIN_EXIT_RETURNS = 90
-FIRST_SIGNAL_DAY = pd.Timestamp("2020-01-01")
+PAIR_CAPITAL = 1.0 / len(COINS)
 
 
-def _hedge(returns: pd.DataFrame, coin: str, year: int) -> tuple[int, float | None]:
-    """Visible return count and OLS slope for signal year ``year``."""
-    years = returns.index.year
-    pair = returns.loc[(years >= year - 2) & (years <= year - 1), [BTC, coin]].dropna()
-    count = len(pair)
-    if count < 2:
-        return count, None
-    x = pair[BTC].to_numpy()
-    y = pair[coin].to_numpy()
+def hedge_ratio(joint: pd.DataFrame, coin: str, year: int) -> float | None:
+    """OLS slope of the coin's returns on Bitcoin's over the two years before ``year``."""
+    first = pd.Timestamp(year=year - HEDGE_YEARS, month=1, day=1)
+    last = pd.Timestamp(year=year - 1, month=12, day=31)
+    if joint.empty or joint.index[0] > first or joint.index[-1] < last:
+        return None
+    returns = joint.pct_change().loc[first:last].dropna()
+    x = returns[BTC].to_numpy()
+    y = returns[coin].to_numpy()
     dx = x - x.mean()
-    sum_sq = float(np.dot(dx, dx))
-    if sum_sq <= 0.0:
-        return count, None
-    slope = float(np.dot(dx, y - y.mean())) / sum_sq
-    return count, slope if math.isfinite(slope) else None
+    variance = float((dx * dx).sum())
+    if variance <= 0.0:
+        return None
+    h = float((dx * (y - y.mean())).sum()) / variance
+    return h if h > 0.0 else None
 
 
-def _score(prices: pd.DataFrame, coin: str, h: float) -> float | None:
-    """z-score of today's gap against the 60 days before today."""
-    window = prices[[BTC, coin]].iloc[-(SCORE_DAYS + 1):]
-    if len(window) < SCORE_DAYS + 1 or not bool((window > 0.0).all().all()):
-        return None
-    gap = (h * np.log(window[BTC].to_numpy()) - np.log(window[coin].to_numpy())) / (1.0 + h)
-    past = gap[:-1]
-    std = float(past.std(ddof=1))
-    if not std > 0.0:
-        return None
-    return float((gap[-1] - past.mean()) / std)
+def scores(joint: pd.DataFrame, coin: str, h: float, days: pd.Index) -> np.ndarray:
+    """z of the hedged log-price gap on each of ``days`` (NaN where unknown)."""
+    gap = (h * np.log(joint[BTC]) - np.log(joint[coin])) / (1.0 + h)
+    past = gap.shift(1).rolling(GAP_WINDOW)
+    std = past.std()
+    z = (gap - past.mean()) / std.where(std > 0.0)
+    return z.reindex(days).to_numpy()
+
+
+def replay(prices: pd.DataFrame, coin: str) -> tuple[int, float, bool]:
+    """State of one pair at the last row: (side, h, whether it changed that day).
+
+    side +1 = long the coin, short Bitcoin; -1 = the reverse; 0 = flat.
+    """
+    pair = prices[[BTC, coin]].where(prices[[BTC, coin]] > 0.0)
+    priced = pair.notna().all(axis=1).to_numpy()
+    joint = pair.dropna()
+    years = prices.index.year.to_numpy()
+    start = int(prices.index.searchsorted(FIRST_DAY))
+
+    hedges: dict[int, float] = {}
+    z_by_year: dict[int, np.ndarray] = {}
+    for year in range(FIRST_DAY.year, int(years[-1]) + 1):
+        h = hedge_ratio(joint, coin, year)
+        if h is not None:
+            hedges[year] = h
+            z_by_year[year] = scores(joint, coin, h, prices.index)
+
+    side = 0
+    signal_year = 0
+    changed = False
+    for i in range(start, len(prices)):
+        changed = False
+        if side != 0:
+            # An open position is scored with the h of its signal day.
+            if not priced[i] or side * z_by_year[signal_year][i] <= 0.0:
+                side = 0
+                changed = True
+            continue
+        year = int(years[i])
+        if year not in z_by_year:
+            continue
+        z = z_by_year[year][i]
+        if z > ENTRY_Z:
+            side, signal_year, changed = 1, year, True
+        elif z < -ENTRY_Z:
+            side, signal_year, changed = -1, year, True
+
+    return side, hedges.get(signal_year, 0.0), changed
 
 
 class Strategy(BaseStrategy):
     universe = [BTC, *COINS]
     rebalance = "D"
-    lookback = 700
+    # 2017-11-09 (first day with every coin) to 2019-12-31: the first hedge window is complete.
+    lookback = 783
+    expanding = True
 
-    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float | None] | None:
-        returns = prices / prices.shift(1) - 1.0
-        target: dict[str, float | None] = {}
-        btc_target = 0.0
-        signalled = False
-
-        for coin in COINS:
-            held = ctx.holdings.get(coin, 0.0)
-            if held != 0.0:
-                # side: +1 = long coin / short Bitcoin, -1 = the reverse.
-                side = 1.0 if held > 0.0 else -1.0
-                signal_day = ctx.entry_date[coin] - pd.Timedelta(days=1)
-                count, h = _hedge(returns, coin, signal_day.year)
-                if count < MIN_EXIT_RETURNS:
-                    _, h = _hedge(returns, coin, ctx.date.year)
-                if h is None or h <= 0.0:
-                    target[coin] = None
-                    btc_target -= side * (SLICE - min(abs(float(held)), SLICE))
-                    continue
-                z = _score(prices, coin, h)
-                if z is not None and side * z <= 0.0:
-                    signalled = True  # exit: the coin is left out of the target
-                    continue
-                target[coin] = None if z is None else side * SLICE / (1.0 + h)
-                btc_target -= side * SLICE * h / (1.0 + h)
-            elif ctx.date >= FIRST_SIGNAL_DAY:
-                count, h = _hedge(returns, coin, ctx.date.year)
-                if count < MIN_ENTRY_RETURNS or h is None or h <= 0.0:
-                    continue
-                z = _score(prices, coin, h)
-                if z is None or abs(z) <= ENTRY_Z:
-                    continue
-                side = 1.0 if z > 0.0 else -1.0
-                target[coin] = side * SLICE / (1.0 + h)
-                btc_target -= side * SLICE * h / (1.0 + h)
-                signalled = True
-
-        if not signalled:
+    def weights(self, prices: pd.DataFrame, ctx: Context) -> dict[str, float] | None:
+        if prices.index[-1] < FIRST_DAY:
             return None
-        target[BTC] = btc_target
-        return target
+
+        target = {ticker: 0.0 for ticker in self.universe}
+        any_change = False
+        for coin in COINS:
+            side, h, changed = replay(prices, coin)
+            any_change = any_change or changed
+            if side != 0:
+                target[coin] += side * PAIR_CAPITAL / (1.0 + h)
+                target[BTC] -= side * PAIR_CAPITAL * h / (1.0 + h)
+
+        # With nothing held yet (the first decision), open whatever the replay says is on.
+        if any_change or (not ctx.holdings and any(w != 0.0 for w in target.values())):
+            return target
+        return None

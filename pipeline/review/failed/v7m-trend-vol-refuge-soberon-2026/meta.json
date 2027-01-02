@@ -1,0 +1,106 @@
+{
+  "id": "v7m-trend-vol-refuge-soberon-2026",
+  "name": "Country ETF Volatility Target and Trend Filter with a Monthly Treasury Refuge (v7m)",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: ====================\nE   engine.backtest.StrategyError: EWK is priced only from 2015-01-02: with lookback 1001 the backtest could start only 2018-12-26, leaving 0.5 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: EWK is priced only from 2015-01-02: with lookback 1001 the backtest could start only 2018-12-26, leaving 0.5 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[v7m-trend-vol-refuge-soberon-2026] - engine.backtest.StrategyError: EWK is priced only from 2015-01-02: with lookback 1001 the backtest could start only 2018-12-26, leaving 0.5 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2512 passed, 1 skipped in 2.86s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "bonds"
+  ],
+  "instruments": [
+    "EWK",
+    "EWO",
+    "EPOL",
+    "THD",
+    "EIDO",
+    "EPHE",
+    "ENZL",
+    "EIRL",
+    "EDEN",
+    "EFNL",
+    "GREK",
+    "EPU",
+    "ARGT",
+    "VNM",
+    "NORW",
+    "IEF",
+    "BIL"
+  ],
+  "instrument_description": "Fifteen single-country equity ETFs (Belgium, Austria, Poland, Thailand, Indonesia, Philippines, New Zealand, Ireland, Denmark, Finland, Greece, Peru, Argentina, Vietnam, Norway), with 7-10 year Treasuries (IEF) or T-bills (BIL) as the refuge.",
+  "rebalance": "D",
+  "summary": "Each of 15 country equity ETFs is sized at a monthly review to a 15% volatility target (30% to 100%), cut to 30% when below its 210-day average, with the rest in Treasury bonds if they are in an uptrend at that review and in T-bills otherwise.",
+  "rationale": "Volatility clusters and long equity declines tend to unfold over months, so holding less when forecast risk is high or the price is below its long average can shorten exposure to deep falls. Government bonds have often held up or gained in equity sell-offs, and their own trend filter is meant to avoid them when rates are rising.\n\nReading the bond signal only once a month cuts the frequent switching of a daily check, which made the daily version sensitive to trading costs. The author presents the benefit as smaller drawdowns, not a higher return per unit of risk than buy-and-hold.",
+  "rules": [
+    "The universe is 15 country ETFs: EWK, EWO, EPOL, THD, EIDO, EPHE, ENZL, EIRL, EDEN, EFNL, GREK, EPU, ARGT, VNM and NORW. Each is run as a separate sleeve (its own account) with its own equity target, equity holding and refuge holding. All sleeves start with 1/15 of NAV (equal starting capital is our choice), and money is never moved from one sleeve to another.",
+    "The review takes place on the first NYSE session of each month, using closes up to and including that day. On all other days the function returns no change.",
+    "For each ETF, fit a GARCH(1,1) with a constant mean and normal innovations by maximum likelihood to its last 1,000 daily simple returns in percent. Sum the 21 daily variance forecasts and set annualised volatility sigma = sqrt(sum) / 100 * sqrt(252/21). If the fit fails or does not converge, use the sample standard deviation of the same 1,000 returns times sqrt(252).",
+    "The sleeve's candidate equity exposure is 0.15 / sigma, limited to the range 0.30 to 1.00.",
+    "If the ETF's close on the review day is below its 210-day simple moving average (the last 210 closes, including that day), the candidate exposure is 0.30 whatever the volatility forecast.",
+    "The candidate replaces the sleeve's current target exposure only if the two differ by at least 0.20 in absolute terms; otherwise the previous target is kept. The comparison is with the previous target, not with the drifted equity weight. Before the first review the target is 1.00.",
+    "The bond signal is read only at the monthly review. If IEF's close is above its own 210-day simple moving average, the refuge is IEF until the next review; otherwise it is BIL (T-bills).",
+    "Holdings drift with their own returns between trades. The first review sets each sleeve to its target in its ETF and the rest in the refuge. At a later review, a sleeve whose target has changed is reset, within its own current value, to the new target in the ETF and one minus that target in the refuge. A sleeve whose target has not changed keeps its drifted ETF and refuge holdings, except that when the bond signal has changed its whole refuge holding moves from IEF to BIL or back, leaving the ETF holding as it is.",
+    "If no sleeve target and no bond signal changed at a review, return no change. Otherwise return portfolio weights equal to the desired value of each holding divided by total NAV, using drifted values computed from closing prices for every holding that is not being traded (IEF or BIL is the sum across sleeves). The portfolio is long only with no leverage. Orders are decided at the close and filled at the next session's close."
+  ],
+  "paper": {
+    "title": "Protecting an S&P 500 Investment in the Currency You Spend: Out-of-Sample Tests of Volatility, Trend and Local-Rate Rules across 31 Currencies",
+    "authors": [
+      "Guillermo Soberón"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25406056",
+    "url": "https://doi.org/10.5281/zenodo.25406056",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2000,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 0.262,
+      "annual_return": 0.0464,
+      "annual_vol": null,
+      "source_note": "v7m on the 15 untouched markets, drift engine, 0.05% slippage. Sharpe is the median excess-return Sharpe ratio (Table 3.2 and Section 5, Weight drift and inference). Annual return is the median CAGR (Table 5.3). Both are medians of single-market results, not the figures of a combined portfolio."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests each of the 15 markets as a separate account and reports medians and counts. We hold the 15 accounts together in one portfolio, with equal starting capital and no rebalancing between them, so their shares of NAV drift apart.",
+      "Holdings that should not trade are passed to the engine at their drifted weights, computed from closing prices. This can cause very small extra trades on review days, from price moves between the decision and the fill.",
+      "All orders fill at the next session's close. The paper fills the ETF leg at the next open.",
+      "IEF is used for both the bond signal and the bond holding, as in the paper's live paper trading. The paper's backtests use a synthetic 10-year Treasury built from the 10-year yield.",
+      "The paper's cash earns the 13-week T-bill yield and is not traded as an instrument. We hold BIL, since uninvested cash earns nothing in our engine.",
+      "Prices start in 2015, so the 1,000-return volatility window delays the start of the backtest to about 2019.",
+      "The GARCH model is fitted with our own numpy optimiser instead of the Python arch package, so forecasts may differ slightly.",
+      "As the paper notes, the universe contains only country funds that still existed when it was written."
+    ],
+    "data_needed": [
+      "Daily adjusted closes for EWK, EWO, EPOL, THD, EIDO, EPHE, ENZL, EIRL, EDEN, EFNL, GREK, EPU, ARGT, VNM, NORW, IEF and BIL"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-29",
+  "tags": [
+    "volatility targeting",
+    "GARCH",
+    "trend following",
+    "country ETFs",
+    "treasury refuge",
+    "drawdown control"
+  ]
+}

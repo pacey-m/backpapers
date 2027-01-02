@@ -1,0 +1,95 @@
+{
+  "id": "usd-trend-hedge-sp500-soberon-2026",
+  "name": "S&P 500 Protection in the Spending Currency: Volatility Target and Trend Filter with a Local-Cash Refuge",
+  "status": "failed",
+  "status_reason": "publish gate failed: -m pytest exited 1: ================\nE   engine.backtest.StrategyError: ES=F is priced only from 2015-01-02: with lookback 1024 the backtest could start only 2019-01-30, leaving 0.4 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n/home/runner/work/backpapers/backpapers/engine/backtest.py:230: engine.backtest.StrategyError: ES=F is priced only from 2015-01-02: with lookback 1024 the backtest could start only 2019-01-30, leaving 0.4 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n=========================== short test summary info ============================\nFAILED tests/test_strategies.py::test_strategy_runs_on_synthetic_data[usd-trend-hedge-sp500-soberon-2026] - engine.backtest.StrategyError: ES=F is priced only from 2015-01-02: with lookback 1024 the backtest could start only 2019-01-30, leaving 0.4 years (at least config.MIN_BACKTEST_YEARS = 3 needed)\n1 failed, 2512 passed, 1 skipped in 2.89s",
+  "origin": "ai-generated",
+  "verified": false,
+  "is_benchmark": false,
+  "category": "trend",
+  "asset_class": [
+    "equity",
+    "currencies"
+  ],
+  "instruments": [
+    "ES=F",
+    "6E=F",
+    "6J=F",
+    "6B=F",
+    "6A=F",
+    "6C=F",
+    "6S=F",
+    "6M=F",
+    "6N=F"
+  ],
+  "instrument_description": "E-mini S&P 500 futures held against short currency futures (euro, yen, pound, Australian, Canadian and New Zealand dollars, Swiss franc, Mexican peso), which expresses each investor's S&P 500 position in the home currency, in excess of local cash.",
+  "rebalance": "D",
+  "summary": "For investors in eight home currencies, hold 30% to 100% in the S&P 500 according to the forecast volatility and 210-day trend of the index measured in that currency, reviewed monthly, with the rest in local cash.",
+  "rationale": "A foreign investor in US stocks faces two risks at once: the stock market and the exchange rate. Measuring volatility and trend on the index in the home currency lets one rule react to either, and moving to local cash removes both exposures. Volatility clusters and long declines tend to unfold over months, so cutting exposure after risk rises or the trend turns can reduce drawdowns.\n\nThe author finds that the benefit depends on the currency. It is useful where the home currency tends to fall together with equities, as with some emerging-market currencies, and close to irrelevant elsewhere. It was not confirmed as a general rule.",
+  "rules": [
+    "Split the capital into eight equal sleeves of 1/8 (our choice), one per home currency: EUR (6E=F), JPY (6J=F), GBP (6B=F), AUD (6A=F), CAD (6C=F), CHF (6S=F), MXN (6M=F) and NZD (6N=F). ES=F stands for the S&P 500. Each sleeve runs the same rule independently on its own signal series.",
+    "For each currency X, build a daily total-return index of the S&P 500 measured in X. Its return on day t is r_ES(t) - r_6X(t) + i_X(t-1)/252, where r_ES and r_6X are the daily futures returns. The local short rate is i_X = roll_yield(6X) - roll_yield(ES) + 0.018, where 0.018 is an assumed S&P 500 dividend yield (our choice). i_X is limited to between -2% and 15% a year (our choice). The index level is the cumulative product of (1 + daily return).",
+    "Review each sleeve on the first session of every month, using data up to and including that close. Fit a GARCH(1,1) with constant mean and normal innovations by maximum likelihood to the last 1,000 daily returns (in percent) of the sleeve's local-currency index. Sum the 21 daily forecast variances. The annualised volatility is sqrt(sum)/100 * sqrt(252/21). If the fit fails or does not converge, use the sample standard deviation of the same 1,000 returns times sqrt(252).",
+    "Set the sleeve's target exposure to 0.15 divided by the forecast volatility, limited to the range 0.30 to 1.00.",
+    "Trend filter: if the sleeve's local-currency index on the review day is below the simple average of its last 210 daily levels (including that day), the target is 0.30 whatever the volatility forecast says.",
+    "Band: each sleeve's exposure E starts at 1.00. At a review it changes to the new target only if the target differs from the previous target exposure E by at least 0.20; otherwise E is kept. The comparison uses the previous target, not the drifted weight.",
+    "Positions: a sleeve holds E/8 of NAV long in ES=F and E/8 of NAV short in its own currency future. The ES=F weight is the sum of the eight E divided by 8, and each currency future weighs -E/8. The part of a sleeve outside the S&P 500 (1 - E) is local cash, which in this excess-return form needs no position. The S&P 500 is never fully exited: exposure stays between 30% and 100%.",
+    "Trade only on a review day when at least one sleeve's E has changed (and on the first review): send all nine target weights. On every other day return no change, so that positions drift. Orders fill at the next session's close."
+  ],
+  "paper": {
+    "title": "Protecting an S&P 500 Investment in the Currency You Spend: Out-of-Sample Tests of Volatility, Trend and Local-Rate Rules across 31 Currencies",
+    "authors": [
+      "Guillermo Soberón"
+    ],
+    "year": 2026,
+    "journal": "Zenodo (working paper)",
+    "volume": null,
+    "pages": null,
+    "doi": "10.5281/zenodo.25406056",
+    "url": "https://doi.org/10.5281/zenodo.25406056",
+    "ssrn_id": null,
+    "arxiv_id": null,
+    "first_public": "2026-12",
+    "sample_start": 2002,
+    "sample_end": 2026,
+    "reported": {
+      "sharpe": null,
+      "annual_return": null,
+      "annual_vol": null,
+      "source_note": null
+    },
+    "citation_verified": false,
+    "noted": {
+      "sharpe": 1.05,
+      "annual_return": 0.132,
+      "annual_vol": null,
+      "source_note": "Section 6, peso table, row B (v7mxn): SPY signals in pesos with CETES refuge, Nov 2007 to Dec 2026, drift engine. Mexican peso only. The Sharpe is the raw total-return ratio and the return includes CETES interest, so neither is directly comparable with our eight-currency excess-return version."
+    }
+  },
+  "replication": {
+    "confidence": "medium",
+    "deviations": [
+      "The paper tests 31 home currencies; only 8 with CME currency futures are traded here (euro, yen, pound, Australian, Canadian and New Zealand dollars, Swiss franc, Mexican peso). The Brazilian real, ringgit, Norwegian and Swedish kronor and the other emerging-market currencies are left out.",
+      "The paper reports each currency separately; we combine the eight in equal sleeves. Whenever any sleeve changes, all sleeves are reset to equal capital.",
+      "The paper holds SPY plus a local-rate deposit and measures the result in the home currency. We hold long E-mini S&P 500 against a short currency future, which gives the home-currency return in excess of the local short rate. The library's returns therefore do not include local interest (large for the peso), and should be compared with an excess-return Sharpe ratio.",
+      "The signal series is rebuilt from futures returns and roll yields instead of SPY adjusted closes converted at Yahoo spot rates, with local rates inferred from roll yields and an assumed 1.8% dividend yield instead of CETES, interbank or central-bank rates.",
+      "The paper fills SPY orders at the next open and charges a 0.25% currency conversion on money moved to the refuge; we fill at the next close with the engine's futures costs.",
+      "The GARCH model is fitted with our own numpy optimiser rather than the Python arch package.",
+      "A small account cannot hold the exact weights with full-size futures contracts."
+    ],
+    "data_needed": [
+      "CME daily settlement returns and roll yields for ES, 6E, 6J, 6B, 6A, 6C, 6S, 6M and 6N"
+    ],
+    "free_data": true,
+    "compared": "2027-01-02"
+  },
+  "cost_bps": null,
+  "added": "2026-12-21",
+  "tags": [
+    "volatility targeting",
+    "trend filter",
+    "currency risk",
+    "drawdown control",
+    "GARCH"
+  ]
+}

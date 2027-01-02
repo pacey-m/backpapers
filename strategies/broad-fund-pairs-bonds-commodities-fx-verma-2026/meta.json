@@ -1,6 +1,6 @@
 {
   "id": "broad-fund-pairs-bonds-commodities-fx-verma-2026",
-  "name": "Broad-versus-Part Pairs Trading in Bond, Commodity and Currency ETFs",
+  "name": "Pairs Trading Broad Bond, Commodity and Currency Funds Against Their Parts",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -14,16 +14,16 @@
   ],
   "instruments": [
     "AGG",
+    "GOVT",
     "SHY",
     "IEI",
     "IEF",
     "TLH",
     "TLT",
+    "MBB",
     "LQD",
     "IGSB",
     "IGIB",
-    "MBB",
-    "AGZ",
     "DBC",
     "DBA",
     "DBB",
@@ -36,21 +36,20 @@
     "FXB",
     "FXC",
     "FXF",
-    "^IRX"
+    "BIL"
   ],
-  "instrument_description": "Twenty pairs of a broad fund and one of its parts: a US aggregate bond ETF against ten Treasury, agency, mortgage and corporate bond ETFs; a broad commodity fund against five commodity sector funds; and a fund long a basket of foreign currencies against five single-currency funds. The 13-week T-bill yield is used only in the signal.",
+  "instrument_description": "Twenty pairs of a broad fund and one of its parts: AGG against ten iShares bond funds, DBC against five Invesco commodity sector funds, and UDN (a basket of six currencies against the dollar) against five single-currency funds. BIL is used only to measure Treasury bill interest and is never traded.",
   "rebalance": "D",
-  "summary": "When a bond, commodity or currency fund moves unusually far from its hedged broad fund, buy the cheap side, short the rich side and hold until the gap meets its 60-day average.",
-  "rationale": "A broad fund and one of its components share much of their price movement, so a sudden divergence may come from temporary order flow and then fade. A trader who takes the other side is paid for supplying liquidity and for bearing the risk that the divergence is permanent.\n\nThe case is weak for these pairs. The parts differ from the whole in maturity, credit risk or underlying market, so a gap can reflect lasting news. The paper itself finds that these groups on average lost money after costs, and that a gap can be closed by the moving average catching up rather than by prices returning.",
+  "summary": "When the hedged, interest-adjusted price gap between a broad bond, commodity or currency fund and one of its parts is more than two standard deviations from its 60-day average, buy the cheap side, short the rich side and hold until the gap meets the average again.",
+  "rationale": "Pairs trading relies on the idea that a temporary mispricing between two related assets disappears as investors buy the cheaper one and sell the dearer one. A broad fund and one of its parts share holdings or price drivers, so their hedged gap might drift back after an unusual move.\n\nThe authors doubt that this works for such pairs: the parts differ in maturity, credit risk or underlying market, so the gap can move for lasting reasons. In their sample these groups showed little or no recovery beyond chance and lost money per trade after costs.",
   "rules": [
-    "Trade 20 pairs, each written (broad fund, part). Bonds: AGG with each of SHY, IEI, IEF, TLH, TLT, LQD, IGSB, IGIB, MBB and AGZ. Commodities: DBC with each of DBA, DBB, DBE, DBP and DBO. Currencies: UDN with each of FXE, FXY, FXB, FXC and FXF. The exact list of funds is our choice.",
-    "Hedge slope h for each pair: for signals in calendar year Y, take the ordinary least squares slope (with intercept) of the part's daily simple returns on the broad fund's daily simple returns over calendar years Y-2 and Y-1, using adjusted closes. It is re-estimated each January. If h is zero or negative, or fewer than 120 returns are available, the pair opens no new trade that year (our choice).",
-    "Gap with financing interest: g_t = (h * ln(P_broad,t) - ln(P_part,t)) / (1 + h) - ((h - 1) / (1 + h)) * C_t. C_t is the running sum of the daily T-bill interest, taken as the previous session's ^IRX close / 100 / 252 (the exact interest formula is our choice).",
-    "Score: z_t = (g_t - average) / standard deviation, where both statistics use the gap on the 60 sessions before t, excluding t. The whole window is computed with the same h. The sample standard deviation is used (our choice).",
-    "Entry, only when the pair is flat: if z_t < -2, buy the broad fund and short the part. If z_t > +2, short the broad fund and buy the part. The broad leg has size h/(1+h) of the pair's capital and the part leg 1/(1+h). The order executes at the next session's close.",
-    "Exit: a trade keeps the h of its signal day. A position bought at z < -2 is closed when z_t >= 0, and one sold at z > +2 is closed when z_t <= 0, with the score computed using that h. The order executes at the next close. There is no stop-loss, time limit or year-end close. An opposite entry signal on the exit day opens the reverse trade (our choice).",
-    "Sizing: each pair has a fixed 1/20 of NAV (equal split is our choice for this set of pairs). Its two legs have a total absolute weight of 1/20 while open and zero while flat. Add the legs of all pairs by ticker. ^IRX always has weight 0. Unused capital stays in cash.",
-    "Evaluate at every daily close. If no pair opens or closes a trade that day, return no change. Otherwise return the target weights of all open pairs (our choice)."
+    "Trade 20 pairs, each a broad fund B and one of its parts P (the list of tickers is our choice). Bonds: B = AGG with P = GOVT, SHY, IEI, IEF, TLH, TLT, MBB, LQD, IGSB, IGIB. Commodities: B = DBC with P = DBA, DBB, DBE, DBP, DBO. Currencies: B = UDN with P = FXE, FXY, FXB, FXC, FXF.",
+    "For each pair and each calendar year, the hedge slope h is the slope of an OLS regression (with intercept, our choice) of P's daily simple returns on B's daily simple returns over the two preceding calendar years. It is re-estimated each January. A pair whose h is zero or negative opens no trade that year (our choice). A dollar of the pair is split into h/(1+h) dollars of B and 1/(1+h) dollars of P, on opposite sides.",
+    "The gap on day t is g_t = (h*(ln B_t - ln BIL_t) - (ln P_t - ln BIL_t)) / (1+h), using adjusted closes. Subtracting ln BIL removes Treasury bill interest (the formula and the use of BIL are our choice). The score is z_t = (g_t - mean) / standard deviation, where both are taken over the 60 sessions before day t (day t excluded, sample standard deviation, our choice), all computed with the same h.",
+    "A pair opens no new trade during a calendar year if either of its funds had very low trading in the preceding calendar year: median daily value traded (close times volume) below 100,000 US dollars (the measure and threshold are our choice).",
+    "When a pair is flat and z_t > 2, short B with weight h/(1+h) and buy P with weight 1/(1+h) of the pair's capital. When z_t < -2, buy B and short P in the same amounts. The decision is made at the close of day t and executed at the next session's close. Each pair holds at most one position at a time.",
+    "While a position is open, compute the gap and score with the h of its signal day. A position opened on z > 2 gets its exit signal on the first later close with z <= 0, and one opened on z < -2 on the first later close with z >= 0. It is then closed at the next session's close. There is no stop-loss, time limit or year-end closing, and no new trade is opened for that pair on the day of its exit signal (our choice).",
+    "Each pair receives 1/20 of NAV (equal capital across pairs, our choice for these pairs), so an open pair has a gross exposure of 5% of NAV and total gross exposure is at most 100%. Weights of a fund used by several pairs (AGG, DBC, UDN) are added. Idle capital stays in cash. Targets are sent only on days when some pair opens or closes a position, otherwise the portfolio is left unchanged (our choice)."
   ],
   "paper": {
     "title": "The Cost of Waiting When Mean Reversion Fails to Pay What Investors Capture after Execution and Costs",
@@ -78,21 +77,24 @@
     "citation_verified": false
   },
   "replication": {
-    "confidence": "medium",
+    "confidence": "low",
     "deviations": [
-      "The paper's list of these pairs is in an appendix that was not available. The 20 pairs are our reconstruction from the counts by type (10 bond, 5 commodity, 5 currency) and the examples in the text.",
-      "The paper does not trade a pair in a year when one fund's earlier trading volume was very low. We have no volume data, so every pair is traded.",
-      "The paper includes interest on the difference between the two legs; the formula used here (13-week T-bill yield from ^IRX, accrued per session, applied to the gap) is our assumption.",
-      "The paper studies pairs trade by trade and builds a portfolio only for the equity pairs. We combine the 20 pairs with equal capital.",
-      "When the hedge history is longer than the engine's price window allows, the regression uses the part of the two calendar years that is available.",
-      "When any pair opens or closes, the other open pairs are reset to their target weights."
+      "The paper lists its pairs in an appendix of the complete edition, which is not in the text we have. It gives only the number of pairs per type (10 bond, 5 commodity, 5 currency) and one example of each. The 20 tickers pairs are our choice and may differ from the authors'.",
+      "UDN stands for the paper's basket of six currencies, and five of its currencies are paired with it; the Swedish krona is left out. This identification is ours.",
+      "The paper includes Treasury bill interest on the difference between the two amounts of the hedge but does not give the formula in the available text. We deflate both prices by BIL before forming the gap.",
+      "The paper skips a pair in years after very low trading volume but states no threshold in the available text. We use a median daily value traded below 100,000 US dollars in the preceding year.",
+      "The paper reports trade-by-trade results for these pairs and forms no portfolio of them. We give each pair 1/20 of the capital, as the paper does for its equity pair portfolio.",
+      "Positions are held until the exit signal, as in the paper's trade record. Its equity portfolios, by contrast, also close all positions at the end of each year.",
+      "The score uses the 60 sessions before the current day and the sample standard deviation, and the hedge regression includes an intercept.",
+      "Weights are reset to their targets only on days when a pair opens or closes, and drift in between.",
+      "Only the bond, commodity and currency broad pairs are traded here. Our price history starts in 2015 rather than 2006."
     ],
     "data_needed": [
-      "Daily adjusted closes for the 23 ETFs",
-      "Daily ^IRX (13-week T-bill yield)"
+      "Daily adjusted closes and volume for the 23 traded ETFs",
+      "Daily adjusted closes for BIL"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2027-01-01",
@@ -100,7 +102,6 @@
     "pairs trading",
     "mean reversion",
     "relative value",
-    "ETF",
     "bonds",
     "commodities",
     "currencies"

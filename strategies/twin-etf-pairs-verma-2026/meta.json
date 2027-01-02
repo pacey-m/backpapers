@@ -1,6 +1,6 @@
 {
   "id": "twin-etf-pairs-verma-2026",
-  "name": "Twin-ETF Pairs Trading: Close Substitutes from Different Sponsors",
+  "name": "Close-Substitute ETF Pairs Trading",
   "status": "active",
   "status_reason": null,
   "origin": "ai-generated",
@@ -9,44 +9,63 @@
   "category": "reversal",
   "asset_class": [
     "equity",
+    "bonds",
     "commodities",
-    "bonds"
+    "currencies",
+    "real-estate"
   ],
   "instruments": [
     "SPY",
     "IVV",
     "MDY",
     "IJH",
+    "GLD",
+    "IAU",
     "XLF",
     "IYF",
     "XLE",
     "IYE",
     "XLB",
     "IYM",
-    "XLK",
-    "IYW",
     "XLV",
     "IYH",
+    "XLK",
+    "IYW",
     "XLY",
     "IYC",
-    "GLD",
-    "IAU",
     "JNK",
-    "HYG"
+    "HYG",
+    "SLV",
+    "SIVR",
+    "USO",
+    "DBO",
+    "UUP",
+    "USDU",
+    "VNQ",
+    "IYR",
+    "SMH",
+    "SOXX",
+    "ICLN",
+    "PBW",
+    "CIBR",
+    "HACK",
+    "BOTZ",
+    "ROBO",
+    "^IRX"
   ],
-  "instrument_description": "Ten pairs of ETFs from different sponsors covering the same segment: S&P 500, S&P MidCap 400, six US equity sectors, physical gold and US high-yield bonds.",
+  "instrument_description": "Eighteen pairs of US-listed ETFs from different sponsors that cover the same segment: equity indices and sectors, gold and silver, high-yield bonds, crude oil, the US dollar, US real estate and four investment themes. The 13-week Treasury bill yield (^IRX) is read for an interest adjustment and is never traded.",
   "rebalance": "D",
-  "summary": "When the hedged price gap between two near-substitute ETFs is more than two standard deviations from its 60-day average, buy the cheap fund and short the rich one until the gap meets the average again.",
-  "rationale": "Two funds that hold the same or nearly the same assets can replace one another, so a temporary price difference gives traders a reason to buy the cheaper one and sell the dearer one, which should close the gap. This is a much stronger economic link than a shared sector or theme.\n\nThe same competition keeps these gaps very small. The paper finds that such gaps often close beyond what chance would produce, but that much of the move happens before a next-day order can be filled and that trading costs can absorb the rest. The test is therefore mainly whether anything is left after execution delay and costs.",
+  "summary": "When two ETFs covering the same segment drift more than two standard deviations from their 60-day average hedged price gap, buy the cheap one, short the rich one and hold until the gap meets its moving average.",
+  "rationale": "Two funds for the same market segment can largely replace each other, so a price difference gives investors a reason to buy the cheaper one and sell the dearer one, which should pull the gap back. Temporary price pressure, such as forced selling, is one source of such gaps.\n\nThe authors find that some of these pairs recover more often than random movements would, but the gaps are small, much of the move happens before a next-day trade can be opened, and trading costs take the rest. Their average trade in close pairs lost money after costs.",
   "rules": [
-    "Ten pairs, written as (first fund, second fund): (SPY, IVV), (MDY, IJH), (XLF, IYF), (XLE, IYE), (XLB, IYM), (XLK, IYW), (XLV, IYH), (XLY, IYC), (GLD, IAU), (JNK, HYG). The State Street fund is listed first. The first eight are the equity pairs (S&P 500, MidCap 400 and six sectors, taken to be the six sectors of the paper's sector-industry test pairs, our choice), followed by the gold pair and one high-yield bond pair.",
-    "Hedge slope h of a pair, fixed for each calendar year: the OLS slope, with an intercept (our choice), of the second fund's daily simple returns on the first fund's daily simple returns over the two preceding calendar years. If the price window does not reach back to the start of those two years, use all of their sessions that are visible (our choice).",
-    "On each session t, the gap is g = (h ln P1 - ln P2) / (1 + h), where P1 and P2 are the adjusted closes of the first and second fund. The score is z = (g_t - mean) / sd, where mean and sd are taken over the gaps of the previous 60 sessions, t-60 to t-1, all computed with the same h. The sample standard deviation is used (our choice).",
-    "Entry, only for a pair with no open position: if z > +2, short the first fund and buy the second. If z < -2, buy the first fund and short the second. The signal is read at the close and the trade is filled at the next session's close.",
-    "Size: each pair has a fixed slice of 1/10 of NAV, measured as the gross amount of its two legs. The first fund's leg is (1/10) h/(1+h) and the second fund's leg is (1/10) /(1+h), on opposite sides. Slices of pairs without a position stay in cash, and gross exposure never exceeds 1.",
-    "Exit: keep computing the score daily, with a 60-session average that moves forward each day. Close a position that shorted the first fund when z <= 0, and one that bought the first fund when z >= 0. The order fills at the next session's close. There is no stop, time limit or year-end close.",
-    "An open trade keeps the hedge slope of its signal day, both for its two weights and for the score that decides the exit, even after a new calendar year begins.",
-    "New target weights are returned only on sessions when at least one pair opens or closes a position. On all other sessions the function returns no change."
+    "Trade these 18 pairs, written as first fund / second fund. Group A: SPY/IVV, MDY/IJH, GLD/IAU, XLF/IYF, XLE/IYE, XLB/IYM, XLV/IYH, XLK/IYW, XLY/IYC. Group B: JNK/HYG, SLV/SIVR, USO/DBO, UUP/USDU, VNQ/IYR, SMH/SOXX, ICLN/PBW, CIBR/HACK, BOTZ/ROBO. Each pair is two funds of different sponsors for the same segment (the choice of most tickers and of which fund is first is ours).",
+    "Give each pair an equal slot of 1/18 of NAV. A slot with no open position stays in cash, and the capital of idle slots is not moved to other pairs (equal split follows the paper's portfolio of its test pairs; applying it to these pairs is our choice). Gross exposure is therefore at most 1.",
+    "Interest adjustment, group B only: build a Treasury-bill account B from ^IRX, with B_t = B_(t-1) * (1 + r_(t-1)/100 * n/360), where r_(t-1) is the ^IRX close of the previous session in percent and n is the number of calendar days between the two sessions. Divide both funds' adjusted closes by B_t, and use these adjusted prices for the hedge slope, the gap and the score of group B pairs. This puts the interest on the difference between the two hedge amounts into the gap. Group A pairs use the adjusted closes unchanged (the way of computing the interest, and the use of ^IRX, are our choice).",
+    "For each pair, the hedge slope h is the OLS slope (with intercept) of the second fund's daily simple returns on the first fund's daily simple returns over the two calendar years before the current year, using the prices defined above. It is re-estimated each January and stays fixed through the year for new signals. A pair with fewer than 250 return observations in that window is not traded that year (our choice).",
+    "At each daily close, compute the hedged gap g_t = (h * ln P_first,t - ln P_second,t) / (1 + h) and the score z_t = (g_t - mean) / std, where mean and std are taken over the gap on the previous 60 trading days (t-60 to t-1, current day excluded, sample standard deviation), all computed with the same h (window excluding today and sample std are our choice).",
+    "Entry, for a pair with no open position: if z_t > 2, short the first fund with h/(1+h) of the slot and buy the second fund with 1/(1+h) of the slot; if z_t < -2, buy the first fund with h/(1+h) of the slot and short the second fund with 1/(1+h) of the slot. The trade executes at the next session's close.",
+    "Exit: for an open position, compute the score each day with the hedge h of its signal day and the current 60-day moving average and standard deviation. Close the position when the gap meets its average: z_t <= 0 for a position opened on z > 2, or z_t >= 0 for one opened on z < -2. The close executes at the next session's close.",
+    "An open position keeps the hedge and weights of its signal day, also across the turn of the year. There is at most one position per pair, and a new signal in that pair is only taken from the day after its exit signal (our choice). There is no stop-loss, no time limit, no year-end close, and no stress or volatility sizing."
   ],
   "paper": {
     "title": "The Cost of Waiting When Mean Reversion Fails to Pay What Investors Capture after Execution and Costs",
@@ -76,30 +95,30 @@
   "replication": {
     "confidence": "medium",
     "deviations": [
-      "The paper's full list of 57 close pairs is in an appendix that was not available. We trade 10: the eight U.S. equity pairs and the gold pair that make up the paper's first nine close pairs, and one high-yield bond pair (JNK, HYG).",
-      "The text does not name all the funds of the first nine pairs. Apart from XLF and IYF, the tickers are our reading, and the choice of the six sectors (those of the paper's sector-industry test pairs) is our inference.",
-      "The paper's other close pairs (other bond, commodity, currency, crypto, real estate and theme funds) are not traded.",
-      "The paper mainly evaluates each pair trade by trade. We combine the 10 pairs with equal capital slices, as the paper does for its portfolio of sector-industry test pairs.",
-      "The paper's portfolio strategies close all positions at year end. We follow its basic trade rule, which holds each trade until its exit signal.",
-      "Interest on the difference between the two legs of a hedge, which the paper includes for its added pairs, is not modelled as a separate term.",
-      "The paper skips a pair in years after very low trading volume in one of its funds. Volume is not available, so no pair is skipped.",
-      "The hedge slope uses only the part of the two preceding calendar years that falls inside the engine's price window, which can miss a few months late in a year.",
-      "When any pair trades, the other open pairs are reset to their target weights.",
-      "Regression intercept, sample standard deviation and the order of the two funds within a pair are our choices where the paper does not specify them."
+      "The paper studies 57 close pairs, but the text available to us does not list them. We use 18 pairs in segments the paper mentions. XLF/IYF and USO/DBO are named by ticker; the other tickers are our inference from the description of each segment.",
+      "The paper's first nine close pairs are State Street and iShares funds: eight US equity pairs and one gold pair, including S&P 500, S&P MidCap 400 and financials. We assume the five unnamed sector pairs cover the other sectors of its test pairs (energy, materials, health care, technology and consumer discretionary).",
+      "The paper has 25 theme pairs; we use one each for semiconductors, clean energy, cybersecurity and robotics. It also mentions artificial intelligence, but we add no separate AI pair: we know of no pair of AI funds from different sponsors with history before 2018, and a younger pair would delay the whole backtest. BOTZ, in the robotics pair, is a robotics and AI fund.",
+      "BOTZ began trading in September 2016, so the first hedge of BOTZ/ROBO (for 2018) rests on less than two full years.",
+      "Crypto fund pairs are left out because the spot funds began in 2024 and are too young for the backtest. Most of the paper's bond, theme, commodity and real estate close pairs are also missing because they are not identified.",
+      "The paper reports close pairs as averages per trade, not as a portfolio. We give each pair an equal share of capital, as the paper does for its portfolio of broad sector and industry pairs.",
+      "The paper includes interest on the difference between the two hedge amounts for its 83 later pairs, but the method is in an appendix that is not available to us. We divide the prices of the group B funds by a Treasury-bill account built from the 13-week yield (^IRX).",
+      "The paper skips a pair in a year if one fund's earlier trading volume was very low, but gives no threshold. We apply no volume filter.",
+      "Details the paper does not fix are our choice: which fund of a pair is first (beyond XLF/IYF), a 60-day window that excludes the current day, sample standard deviation, at least 250 returns for a hedge, and one open position per pair."
     ],
     "data_needed": [
-      "Daily adjusted closes for SPY, IVV, MDY, IJH, XLF, IYF, XLE, IYE, XLB, IYM, XLK, IYW, XLV, IYH, XLY, IYC, GLD, IAU, JNK, HYG"
+      "Daily adjusted closes for SPY, IVV, MDY, IJH, GLD, IAU, XLF, IYF, XLE, IYE, XLB, IYM, XLV, IYH, XLK, IYW, XLY, IYC, JNK, HYG, SLV, SIVR, USO, DBO, UUP, USDU, VNQ, IYR, SMH, SOXX, ICLN, PBW, CIBR, HACK, BOTZ, ROBO",
+      "Daily 13-week Treasury bill yield (^IRX)"
     ],
     "free_data": true,
-    "compared": "2027-01-01"
+    "compared": "2027-01-02"
   },
   "cost_bps": null,
   "added": "2027-01-01",
   "tags": [
     "pairs trading",
     "mean reversion",
-    "ETF arbitrage",
-    "close substitutes",
+    "relative value",
+    "ETF",
     "market neutral"
   ]
 }
